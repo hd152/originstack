@@ -38,6 +38,7 @@ class Config:
     LARGE_SHIFT_WARNING_PX = 20
     MIN_RECOMMENDED_FRAMES = 10
     PREVIEW_JPEG_QUALITY = 95
+    PREVIEW_JPEG_SUBSAMPLING = 0         # 4:4:4: Pillow's 4:2:0 default halves colour resolution
     PREVIEW_STRETCH_PERCENTILES = (1, 99)
     # Lowest preview white point, in sky sigma above the sky median. The white
     # point is the 99.5th luminance percentile, which on a small target in an

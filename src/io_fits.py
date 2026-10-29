@@ -673,7 +673,34 @@ def render_preview_uint8(rgb: np.ndarray, stretch: str = 'linear',
                                noise_scale=noise_scale)
     if out is None:
         return None
-    return np.clip(out * 255, 0, 255).astype(np.uint8)
+    return quantize_u8(out)
+
+
+def quantize_u8(out: np.ndarray) -> np.ndarray:
+    """HWC float in [0, 1] -> display uint8 by *stochastic rounding*.
+
+    ``floor(x * 255 + r)`` with ``r`` uniform in [0, 1) is unbiased (plain truncation
+    darkened every pixel by half a level on average) and, unlike round-to-nearest,
+    breaks smooth gradients up into fine noise instead of contour bands -- the
+    denoised sky and nebula gradients of a steep stretch are where 8 bits show.
+    Exact 0 and 1 stay 0 and 255. Seeded per row band, so the result is
+    deterministic whatever the image size or caller."""
+    out = np.asarray(out)
+    res = np.empty(out.shape, dtype=np.uint8)
+    flat_in = out.reshape(-1)
+    flat_out = res.reshape(-1)
+    band = 1 << 22
+    for k, lo in enumerate(range(0, flat_in.size, band)):
+        x = flat_in[lo:lo + band].astype(np.float32) * np.float32(255.0)
+        r = np.random.default_rng(k).random(x.size, dtype=np.float32)
+        flat_out[lo:lo + band] = np.clip(np.floor(x + r), 0, 255)
+    return res
+
+
+def quantize_u16(out: np.ndarray) -> np.ndarray:
+    """HWC float in [0, 1] -> uint16 (round to nearest: 65535 levels need no dither)."""
+    return np.clip(np.rint(np.asarray(out, dtype=np.float32) * np.float32(65535.0)),
+                   0, 65535).astype(np.uint16)
 
 
 def render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
@@ -847,7 +874,12 @@ def render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
     return out
 
 
-def render_preview_layered_uint8(rgb: np.ndarray, starless: np.ndarray,
+def render_preview_layered_uint8(*args, **kw) -> np.ndarray:
+    """``render_preview_layered_float`` quantised to uint8 (see ``quantize_u8``)."""
+    return quantize_u8(render_preview_layered_float(*args, **kw))
+
+
+def render_preview_layered_float(rgb: np.ndarray, starless: np.ndarray,
                                  ghs_b: float = 8.0, ghs_sp: float = 0.15,
                                  ghs_hp: float = 0.95, black_sigma: float = 0.0,
                                  color: str = 'preserve',
@@ -895,7 +927,7 @@ def render_preview_layered_uint8(rgb: np.ndarray, starless: np.ndarray,
             out[:, :, c] = generalized_hyperbolic_stretch(
                 rgb[:, :, c], b=ghs_b, SP=ghs_sp, LP=0.0, HP=ghs_hp,
                 black_point=black, white_point=white)
-    return np.clip(out * 255, 0, 255).astype(np.uint8)
+    return np.clip(out, 0.0, 1.0)
 
 
 def _preview_pil_image(out: np.ndarray, max_dim: int):
@@ -942,20 +974,53 @@ def render_preview_rgb_uint8(rgb: np.ndarray, stretch: str = 'linear',
     """The full-resolution uint8 image ``save_preview_rgb`` writes: the layered
     stretch when ``starless`` is given with ``stretch='ghs'``, else
     ``render_preview_uint8``."""
+    out = render_preview_rgb_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
+                                   ghs_hp=ghs_hp, black_sigma=black_sigma,
+                                   starless=starless, color=color, noise_scale=noise_scale)
+    return None if out is None else quantize_u8(out)
+
+
+def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
+                             ghs_b: float = 8.0, ghs_sp: float = 0.15,
+                             ghs_hp: float = 0.95, black_sigma: float = 0.0,
+                             starless: Optional[np.ndarray] = None,
+                             color: str = 'preserve',
+                             noise_scale: float = 1.0) -> Optional[np.ndarray]:
+    """``render_preview_rgb_uint8`` before quantisation (float in [0, 1])."""
     if starless is not None and stretch == 'ghs' and starless.shape == rgb.shape:
-        return render_preview_layered_uint8(rgb, starless, ghs_b=ghs_b, ghs_sp=ghs_sp,
+        return render_preview_layered_float(rgb, starless, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                             ghs_hp=ghs_hp, black_sigma=black_sigma,
                                             color=color, noise_scale=noise_scale)
-    return render_preview_uint8(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
-                                ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                                noise_scale=noise_scale)
+    out = render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
+                               ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
+                               noise_scale=noise_scale)
+    return None if out is None else np.clip(out, 0.0, 1.0)
+
+
+def save_stretched_tiff16(rgb: np.ndarray, path: str, **kw) -> bool:
+    """Write the display-stretched image as a 16-bit RGB TIFF (the preview JPEG's
+    stretch without its 8-bit quantisation or lossy compression). ``kw`` as
+    ``render_preview_rgb_float``. Returns False when tifffile or the stretch backend
+    is unavailable."""
+    try:
+        import tifffile
+    except ImportError:
+        return False
+    out = render_preview_rgb_float(rgb, **kw)
+    if out is None:
+        return False
+    tifffile.imwrite(path, quantize_u16(out), photometric='rgb')
+    return True
 
 
 def preview_jpeg_from_uint8(out: np.ndarray, max_dim: int = 1024) -> bytes:
     """A stretched uint8 HWC image as size-capped viewer JPEG bytes."""
     import io as _io
+
+    from src.models import Config
     buf = _io.BytesIO()
-    _preview_pil_image(out, max_dim).save(buf, format='JPEG', quality=85)
+    _preview_pil_image(out, max_dim).save(buf, format='JPEG', quality=85,
+                                                subsampling=Config.PREVIEW_JPEG_SUBSAMPLING)
     return buf.getvalue()
 
 
@@ -977,7 +1042,8 @@ def write_preview_jpeg(out: np.ndarray, path: str) -> None:
     """Write a stretched uint8 HWC image as the size-capped preview JPEG."""
     from src.models import Config
     img = _preview_pil_image(out, Config.PREVIEW_MAX_DIMENSION)
-    img.save(path, format='JPEG', quality=Config.PREVIEW_JPEG_QUALITY)
+    img.save(path, format='JPEG', quality=Config.PREVIEW_JPEG_QUALITY,
+             subsampling=Config.PREVIEW_JPEG_SUBSAMPLING)
 
 
 def _desaturate_preview_uint8(out: np.ndarray, amount: float) -> np.ndarray:

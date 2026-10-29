@@ -191,7 +191,7 @@
  "Export": "导出",
  "Export frames dir": "导出帧目录",
  "Extra file formats to save alongside the FITS: tiff, xisf.": "与 FITS 一同保存的额外文件格式：tiff、xisf。",
- "Extra output formats alongside FITS: tiff (32-bit float), xisf (PixInsight). E.g. --export tiff,xisf": "FITS 之外的额外输出格式：tiff（32 位浮点）、xisf（PixInsight）。例如 --export tiff,xisf",
+ "Extra output formats alongside FITS: tiff (32-bit float, linear), tiff16 (the stretched preview as a 16-bit TIFF: no 8-bit banding or JPEG loss), xisf (PixInsight). E.g. --export tiff,xisf": "FITS 之外的额外输出格式：tiff（32 位浮点）、xisf（PixInsight）。例如 --export tiff,xisf",
  "FITS files": "FITS 文件",
  "FRAMES": "帧",
  "Failed": "失败",

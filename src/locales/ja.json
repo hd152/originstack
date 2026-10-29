@@ -191,7 +191,7 @@
  "Export": "書き出し",
  "Export frames dir": "フレーム書き出し先",
  "Extra file formats to save alongside the FITS: tiff, xisf.": "FITS と一緒に保存する追加のファイル形式：tiff、xisf。",
- "Extra output formats alongside FITS: tiff (32-bit float), xisf (PixInsight). E.g. --export tiff,xisf": "FITS に加える追加の出力形式：tiff（32 ビット浮動小数点）、xisf（PixInsight）。例: --export tiff,xisf",
+ "Extra output formats alongside FITS: tiff (32-bit float, linear), tiff16 (the stretched preview as a 16-bit TIFF: no 8-bit banding or JPEG loss), xisf (PixInsight). E.g. --export tiff,xisf": "FITS に加える追加の出力形式：tiff（32 ビット浮動小数点）、xisf（PixInsight）。例: --export tiff,xisf",
  "FITS files": "FITS ファイル",
  "FRAMES": "フレーム",
  "Failed": "失敗",

@@ -191,7 +191,7 @@
  "Export": "Exportar",
  "Export frames dir": "Carpeta de exportación de tomas",
  "Extra file formats to save alongside the FITS: tiff, xisf.": "Formatos de archivo adicionales que guardar junto al FITS: tiff, xisf.",
- "Extra output formats alongside FITS: tiff (32-bit float), xisf (PixInsight). E.g. --export tiff,xisf": "Formatos de salida adicionales junto al FITS: tiff (float de 32 bits), xisf (PixInsight). P. ej. --export tiff,xisf",
+ "Extra output formats alongside FITS: tiff (32-bit float, linear), tiff16 (the stretched preview as a 16-bit TIFF: no 8-bit banding or JPEG loss), xisf (PixInsight). E.g. --export tiff,xisf": "Formatos de salida adicionales junto al FITS: tiff (float de 32 bits), xisf (PixInsight). P. ej. --export tiff,xisf",
  "FITS files": "Archivos FITS",
  "FRAMES": "TOMAS",
  "Failed": "Error",

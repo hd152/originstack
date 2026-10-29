@@ -1733,8 +1733,9 @@ def build_parser() -> argparse.ArgumentParser:
                         'and removes noise; it replaces the denoiser and chroma noise reduction. '
                         'PSF options (blind PSF, iterations, model) via --config.')
     g_out.add_argument('--export', default=None, metavar='FMT[,FMT]',
-                   help='Extra output formats alongside FITS: tiff (32-bit float), '
-                        'xisf (PixInsight). E.g. --export tiff,xisf')
+                   help='Extra output formats alongside FITS: tiff (32-bit float, linear), '
+                        'tiff16 (the stretched preview as a 16-bit TIFF: no 8-bit banding '
+                        'or JPEG loss), xisf (PixInsight). E.g. --export tiff,xisf')
     g_debug.add_argument('--debug', default=None, metavar='KIND[,KIND]',
                    help='Debug artefacts, comma-separated: '
                         'registration (per-frame diagnostics, implies -v), '
@@ -2687,6 +2688,7 @@ def build_parser() -> argparse.ArgumentParser:
         deconvolve_sv_tiles=3,
         deconvolve_blind_psf=False,
         output_tiff=False,
+        output_tiff16=False,
         output_xisf=False,
         keep_intermediates=False,
         diagnostic=False,
@@ -2794,9 +2796,10 @@ def parse_args(argv=None):
 
     _exp = [e.strip() for e in (args.export or '').split(',') if e.strip()]
     for e in _exp:
-        if e not in ('tiff', 'xisf'):
-            p.error(f"--export: unknown format '{e}' (choose from: tiff, xisf)")
+        if e not in ('tiff', 'tiff16', 'xisf'):
+            p.error(f"--export: unknown format '{e}' (choose from: tiff, tiff16, xisf)")
     args.output_tiff = 'tiff' in _exp
+    args.output_tiff16 = 'tiff16' in _exp
     args.output_xisf = 'xisf' in _exp
 
     _dbg = [d.strip() for d in (args.debug or '').split(',') if d.strip()]

@@ -210,6 +210,13 @@ def save_final_preview(rgb: np.ndarray, preview_path: str, args,
     its source so the desktop app can re-stretch it after the run."""
     from src.ui_events import get_ui_events
     save_preview_rgb(rgb, preview_path, starless=starless, **preview_stretch_kw(args))
+    if getattr(args, 'output_tiff16', False):
+        from src.io_fits import save_stretched_tiff16
+        p16 = os.path.splitext(preview_path)[0] + '_stretched.tiff'
+        if save_stretched_tiff16(rgb, p16, starless=starless, **preview_stretch_kw(args)):
+            safe_print(f"  16-bit stretched TIFF: {os.path.basename(p16)}")
+        else:
+            safe_print("  WARNING: tiff16 export needs tifffile (pip install tifffile)")
     get_ui_events().remember_final_preview(rgb, preview_path, args, starless=starless)
 
 
