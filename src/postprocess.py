@@ -15,6 +15,7 @@ from src.background import (
     _dbe_prepare_emission_mask,
     _estimate_sky_sigma,
     _gaussian_blur,
+    _halpha_excess_mask,
     apply_background_extraction,
     dynamic_background_extraction,
     gaussian_filter_ds,
@@ -447,6 +448,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
     # function -- reuses the same comet/galaxy exclusion instead of silently
     # re-flattening the object it was built to protect.
     _bg_excl_mask = None
+    _ha_model = None
     if getattr(args, 'keep_intermediates', False) and args.background_extraction:
         _pre_bg = stacked.copy()
     if args.background_extraction and 'background' not in skip_steps:
@@ -594,7 +596,6 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                               if getattr(args, 'dbe_halpha_mask', False) else 0.0))
             if _ha_model is not None:
                 stacked += _ha_model
-                del _ha_model
             safe_print(f"  ✓ Dynamic Background Extraction ({format_time(time.time() - bg_start)})")
         elif bg_method == 'wavelet':
             dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
@@ -659,7 +660,8 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
         _diag_save(stacked, _diag_dir, _diag_counter, 'before_sky_floor')
         try:
             H_s, W_s = stacked.shape[:2]
-            lum_s = luminance(stacked)
+            _sf_ref = stacked - _ha_model if _ha_model is not None else stacked
+            lum_s = luminance(_sf_ref)
             sky_mask = np.ones((H_s, W_s), dtype=bool)
             try:
                 smooth_sigma = max(20.0, min(H_s, W_s) / 50.0)
@@ -688,6 +690,12 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                         dist = np.sqrt((yy - py) ** 2 + (xx - px) ** 2)
                         sky_mask &= (dist >= excl_radius)
                         remaining_lum[dist < excl_radius] = float(np.min(remaining_lum))
+                if getattr(args, 'dbe_halpha_mask', False) and _bg_excl_mask is None and _sf_ref.ndim == 3 and _sf_ref.shape[2] == 3:
+                    _ha_ex = _halpha_excess_mask(_sf_ref, smooth_sigma, Config.DBE_HALPHA_SIGMA)
+                    if _ha_ex is not None:
+                        _cand = sky_mask & (_ha_ex < 0.5)
+                        if _cand.sum() > 1000:
+                            sky_mask = _cand
             except Exception:
                 _log.debug("_postprocess_early: ignored error", exc_info=True)
             try:
@@ -699,7 +707,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                 _log.debug("_postprocess_early: ignored error", exc_info=True)
             if sky_mask.sum() > 1000:
                 for c in range(3):
-                    col = stacked[:, :, c][sky_mask].ravel()
+                    col = _sf_ref[:, :, c][sky_mask].ravel()
                     if sigma_clipped_stats is not None:
                         try:
                             _, sky_floor, _ = sigma_clipped_stats(col, sigma=3.0, maxiters=5)
@@ -712,8 +720,10 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                         stacked[:, :, c] -= sky_floor
                         if args.verbose:
                             safe_print(f"    Sky floor correction ch{c}: -{sky_floor:.2f}")
+            del _sf_ref
         except Exception:
             _log.debug("_postprocess_early: ignored error", exc_info=True)
+    _ha_model = None
 
     # 4.5. Sky residual correction (always after background extraction)
     if args.background_extraction and 'sky_residual' not in skip_steps:
@@ -1453,8 +1463,17 @@ def postprocess_stack(
         # mask (already fixed for exactly this failure mode) keeps this
         # step consistent with it instead of re-introducing the same bug
         # through an independent, cruder mask.
+        _sn_diffuse = float(getattr(args, 'dbe_diffuse_threshold_sigma', 1.0))
+        _sn_halpha = (Config.DBE_HALPHA_SIGMA
+                      if getattr(args, 'dbe_halpha_mask', False) and _bg_excl_mask is None
+                      else 0.0)
+        _sn_ha_model = (_halpha_reference_model(stacked, args)
+                        if getattr(args, 'dbe_halpha_reference', False) else None)
+        if _sn_ha_model is not None:
+            stacked = stacked - _sn_ha_model
         _skym, _, _, _ = _dbe_prepare_emission_mask(
-            stacked, pp_star_mask, _bg_excl_mask, False, "Sky neutralize")
+            stacked, pp_star_mask, _bg_excl_mask, False, "Sky neutralize",
+            diffuse_threshold_sigma=_sn_diffuse, halpha_sigma=_sn_halpha)
         _skym = 1.0 - _skym
         if 'edge_bands' not in skip_steps:
             # Localised edge strips are far narrower than the smoothing below.
@@ -1475,6 +1494,9 @@ def postprocess_stack(
             _add = _target - _gm[c]
             if _add > 0:
                 stacked[:, :, c] += np.float32(_add)
+        if _sn_ha_model is not None:
+            stacked = stacked + _sn_ha_model
+            del _sn_ha_model
         np.clip(stacked, 0.0, None, out=stacked)
         safe_print(f"  ✓ Sky flattened + neutralised to grey (floor={_target:.1f}, "
                    f"was R{_gm[0]:.1f} G{_gm[1]:.1f} B{_gm[2]:.1f})")

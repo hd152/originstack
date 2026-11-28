@@ -811,6 +811,35 @@ def oklab_stretch(rgb: np.ndarray, lum_stretched: np.ndarray, black: float,
     mn = out.min(axis=2, keepdims=True)
     s_lo = np.where(mn < 0.0, grey / np.maximum(grey - mn, 1e-12), 1.0)
     out = grey + np.clip(s_lo, 0.0, 1.0) * (out - grey)
+    # Adaptive-L0 gamut compression (Ottosson) for bright out-of-gamut pixels:
+    # move along constant OKLab hue toward an adaptive grey anchor L0 rather than
+    # dividing all channels down by max(RGB), which dimmed saturated stars ~50%.
+    oog = out.max(axis=2) > 1.0
+    if np.any(oog):
+        L_s = L[oog]
+        a_s = (C * np.cos(hue))[oog]
+        b_s = (C * np.sin(hue))[oog]
+        C_s = C[oog]
+        ld = L_s - 0.5
+        e1 = 0.5 + np.abs(ld) + 0.5 * C_s
+        L0 = np.clip(
+            0.5 * (1.0 + np.sign(ld) * (e1 - np.sqrt(np.maximum(e1 * e1 - 2.0 * np.abs(ld), 0.0)))),
+            0.0, 1.0)
+        lo_t = np.zeros_like(L_s)
+        hi_t = np.ones_like(L_s)
+        for _ in range(10):
+            mid = 0.5 * (lo_t + hi_t)
+            lm = L0 + mid * (L_s - L0)
+            am = mid * a_s
+            bm = mid * b_s
+            rgb_m = _oklab_to_linear(np.stack([lm, am, bm], axis=-1))
+            inside = (rgb_m.max(axis=-1) <= 1.0) & (rgb_m.min(axis=-1) >= 0.0)
+            lo_t = np.where(inside, mid, lo_t)
+            hi_t = np.where(inside, hi_t, mid)
+        lf = L0 + lo_t * (L_s - L0)
+        af = lo_t * a_s
+        bf = lo_t * b_s
+        out[oog] = _oklab_to_linear(np.stack([lf, af, bf], axis=-1))
     out = out / np.maximum(out.max(axis=2, keepdims=True), 1.0)
     return _srgb_encode(out).astype(np.float32)
 
@@ -943,19 +972,96 @@ def colour_preserving_stretch(rgb: np.ndarray, lum_stretched: np.ndarray,
     return np.clip(out, 0.0, 1.0).astype(np.float32)
 
 
+def _guided_filter_2d(guide: np.ndarray, src: np.ndarray, radius: int, eps: float) -> np.ndarray:
+    """Fast O(N) edge-preserving guided filter (He, Sun & Tang 2013)."""
+    from scipy.ndimage import uniform_filter
+    k = 2 * max(1, int(radius)) + 1
+    I = guide.astype(np.float64)
+    p = src.astype(np.float64)
+    mean_I = uniform_filter(I, size=k, mode='reflect')
+    mean_p = uniform_filter(p, size=k, mode='reflect')
+    corr_I = uniform_filter(I * I, size=k, mode='reflect')
+    corr_Ip = uniform_filter(I * p, size=k, mode='reflect')
+    var_I = np.maximum(corr_I - mean_I * mean_I, 0.0)
+    cov_Ip = corr_Ip - mean_I * mean_p
+    a = cov_Ip / (var_I + float(eps))
+    b = mean_p - a * mean_I
+    return uniform_filter(a, size=k, mode='reflect') * I + uniform_filter(b, size=k, mode='reflect')
+
+
+def _hdr_compress_preview(rgb: np.ndarray, lum: np.ndarray, sky: float, sky_sigma: float,
+                          black: float, strength: float) -> Tuple[np.ndarray, np.ndarray]:
+    """Compress bright extended cores in log-luminance using a star-masked guided filter.
+
+    Decomposes log luminance into an edge-preserving base (with compact stars masked out
+    to avoid dark donuts) and a fine detail layer, compresses only the base above its
+    bright knee, and rescales RGB safely (hue-preserving above sky, additive near black)."""
+    from scipy.ndimage import binary_dilation, gaussian_filter
+    s = float(strength)
+    if s <= 0.0:
+        return rgb, lum
+    lum64 = lum.astype(np.float64)
+    ref_scale = max(3.0 * float(sky_sigma), 1e-6)
+    u = np.log1p(np.maximum(lum64 - float(black), 0.0) / ref_scale)
+
+    # Mask compact bright stars out of the base estimate so they don't get dark donuts.
+    compact = (gaussian_filter(lum64, 1.0) - gaussian_filter(lum64, 6.0)) > 8.0 * float(sky_sigma)
+    scale = _PIXEL_SCALE.get()
+    dil = max(1, int(round(3.0 * np.sqrt(scale))))
+    if compact.any():
+        star_pts = binary_dilation(compact, iterations=dil)
+        keep = (~star_pts).astype(np.float64)
+        fill_sig = max(2.0, 4.0 * np.sqrt(scale))
+        den = np.maximum(gaussian_filter(keep, fill_sig, mode='reflect'), 1e-6)
+        u_fill = gaussian_filter(u * keep, fill_sig, mode='reflect') / den
+        u_sf = np.where(star_pts, u_fill, u)
+    else:
+        u_sf = u
+
+    H, W = lum.shape
+    rad = max(8, min(min(H, W) // 16, int(round(48.0 * np.sqrt(scale)))))
+    eps = (0.15 * max(float(np.percentile(u_sf, 99.0)), 1.0)) ** 2
+    base = _guided_filter_2d(u_sf, u_sf, radius=rad, eps=eps)
+    detail = u - base
+
+    above_mask = lum64 > float(sky) + 3.0 * float(sky_sigma)
+    if int(above_mask.sum()) < 100:
+        return rgb, lum
+    above_base = base[above_mask]
+    knee = float(np.percentile(above_base, 88.0))
+    top_b = float(np.percentile(above_base, 99.8))
+    span_b = top_b - knee
+    if span_b <= 0.15:
+        return rgb, lum
+
+    excess = np.maximum(base - knee, 0.0)
+    base_c = np.where(base > knee, knee + excess / (1.0 + s * excess / span_b), base)
+    u_new = np.maximum(base_c + detail, 0.0)
+    lum_new = float(black) + ref_scale * np.expm1(u_new)
+
+    # Safe RGB reconstruction: ratio scaling above black+3*sigma, additive blend near zero.
+    delta = (lum_new - lum64)[..., None]
+    ratio = (lum_new / np.maximum(lum64, 1e-12))[..., None]
+    f = _smoothstep((lum64 - float(black)) / ref_scale)[..., None]
+    rgb_c = f * (rgb.astype(np.float64) * ratio) + (1.0 - f) * (rgb.astype(np.float64) + delta)
+    return rgb_c.astype(np.float32), lum_new.astype(lum.dtype)
+
+
 def render_preview_uint8(rgb: np.ndarray, stretch: str = 'linear',
                          ghs_b: float = 8.0, ghs_sp: float = 0.15,
                          ghs_hp: float = 0.95,
                          black_sigma: float = 0.0,
                          color: str = 'preserve',
                          noise_scale: float = 1.0,
-                         anchor: Optional[Tuple[float, float]] = None) -> Optional[np.ndarray]:
+                         anchor: Optional[Tuple[float, float]] = None,
+                         hdr_compress: float = 0.0) -> Optional[np.ndarray]:
     """Stretch an HWC float32 image to display uint8 (the shared core of the
     preview JPEG file writer and the live web view). Returns None when the
     required stretch backend is unavailable."""
     out = render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                               noise_scale=noise_scale, anchor=anchor)
+                               noise_scale=noise_scale, anchor=anchor,
+                               hdr_compress=hdr_compress)
     if out is None:
         return None
     return to_uint8(out)
@@ -970,7 +1076,8 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                          anchor: Optional[Tuple[float, float]] = None,
                          white_pct: float = 99.5,
                          nebula_auto: bool = True,
-                         info: Optional[dict] = None) -> Optional[np.ndarray]:
+                         info: Optional[dict] = None,
+                         hdr_compress: float = 0.0) -> Optional[np.ndarray]:
     """The display stretch of ``render_preview_uint8`` before quantisation:
     HWC float in [0, 1]. ``tools/bench_phase4.py`` scores this.
 
@@ -1015,6 +1122,9 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # point turns the whole background into a colour-noise storm). The
         # target-type advisor sets an appropriate value per preset.
         unified_black = _med + black_sigma * _black_sigma_px
+        _chroma_sigma = _bg_sigma / float(np.sqrt(max(float(noise_scale), 1.0)))
+        if hdr_compress > 0.0:
+            rgb, lum = _hdr_compress_preview(rgb, lum, _med, _bg_sigma, unified_black, hdr_compress)
         # 99.5th, not 99.9th: on a starry frame the top 0.1% of pixels is
         # saturated-star cores, which pushes the white point far above any
         # extended structure (nebulosity, galaxy arms). Since GHS's shadow
@@ -1056,7 +1166,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
 
         if stretch in ('masked', 'multiscale'):
             base = _preserving_preview(rgb, lum, curve, unified_black, unified_white,
-                                       _bg_sigma, top=_top)
+                                       _chroma_sigma, top=_top)
             span = max(unified_white - unified_black, 1e-12)
 
             def faint_curve(x: np.ndarray) -> np.ndarray:
@@ -1064,7 +1174,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                 return np.power(normalized, 0.35).astype(np.float32)
 
             boosted = _preserving_preview(
-                rgb, lum, faint_curve, unified_black, unified_white, _bg_sigma, top=_top)
+                rgb, lum, faint_curve, unified_black, unified_white, _chroma_sigma, top=_top)
             if stretch == 'masked':
                 mask = _masked_stretch_weight(lum, _med, _bg_sigma, unified_white)
                 out = base + (boosted - base) * (0.65 * mask[..., None])
@@ -1075,7 +1185,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                     0.45 * diffuse_weight[..., None] + 0.5 * filament_weight[..., None])
         elif stretch == 'oklab' or color == 'preserve':
             out = _preserving_preview(rgb, lum, curve, unified_black, unified_white,
-                                      _bg_sigma, top=_top,
+                                      _chroma_sigma, top=_top,
                                       apply=oklab_stretch if stretch == 'oklab' else None)
         elif _top is not None:
             for c in range(3):
@@ -1099,7 +1209,10 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         out = np.zeros_like(rgb)
         lum = luminance(rgb)
         _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _chroma_sigma = _bg_sigma / float(np.sqrt(max(float(noise_scale), 1.0)))
         black = _med - Config.PREVIEW_NOISE_BLACK_SIGMA * _bg_sigma
+        if hdr_compress > 0.0:
+            rgb, lum = _hdr_compress_preview(rgb, lum, _med, _bg_sigma, black, hdr_compress)
         white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, black)
         nb = _noise_limited_b(_med, _bg_sigma, black, white, ghs_hp)
 
@@ -1107,14 +1220,17 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
             return generalized_hyperbolic_stretch(x, b=nb, SP=0.0, LP=0.0, HP=ghs_hp,
                                                   black_point=black, white_point=white)
         if color == 'preserve':
-            out = _preserving_preview(rgb, lum, noise_curve, black, white, _bg_sigma)
+            out = _preserving_preview(rgb, lum, noise_curve, black, white, _chroma_sigma)
         else:
             for c in range(3):
                 out[:, :, c] = noise_curve(rgb[:, :, c])
     elif stretch == 'seti':
         lum = luminance(rgb)
         _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _chroma_sigma = _bg_sigma / float(np.sqrt(max(float(noise_scale), 1.0)))
         black = max(float(np.min(lum)), _med - 2.7 * _bg_sigma)
+        if hdr_compress > 0.0:
+            rgb, lum = _hdr_compress_preview(rgb, lum, _med, _bg_sigma, black, hdr_compress)
         white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, black)
         span = max(white - black, 1e-12)
         normalized_lum = np.clip((lum.astype(np.float64) - black) / span, 0.0, 1.0)
@@ -1128,7 +1244,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         if color == 'preserve':
             out = _preserving_preview(
                 rgb, lum, lambda x: seti_curve(x, linked_median),
-                black, white, _bg_sigma, top=top)
+                black, white, _chroma_sigma, top=top)
         else:
             out = np.zeros_like(rgb)
             for c in range(3):
@@ -1141,7 +1257,10 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         out = np.zeros_like(rgb)
         lum = luminance(rgb)
         _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _chroma_sigma = _bg_sigma / float(np.sqrt(max(float(noise_scale), 1.0)))
         unified_black = _med + black_sigma * _bg_sigma / noise_scale   # as in 'ghs'
+        if hdr_compress > 0.0:
+            rgb, lum = _hdr_compress_preview(rgb, lum, _med, _bg_sigma, unified_black, hdr_compress)
         # See the 'ghs' branch above for why 99.5 rather than a higher
         # percentile: saturated-star pixels otherwise set a white point far
         # above any extended structure, burying diffuse signal near-black.
@@ -1150,7 +1269,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
             out = _preserving_preview(
                 rgb, lum, lambda x: arcsinh_stretch(x, black_point=unified_black,
                                                     white_point=unified_white),
-                unified_black, unified_white, _bg_sigma)
+                unified_black, unified_white, _chroma_sigma)
         else:
             for c in range(3):
                 out[:, :, c] = arcsinh_stretch(rgb[:, :, c],
