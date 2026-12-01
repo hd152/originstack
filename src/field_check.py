@@ -1,0 +1,1006 @@
+"""Field check (``--field-check``): did anything in this field change?
+
+One switch, no reference image needed. On the linear stack, with the stack's WCS:
+
+* **Brightness changes.** Every star matched to Gaia DR3 is photometered (the ``--photometry``
+  machinery, zero point and colour term per channel). A star whose three channels agree that it
+  is brighter or fainter than Gaia says, by more than the field's own scatter allows, is listed,
+  together with its VSX (AAVSO's variable star index) name and type when it has one. Stars with a
+  Gaia neighbour inside the aperture are left out: the stack measures the blend, Gaia the parts.
+  Known variables in the field are also listed with the magnitude measured tonight.
+* **New sources.** Point sources detected in the stack with no Gaia counterpart, down to the
+  depth Gaia was fetched complete to. Artifacts are dropped first: unlike a star's (sharpness,
+  roundness), near a bright star's halo, or -- with the odd/even half-stacks -- not present in
+  both halves (a cosmic ray, a satellite remnant, a hot pixel). What is left is checked against
+  Pan-STARRS, SIMBAD and a survey image cut out at the position (CDS hips2fits): a source no
+  catalogue lists and the survey image does not show is reported as a **possible new source**.
+* **Solar-system objects.** Known asteroids and comets in the field at mid-session (IMCCE
+  SkyBoT), matched to the moving-object tracks found in the aligned frames and to unmatched
+  stack sources. A track no known object explains is reported as an **unidentified mover**.
+  The tracks are written as a draft MPC ADES (PSV) report to check and complete before sending.
+
+Writes ``<stem>_field_check.json``, ``<stem>_field_check.html`` (with your-stack / survey image
+pairs for every candidate), ``<stem>_field_check.jpg`` (marked picture) and, with tracks,
+``<stem>_mpc_ades.psv``. Network: Gaia, VizieR (VSX, Pan-STARRS), SIMBAD, SkyBoT and hips2fits,
+sky coordinates only. Never alters the stack.
+
+What a candidate is not: a confirmed discovery. The report says where to look and why; the
+survey cutout beside your own picture is the first check, the MPC's NEO checker / TNS the next.
+"""
+from __future__ import annotations
+
+import base64
+import copy
+import csv
+import html
+import json
+import logging
+import math
+import os
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+from src.utils import safe_print
+
+_log = logging.getLogger("originstack")
+
+# Brightness changes
+VAR_MIN_SNR = 20.0          # in the G channel
+VAR_MIN_DELTA = 0.15        # mag: below this a change is not reported, whatever its significance
+VAR_SIGMA = 5.0             # times the combined scatter
+# New sources
+NEW_MIN_SNR = 10.0
+DETECT_K = 5.0             # matched-filter detection threshold for the field's sources
+GAIA_DEEP_ROWS = 30000
+GAIA_LIMIT_G = 20.7         # Gaia's own completeness limit, used when the cone was not truncated
+MAX_CANDIDATES = 12         # checked against catalogues and survey images, brightest first
+SHAPE_MAD = 4.0             # a candidate's sharpness/roundness within this many MADs of the stars'
+BRIGHT_HALO_G = 12.0        # Gaia stars brighter than this exclude a halo around them
+HALF_SNR = 3.0              # flux significance required in each half-stack
+# Solar-system objects
+SKYBOT_MATCH_ARCSEC = 15.0  # SkyBoT positions are geocentric; topocentric parallax is up to ~9"
+PS1_DEC_MIN = -30.0
+
+_VSX_COLUMNS = ["Name", "Type", "max", "min", "Period", "RAJ2000", "DEJ2000"]
+_PS1_COLUMNS = ["RAJ2000", "DEJ2000", "gmag", "rmag"]
+
+
+# ---------------------------------------------------------------------------
+# Time
+# ---------------------------------------------------------------------------
+
+def session_times_utc(final: Sequence[Any]) -> List[datetime]:
+    """UTC start time of every frame with a usable DATE-OBS (``TIMEZONE`` applied)."""
+    from src.utils import obs_time_utc_iso, parse_timestamp
+    out = []
+    for f in final:
+        iso = obs_time_utc_iso(getattr(f, 'header', None) or {})
+        dt = parse_timestamp(iso) if iso else None
+        if dt is not None:
+            out.append(dt)
+    return out
+
+
+def julian_date(dt: datetime) -> float:
+    return 2440587.5 + (dt - datetime(1970, 1, 1)).total_seconds() / 86400.0
+
+
+# ---------------------------------------------------------------------------
+# Small geometry helpers
+# ---------------------------------------------------------------------------
+
+def _kd(xy: np.ndarray):
+    from scipy.spatial import cKDTree
+    return cKDTree(xy) if len(xy) else None
+
+
+def _nearest(tree, xy: np.ndarray, r: float) -> Tuple[np.ndarray, np.ndarray]:
+    if tree is None or len(xy) == 0:
+        return np.full(len(xy), np.inf), np.full(len(xy), -1)
+    d, i = tree.query(xy, k=1, distance_upper_bound=r)
+    return d, np.where(np.isfinite(d), i, -1)
+
+
+def _robust(x: np.ndarray) -> Tuple[float, float]:
+    x = np.asarray(x, float)
+    x = x[np.isfinite(x)]
+    if x.size == 0:
+        return 0.0, 0.0
+    med = float(np.median(x))
+    return med, float(1.4826 * np.median(np.abs(x - med)))
+
+
+# ---------------------------------------------------------------------------
+# Brightness changes
+# ---------------------------------------------------------------------------
+
+def find_brightness_changes(rows: List[Dict[str, Any]], blended: np.ndarray
+                            ) -> Tuple[List[Dict[str, Any]], Dict[str, float]]:
+    """Stars whose measured R/G/B magnitudes all depart from Gaia's in the same direction.
+
+    ``rows`` are ``photometry._photometer_matched`` rows (``mag_r``/``gaia_rp`` etc., each
+    channel calibrated against its own Gaia band with a colour term, so a constant star sits at
+    ~0 in every channel). The combined offset is the mean over channels; its scatter over the
+    field (robust) is the yardstick, combined with the star's own photometric error."""
+    pairs = (("r", "gaia_rp"), ("g", "gaia_g"), ("b", "gaia_bp"))
+    n = len(rows)
+    d = np.full((n, 3), np.nan)
+    err = np.full(n, np.nan)
+    snr = np.full(n, np.nan)
+    for i, row in enumerate(rows):
+        for c, (ch, cat) in enumerate(pairs):
+            m = row.get(f"mag_{ch}")
+            if m not in ("", None) and row.get(cat) is not None:
+                d[i, c] = float(m) - float(row[cat])
+        e = row.get("magerr_g")
+        err[i] = float(e) if e not in ("", None) else np.nan
+        s = row.get("snr_g")
+        snr[i] = float(s) if s not in ("", None) else np.nan
+    mean = np.nanmean(np.where(np.isfinite(d), d, np.nan), axis=1) if n else np.zeros(0)
+    good = (np.isfinite(mean) & (snr >= VAR_MIN_SNR) & ~blended
+            & np.array([not r.get("saturated") for r in rows], bool))
+    centre, scatter = _robust(mean[good])
+    stats = {"n_checked": int(good.sum()), "scatter_mag": scatter, "offset_mag": centre}
+    out = []
+    if good.sum() < 10 or scatter <= 0:
+        return out, stats
+    for i in np.flatnonzero(good):
+        delta = float(mean[i] - centre)
+        sig = math.hypot(scatter, err[i] if np.isfinite(err[i]) else 0.0)
+        if abs(delta) < max(VAR_MIN_DELTA, VAR_SIGMA * sig):
+            continue
+        chans = d[i] - centre
+        # a real change shows in every channel (at least half of it each, same direction); one
+        # channel alone is a defect, a blend of different colours or a bad flat
+        if not np.all(np.isfinite(chans)) or np.any(chans * np.sign(delta) < 0.5 * abs(delta)):
+            continue
+        row = rows[i]
+        out.append({"source_id": row["source_id"], "x": row["x"], "y": row["y"],
+                    "ra": row["ra_deg"], "dec": row["dec_deg"], "gaia_g": row["gaia_g"],
+                    "measured_g": round(float(row["gaia_g"]) + delta, 3),
+                    "delta_mag": round(delta, 3), "significance": round(abs(delta) / sig, 1),
+                    "direction": "brighter" if delta < 0 else "fainter"})
+    out.sort(key=lambda r: -abs(r["delta_mag"]))
+    return out, stats
+
+
+def blended_mask(match_xy: np.ndarray, match_g: np.ndarray, gaia_xy: np.ndarray,
+                 gaia_g: np.ndarray, radius_px: float, flux_ratio: float = 0.1) -> np.ndarray:
+    """True for a matched star with another Gaia source within ``radius_px`` holding at least
+    ``flux_ratio`` of its flux."""
+    out = np.zeros(len(match_xy), bool)
+    if len(match_xy) == 0 or len(gaia_xy) == 0:
+        return out
+    tree = _kd(gaia_xy)
+    for i, (xy, g) in enumerate(zip(match_xy, match_g)):
+        for j in tree.query_ball_point(xy, radius_px):
+            if np.hypot(*(gaia_xy[j] - xy)) < 0.5:
+                continue                                     # itself
+            if 10 ** (-0.4 * (gaia_g[j] - g)) >= flux_ratio:
+                out[i] = True
+                break
+    return out
+
+
+def flattened_cores(peak: np.ndarray, plateau_spread: float = 0.15, near: float = 0.6
+                    ) -> np.ndarray:
+    """True for stars near the stack's clipping ceiling. Saturated cores all stop at about the
+    same peak (the frames' clip level, averaged), so the brightest peaks pile up: when the top
+    five agree within ``plateau_spread``, every star whose peak reaches ``near`` x that level is
+    flagged (a core that close to the ceiling has lost its top in some frames). No pile-up, no
+    saturation, nothing flagged. Works without a SATURATE keyword (Origin stacks have none).
+
+    Not from the catalogue flux (a star that faded has a low peak too) nor from the star's own
+    peak-to-flux ratio (that follows the PSF width, which varies up to 1.5x across an Origin field)."""
+    peak = np.asarray(peak, float)
+    out = np.zeros(len(peak), bool)
+    ok = np.isfinite(peak) & (peak > 0)
+    if ok.sum() < 10:
+        return out
+    top = np.sort(peak[ok])[-5:]
+    level = float(np.median(top))
+    if (top[-1] - top[0]) > plateau_spread * level:
+        return out
+    out[ok] = peak[ok] >= near * level
+    return out
+
+
+def stack_depth(det_mag: np.ndarray, det_snr: np.ndarray) -> Optional[float]:
+    """The stack's limiting magnitude (G, about SNR 5) from its own detections: the median
+    magnitude of those at SNR 5-7, else the faintest few percent. None without a zero point."""
+    m = np.asarray(det_mag, float)
+    s = np.asarray(det_snr, float)
+    ok = np.isfinite(m) & np.isfinite(s)
+    near = ok & (s >= 5) & (s < 7)
+    if near.sum() >= 5:
+        return float(np.median(m[near]))
+    if ok.sum() >= 20:
+        return float(np.percentile(m[ok & (s >= 5)], 97)) if (ok & (s >= 5)).sum() >= 20 else None
+    return None
+
+
+def on_extended_light(sky: np.ndarray, sky_sigma: np.ndarray, n_sigma: float = 5.0) -> np.ndarray:
+    """True for stars whose local sky (annulus median) sits far above the field's typical sky:
+    on a galaxy or a bright nebula, where the annulus cannot remove the light under the star and
+    its magnitude is wrong in a way that looks like a brightening."""
+    sky = np.asarray(sky, float)
+    ok = np.isfinite(sky)
+    out = np.zeros(len(sky), bool)
+    if ok.sum() < 10:
+        return out
+    med, spread = _robust(sky[ok])
+    noise = float(np.nanmedian(sky_sigma)) if np.isfinite(sky_sigma).any() else 0.0
+    out[ok] = sky[ok] > med + n_sigma * max(spread, noise, 1e-12)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# New sources
+# ---------------------------------------------------------------------------
+
+def unmatched_sources(det_xy: np.ndarray, det_snr: np.ndarray, det_shape: np.ndarray,
+                      gaia_xy: np.ndarray, gaia_g: np.ndarray, shape: Tuple[int, int],
+                      fwhm: float, edge: float, complete_mask: np.ndarray
+                      ) -> Tuple[np.ndarray, Dict[str, int]]:
+    """Indices of detections with no Gaia counterpart that look like stars and lie clear of
+    bright-star halos and the frame edge. ``det_shape`` is (sharpness, roundness) per
+    detection; ``complete_mask`` marks detections bright enough that Gaia would list them."""
+    H, W = shape
+    n = len(det_xy)
+    counts = {"detections": n}
+    if n == 0:
+        return np.zeros(0, int), counts
+    r_match = max(3.0, 1.0 * fwhm)
+    d, _ = _nearest(_kd(gaia_xy), det_xy, r_match)
+    matched = np.isfinite(d)
+    inside = ((det_xy[:, 0] >= edge) & (det_xy[:, 0] < W - edge)
+              & (det_xy[:, 1] >= edge) & (det_xy[:, 1] < H - edge))
+    cand = ~matched & inside & (det_snr >= NEW_MIN_SNR) & complete_mask
+    counts["unmatched"] = int((~matched & inside & (det_snr >= NEW_MIN_SNR)).sum())
+    counts["beyond_gaia_depth"] = int((~matched & inside & (det_snr >= NEW_MIN_SNR)
+                                       & ~complete_mask).sum())
+    # shape like the matched stars
+    ok_ref = matched & inside & (det_snr >= NEW_MIN_SNR)
+    if ok_ref.sum() >= 10:
+        for k in range(det_shape.shape[1]):
+            med, mad = _robust(det_shape[ok_ref, k])
+            if mad > 0:
+                cand &= np.abs(det_shape[:, k] - med) <= SHAPE_MAD * mad
+    counts["after_shape"] = int(cand.sum())
+    # halos of bright stars
+    bright = gaia_g < BRIGHT_HALO_G
+    for (x, y), g in zip(gaia_xy[bright], gaia_g[bright]):
+        r = fwhm * (3.0 + 2.0 * (BRIGHT_HALO_G - g))
+        cand &= np.hypot(det_xy[:, 0] - x, det_xy[:, 1] - y) > r
+    # a second detection on the wing of a matched star
+    if matched.any():
+        dm, _ = _nearest(_kd(det_xy[matched]), det_xy, 2.5 * fwhm)
+        cand &= ~np.isfinite(dm) | (dm < 0.5)
+    counts["after_halo"] = int(cand.sum())
+    return np.flatnonzero(cand), counts
+
+
+def in_both_halves(half_a: np.ndarray, half_b: np.ndarray, xy: np.ndarray,
+                   r_ap: float, r_in: float, r_out: float) -> np.ndarray:
+    """True where each half-stack alone shows the source at >= ``HALF_SNR`` (G channel)."""
+    from src.photometry_core import aperture_photometry_batch
+    if len(xy) == 0:
+        return np.zeros(0, bool)
+    ok = np.ones(len(xy), bool)
+    for half in (half_a, half_b):
+        flux, _sky, sig, _pk, area = aperture_photometry_batch(half, xy[:, 0], xy[:, 1],
+                                                               r_ap, r_in, r_out)
+        g = flux[:, 1] if flux.ndim == 2 and flux.shape[1] >= 2 else flux.ravel()
+        s = sig[:, 1] if sig.ndim == 2 and sig.shape[1] >= 2 else sig.ravel()
+        noise = s * np.sqrt(np.maximum(area, 1.0)) * math.sqrt(3.0)   # correlated-noise factor
+        ok &= np.isfinite(g) & (g >= HALF_SNR * noise)
+    return ok
+
+
+def survey_for(dec: float) -> Tuple[str, str, str]:
+    """(FITS HiPS, colour JPEG HiPS, label) of the survey to compare against at ``dec``."""
+    if dec >= PS1_DEC_MIN:
+        return "CDS/P/PanSTARRS/DR1/g", "CDS/P/PanSTARRS/DR1/color-z-zg-g", "Pan-STARRS1"
+    return "CDS/P/DSS2/red", "CDS/P/DSS2/color", "DSS2"
+
+
+def survey_shows_source(fits_bytes: Optional[bytes], core_arcsec: float, fov_arcsec: float
+                        ) -> Optional[bool]:
+    """Does a survey cutout centred on the position show a source there? A peak within
+    ``core_arcsec`` of the centre above 5 robust sigmas of the cutout's outer ring. None when the
+    cutout is missing or unreadable."""
+    if not fits_bytes:
+        return None
+    try:
+        import io
+
+        from astropy.io import fits
+        with fits.open(io.BytesIO(fits_bytes)) as hl:
+            img = np.asarray(hl[0].data, dtype=np.float64)
+    except Exception:
+        return None
+    if img.ndim != 2 or not np.isfinite(img).any():
+        return None
+    h, w = img.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    r = np.hypot(yy - (h - 1) / 2.0, xx - (w - 1) / 2.0) * (fov_arcsec / w)
+    ring = img[(r > 0.3 * fov_arcsec) & np.isfinite(img)]
+    core = img[(r <= core_arcsec) & np.isfinite(img)]
+    if ring.size < 20 or core.size == 0:
+        return None
+    med, sig = _robust(ring)
+    if sig <= 0:
+        sig = float(np.std(ring)) or 1e-9
+    return bool((core.max() - med) / sig >= 5.0)
+
+
+def classify_candidate(gaia_hit: bool, ps1_rows: Optional[int], simbad: Optional[Tuple[str, str]],
+                       survey_present: Optional[bool]) -> Tuple[str, str]:
+    """(class, note) for a candidate from the outside checks. ``None`` inputs = not checked."""
+    if gaia_hit:
+        return "known", "in Gaia"
+    if simbad is not None and simbad[1] and ('SN' in simbad[1] or simbad[1] in ('No*', 'NL*', 'CV*')):
+        return "known_transient", f"SIMBAD: {simbad[0]} ({simbad[1]})"
+    if ps1_rows:
+        return "known", "in Pan-STARRS (not in Gaia: a galaxy or a faint star)"
+    if survey_present is True:
+        note = "shown by the survey image but in no catalogue checked"
+        if simbad is not None and simbad[0]:
+            note += f"; on {simbad[0]} ({simbad[1]})"
+        return "uncatalogued", note
+    if survey_present is False and (ps1_rows == 0 or ps1_rows is None):
+        note = "in no catalogue checked and not in the survey image"
+        if simbad is not None and simbad[0]:
+            note += f"; on/near {simbad[0]} ({simbad[1]})"
+        return "new", note
+    return "unchecked", "the outside checks could not be made"
+
+
+# ---------------------------------------------------------------------------
+# Solar-system objects and movers
+# ---------------------------------------------------------------------------
+
+def match_solar_system(objs: List[Dict[str, Any]], wcs, shape: Tuple[int, int],
+                       tracks_xy: np.ndarray, sources_xy: np.ndarray, scale_arcsec: float,
+                       limit_mag: Optional[float]) -> List[Dict[str, Any]]:
+    """Project SkyBoT objects onto the stack and say for each whether a track (``tracks_xy``:
+    each track's position at mid-session) or a stack source lies at its position."""
+    H, W = shape
+    out = []
+    if not objs:
+        return out
+    ra = np.array([o['ra'] for o in objs])
+    dec = np.array([o['dec'] for o in objs])
+    try:
+        x, y = wcs.all_world2pix(ra, dec, 0)
+    except Exception:
+        return out
+    r_px = SKYBOT_MATCH_ARCSEC / max(scale_arcsec, 1e-6)
+    t_tree, s_tree = _kd(tracks_xy), _kd(sources_xy)
+    for o, xi, yi in zip(objs, x, y):
+        if not (0 <= xi < W and 0 <= yi < H):
+            continue
+        rec = dict(o, x=float(xi), y=float(yi))
+        dt, it = _nearest(t_tree, np.array([[xi, yi]]), r_px)
+        ds, _ = _nearest(s_tree, np.array([[xi, yi]]), r_px)
+        if np.isfinite(dt[0]):
+            rec['seen'], rec['track'] = 'track', int(it[0]) + 1
+        elif np.isfinite(ds[0]):
+            rec['seen'] = 'in stack'
+        elif limit_mag is not None and o.get('v_mag') is not None and o['v_mag'] > limit_mag:
+            rec['seen'] = 'too faint'
+        else:
+            rec['seen'] = 'not found'
+        out.append(rec)
+    out.sort(key=lambda r: (r.get('v_mag') if r.get('v_mag') is not None else 99))
+    return out
+
+
+def track_observations(track: Dict[str, Any], core: Tuple[int, int], wcs, t0: datetime,
+                       n_points: int = 3) -> List[Dict[str, Any]]:
+    """``n_points`` positions along a mover's fitted line, spread over the frames it was seen
+    in: time (UTC), x, y and RA/Dec. ``core`` offsets the aligned-frame coordinates the track
+    was fitted in onto the output grid."""
+    det = track.get('detections')
+    if det is not None and len(det):
+        t_lo, t_hi = float(np.min(det[:, 1])), float(np.max(det[:, 1]))
+    else:
+        t_lo = t_hi = float(track['t_mid'])
+    ts = np.linspace(t_lo, t_hi, n_points) if t_hi > t_lo else np.array([t_lo])
+    out = []
+    for t in ts:
+        x = track['x0'] + track['vx'] * (t - track['t_mid']) + core[1]
+        y = track['y0'] + track['vy'] * (t - track['t_mid']) + core[0]
+        try:
+            ra, dec = wcs.all_pix2world(np.array([x]), np.array([y]), 0)
+            ra, dec = float(ra[0]), float(dec[0])
+        except Exception:
+            continue
+        out.append({'time': t0 + timedelta(minutes=float(t)), 'x': float(x), 'y': float(y),
+                    'ra': ra, 'dec': dec})
+    return out
+
+
+def write_ades_psv(path: str, movers: List[Dict[str, Any]], mpc_code: Optional[str],
+                   scale_arcsec: float) -> None:
+    """A draft MPC ADES 2017 PSV report of the movers' positions. Observer, measurer and
+    telescope fields are placeholders to complete; ``XXX`` stands in for an observatory code."""
+    code = (mpc_code or 'XXX').strip().upper()[:4]
+    lines = [
+        "# version=2017",
+        "# observatory",
+        f"! mpcCode {code}",
+        "# submitter",
+        "! name REPLACE WITH YOUR NAME",
+        "# observers",
+        "! name REPLACE WITH YOUR NAME",
+        "# measurers",
+        "! name REPLACE WITH YOUR NAME",
+        "# telescope",
+        "! design Schmidt",
+        "! aperture 0.15",
+        "! detector CMOS",
+        "# comment",
+        "! line DRAFT from OriginStack --field-check: positions from a stacked session's fitted "
+        "track; check every line before submitting",
+    ]
+    if code == 'XXX':
+        lines.append("! line No observatory code: get one from the MPC, or use 247 (roving) "
+                     "with your site coordinates")
+    lines.append("permID |provID     |trkSub  |mode|stn |obsTime                 |"
+                 "ra         |dec        |rmsRA|rmsDec|astCat|remarks")
+    for m in movers:
+        rms = max(0.5, float(m.get('rms_px', 0.5)) * scale_arcsec)
+        perm = (m.get('number') or '')[:7]
+        prov = '' if perm else (m.get('designation') or '')[:11]
+        trk = '' if (perm or prov) else m['trk_sub'][:8]
+        for ob in m['observations']:
+            ts = ob['time'].strftime('%Y-%m-%dT%H:%M:%S.') + f"{ob['time'].microsecond // 1000:03d}Z"
+            lines.append(f"{perm:<7}|{prov:<11}|{trk:<8}|CCD |{code:<4}|{ts:<24}|"
+                         f"{ob['ra']:11.7f}|{ob['dec']:+11.7f}|{rms:5.2f}|{rms:6.2f}|Gaia3 |"
+                         f"{m.get('remark', '')}")
+    with open(path, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+# ---------------------------------------------------------------------------
+# Outside lookups (each returns None when it could not be made)
+# ---------------------------------------------------------------------------
+
+def _gaia_deep(ra0, dec0, radius):
+    from src.net_query import gaia_cone_search
+    t = gaia_cone_search(ra0, dec0, min(radius, 2.0), ["source_id", "ra", "dec", "phot_g_mean_mag"],
+                         max_rows=GAIA_DEEP_ROWS, require_not_null=["phot_g_mean_mag"])
+    if t is None:
+        return None
+    g = np.asarray(t["phot_g_mean_mag"], float)
+    complete = (float(np.nanmax(g)) if len(t) >= GAIA_DEEP_ROWS and len(g) else GAIA_LIMIT_G)
+    return t, complete
+
+
+def _vsx(ra0, dec0, radius):
+    from src.net_query import vizier_cone_search
+    return vizier_cone_search(ra0, dec0, radius, "B/vsx/vsx", _VSX_COLUMNS, max_rows=3000,
+                              order_by="max")
+
+
+def _ps1_count(ra, dec, radius_arcsec=3.0) -> Optional[int]:
+    if dec < PS1_DEC_MIN:
+        return None
+    from src.net_query import vizier_cone_search
+    t = vizier_cone_search(ra, dec, radius_arcsec / 3600.0, "II/349/ps1", _PS1_COLUMNS, max_rows=5)
+    return None if t is None else len(t)
+
+
+def _simbad_near(ra, dec, radius_arcsec=6.0) -> Optional[Tuple[str, str]]:
+    from src.net_query import simbad_cone_search
+    t = simbad_cone_search(ra, dec, radius_arcsec / 3600.0)
+    if t is None:
+        return None
+    if len(t) == 0:
+        return ("", "")
+    return (str(t["main_id"][0]), str(t["otype"][0]))
+
+
+# ---------------------------------------------------------------------------
+# Report
+# ---------------------------------------------------------------------------
+
+def _stamp_from_preview(preview: Optional[np.ndarray], x: float, y: float, half: int,
+                        out_px: int = 128) -> Optional[bytes]:
+    if preview is None:
+        return None
+    try:
+        import io
+
+        from PIL import Image
+        H, W = preview.shape[:2]
+        x0, y0 = int(round(x)) - half, int(round(y)) - half
+        crop = np.zeros((2 * half, 2 * half, 3), np.uint8)
+        xs, ys = max(0, x0), max(0, y0)
+        xe, ye = min(W, x0 + 2 * half), min(H, y0 + 2 * half)
+        if xe <= xs or ye <= ys:
+            return None
+        crop[ys - y0:ye - y0, xs - x0:xe - x0] = preview[ys:ye, xs:xe, :3]
+        im = Image.fromarray(crop).resize((out_px, out_px), Image.NEAREST)
+        buf = io.BytesIO()
+        im.save(buf, format='JPEG', quality=88)
+        return buf.getvalue()
+    except Exception:
+        return None
+
+
+def _img_tag(data: Optional[bytes], alt: str) -> str:
+    if not data:
+        return f'<div class="nostamp">{html.escape(alt)}<br>unavailable</div>'
+    return (f'<img alt="{html.escape(alt)}" width="128" height="128" '
+            f'src="data:image/jpeg;base64,{base64.b64encode(data).decode()}">')
+
+
+def write_html(path: str, res: Dict[str, Any]) -> None:
+    def coord(ra, dec):
+        return f"{ra:.5f}, {dec:+.5f}"
+    css = """
+:root{--bg:#fff;--fg:#1b1f24;--muted:#5b6470;--line:#d8dde3;--card:#f5f7f9;--warn:#b35900;--ok:#1d6fbf}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--fg:#e6e8eb;--muted:#9aa3ad;--line:#2c3138;
+--card:#1b1f24;--warn:#ff9d3c;--ok:#6fb3ff}}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;margin:0;padding:16px}
+main{max-width:980px;margin:auto}h1{font-size:22px}h2{font-size:18px;margin-top:28px;
+border-bottom:1px solid var(--line);padding-bottom:4px}.muted{color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--line);
+padding:4px 6px;text-align:left;vertical-align:top}.card{background:var(--card);border-radius:8px;
+padding:10px;margin:10px 0;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.card img,.nostamp{width:128px;height:128px;border-radius:4px}.nostamp{display:flex;
+align-items:center;justify-content:center;text-align:center;border:1px dashed var(--line);
+color:var(--muted);font-size:12px}.tag{font-weight:600}.new{color:var(--warn)}.wrap{overflow-x:auto}
+"""
+    s = res['summary']
+    parts = [f"<!doctype html><html lang=en><head><meta charset=utf-8>"
+             f"<meta name=viewport content='width=device-width,initial-scale=1'>"
+             f"<title>Field check</title><style>{css}</style></head><body><main>",
+             f"<h1>Field check: {html.escape(res.get('target') or 'this field')}</h1>",
+             f"<p class=muted>Centre {coord(res['field']['ra'], res['field']['dec'])} deg, "
+             f"mid-session {html.escape(res.get('mid_utc') or 'unknown')} UTC. "
+             "A candidate is where to look, not a confirmed discovery.</p>",
+             "<ul>",
+             f"<li><b>{s['new']}</b> possible new source(s), {s['uncatalogued']} uncatalogued</li>",
+             f"<li><b>{s['changes']}</b> star(s) brighter or fainter than Gaia</li>",
+             f"<li><b>{s['movers']}</b> moving object(s), {s['unidentified_movers']} not identified</li>",
+             f"<li>{s['known_sso']} known asteroid(s)/comet(s) in the field</li>",
+             "</ul>"]
+    cands = res['new_sources']
+    if cands:
+        parts.append("<h2>Sources no catalogue explains</h2>")
+        for c in cands:
+            cls = 'new' if c['class'] == 'new' else ''
+            parts.append(
+                f"<div class=card>{_img_tag(c.get('_stamp_own'), 'your stack')}"
+                f"{_img_tag(c.get('_stamp_survey'), res.get('survey', 'survey'))}"
+                f"<div><div class='tag {cls}'>{html.escape(c['class'].replace('_', ' '))}</div>"
+                f"RA, Dec {coord(c['ra'], c['dec'])}<br>x {c['x']:.0f}, y {c['y']:.0f} px<br>"
+                f"about G {c['mag']:.1f}, SNR {c['snr']:.0f}<br>"
+                f"<span class=muted>{html.escape(c['note'])}</span></div></div>")
+    if res['brightness_changes']:
+        parts.append("<h2>Brightness changes against Gaia</h2><div class=wrap><table><tr>"
+                     "<th>Gaia DR3</th><th>RA, Dec</th><th>Gaia G</th><th>tonight</th>"
+                     "<th>change</th><th>VSX</th></tr>")
+        for v in res['brightness_changes']:
+            parts.append(f"<tr><td>{v['source_id']}</td><td>{coord(v['ra'], v['dec'])}</td>"
+                         f"<td>{v['gaia_g']:.2f}</td><td>{v['measured_g']:.2f}</td>"
+                         f"<td>{v['delta_mag']:+.2f} ({v['significance']:.0f}&sigma;)</td>"
+                         f"<td>{html.escape(v.get('vsx') or '')}</td></tr>")
+        parts.append("</table></div>")
+    if res['known_variables']:
+        parts.append("<h2>Known variables measured</h2><div class=wrap><table><tr><th>VSX</th>"
+                     "<th>type</th><th>range</th><th>tonight (G)</th></tr>")
+        for v in res['known_variables']:
+            parts.append(f"<tr><td>{html.escape(v['name'])}</td><td>{html.escape(v['type'])}</td>"
+                         f"<td>{html.escape(v['range'])}</td><td>{v['measured_g']:.2f}</td></tr>")
+        parts.append("</table></div>")
+    if res['movers'] or res['solar_system']:
+        parts.append("<h2>Moving objects</h2><div class=wrap><table><tr><th>track</th>"
+                     "<th>identified as</th><th>speed</th><th>at mid-session</th></tr>")
+        for m in res['movers']:
+            parts.append(f"<tr><td>#{m['track']}</td><td>{html.escape(m.get('identified') or 'unidentified')}"
+                         f"</td><td>{m['speed_arcsec_min']:.2f}\"/min</td>"
+                         f"<td>{coord(m['ra'], m['dec'])}</td></tr>")
+        parts.append("</table></div>")
+        if res['solar_system']:
+            parts.append("<p class=muted>Known objects in the field (SkyBoT): " + ", ".join(
+                html.escape(f"{o['name']} V{o['v_mag']:.1f} ({o['seen']})" if o.get('v_mag') is not None
+                            else f"{o['name']} ({o['seen']})") for o in res['solar_system'][:25]) + "</p>")
+    parts.append("<h2>How this was checked</h2><p class=muted>" + html.escape(res['method']) + "</p>")
+    parts.append("</main></body></html>")
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write("\n".join(parts))
+
+
+def _marked_picture(preview: np.ndarray, res: Dict[str, Any]) -> Optional[np.ndarray]:
+    try:
+        from PIL import Image, ImageDraw
+    except Exception:
+        return None
+    im = Image.fromarray(np.ascontiguousarray(preview[..., :3]))
+    dr = ImageDraw.Draw(im)
+    r = max(10, int(min(preview.shape[:2]) / 80))
+    lw = max(2, r // 6)
+
+    def ring(x, y, col, label):
+        dr.ellipse([x - r, y - r, x + r, y + r], outline=col, width=lw)
+        dr.text((x + r + 3, y - r), label, fill=col)
+    for c in res['new_sources']:
+        if c['class'] in ('new', 'uncatalogued', 'known_transient'):
+            ring(c['x'], c['y'], (255, 140, 20), 'new?' if c['class'] == 'new' else c['class'][:12])
+    for v in res['brightness_changes']:
+        ring(v['x'], v['y'], (255, 220, 0), f"{v['delta_mag']:+.1f}")
+    for m in res['movers']:
+        ring(m['x'], m['y'], (80, 220, 120), m.get('identified') or f"mover {m['track']}")
+    return np.asarray(im)
+
+
+def markers_for(res: Dict[str, Any], movers: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The findings as viewer markers: {'x', 'y' (real-picture px), 'kind', 'label' (a few
+    words, drawn beside the ring), 'detail' (the tooltip), optional 'track' [(x, y), ...]}.
+
+    Kinds: ``new`` (no catalogue lists it, the survey image does not show it), ``uncatalogued``,
+    ``known_transient``, ``brighter``/``fainter`` (against Gaia), ``mover`` (a track through the
+    frames, identified or not) and ``asteroid`` (a known object SkyBoT puts in the field that no
+    track matched: where it should be, and why it was not seen)."""
+    out: List[Dict[str, Any]] = []
+
+    def pos(ra, dec):
+        return f"RA {ra:.5f}  Dec {dec:+.5f}"
+    for c in res['new_sources']:
+        if c['class'] not in ('new', 'uncatalogued', 'known_transient'):
+            continue
+        label = {'new': 'new source?', 'uncatalogued': 'uncatalogued',
+                 'known_transient': 'known transient'}[c['class']]
+        mag = f"about G {c['mag']:.1f}, " if np.isfinite(c.get('mag', np.nan)) else ''
+        out.append({'x': c['x'], 'y': c['y'], 'kind': c['class'], 'label': label,
+                    'detail': f"{label}: {mag}SNR {c['snr']:.0f}\n{c['note']}\n{pos(c['ra'], c['dec'])}"})
+    for v in res['brightness_changes']:
+        name = v.get('vsx') or f"Gaia DR3 {v['source_id']}"
+        out.append({'x': v['x'], 'y': v['y'], 'kind': v['direction'],
+                    'label': f"{v['delta_mag']:+.1f} mag",
+                    'detail': f"{v['direction']} than Gaia: G {v['gaia_g']:.2f} -> {v['measured_g']:.2f} "
+                              f"({v['significance']:.0f} sigma)\n{name}\n{pos(v['ra'], v['dec'])}"})
+    for m in movers:
+        obs = m.get('observations') or []
+        name = m.get('identified') or f"unidentified mover #{m['track']}"
+        mk = {'x': m['x'], 'y': m['y'], 'kind': 'mover', 'label': name,
+              'detail': f"{name}: moving {m['speed_arcsec_min']:.2f}\"/min, seen in {m['n_frames']} "
+                        f"frames\n{pos(m['ra'], m['dec'])} at mid-session"
+                        + ("" if m.get('identified') else "\nnot a known object: check the MPC report")}
+        if len(obs) >= 2:
+            mk['track'] = [(o['x'], o['y']) for o in obs]
+        out.append(mk)
+    for o in res['solar_system']:
+        if o.get('seen') == 'track':
+            continue                                     # drawn with its track
+        v = f" V{o['v_mag']:.1f}" if o.get('v_mag') is not None else ''
+        why = {'in stack': 'a source at its position in the stack',
+               'too faint': 'too faint for this stack', 'not found': 'not found at its position'}
+        short = {'too faint': ' (too faint)', 'not found': ' (not seen)'}.get(o.get('seen'), '')
+        out.append({'x': o['x'], 'y': o['y'], 'kind': 'asteroid', 'label': f"{o['name']}{v}{short}",
+                    'detail': f"known asteroid {o.get('number') or ''} {o['name']}{v} ({o.get('class', '')})"
+                              f"\npredicted position: {why.get(o.get('seen'), o.get('seen', ''))}"})
+    return out
+
+
+def format_summary(res: Dict[str, Any]) -> str:
+    s = res['summary']
+    lines = [f"  Field check: {s['new']} possible new source(s), {s['uncatalogued']} uncatalogued; "
+             f"{s['changes']} brightness change(s) against Gaia; {s['movers']} mover(s) "
+             f"({s['unidentified_movers']} unidentified); {s['known_sso']} known asteroid(s) in the field"]
+    for c in res['new_sources']:
+        if c['class'] in ('new', 'uncatalogued', 'known_transient'):
+            lines.append(f"    {c['class']:<15} RA {c['ra']:.5f} Dec {c['dec']:+.5f}  G~{c['mag']:.1f}  "
+                         f"SNR {c['snr']:.0f}  {c['note']}")
+    for v in res['brightness_changes'][:10]:
+        lines.append(f"    {v['direction']:<15} Gaia DR3 {v['source_id']}  G {v['gaia_g']:.2f} -> "
+                     f"{v['measured_g']:.2f} ({v['significance']:.0f} sigma)"
+                     + (f"  [{v['vsx']}]" if v.get('vsx') else ""))
+    for m in res['movers']:
+        lines.append(f"    mover #{m['track']:<8} {m.get('identified') or 'unidentified'}  "
+                     f"{m['speed_arcsec_min']:.2f}\"/min  RA {m['ra']:.5f} Dec {m['dec']:+.5f}")
+    for n in res['notes']:
+        lines.append(f"    note: {n}")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+_METHOD = ("Stars matched to Gaia DR3 were photometered on the linear stack (aperture, zero point "
+           "and colour term per channel). Blends, stars whose core reaches the stack's clipping ceiling "
+           "and stars on a galaxy or nebula are left out; a star is listed when all three channels move the same "
+           "way by more than max(0.15 mag, 5x the field's scatter combined with its own error). "
+           "New sources are stack detections at SNR >= 10 with no Gaia DR3 counterpart, down to the "
+           "magnitude the Gaia query was complete to, shaped like the field's stars, clear of "
+           "bright-star halos and present in both odd/even half-stacks; each was then looked up in "
+           "Pan-STARRS DR1 and SIMBAD and compared with a survey cutout (CDS hips2fits). Moving "
+           "objects are straight constant-speed tracks through the aligned frames; known objects "
+           "come from IMCCE SkyBoT (geocentric, matched within 15 arcsec).")
+
+
+def run_field_check(linear: np.ndarray, header, args, output_path: str, final: Sequence[Any],
+                    preview: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
+    """Run the field check on the linear (H, W, 3) stack whose WCS is in ``header``."""
+    from src.photometry import _photometer_matched, match_gaia_field
+    from src.photometry_core import _celestial_wcs, _field_centre_and_radius, _pixel_coords
+    img = np.ascontiguousarray(np.asarray(linear, dtype=np.float64))
+    H, W = img.shape[:2]
+    centre = _field_centre_and_radius(header, img.shape)
+    if centre is None:
+        safe_print("  Field check: no WCS (needs a session solve or --plate-solve) -- skipped")
+        return None
+    ra0, dec0, radius, scale = centre
+    wcs = _celestial_wcs(header)
+    notes: List[str] = []
+    times = session_times_utc(final)
+    mid = (min(times) + (max(times) - min(times)) / 2) if times else None
+
+    # -- Gaia photometry of the field (zero point, FWHM, apertures)
+    gm = match_gaia_field(img, header)
+    if gm is None:
+        safe_print("  Field check: could not match the field to Gaia (offline, no stars, or a "
+                   "bad WCS) -- skipped")
+        return None
+    pargs = copy.copy(args)
+    pargs.photometry_color_terms = True
+    phot = _photometer_matched(gm, img, header, pargs, getattr(args, '_session_info', None))
+    if phot is None:
+        safe_print("  Field check: zero-point fit failed -- skipped")
+        return None
+    rows = phot['rows']
+    zp_g = phot['fit'].get('G', {}).get('zp')
+    kx = phot['k']['G'] * phot['X']
+
+    deep = _gaia_deep(ra0, dec0, radius)
+    if deep is None:
+        notes.append("the deep Gaia query failed: no new-source or blend check")
+        gaia_xy = np.zeros((0, 2))
+        gaia_g = np.zeros(0)
+        complete_g = None
+    else:
+        gt, complete_g = deep
+        gp = _pixel_coords(gt, header)
+        gaia_xy = gp if gp is not None else np.zeros((0, 2))
+        gaia_g = np.asarray(gt["phot_g_mean_mag"], float) if gp is not None else np.zeros(0)
+        if len(gt) >= GAIA_DEEP_ROWS:
+            notes.append(f"dense field: Gaia fetched complete to G {complete_g:.1f}; fainter "
+                         "sources were not checked for counterparts")
+
+    # -- brightness changes (blends, flattened cores and stars on extended light left out)
+    from src.photometry_core import aperture_photometry_batch
+    match_xy = np.array([[r['x'], r['y']] for r in rows]) if rows else np.zeros((0, 2))
+    blend = blended_mask(match_xy, np.array([r['gaia_g'] for r in rows]), gaia_xy, gaia_g,
+                         radius_px=gm.ap_radius + gm.fwhm)
+    _f, m_sky, m_sig, m_peak, _a = aperture_photometry_batch(img, gm.x, gm.y, float(gm.ap_radius),
+                                                             gm.r_in, gm.r_out)
+    flat = flattened_cores(np.nanmax(m_peak - m_sky, axis=1))
+    extended = on_extended_light(m_sky[:, 1], m_sig[:, 1])
+    changes, var_stats = find_brightness_changes(rows, blend | flat | extended)
+    var_stats.update(n_blended=int(blend.sum()), n_saturated=int(flat.sum()),
+                     n_on_extended_light=int(extended.sum()))
+
+    # -- known variables (VSX)
+    known_vars = []
+    vsx = _vsx(ra0, dec0, radius)
+    if vsx is None:
+        notes.append("VSX (variable star index) could not be queried")
+    elif len(vsx) and rows:
+        vp = _pixel_coords(vsx, header)
+        if vp is not None:
+            d, idx = _nearest(_kd(vp), match_xy, max(2.0, 3.0 / scale))
+            for i in np.flatnonzero(np.isfinite(d)):
+                j = int(idx[i])
+                row = rows[i]
+                name, vtype = str(vsx["Name"][j]), str(vsx["Type"][j])
+                rng = f"{vsx['max'][j]}-{vsx['min'][j]}"
+                for c in changes:
+                    if c['source_id'] == row['source_id']:
+                        c['vsx'] = f"{name} ({vtype})"
+                if row.get('mag_g') not in ('', None) and not row.get('saturated'):
+                    known_vars.append({'name': name, 'type': vtype, 'range': rng,
+                                       'measured_g': float(row['mag_g']),
+                                       'ra': row['ra_deg'], 'dec': row['dec_deg']})
+
+    # -- detections over the whole stack (new sources, asteroid matches)
+    from src.star_detect import detect_stars_matched_filter
+    luma = img.mean(axis=2)
+    # deep: the default threshold (22) is the registration detector's, ~50 sky sigmas on an
+    # Origin stack; the aperture SNR cut (NEW_MIN_SNR) guards the candidates
+    src = detect_stars_matched_filter(luma, fwhm=float(gm.fwhm), k_confirm=DETECT_K)
+    if src is None or len(src) == 0:
+        det_xy = np.zeros((0, 2))
+        det_snr = det_mag = np.zeros(0)
+        det_shape = np.zeros((0, 2))
+    else:
+        det_xy = np.column_stack([np.asarray(src["xcentroid"], float), np.asarray(src["ycentroid"], float)])
+        det_shape = np.column_stack([np.asarray(src["sharpness"], float), np.asarray(src["roundness1"], float)])
+        flux, _sky, sig, _pk, area = aperture_photometry_batch(img, det_xy[:, 0], det_xy[:, 1],
+                                                               float(gm.ap_radius), gm.r_in, gm.r_out)
+        fg = flux[:, 1]
+        det_snr = fg / np.maximum(sig[:, 1] * np.sqrt(np.maximum(area, 1.0)) * math.sqrt(3.0), 1e-12)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            det_mag = np.where(fg > 0, -2.5 * np.log10(np.where(fg > 0, fg, 1.0)) - kx + (zp_g or 0.0), np.nan)
+    complete_mask = (np.isfinite(det_mag) & (det_mag <= (complete_g - 0.3))
+                     if complete_g is not None and zp_g is not None else np.zeros(len(det_xy), bool))
+    idx, counts = (unmatched_sources(det_xy, det_snr, det_shape, gaia_xy, gaia_g, (H, W), gm.fwhm,
+                                     gm.r_out + 4, complete_mask)
+                   if deep is not None else (np.zeros(0, int), {}))
+    halves = getattr(args, '_halves', None)
+    if halves is not None and len(idx):
+        r0, c0 = getattr(args, '_halves_core', (0, 0))
+        ha, hb = halves[0], halves[1]
+        loc = det_xy[idx] - np.array([c0, r0])
+        inside = ((loc[:, 0] >= gm.r_out + 2) & (loc[:, 0] < ha.shape[1] - gm.r_out - 2)
+                  & (loc[:, 1] >= gm.r_out + 2) & (loc[:, 1] < ha.shape[0] - gm.r_out - 2))
+        both = np.zeros(len(idx), bool)
+        if inside.any():
+            both[inside] = in_both_halves(ha, hb, loc[inside], float(gm.ap_radius), gm.r_in, gm.r_out)
+        idx = idx[both]
+        counts['in_both_halves'] = int(len(idx))
+    elif len(idx):
+        notes.append("no half-stacks in this run: new-source candidates were not checked for "
+                     "cosmic rays and satellite remnants")
+    idx = idx[np.argsort(-det_snr[idx])][:MAX_CANDIDATES] if len(idx) else idx
+
+    survey_fits, survey_jpg, survey_label = survey_for(dec0)
+    new_sources = []
+    half_stamp = 24
+    for i in idx:
+        x, y = float(det_xy[i, 0]), float(det_xy[i, 1])
+        try:
+            ra, dec = (float(v[0]) for v in wcs.all_pix2world(np.array([x]), np.array([y]), 0))
+        except Exception:
+            continue
+        ps1 = _ps1_count(ra, dec)
+        sim = _simbad_near(ra, dec)
+        fov_arcsec = 2 * half_stamp * scale
+        from src.net_query import hips2fits_cutout
+        sfits = hips2fits_cutout(survey_fits, ra, dec, fov_arcsec / 3600.0, 64, fmt='fits')
+        present = survey_shows_source(sfits, core_arcsec=max(2.5, 1.0 * gm.fwhm * scale),
+                                      fov_arcsec=fov_arcsec)
+        cls, note = classify_candidate(False, ps1, sim, present)
+        new_sources.append({
+            'x': x, 'y': y, 'ra': ra, 'dec': dec, 'snr': float(det_snr[i]),
+            'mag': float(det_mag[i]) if np.isfinite(det_mag[i]) else float('nan'),
+            'class': cls, 'note': note,
+            '_stamp_own': _stamp_from_preview(preview, x, y, half_stamp),
+            '_stamp_survey': hips2fits_cutout(survey_jpg, ra, dec, fov_arcsec / 3600.0, 128),
+        })
+
+    # -- movers and known solar-system objects
+    movers = []
+    mv = getattr(args, '_moving_result', None)
+    core = getattr(args, '_halves_core', (0, 0))
+    tracks = mv['result']['tracks'] if mv else []
+    t0 = None
+    if mv and mv.get('t0_utc'):
+        from src.utils import parse_timestamp
+        t0 = parse_timestamp(mv['t0_utc'])
+    tracks_xy = np.array([[t['x0'] + core[1], t['y0'] + core[0]] for t in tracks]) if tracks else np.zeros((0, 2))
+    sso = []
+    limit_mag = stack_depth(det_mag, det_snr)
+    if mid is not None:
+        from src.net_query import skybot_cone_search
+        objs = skybot_cone_search(ra0, dec0, radius, julian_date(mid))
+        if objs is None:
+            notes.append("SkyBoT (known asteroids) could not be queried")
+        else:
+            unmatched_xy = det_xy[np.isinf(_nearest(_kd(gaia_xy), det_xy, max(3.0, gm.fwhm))[0])] \
+                if len(det_xy) else det_xy
+            sso = match_solar_system(objs, wcs, (H, W), tracks_xy, unmatched_xy, scale, limit_mag)
+    else:
+        notes.append("no observation times: no asteroid lookup and no MPC report")
+    for k, t in enumerate(tracks, 1):
+        x, y = float(tracks_xy[k - 1, 0]), float(tracks_xy[k - 1, 1])
+        try:
+            ra, dec = (float(v[0]) for v in wcs.all_pix2world(np.array([x]), np.array([y]), 0))
+        except Exception:
+            continue
+        ident = next((o for o in sso if o.get('track') == k), None)
+        movers.append({
+            'track': k, 'x': x, 'y': y, 'ra': ra, 'dec': dec,
+            'speed_arcsec_min': float(t['speed_px_per_min']) * scale,
+            'rms_px': float(t.get('rms_px', 0.5)), 'n_frames': int(t['n_frames']),
+            'identified': (f"{ident['number']} {ident['name']}".strip() if ident and ident.get('number')
+                           else (ident['name'] if ident else None)),
+            'number': ident.get('number') if ident else None,
+            'designation': ident['name'] if ident and not ident.get('number') else None,
+            'trk_sub': f"OS{(mid or datetime(2000, 1, 1)).strftime('%y%j')[-4:]}{k:02d}",
+            'observations': (track_observations(t, core, wcs, t0) if t0 is not None else []),
+        })
+
+    stem = os.path.splitext(output_path)[0]
+    target = getattr(args, '_inferred_target', None) or str(header.get('OBJECT', '') or '') or None
+    res = {
+        'target': target,
+        'field': {'ra': ra0, 'dec': dec0, 'radius_deg': radius, 'scale_arcsec': scale},
+        'mid_utc': mid.isoformat(timespec='seconds') if mid else None,
+        'survey': survey_label,
+        'brightness_changes': changes, 'brightness_stats': var_stats,
+        'known_variables': known_vars, 'new_sources': new_sources, 'new_source_counts': counts,
+        'movers': [{k: v for k, v in m.items() if k != 'observations'} for m in movers],
+        'solar_system': sso, 'notes': notes, 'method': _METHOD,
+        'gaia_complete_g': complete_g, 'limiting_g': limit_mag,
+    }
+    res['summary'] = {
+        'new': sum(1 for c in new_sources if c['class'] == 'new'),
+        'uncatalogued': sum(1 for c in new_sources if c['class'] == 'uncatalogued'),
+        'changes': len(changes), 'movers': len(movers),
+        'unidentified_movers': sum(1 for m in movers if not m['identified']),
+        'known_sso': len(sso),
+    }
+    paths = []
+    with open(stem + '_field_check.json', 'w', encoding='utf-8') as fh:
+        json.dump(dict(res, new_sources=[{k: v for k, v in c.items() if not k.startswith('_')}
+                                         for c in new_sources]),
+                  fh, indent=2, default=_json_default)
+    paths.append(stem + '_field_check.json')
+    write_html(stem + '_field_check.html', res)
+    paths.append(stem + '_field_check.html')
+    if changes or known_vars:
+        with open(stem + '_field_check_variables.csv', 'w', newline='', encoding='utf-8') as fh:
+            w = csv.writer(fh)
+            w.writerow(['kind', 'id', 'ra_deg', 'dec_deg', 'catalogue_g', 'measured_g', 'delta_mag',
+                        'significance', 'vsx'])
+            for c in changes:
+                w.writerow(['change', c['source_id'], c['ra'], c['dec'], c['gaia_g'], c['measured_g'],
+                            c['delta_mag'], c['significance'], c.get('vsx', '')])
+            for v in known_vars:
+                w.writerow(['known_variable', v['name'], v['ra'], v['dec'], '', round(v['measured_g'], 3),
+                            '', '', f"{v['type']} {v['range']}"])
+        paths.append(stem + '_field_check_variables.csv')
+    obs_movers = [m for m in movers if m['observations']]
+    if obs_movers:
+        for m in obs_movers:
+            m['remark'] = '' if m['identified'] else 'unidentified'
+        write_ades_psv(stem + '_mpc_ades.psv', obs_movers, getattr(args, 'mpc_code', None), scale)
+        paths.append(stem + '_mpc_ades.psv')
+    if preview is not None:
+        marked = _marked_picture(preview, res)
+        if marked is not None:
+            try:
+                from PIL import Image
+
+                from src.io_fits import JPEG_SAVE_KW
+                Image.fromarray(marked).save(stem + '_field_check.jpg', format='JPEG', quality=90,
+                                             **JPEG_SAVE_KW)
+                paths.append(stem + '_field_check.jpg')
+            except Exception as exc:
+                _log.debug("field check picture not written: %s", exc)
+    try:
+        from src.ui_events import get_ui_events
+        ui = get_ui_events()
+        if ui.active:            # the viewer's "Findings" markers over the finished picture
+            s = res['summary']
+            ui.set_field_markers(markers_for(res, movers), (W, H),
+                                 f"{s['new']} possible new source(s), {s['uncatalogued']} uncatalogued, "
+                                 f"{s['changes']} brightness change(s), {s['movers']} moving object(s), "
+                                 f"{s['known_sso']} known asteroid(s) in the field")
+    except Exception as exc:
+        _log.debug("field check markers not handed to the viewer: %s", exc)
+    safe_print(format_summary(res))
+    for p in paths:
+        safe_print(f"    -> {os.path.basename(p)}")
+    return res
+
+
+def _json_default(o):
+    if isinstance(o, (np.integer,)):
+        return int(o)
+    if isinstance(o, (np.floating,)):
+        return float(o)
+    if isinstance(o, (bytes, bytearray)):
+        return None
+    if isinstance(o, datetime):
+        return o.isoformat()
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    return str(o)

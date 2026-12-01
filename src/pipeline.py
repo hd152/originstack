@@ -843,6 +843,15 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
     psf_estimate = None
     ckpt_state: Optional[Dict] = None
     _sigma_out: dict = {}  # populated by run_stacking_phase when --uncertainty-map
+    # --detail-check / --field-check: Phase 3 keeps the odd/even half-stacks and the mover
+    # tracks for them (args._halves, args._moving_result); a stale pair from an earlier
+    # target of the same run must not be read.
+    args._halves = None
+    args._halves_core = (0, 0)
+    args._moving_result = None
+    args._want_halves = bool(getattr(args, 'detail_check', False)
+                             or getattr(args, 'field_check', False))
+    args._want_movers = bool(getattr(args, 'field_check', False))
     # applies; defined unconditionally since Phase 3 (where it's normally set)
     # is skipped entirely on a >=phase-3 checkpoint resume below.
     # Settings/input fingerprint: taken before --auto or Phase 1 change args
@@ -1327,8 +1336,11 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                                         (top, bottom, left, right), output_path, stats)
                 phase3_timings['full_field'] = time.perf_counter() - _t_full_field
                 if _ff is not None:
+                    _core_tl = (top, left)
                     stacked, (top, bottom, left, right) = _ff
                     fits_stacked = stacked.copy()
+                    # the half-stacks cover the common crop, now inside the extended field
+                    args._halves_core = (_core_tl[0] - top, _core_tl[1] - left)
 
             stats.stacking_time = time.time() - phase_start
             _print_stacking_breakdown(phase3_timings, stats.stacking_time)
@@ -1526,6 +1538,9 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         if _cut is not None and getattr(args, '_stack_wcs', None):
             shift_crpix(args._stack_wcs, *_cut)
         fits_stacked = stacked.copy()
+        if getattr(args, '_halves', None) is not None:
+            # the merged stack holds other nights the half-stacks do not
+            args._halves = None
         safe_print(f"  ✓ Merge: {merge_info['total_frames']} total frames "
                    f"({format_time(time.time() - _t_merge)})")
         # The preview depth rule capped preview_black_sigma using tonight's
@@ -1562,6 +1577,9 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
     _defer_phase4 = bool(getattr(args, '_defer_phase4', False))
     _unc_input = (stacked.copy() if getattr(args, 'uncertainty_propagate', False)
                   and not _defer_phase4 else None)
+    # --detail-check re-runs Phase 4 on the half-stacks, matched to this exact input
+    _dc_input = (stacked.copy() if getattr(args, 'detail_check', False)
+                 and not _defer_phase4 else None)
 
     if _defer_phase4:
         safe_print("\n  Phase 4 deferred: this session's stack is combined with the others "
@@ -1635,6 +1653,26 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         except Exception as e:
             safe_print(f"  WARNING: uncertainty propagation failed: {e}")
             _snr_map = None
+
+    if _dc_input is not None:
+        safe_print("\n  Real-detail check: Phase 4 on the odd and even half-stacks...")
+        _dc_start = time.time()
+        try:
+            if getattr(args, 'comet_mode', False):
+                safe_print("  Real-detail check: not with comet mode (the picture blends two "
+                           "stacks the halves do not follow) -- skipped")
+            else:
+                from src.detail_check import run_detail_check
+                if run_detail_check(stacked, _dc_input, args, final, stats,
+                                    postprocess_stack, output_path) is not None:
+                    safe_print(f"  Real-detail check ({format_time(time.time() - _dc_start)})")
+        except RunCancelled:
+            raise
+        except Exception as e:
+            # a diagnostic: a failure must never cost the stack
+            safe_print(f"  WARNING: real-detail check failed: {e}")
+            _log.debug("real-detail check failed", exc_info=True)
+        del _dc_input
 
     # HDR multi-exposure blend (applied to post-processed stack)
     if getattr(args, 'hdr_combine', None):
@@ -1879,6 +1917,33 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 safe_print(f"  WARNING: photometry failed: {e}")
         else:
             safe_print("\n  Photometry: no WCS available (needs --plate-solve or a "
+                       "session solve) -- skipping")
+
+    if getattr(args, 'field_check', False):
+        if _wcs_available:
+            safe_print("\n  Field check (Gaia, VSX, Pan-STARRS, SkyBoT)...")
+            _fc_start = time.time()
+            try:
+                from src.field_check import run_field_check
+                from src.io_fits import preview_stretch_kw as _fc_kw
+                from src.io_fits import render_preview_uint8 as _fc_render
+                _lin = np.transpose(np.asarray(hdu.data, dtype=np.float64), (1, 2, 0))
+                try:
+                    _fc_prev = _fc_render(stacked, **_fc_kw(args))
+                except Exception as _pe:
+                    _log.debug("field check: no preview (%s)", _pe)
+                    _fc_prev = None
+                if run_field_check(_lin, hdu.header, args, output_path, final,
+                                   preview=_fc_prev) is not None:
+                    safe_print(f"  Field check ({format_time(time.time() - _fc_start)})")
+            except RunCancelled:
+                raise
+            except Exception as e:
+                # a diagnostic: a failure must never cost the stack
+                safe_print(f"  WARNING: field check failed: {e}")
+                _log.debug("field check failed", exc_info=True)
+        else:
+            safe_print("\n  Field check: no WCS available (needs --plate-solve or a "
                        "session solve) -- skipping")
 
     # TIFF export

@@ -6,6 +6,20 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- **Real-detail check** (`--detail-check`, a checkbox on the Setup page): the odd and even frames
+  are stacked and run through the same Phase 4 processing, and the two results are compared at
+  three detail scales. Detail the halves do not reproduce is outlined in orange in the desktop
+  viewer (**Real detail**, key D; **Confirmed too** adds reproduced detail in blue) and in
+  `<stem>_detail_check.jpg`, with a map (`.fits`) and per-scale numbers (`.json`). Adds about two
+  minutes; skipped with comet mode, drizzle, `--merge` and a checkpoint resume.
+- **Field check** (`--field-check`, a checkbox on the Setup page; needs the network): stars brighter
+  or fainter than Gaia (blends, saturated stars and stars on a galaxy or nebula left out; names
+  from VSX), sources Gaia does not list (checked against Pan-STARRS, SIMBAD and a survey cutout),
+  known asteroids from SkyBoT matched to the stack's moving objects, and a draft MPC ADES report
+  (`--mpc-code`). Shown as marks in the desktop viewer (**Findings**, key M) and written as
+  `<stem>_field_check.html/.json/.jpg`. A mark is where to look, not a confirmed discovery.
+
 ## [2.25.0] - 2026-11-24
 
 ### Changed

@@ -1862,3 +1862,164 @@ def test_merge_previous_stacks_one_click(qapp, tmp_path, monkeypatch):
     form._refresh_merge_box()
     assert not form.merge_box.isHidden()
     assert '40' in form.merge_box.text()
+
+
+# ── real-detail layer (--detail-check) ────────────────────────────────
+
+
+def _support_map(w=64, h=48):
+    sup = np.full((h, w), np.nan, np.float32)
+    sup[:, :20] = 0.9                                    # reproduced on the left
+    sup[:, 44:] = 0.05                                   # not reproduced on the right
+    return sup
+
+
+class TestRealDetailLayer:
+    def _pane(self):
+        from src.detail_check import overlay_rgba
+        from src.qt_app.viewer import PreviewPane
+        p = PreviewPane()
+        p.resize(300, 200)
+        p.show()
+        p.load_slot(_jpeg((90, 90, 90)), 'final', 'final')
+        p.set_detail_overlay(overlay_rgba(_support_map()), (64, 48), 'Reproduced: fine 80%',
+                             rgba_all=overlay_rgba(_support_map(), confirmed=True))
+        return p
+
+    @staticmethod
+    def _row_colours(p, xs, y=24):
+        from PySide6.QtCore import QPointF
+        img = p.view.viewport().grab().toImage()
+        return [img.pixelColor(p.view.mapFromScene(QPointF(x, y))) for x in xs]
+
+    def test_orange_outlines_by_default_blue_with_confirmed_too(self, qapp):
+        p = self._pane()
+        assert not p.detail_box.isHidden() and not p.view.overlay_shown()
+        assert p.detail_all_box.isHidden()
+        p.detail_box.setChecked(True)
+        assert p.view.overlay_shown() and p.detail_legend.isVisible()
+        assert 'fine 80%' in p.detail_legend.text() and not p.detail_all_box.isHidden()
+        orange = max(c.red() - c.blue() for c in self._row_colours(p, range(40, 64)))
+        blue = max(c.blue() - c.red() for c in self._row_colours(p, range(0, 24)))
+        assert orange > 60 and blue < 15                  # unconfirmed outlined, confirmed left alone
+        p.detail_all_box.setChecked(True)
+        assert max(c.blue() - c.red() for c in self._row_colours(p, range(0, 24))) > 60
+        assert 'Blue outlines' in p.detail_legend.text()
+        p.detail_box.setChecked(False)
+        assert max(abs(c.red() - c.blue()) for c in self._row_colours(p, range(0, 64))) < 15
+
+    def test_map_follows_a_reduced_copy_and_hides_over_another_picture(self, qapp):
+        p = self._pane()
+        p.detail_box.setChecked(True)
+        # the same picture as a smaller JPEG standing for the real 64x48 image: still shown
+        p.load_slot(_jpeg((90, 90, 90), (32, 24)), 'final', 'final', logical_size=(64, 48))
+        assert p.view.overlay_shown()
+        # a milestone of another size: the map does not belong there
+        p.load_slot(_jpeg((90, 90, 90), (80, 80)), 'quick-look', 'quick look')
+        assert not p.view.overlay_shown() and 'view list' in p.detail_legend.text()
+
+    def test_read_out_and_removal(self, qapp):
+        p = self._pane()
+        sup = _support_map()
+        p.detail_sampler = lambda x, y: (None if not np.isfinite(sup[y, x]) else float(sup[y, x]))
+        p.inspect_box.setChecked(True)
+        p.detail_box.setChecked(True)
+        p._on_pixel(5, 5, (1, 2, 3))
+        assert '90% reproduced' in p.pixel_label.text()
+        p._on_pixel(30, 5, (1, 2, 3))
+        assert 'none above the noise' in p.pixel_label.text()
+        p.set_detail_overlay(None)
+        assert p.detail_box.isHidden() and not p.view.overlay_shown()
+
+    def test_window_picks_up_the_map_from_the_run(self, win):
+        win.ui.attach()
+        win.preview.load_slot(_jpeg((90, 90, 90)), 'final', 'final')
+        win.ui.set_detail_overlay(_support_map(), 'Reproduced: fine 80%')
+        win._refresh()
+        assert not win.preview.detail_box.isHidden()
+        assert win.ui.detail_at(5, 5) == pytest.approx(0.9) and win.ui.detail_at(30, 5) is None
+        win.ui.clear_detail_overlay()
+        win._refresh()
+        assert win.preview.detail_box.isHidden()
+
+
+# ── field-check findings (--field-check) ──────────────────────────────
+
+
+_MARKERS = [
+    {'x': 10, 'y': 12, 'kind': 'new', 'label': 'new source?', 'detail': 'new source?: SNR 14'},
+    {'x': 40, 'y': 30, 'kind': 'fainter', 'label': '+0.7 mag', 'detail': 'fainter than Gaia'},
+    {'x': 30, 'y': 20, 'kind': 'mover', 'label': '(821) Fanny', 'detail': 'moving',
+     'track': [(25, 18), (30, 20), (35, 22)]},
+]
+
+
+class TestFindingsMarkers:
+    def _pane(self):
+        from src.qt_app.viewer import PreviewPane
+        p = PreviewPane()
+        p.resize(300, 200)
+        p.show()
+        p.load_slot(_jpeg((40, 40, 40)), 'final', 'final')
+        p.set_findings(_MARKERS, (64, 48), '1 possible new source(s)')
+        return p
+
+    def test_box_marks_and_legend(self, qapp):
+        p = self._pane()
+        assert not p.findings_box.isHidden() and not p.view.markers_shown()
+        p._toggle_findings_key()
+        assert p.findings_box.isChecked() and p.view.markers_shown()
+        legend = p.findings_legend.text()
+        assert 'possible new source' in legend and 'moving object' in legend
+        assert 'known asteroid' not in legend                # only kinds that are present
+        items = p.view.marker_items()
+        assert len(items) == 4                               # 3 rings + 1 track line
+        assert any(it.toolTip() == 'new source?: SNR 14' for it in items)
+        from PySide6.QtCore import QPointF
+        img = p.view.viewport().grab().toImage()
+        ring_px = p.view.mapFromScene(QPointF(10.5, 12.5))
+        r = 15 - 1                                           # on the new-source ring (radius 15 screen px)
+        reds = [img.pixelColor(ring_px.x() + dx, ring_px.y() + dy)
+                for dx, dy in ((r, 0), (-r, 0), (0, r), (0, -r))]
+        assert any(c.red() > 200 and c.green() < 120 for c in reds)
+        p.findings_box.setChecked(False)
+        assert not p.view.markers_shown() and not p.findings_legend.isVisible()
+
+    def test_marks_keep_their_screen_size_and_follow_the_zoom(self, qapp):
+        p = self._pane()
+        p.findings_box.setChecked(True)
+        ring = next(it for it in p.view.marker_items() if it.toolTip() == 'new source?: SNR 14')
+        def on_screen():
+            return ring.deviceTransform(p.view.viewportTransform()).mapRect(ring.boundingRect())
+        fit = on_screen()
+        p.view._zoom_by(3.0)
+        zoom = on_screen()
+        assert zoom.width() == pytest.approx(fit.width(), abs=1)      # constant on screen ...
+        centre = p.view.mapFromScene(QPointF_(10.5, 12.5))
+        assert zoom.center().x() == pytest.approx(centre.x(), abs=1.5)  # ... on its position
+        assert zoom.center().y() == pytest.approx(centre.y(), abs=1.5)
+
+    def test_hidden_over_another_picture_and_removed(self, qapp):
+        p = self._pane()
+        p.findings_box.setChecked(True)
+        p.load_slot(_jpeg((40, 40, 40), (80, 80)), 'quick-look', 'quick look')
+        assert not p.view.markers_shown() and 'view list' in p.findings_legend.text()
+        p.load_slot(_jpeg((40, 40, 40), (32, 24)), 'final', 'final', logical_size=(64, 48))
+        assert p.view.markers_shown()
+        p.set_findings(None)
+        assert p.findings_box.isHidden() and not p.view.marker_items()
+
+    def test_window_picks_up_the_findings(self, win):
+        win.ui.attach()
+        win.preview.load_slot(_jpeg((40, 40, 40)), 'final', 'final')
+        win.ui.set_field_markers(_MARKERS, (64, 48), 'caption')
+        win._refresh()
+        assert not win.preview.findings_box.isHidden() and len(win.preview.view.marker_items()) == 4
+        win.ui.run_started()
+        win._refresh()
+        assert win.preview.findings_box.isHidden()
+
+
+def QPointF_(x, y):
+    from PySide6.QtCore import QPointF
+    return QPointF(x, y)

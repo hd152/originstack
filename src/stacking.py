@@ -2265,9 +2265,22 @@ def run_stacking_phase(
             finally:
                 _phase_timings['proper_coadd'] = time.perf_counter() - _t_pc_perf
 
-        # --noise-validate: odd/even half-stacks while the aligned frames are
-        # still on disk (see src/noise_validation.py).
-        if getattr(args, 'noise_validate', False) and n_final >= 6:
+        # Odd/even half-stacks, read while the aligned frames are still on disk: for
+        # --noise-validate and for the real-detail / field checks (args._want_halves, set by
+        # the pipeline; src/detail_check.py, src/field_check.py). Never changes the stack.
+        _halves = None
+        if ((getattr(args, 'noise_validate', False) or getattr(args, '_want_halves', False))
+                and n_final >= 6):
+            try:
+                from src.noise_validation import half_means
+                _halves = half_means(mem_aligned)
+                if getattr(args, '_want_halves', False):
+                    args._halves = _halves
+            except RunCancelled:
+                raise
+            except Exception as _hme:
+                safe_print(f"  WARNING: odd/even half-stacks failed: {_hme}")
+        if getattr(args, 'noise_validate', False) and _halves is not None:
             _t_noise_validation = time.perf_counter()
             try:
                 from astropy.io import fits as _nfits
@@ -2275,7 +2288,7 @@ def run_stacking_phase(
                 from src.noise_validation import format_summary, validate_noise
                 _fn = [float(f.metrics.get('noise', 0) or 0) for f in final if f.metrics]
                 _fn = [x for x in _fn if x > 0]
-                _nv = validate_noise(mem_aligned,
+                _nv = validate_noise(None, halves=_halves,
                                      frame_noise=float(np.median(_fn)) if _fn else None)
                 safe_print(format_summary(_nv))
                 _nbase = getattr(args, 'output', None)
@@ -2302,7 +2315,8 @@ def run_stacking_phase(
         # --moving-objects: link per-frame residuals into tracks while the aligned
         # frames are still on disk (see src/moving_objects.py).
         if (getattr(args, 'moving_objects', False)
-                or getattr(args, 'moving_objects_stack', False)) and n_final >= 8:
+                or getattr(args, 'moving_objects_stack', False)
+                or getattr(args, '_want_movers', False)) and n_final >= 8:
             _t_moving_objects = time.perf_counter()
             try:
                 from src import moving_objects as _mo
@@ -2315,6 +2329,9 @@ def run_stacking_phase(
                     fwhm=float(np.median(_fw)) if _fw else 4.0,
                     threshold=float(getattr(args, 'moving_objects_threshold', 5.0)))
                 safe_print(_mo.format_summary(_res))
+                # the field check reports the tracks with sky positions and times
+                args._moving_result = {'result': _res, 'times_min': _times,
+                                       't0_utc': _mo.frame_time0_utc(final)}
                 _mbase = _mo.output_base(getattr(args, 'output', None))
                 if _mbase and _res['tracks']:
                     for _p in _mo.write_outputs(

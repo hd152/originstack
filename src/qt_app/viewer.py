@@ -6,11 +6,27 @@ from typing import Optional
 
 import numpy as np
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPen, QPixmap, QPolygonF, QShortcut
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QImage,
+    QKeySequence,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QPolygonF,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QCheckBox,
+    QGraphicsEllipseItem,
+    QGraphicsItem,
+    QGraphicsPathItem,
     QGraphicsPixmapItem,
     QGraphicsScene,
+    QGraphicsSimpleTextItem,
     QGraphicsView,
     QHBoxLayout,
     QLabel,
@@ -19,12 +35,23 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.i18n import _
+from src.i18n import N_, _
 from src.qt_app import theme
 from src.qt_app.widgets import qimage_from_bytes, set_role
 
 _MINIMAP_W = 150
 _WIPE_GRAB = 8
+
+# --field-check findings: kind -> (colour, dashed ring, ring radius in screen px, legend text)
+MARKER_STYLES = {
+    'new': ((255, 70, 70), False, 15, N_('possible new source')),
+    'uncatalogued': ((255, 190, 40), False, 12, N_('in no catalogue')),
+    'known_transient': ((255, 120, 200), False, 12, N_('known transient')),
+    'brighter': ((60, 220, 255), False, 11, N_('brighter than Gaia')),
+    'fainter': ((190, 140, 255), False, 11, N_('fainter than Gaia')),
+    'mover': ((80, 230, 120), False, 13, N_('moving object')),
+    'asteroid': ((80, 230, 120), True, 10, N_('known asteroid (predicted)')),
+}
 
 
 def image_to_array(img: QImage) -> np.ndarray:
@@ -59,6 +86,12 @@ class ImageView(QGraphicsView):
         self._scene = QGraphicsScene(self)
         self.setScene(self._scene)
         self._item: Optional[QGraphicsPixmapItem] = None
+        self._overlay: Optional[QGraphicsPixmapItem] = None   # a transparent layer over the picture
+        self._overlay_size = (0, 0)      # the real image size the layer was made for
+        self._overlay_wanted = False
+        self._markers: list = []         # field-check findings (scene items)
+        self._markers_size = (0, 0)
+        self._markers_wanted = False
         self._pix_b: Optional[QPixmap] = None
         self._qimg: Optional[QImage] = None
         self._logical = (0, 0)           # the real image's size; the scene is measured in its pixels
@@ -118,6 +151,8 @@ class ImageView(QGraphicsView):
         self._item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
         self._item.setScale(logical[0] / max(1, pm.width()))
         self._scene.setSceneRect(QRectF(0, 0, logical[0], logical[1]))
+        self._place_overlay()
+        self._place_markers()
         if refit:
             self.fit()
         else:
@@ -133,6 +168,105 @@ class ImageView(QGraphicsView):
         if self.needs_detail():
             self.detail_wanted.emit()
 
+    def set_overlay(self, img: Optional[QImage], size=None) -> None:
+        """A transparent picture (RGBA) laid over the image, made for a real image of ``size``
+        (w, h) pixels and stretched over it in scene (real-pixel) coordinates, so it follows the
+        zoom, the pan and a swap to the full-size copy. Hidden over an image of another size.
+        ``None`` removes it."""
+        if self._overlay is not None:
+            self._scene.removeItem(self._overlay)
+            self._overlay = None
+        if img is None:
+            self.viewport().update()
+            return
+        pm = QPixmap.fromImage(img)
+        self._overlay = self._scene.addPixmap(pm)
+        self._overlay.setZValue(1)
+        self._overlay.setTransformationMode(Qt.TransformationMode.FastTransformation)
+        self._overlay_size = tuple(size) if size else (pm.width(), pm.height())
+        self._overlay.setScale(self._overlay_size[0] / max(1, pm.width()))
+        self._place_overlay()
+
+    def set_overlay_visible(self, on: bool) -> None:
+        self._overlay_wanted = bool(on)
+        self._place_overlay()
+
+    def overlay_shown(self) -> bool:
+        return self._overlay is not None and self._overlay.isVisible()
+
+    def _place_overlay(self) -> None:
+        if self._overlay is None:
+            return
+        fits = self._item is not None and tuple(self._logical) == tuple(self._overlay_size)
+        self._overlay.setVisible(self._overlay_wanted and fits)
+        self.viewport().update()
+
+    def set_markers(self, markers: Optional[list], size=None) -> None:
+        """Rings and labels at the field check's findings (``field_check.markers_for``), placed in
+        real-pixel scene coordinates for an image of ``size`` but drawn at a constant size on
+        screen, with the details as a tooltip; a mover's track is drawn along the picture.
+        Hidden over an image of another size. ``None`` removes them."""
+        for it in self._markers:
+            if it.scene() is self._scene:
+                self._scene.removeItem(it)
+        self._markers = []
+        if not markers:
+            self.viewport().update()
+            return
+        self._markers_size = tuple(size) if size else self._logical
+        font = QFont()
+        font.setBold(True)
+        for m in markers:
+            col, dashed, r, _legend = MARKER_STYLES.get(m.get('kind'), MARKER_STYLES['uncatalogued'])
+            qc = QColor(*col)
+            tip = m.get('detail') or m.get('label') or ''
+            if m.get('track'):
+                path = QPainterPath(QPointF(m['track'][0][0] + 0.5, m['track'][0][1] + 0.5))
+                for x, y in m['track'][1:]:
+                    path.lineTo(QPointF(x + 0.5, y + 0.5))
+                line = QGraphicsPathItem(path)
+                pen = QPen(qc, 2, Qt.PenStyle.DashLine)
+                pen.setCosmetic(True)
+                line.setPen(pen)
+                line.setZValue(2)
+                line.setToolTip(tip)
+                self._scene.addItem(line)
+                self._markers.append(line)
+            ring = QGraphicsEllipseItem(-r, -r, 2 * r, 2 * r)
+            ring.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
+            ring.setPos(float(m['x']) + 0.5, float(m['y']) + 0.5)
+            pen = QPen(qc, 2, Qt.PenStyle.DashLine if dashed else Qt.PenStyle.SolidLine)
+            ring.setPen(pen)
+            ring.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+            ring.setZValue(3)
+            ring.setToolTip(tip)
+            label = QGraphicsSimpleTextItem(m.get('label') or '', ring)
+            label.setFont(font)
+            label.setBrush(QBrush(qc))
+            label.setPos(r + 3, -r - 4)
+            label.setToolTip(tip)
+            self._scene.addItem(ring)
+            self._markers.append(ring)
+        self._place_markers()
+
+    def set_markers_visible(self, on: bool) -> None:
+        self._markers_wanted = bool(on)
+        self._place_markers()
+
+    def markers_shown(self) -> bool:
+        return bool(self._markers) and self._markers[0].isVisible()
+
+    def marker_items(self) -> list:
+        return list(self._markers)
+
+    def _place_markers(self) -> None:
+        if not self._markers:
+            return
+        fits = self._item is not None and tuple(self._logical) == tuple(self._markers_size)
+        for it in self._markers:
+            it.setVisible(self._markers_wanted and fits)
+        self.viewport().update()
+
     def set_compare_image(self, img: Optional[QImage]) -> None:
         self._pix_b = None if img is None else QPixmap.fromImage(img)
         self.viewport().update()
@@ -140,6 +274,8 @@ class ImageView(QGraphicsView):
     def clear(self) -> None:
         self._scene.clear()
         self._item = None
+        self._overlay = None
+        self._markers = []
         self._pix_b = None
         self._qimg = self._thumb = None
         self._logical = (0, 0)
@@ -408,6 +544,7 @@ class PreviewPane(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.linear_sampler = None      # (x, y) -> {'rgb', 'sigma'} of the linear data, or None
+        self.detail_sampler = None      # (x, y) -> real-detail support 0-1, or None
         self.current_slug = ''
         self.compare_slug = ''
         self._source_bytes: Optional[bytes] = None
@@ -426,11 +563,31 @@ class PreviewPane(QWidget):
         self.inspect_box.toggled.connect(self._toggle_inspect)
         self.hist_box = QCheckBox(_('Histogram'))
         self.hist_box.toggled.connect(self._toggle_histogram)
+        self.detail_box = QCheckBox(_('Real detail'))
+        self.detail_box.setToolTip(_('Outline the detail your data does not confirm: where the odd '
+                                     'and the even frames, each processed the same way, disagree, '
+                                     'so the processing probably made it out of noise (D)'))
+        self.detail_box.toggled.connect(self._toggle_detail)
+        self.detail_box.hide()
+        self.detail_all_box = QCheckBox(_('Confirmed too'))
+        self.detail_all_box.setToolTip(_('Also outline, in blue, the detail both halves confirm'))
+        self.detail_all_box.toggled.connect(lambda _on: (self._show_detail_layer(),
+                                                         self._toggle_detail(self.detail_box.isChecked())))
+        self.detail_all_box.hide()
+        self.findings_box = QCheckBox(_('Findings'))
+        self.findings_box.setToolTip(_('Mark what the field check found: possible new sources, '
+                                       'stars brighter or fainter than the catalogue, moving objects '
+                                       'and known asteroids. Point at a mark for details (M)'))
+        self.findings_box.toggled.connect(self._toggle_findings)
+        self.findings_box.hide()
         tools.addWidget(fit)
         tools.addWidget(one)
         tools.addWidget(self.zoom_label)
         self.pixel_label = set_role(QLabel(''), 'mono')
         tools.addWidget(self.pixel_label, 1)
+        tools.addWidget(self.findings_box)
+        tools.addWidget(self.detail_box)
+        tools.addWidget(self.detail_all_box)
         tools.addWidget(self.inspect_box)
         tools.addWidget(self.hist_box)
         lay.addLayout(tools)
@@ -447,7 +604,23 @@ class PreviewPane(QWidget):
         lay.addWidget(self.hist)
         self.caption_label = set_role(QLabel(_('Waiting for the first stack…')), 'dim')
         lay.addWidget(self.caption_label)
+        self.detail_legend = set_role(QLabel(''), 'dim')
+        self.detail_legend.setWordWrap(True)
+        self.detail_legend.hide()
+        lay.addWidget(self.detail_legend)
+        self.findings_legend = set_role(QLabel(''), 'dim')
+        self.findings_legend.setWordWrap(True)
+        self.findings_legend.setTextFormat(Qt.TextFormat.RichText)
+        self.findings_legend.hide()
+        lay.addWidget(self.findings_legend)
+        self._findings_caption = ''
+        self._findings_kinds: list = []
+        self._detail_caption = ''
         QShortcut(QKeySequence('I'), self, activated=lambda: self.inspect_box.toggle(),
+                  context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        QShortcut(QKeySequence('D'), self, activated=self._toggle_detail_key,
+                  context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        QShortcut(QKeySequence('M'), self, activated=self._toggle_findings_key,
                   context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
 
     # ── same surface as the tk PreviewCanvas ────────────────────────────
@@ -487,6 +660,10 @@ class PreviewPane(QWidget):
         self.view.set_image(img, logical_size)
         self.set_caption(caption)
         self._update_histogram()
+        if self.detail_box.isChecked():
+            self._toggle_detail(True)            # the layer fits only the finished picture
+        if self.findings_box.isChecked():
+            self._toggle_findings(True)
 
     def load_array(self, rgb8: np.ndarray, size) -> None:
         """Swap in a larger copy (uint8 h x w x 3) of the picture shown, of a ``size`` image;
@@ -510,6 +687,8 @@ class PreviewPane(QWidget):
         self.view.set_compare_image(qimage_from_bytes(jpeg_bytes) if jpeg_bytes else None)
 
     def clear(self) -> None:
+        self.set_detail_overlay(None)
+        self.set_findings(None)
         self._img_a = None
         self._source_bytes = None
         self.current_slug = self.compare_slug = ''
@@ -530,6 +709,108 @@ class PreviewPane(QWidget):
     def set_wipe(self, frac: float) -> None:
         self.view.set_wipe(frac)
 
+    # ── real-detail layer ───────────────────────────────────────────────
+
+    @staticmethod
+    def _rgba_image(rgba: np.ndarray) -> QImage:
+        h, w = rgba.shape[:2]
+        arr = np.ascontiguousarray(rgba)
+        return QImage(arr.data, w, h, 4 * w, QImage.Format.Format_RGBA8888).copy()
+
+    def set_detail_overlay(self, rgba: Optional[np.ndarray], size=None, caption: str = '',
+                           rgba_all: Optional[np.ndarray] = None) -> None:
+        """The --detail-check map of the finished picture, made for a real image of ``size``:
+        ``rgba`` outlines the detail the halves do not confirm, ``rgba_all`` the confirmed detail
+        too ("Confirmed too"). None removes it. The boxes that show it appear with it."""
+        if rgba is None:
+            self.view.set_overlay(None)
+            self._detail_imgs = None
+            self.detail_box.setChecked(False)
+            self.detail_box.hide()
+            self.detail_all_box.hide()
+            self.detail_legend.hide()
+            self._detail_caption = ''
+            return
+        self._detail_imgs = (self._rgba_image(rgba),
+                             self._rgba_image(rgba_all) if rgba_all is not None else None)
+        self._detail_size = size
+        self._detail_caption = caption
+        self.detail_box.show()
+        self._show_detail_layer()
+        self._toggle_detail(self.detail_box.isChecked())
+
+    def _show_detail_layer(self) -> None:
+        imgs = getattr(self, '_detail_imgs', None)
+        if not imgs:
+            return
+        both = self.detail_all_box.isChecked() and imgs[1] is not None
+        self.view.set_overlay(imgs[1] if both else imgs[0], self._detail_size)
+        self.view.set_overlay_visible(self.detail_box.isChecked())
+
+    # ── field-check findings ────────────────────────────────────────────
+
+    def set_findings(self, markers: Optional[list], size=None, caption: str = '') -> None:
+        """The field check's findings for the finished picture (``field_check.markers_for``),
+        or None to remove them. The box that shows them appears with them."""
+        if markers is None:
+            self.view.set_markers(None)
+            self.findings_box.setChecked(False)
+            self.findings_box.hide()
+            self.findings_legend.hide()
+            self._findings_caption = ''
+            self._findings_kinds = []
+            return
+        self.view.set_markers(markers, size)
+        self._findings_caption = caption
+        self._findings_kinds = [k for k in MARKER_STYLES if any(m.get('kind') == k for m in markers)]
+        self.findings_box.show()
+        self._toggle_findings(self.findings_box.isChecked())
+
+    def _toggle_findings_key(self) -> None:
+        if not self.findings_box.isHidden():
+            self.findings_box.toggle()
+
+    def _toggle_findings(self, on: bool) -> None:
+        self.view.set_markers_visible(on)
+        if on and self.view.marker_items() and not self.view.markers_shown():
+            text = _('The findings belong to the finished picture: pick it in the view list.')
+        else:
+            import html as _html
+            keys = ' &nbsp; '.join(
+                f'<span style="color:rgb{MARKER_STYLES[k][0]}">&#9711;</span> '
+                f'{_html.escape(_(MARKER_STYLES[k][3]))}' for k in self._findings_kinds)
+            text = _html.escape(self._findings_caption or '')
+            if keys:
+                text = keys + '<br>' + text
+            if not self._findings_kinds:
+                text += '<br>' + _html.escape(_('Nothing to mark.'))
+            text += '<br>' + _html.escape(_('Point at a mark for details. A mark is where to look, '
+                                            'not a confirmed discovery.'))
+        self.findings_legend.setText(text)
+        self.findings_legend.setVisible(on)
+
+    def _toggle_detail_key(self) -> None:
+        if not self.detail_box.isHidden():
+            self.detail_box.toggle()
+
+    def _toggle_detail(self, on: bool) -> None:
+        self.view.set_overlay_visible(on)
+        self.detail_all_box.setVisible(on and getattr(self, '_detail_imgs', None) is not None
+                                       and self._detail_imgs[1] is not None)
+        if on and not self.view.overlay_shown():
+            text = _('The real-detail map belongs to the finished picture: pick it in the view list.')
+        else:
+            text = _('Outlined in orange: detail your data does not confirm. The odd and the even '
+                     'frames, processed the same way, disagree there, so the processing probably '
+                     'shaped it out of noise (or it is too faint to confirm). Nothing outlined: '
+                     'confirmed, or no detail to check.')
+            if self.detail_all_box.isChecked():
+                text += ' ' + _('Blue outlines: detail both halves confirm.')
+            if self._detail_caption:
+                text += '\n' + self._detail_caption
+        self.detail_legend.setText(text)
+        self.detail_legend.setVisible(on)
+
     def _toggle_inspect(self, on: bool) -> None:
         self.view.inspect = on
         if not on:
@@ -544,6 +825,10 @@ class PreviewPane(QWidget):
         if sample:
             r, g, b = sample['rgb']
             text += f'   {_("linear")} {r:.4g} {g:.4g} {b:.4g} ({sample["sigma"]:+.1f}σ)'
+        if self.view.overlay_shown() and self.detail_sampler is not None:
+            sup = self.detail_sampler(x, y)
+            text += '   ' + (_('detail: none above the noise') if sup is None
+                             else _('detail: {pct}% reproduced', pct=round(100 * sup)))
         self.pixel_label.setText(text)
 
     def _toggle_histogram(self, on: bool) -> None:

@@ -1317,7 +1317,7 @@ def _restore_args(args: argparse.Namespace, baseline: dict) -> None:
 
 
 _ONLINE_FEATURES = ('plate_solve', 'annotate', 'photometry', 'photometry_timeseries', 'aavso_report',
-                    'color_calibrate')
+                    'color_calibrate', 'field_check')
 # --plate-solve stays on offline with the built-in solver (cached index tiles only)
 _OFFLINE_OK = {'plate_solve': lambda a: getattr(a, 'plate_solver', 'auto') in ('auto', 'local')}
 
@@ -2507,6 +2507,31 @@ def build_parser() -> argparse.ArgumentParser:
                         '<output>_scorr.fits (significance in sigma) and '
                         '<output>_transients.csv. Diagnostic only -- never alters the '
                         'stack.')
+    g_post.add_argument('--detail-check', dest='detail_check', action='store_true',
+                   help='Find detail in the finished picture that your data does not confirm. '
+                        'The odd and the even frames are also stacked on their own and each '
+                        'half goes through the same post-processing; where the finished picture '
+                        'shows detail the two processed halves disagree on, the processing '
+                        'probably shaped it out of noise (or it is too faint to confirm). Those '
+                        'areas are outlined in orange in <output>_detail_check.jpg and, in the '
+                        'desktop app, over the picture when "Real detail" is ticked ("Confirmed '
+                        'too" adds blue outlines for confirmed detail). Prints the confirmed '
+                        'share at 1-2, 2-4 and 4-8 px and writes <output>_detail_check.fits/.json. '
+                        'Costs two extra post-processing passes. Detail the processing makes '
+                        'the same way from any data (ringing, halos) counts as confirmed.')
+    g_post.add_argument('--field-check', dest='field_check', action='store_true',
+                   help='Look for anything that changed in the field, with no reference image: '
+                        'stars brighter or fainter than Gaia says (named from VSX when known), '
+                        'sources no catalogue lists (checked against Pan-STARRS, SIMBAD and a '
+                        'survey cutout, after dropping artifacts that are not in both odd/even '
+                        'half-stacks), and moving objects matched to known asteroids (SkyBoT), '
+                        'with a draft MPC ADES report of their positions. Writes '
+                        '<output>_field_check.html/.json/.jpg; in the desktop app, tick '
+                        '"Findings" above the picture to mark them on it. Needs a WCS and the network. '
+                        'Candidates are where to look, not confirmed discoveries.')
+    g_post.add_argument('--mpc-code', dest='mpc_code', default=None, metavar='CODE',
+                   help='Your MPC observatory code for the --field-check ADES report '
+                        '(default: the XXX placeholder).')
     g_post.add_argument('--transient-threshold', type=_positive_float, default=5.0, metavar='SIGMA',
                    help='Detection threshold for --transient-detect, in sigma of the '
                         'corrected score image (default: 5.0). The score is calibrated '

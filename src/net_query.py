@@ -349,6 +349,99 @@ def simbad_cone_search(ra_deg: float, dec_deg: float, radius_deg: float = 0.5):
     return tap_query(_SIMBAD_TAP, adql)
 
 
+_SKYBOT_CONE = "https://ssp.imcce.fr/webservices/skybot/api/conesearch.php"
+_HIPS2FITS = "https://alasky.cds.unistra.fr/hips-image-services/hips2fits"
+
+
+def _sexagesimal(text: str, hours: bool) -> float:
+    parts = text.strip().split()
+    if len(parts) == 1:
+        v = float(parts[0])
+        return v * 15.0 if hours else v
+    sign = -1.0 if parts[0].startswith('-') else 1.0
+    d, m, s = (abs(float(parts[0])), float(parts[1]), float(parts[2]) if len(parts) > 2 else 0.0)
+    v = sign * (d + m / 60.0 + s / 3600.0)
+    return v * 15.0 if hours else v
+
+
+def parse_skybot_text(text: str) -> List[Dict[str, Any]]:
+    """Rows of a SkyBoT ``-mime=text`` cone search: name, number, class, ra/dec (deg), V
+    magnitude, position error (arcsec) and motion (arcsec/h) when ``-output=all``/``basic``.
+
+    The answer is a ``#``-commented header naming the ``|``-separated columns (``# Num | Name |
+    RA(h) | DE(deg) | Class | Mv | Err(arcsec) | d(arcsec) | dRA(arcsec/h) | ...``, checked
+    against the live service 2026-12-01) and one object per line; ``# Flag: 0`` means none."""
+    cols: Optional[List[str]] = None
+    rows: List[Dict[str, Any]] = []
+    for line in text.splitlines():
+        if line.startswith('#'):
+            body = line[1:].strip()
+            if '|' in body and 'Name' in body:
+                cols = [c.strip() for c in body.split('|')]
+            continue
+        if not line.strip() or cols is None:
+            continue
+        vals = [v.strip() for v in line.split('|')]
+        rec = dict(zip(cols, vals))
+        try:
+            ra = _sexagesimal(rec['RA(h)'], hours=True)
+            dec = _sexagesimal(rec['DE(deg)'], hours=False)
+        except (KeyError, ValueError, IndexError):
+            continue
+
+        def num(key):
+            try:
+                return float(rec[key])
+            except (KeyError, ValueError):
+                return None
+        number = rec.get('Num', '-')
+        rows.append({
+            'number': None if number in ('', '-') else number,
+            'name': rec.get('Name', ''),
+            'class': rec.get('Class', ''),
+            'ra': ra, 'dec': dec,
+            'v_mag': num('Mv'),
+            'err_arcsec': num('Err(arcsec)'),
+            'dra_arcsec_h': num('dRA(arcsec/h)'),
+            'ddec_arcsec_h': num('dDEC(arcsec/h)'),
+        })
+    return rows
+
+
+def skybot_cone_search(ra_deg: float, dec_deg: float, radius_deg: float, epoch_jd: float,
+                       timeout: float = 60.0) -> Optional[List[Dict[str, Any]]]:
+    """Known solar-system objects inside a cone at an epoch (IMCCE SkyBoT), geocentric
+    positions. Returns a list (empty: none there) or None on failure."""
+    q = urllib.parse.urlencode({
+        '-ep': f"{float(epoch_jd):.6f}", '-ra': f"{float(ra_deg):.6f}",
+        '-dec': f"{float(dec_deg):.6f}", '-rd': f"{float(radius_deg):.5f}",
+        '-mime': 'text', '-output': 'all', '-loc': '500', '-filter': '0',
+        '-objFilter': '111', '-from': 'originstack'})
+    try:
+        return parse_skybot_text(_http_get(f"{_SKYBOT_CONE}?{q}", timeout=timeout)
+                                 .decode('utf-8', 'replace'))
+    except Exception as exc:
+        _log.debug("SkyBoT query failed: %s", exc)
+        return None
+
+
+def hips2fits_cutout(hips: str, ra_deg: float, dec_deg: float, fov_deg: float, size_px: int,
+                     fmt: str = 'jpg', timeout: float = 30.0) -> Optional[bytes]:
+    """A ``size_px`` square survey cutout (CDS hips2fits, TAN projection, north up) as JPEG
+    or FITS bytes, or None. ``hips`` is a HiPS id such as ``CDS/P/PanSTARRS/DR1/g``."""
+    if fmt not in ('jpg', 'png', 'fits'):
+        raise ValueError(f"bad hips2fits format {fmt!r}")
+    q = urllib.parse.urlencode({
+        'hips': hips, 'width': int(size_px), 'height': int(size_px),
+        'fov': f"{float(fov_deg):.6f}", 'projection': 'TAN',
+        'ra': f"{float(ra_deg):.6f}", 'dec': f"{float(dec_deg):.6f}", 'format': fmt})
+    try:
+        return _http_get(f"{_HIPS2FITS}?{q}", timeout=timeout)
+    except Exception as exc:
+        _log.debug("hips2fits cutout failed: %s", exc)
+        return None
+
+
 def simbad_name_lookup(name: str):
     """Resolve a SIMBAD identifier/alias to its (main_id, otype). Returns
     an astropy Table with (main_id, otype) columns, or None."""

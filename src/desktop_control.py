@@ -116,6 +116,11 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'annotate': 'Save a copy of the preview with stars and named objects labelled '
                 '(needs internet).',
     'photometry': 'Measure star brightnesses against Gaia and save a calibrated catalogue (CSV).',
+    'detail_check': 'Afterwards, outline any detail your data does not confirm (likely made '
+                    'from noise): tick "Real detail" over the picture. Adds two '
+                    'post-processing passes.',
+    'field_check': 'Look for anything new or changed in the field: variable stars, possible new '
+                   'sources, asteroids. Writes an HTML report (needs internet).',
     'export': ('Extra file formats to save alongside the FITS: tiff, xisf, png (a lossless '
                'copy of the preview), png16 (the preview in 16 bits, for further editing).'),
     'stretch': 'How the preview JPEG is brightened from the linear stack.',

@@ -412,6 +412,9 @@ class MainWindow(QMainWindow):
         self.preview.hold_original.connect(self.editor.peek)
         self.preview.detail_wanted.connect(self._on_detail_wanted)
         self.preview.linear_sampler = self._sample_linear
+        self.preview.detail_sampler = self.ui.detail_at
+        self._detail_version = -1
+        self._findings_version = -1
         self.preview.wipe_dragged.connect(self.wipe.set_fraction)
         self.preview.set_empty_hint(_('Drop a folder of light frames on the window, or press Ctrl+O.'))
         self.frames_group = QWidget()
@@ -1252,6 +1255,31 @@ class MainWindow(QMainWindow):
 
     # ── poll loop ───────────────────────────────────────────────────────
 
+    def _sync_detail_overlay(self, snap) -> None:
+        """Hand the viewer --detail-check's map when it arrives, changes or is dropped."""
+        ver = snap.get('detail_version', 0)
+        if ver == self._detail_version:
+            return
+        self._detail_version = ver
+        d = self.ui.detail_overlay()
+        if d is None:
+            self.preview.set_detail_overlay(None)
+        else:
+            self.preview.set_detail_overlay(d['rgba'], d['size'], d['caption'],
+                                            rgba_all=d.get('rgba_all'))
+
+    def _sync_findings(self, snap) -> None:
+        """Hand the viewer --field-check's findings when they arrive or are dropped."""
+        ver = snap.get('findings_version', 0)
+        if ver == self._findings_version:
+            return
+        self._findings_version = ver
+        f = self.ui.field_markers()
+        if f is None:
+            self.preview.set_findings(None)
+        else:
+            self.preview.set_findings(f['markers'], f['size'], f['caption'])
+
     def _poll(self) -> None:
         try:
             self._refresh()
@@ -1336,6 +1364,8 @@ class MainWindow(QMainWindow):
             self._graph_rows = [dict(r) for r in graph_rows]
             self.frames_panel.set_rows(self._graph_rows)
         self._sync_review(bool(review.get('waiting')))
+        self._sync_detail_overlay(snap)
+        self._sync_findings(snap)
         self._named_cache = snap['named']
         items = [(n['caption'], n['slug']) for n in self._named_cache]
         self._fill_combo(self.view_combo, items)
