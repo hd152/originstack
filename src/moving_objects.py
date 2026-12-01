@@ -364,5 +364,18 @@ def frame_times_min(final: Sequence[Any]) -> np.ndarray:
     return t - t.min() if len(t) else t
 
 
+def frame_time0_utc(final: Sequence[Any]) -> Optional[str]:
+    """UTC (naive ISO) of ``frame_times_min``'s zero: the earliest frame, its ``TIMEZONE``
+    applied (``utils.obs_time_utc_iso``). None when no frame has a usable DATE-OBS."""
+    from src.utils import obs_time_utc_iso, parse_timestamp
+    best = None
+    for f in final:
+        iso = obs_time_utc_iso(getattr(f, 'header', None) or {})
+        dt = parse_timestamp(iso) if iso else None
+        if dt is not None and (best is None or dt < best):
+            best = dt
+    return best.isoformat() if best is not None else None
+
+
 def output_base(output_path: Optional[str]) -> Optional[str]:
     return os.path.splitext(output_path)[0] if output_path else None

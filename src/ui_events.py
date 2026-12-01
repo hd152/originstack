@@ -21,7 +21,10 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from contextlib import contextmanager
 from typing import Any, Dict, Iterable, Optional
+
+import numpy as np
 
 _log = logging.getLogger("originstack")
 
@@ -103,6 +106,14 @@ class UIEvents:
         self._preview_version = 0
         self._preview_caption = ""
         self._last_preview_time = 0.0
+        # > 0 while a hidden Phase 4 re-run (real-detail check) must not show its pictures
+        self._preview_mute = 0
+        # --detail-check's map for the viewer's "Real detail" layer (set_detail_overlay)
+        self._detail: Optional[dict] = None
+        self._detail_version = 0
+        # --field-check's findings for the viewer's "Findings" markers (set_field_markers)
+        self._findings: Optional[dict] = None
+        self._findings_version = 0
         # named milestone previews: slug -> {caption, ver, jpeg}
         self._named: "OrderedDict[str, dict]" = OrderedDict()
         self._named_version = 0
@@ -277,7 +288,7 @@ class UIEvents:
         throttled so frequent milestones don't spend time on JPEG encodes.
         The preview is registered as a named slot so it can be picked for
         before/after compare."""
-        if not self.active:
+        if not self.active or self._preview_mute:
             return
         now = time.time()
         if now - self._last_preview_time < min_interval:
@@ -296,6 +307,105 @@ class UIEvents:
             self._preview_version += 1
             self._last_preview_time = now
             self._set_named_slot(slug, caption, data)
+
+    @contextmanager
+    def muted_previews(self):
+        """Inside the block, ``preview`` publishes nothing: a hidden re-run of Phase 4 on
+        other data (the real-detail check's half-stacks) would otherwise show its steps."""
+        with self._lock:
+            self._preview_mute += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._preview_mute -= 1
+
+    def publish_image(self, rgb8, slug: str, caption: str, max_dim: int = 1024) -> None:
+        """Publish an already-rendered uint8 HWC picture (an overlay, a report image) as a named
+        slot, unthrottled: it is a result, not a progress milestone."""
+        if not self.active:
+            return
+        try:
+            import io as _io
+
+            from PIL import Image
+
+            from src.io_fits import JPEG_SAVE_KW
+            im = Image.fromarray(rgb8)
+            im.thumbnail((max_dim, max_dim))
+            buf = _io.BytesIO()
+            im.save(buf, format='JPEG', quality=90, **JPEG_SAVE_KW)
+            data = buf.getvalue()
+        except Exception:
+            _log.debug("publish_image: encode failed", exc_info=True)
+            return
+        with self._lock:
+            self._set_named_slot(slug, caption, data)
+
+    def set_detail_overlay(self, support, caption: str, max_dim: int = 2048) -> None:
+        """Keep the real-detail map (``detail_check.assess``'s ``support``, the finished
+        picture's size) for the viewer: a transparent RGBA layer, point-sampled to at most
+        ``max_dim`` px, and the support values at the same pixels for the read-out."""
+        if not self.active:
+            return
+        from src.detail_check import overlay_rgba
+        sup = np.asarray(support, np.float32)
+        h, w = sup.shape
+        step = max(1, int(np.ceil(max(h, w) / float(max_dim))))
+        small = sup[::step, ::step]
+        rgba = overlay_rgba(small, scale=step)                       # unconfirmed detail only
+        rgba_all = overlay_rgba(small, confirmed=True, scale=step)   # and the confirmed
+        with self._lock:
+            self._detail = {'rgba': rgba, 'rgba_all': rgba_all, 'support': small, 'step': step,
+                            'size': (w, h), 'caption': caption}
+            self._detail_version += 1
+            self._bump()
+
+    def set_field_markers(self, markers: list, size, caption: str) -> None:
+        """Keep the field check's findings (``field_check.markers_for``) for the viewer, made for
+        a real picture of ``size`` (w, h) pixels."""
+        if not self.active:
+            return
+        with self._lock:
+            self._findings = {'markers': [dict(m) for m in markers], 'size': tuple(size),
+                              'caption': caption}
+            self._findings_version += 1
+            self._bump()
+
+    def field_markers(self) -> Optional[dict]:
+        """{'markers': [...], 'size': (W, H), 'caption'} or None."""
+        with self._lock:
+            f = self._findings
+            return None if f is None else {'markers': [dict(m) for m in f['markers']],
+                                           'size': f['size'], 'caption': f['caption']}
+
+    def clear_detail_overlay(self) -> None:
+        with self._lock:
+            if self._detail is not None:
+                self._detail = None
+                self._detail_version += 1
+                self._bump()
+
+    def detail_overlay(self) -> Optional[dict]:
+        """{'rgba': (h, w, 4) uint8 (unconfirmed detail), 'rgba_all' (confirmed too), 'size':
+        (W, H) of the real picture, 'caption'} or None."""
+        with self._lock:
+            d = self._detail
+            return None if d is None else {k: d[k] for k in ('rgba', 'rgba_all', 'size', 'caption')}
+
+    def detail_at(self, x: int, y: int) -> Optional[float]:
+        """The real-detail support (0-1) at real-picture pixel (x, y); None where the picture
+        shows no detail above the noise there, or without a map."""
+        with self._lock:
+            d = self._detail
+        if d is None:
+            return None
+        sup, step = d['support'], d['step']
+        j, i = int(x) // step, int(y) // step
+        if not (0 <= i < sup.shape[0] and 0 <= j < sup.shape[1]):
+            return None
+        v = float(sup[i, j])
+        return v if np.isfinite(v) else None
 
     def frame_preview(self, name: str, rgb, args=None,
                       max_dim: int = 512) -> None:
@@ -398,6 +508,8 @@ class UIEvents:
         if getattr(args, 'layered_stretch', False) and getattr(args, 'stretch', 'ghs') == 'ghs':
             from src.star_removal import starless_from_image
             starless = starless_from_image(result)
+        # the real-detail map described the picture before this change
+        self.clear_detail_overlay()
         with self._lock:
             if self._final_src is not fs:
                 raise RuntimeError('a new run started')
@@ -759,6 +871,10 @@ class UIEvents:
             self._frame_thumbs_version += 1
             self._final_src = None
             self._pp_session = None
+            self._detail = None
+            self._detail_version += 1
+            self._findings = None
+            self._findings_version += 1
             self._bump()
 
     def run_finished(self, status: str, error: Optional[str] = None) -> None:
@@ -812,6 +928,9 @@ class UIEvents:
             snap['frames_img'] = [{'id': v['id'], 'name': v['name']}
                                   for v in self._frame_thumbs.values()]
             snap['postprocess'] = self._pp_session is not None
+            snap['detail_version'] = self._detail_version
+            snap['findings_version'] = self._findings_version
+            snap['detail_caption'] = None if self._detail is None else self._detail['caption']
             fs = self._final_src
             snap['restretch'] = (None if fs is None else
                                  {'stretch': fs['kw']['stretch'], 'color': fs['kw']['color'],

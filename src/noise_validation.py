@@ -126,9 +126,11 @@ def split_half_resolution(a: np.ndarray, b: np.ndarray) -> Dict[str, Any]:
     return {'freq': freq, 'frc': frc, 'period': resolution_period(freq, frc), 'snr_at_period': at}
 
 
-def validate_noise(frames: np.ndarray, frame_noise: Optional[float] = None,
-                   block: int = 64) -> Dict[str, Any]:
-    """Run the split-half analysis on an (N, H, W, C) stack of aligned frames.
+def validate_noise(frames: Optional[np.ndarray], frame_noise: Optional[float] = None,
+                   block: int = 64, halves: Optional[Tuple[np.ndarray, np.ndarray, int, int]] = None
+                   ) -> Dict[str, Any]:
+    """Run the split-half analysis on an (N, H, W, C) stack of aligned frames (or on
+    ``halves``, ``half_means``' result, when the caller already has it).
 
     Returns {'sigma': (H,W,C) noise map of the full stack, 'consistency': (H,W),
     'median_sigma': per-channel median noise, 'n': N, and -- when
@@ -143,7 +145,7 @@ def validate_noise(frames: np.ndarray, frame_noise: Optional[float] = None,
     to every frame cancels in A-B and can never raise this number."""
     if not _HAS_SCIPY:
         raise RuntimeError("scipy is required")
-    a, b, na, nb = half_means(frames)
+    a, b, na, nb = halves if halves is not None else half_means(frames)
     sigma = noise_map(a, b, na, nb, block=block)
     cons = consistency_map(a, b)
     med = [float(np.median(sigma[:, :, c])) for c in range(sigma.shape[2])]
