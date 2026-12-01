@@ -6,6 +6,8 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.26.0] - 2026-12-01
+
 ### Added
 - **Real-detail check** (`--detail-check`, a checkbox on the Setup page): the odd and even frames
   are stacked and run through the same Phase 4 processing, and the two results are compared at
