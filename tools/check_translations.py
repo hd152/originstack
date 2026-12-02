@@ -4,8 +4,10 @@ For the desktop app (``src/locales/<code>.json``) and the website
 (``i18n/site/<code>.json``): every key must still exist in the English, every
 translation must be non-empty, keep the same ``{placeholders}``, and, on the
 website, keep the same HTML tags (each tag, attributes and all, the same number of times --
-word order may move them). Coverage is reported, not required: an
-untranslated string falls back to English.
+word order may move them), and hold no more '?' than its key: text written through a console
+that cannot encode it turns every accented or CJK character into '?' (139 entries shipped
+like that from 2026-10 until 2.27). Coverage is reported, not required: an untranslated
+string falls back to English.
 
     python tools/check_translations.py           # all languages
     python tools/check_translations.py de ja     # some
@@ -43,6 +45,8 @@ def problems(keys: List[str], catalog: Dict[str, str], html: bool = False) -> Li
             out.append(f'placeholders differ: {k[:70]!r}')
         if html and Counter(_TAG.findall(k)) != Counter(_TAG.findall(v)):
             out.append(f'HTML tags differ: {k[:70]!r}')
+        if v.count('?') > k.count('?'):
+            out.append(f"'?' where the key has none (lost characters?): {k[:70]!r}")
     return out
 
 
