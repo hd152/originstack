@@ -2182,6 +2182,72 @@ def _load_noise_rel(args, stack_path: str, shape) -> None:
         _log.debug("coverage map not read: %s", exc)
 
 
+def _stack_frame_count(header, session_info) -> int:
+    """How many subs a foreign stack holds, from what its writer recorded (1 when unknown)."""
+    for key in ('NFRAMES', 'STACKCNT', 'NCOMBINE', 'STACKED'):
+        try:
+            v = int(header.get(key) or 0)
+        except (TypeError, ValueError):
+            v = 0
+        if v > 0:
+            return v
+    depth = getattr(session_info, 'stacked_depth', None) if session_info is not None else None
+    return int(depth) if depth else 1
+
+
+def _settle_external_stack(args, stacked: np.ndarray, header, stack_path: str) -> None:
+    """What a stack OriginStack did not make lacks before Phase 4: the camera (from a light
+    beside it, e.g. the Origin's own TIFF in its session folder), a WCS (the local plate
+    solver, from the header's pointing or ``info.json``), and ``--auto``'s per-target settings
+    -- the stack measured as one frame (Phase 1's metrics), with the target inferred from its
+    name, standing for the subs it holds."""
+    from astropy.wcs import WCS
+
+    from src.debayer import luminance
+    from src.quality import compute_quality_metrics
+    from src.session_info import load_session_info
+
+    directory = os.path.dirname(os.path.abspath(stack_path))
+    try:
+        args._session_info = load_session_info(directory)
+    except Exception as exc:
+        _log.debug("no session info: %s", exc)
+        args._session_info = None
+    try:
+        from src.camera_profile import resolve_camera
+        from src.frame_discovery import discover_frames
+        _lights = [f for f in discover_frames(directory).get('light', [])][:1]
+        resolve_camera(_lights, args)
+    except Exception as exc:
+        _log.debug("camera not identified: %s", exc)
+    lum = luminance(stacked)
+    try:
+        has_wcs = WCS(header, naxis=2).has_celestial
+    except Exception:
+        has_wcs = False
+    if not has_wcs:
+        try:
+            from src.local_solve import solve_header
+            if solve_header(lum, header, verbose=bool(getattr(args, 'verbose', False)),
+                            fetch=not getattr(args, 'offline', False)):
+                safe_print("  Plate solved (local Gaia solver)")
+            else:
+                safe_print("  Not plate solved (no pointing in the file): colour calibration "
+                           "and the sky-position steps are skipped")
+        except Exception as exc:
+            safe_print(f"  Not plate solved: {exc}")
+    if not getattr(args, 'auto', False):
+        safe_print("  Settings: command line only")
+        return
+    metrics = compute_quality_metrics(lum)
+    n = _stack_frame_count(header, args._session_info)
+    frame = FrameInfo(path=stack_path, type='light',
+                      header={k: header[k] for k in header if k}, metrics=metrics)
+    safe_print(f"  Settings: --auto, from the stack itself ({n} sub(s) recorded)")
+    _infer_target_and_advise([frame] * n, args, directory,
+                             use_simbad=not getattr(args, 'offline', False))
+
+
 def postprocess_from_stack(stack_path: str, output_path: str,
                            args: argparse.Namespace) -> np.ndarray:
     """``--from-stack``: Phase 4 alone, on the linear main FITS of an earlier run.
@@ -2195,21 +2261,32 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     metrics this path does not have. Writes the preview JPEG and any
     ``--export`` files for *output_path*; the input FITS is left untouched.
     """
-    from astropy.io import fits
+    from src.stack_input import load_stack_any
 
-    from src.merge import load_merge_stack
-
-    stacked, _meta = load_merge_stack(stack_path)
-    header = fits.getheader(stack_path)
+    stacked, header, notes = load_stack_any(stack_path)
     if os.path.abspath(output_path) == os.path.abspath(stack_path):
         raise ValueError("--from-stack: -o must differ from the input stack "
                          "(the linear FITS is never overwritten)")
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)   # as a full run does
-    safe_print(f"  Linear stack: {os.path.basename(stack_path)} "
-               f"({stacked.shape[0]}x{stacked.shape[1]}, "
-               f"{int(header.get('NFRAMES', 0) or 0)} frames)")
+    external = bool(notes.get('external'))
+    if external:
+        safe_print(f"  Stacked image: {os.path.basename(stack_path)} "
+                   f"({stacked.shape[0]}x{stacked.shape[1]}"
+                   f"{', mono' if notes.get('mono') else ''}; not made by OriginStack)")
+        if notes.get('scaled', 1.0) != 1.0:
+            safe_print("    0..1 values put on the 0..65535 scale")
+        if notes.get('hint'):
+            safe_print("    pointing and target from the session's info.json")
+        if notes.get('warning'):
+            safe_print(f"  WARNING: {notes['warning']}")
+    else:
+        safe_print(f"  Linear stack: {os.path.basename(stack_path)} "
+                   f"({stacked.shape[0]}x{stacked.shape[1]}, "
+                   f"{int(header.get('NFRAMES', 0) or 0)} frames)")
     if getattr(args, 'config', None):
         safe_print(f"  Settings: {os.path.basename(args.config)} + command-line overrides")
+    elif external:
+        _settle_external_stack(args, stacked, header, stack_path)
     else:
         safe_print("  Settings: command line only (no <stem>_config.toml next to the "
                    "stack, so --auto's per-target choices are not available)")
@@ -2225,7 +2302,24 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     _set_diagnostic_dir(args, output_path, stacked.shape)   # --debug diagnostic
     print_phase(4, "Post-processing (from an existing linear stack)")
     t0 = time.time()
-    result = postprocess_stack(stacked, args, [], stats)
+    # As after a full run: the desktop app can switch Phase 4 steps off and on afterwards
+    from src.ui_events import get_ui_events
+    _ui = get_ui_events()
+    _keep = (_ui.active and not getattr(args, 'uncertainty_propagate', False)
+             and getattr(args, 'error_aware_stretch', None) is None)
+    if _keep:
+        from src.postprocess import StepSnapshots
+        _snaps = StepSnapshots()
+        _linear_keep = stacked.copy()
+        args._pp_snaps = _snaps
+    try:
+        result = postprocess_stack(stacked, args, [], stats)
+    finally:
+        if _keep:
+            _args_pp = copy.copy(args)
+            del args._pp_snaps
+    if _keep:
+        _ui.remember_postprocess(_linear_keep, _args_pp, [], stats, _snaps)
     stats.post_processing_time = time.time() - t0
 
     if getattr(args, 'output_tiff', False):

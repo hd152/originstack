@@ -9,6 +9,7 @@ from src.qt_app.widgets import set_role
 # (keys, what it does, where it works); the text is translated where shown.
 SHORTCUTS = (
     ('Ctrl+O', N_('Choose the light-frames folder'), N_('Anywhere')),
+    ('Ctrl+Shift+O', N_('Open a stacked image (post-processing only)'), N_('Anywhere')),
     ('Ctrl+Return', N_('Start the run'), N_('Anywhere')),
     ('Esc', N_('Cancel the run'), N_('While running')),
     ('Ctrl+T', N_('Show or hide the tools under the picture'), N_('Anywhere')),
@@ -18,6 +19,8 @@ SHORTCUTS = (
     ('C', N_('Compare with another milestone'), N_('Picture')),
     ('I', N_('Show the pixel under the pointer'), N_('Picture')),
     ('B', N_('Hold to see the stretch the run used'), N_('Picture')),
+    ('D', N_('Show the detail the real-detail check could not confirm'), N_('Picture')),
+    ('M', N_('Show what the field check found'), N_('Picture')),
     ('Ctrl+Z', N_('Undo the last stretch change'), N_('Stretch editor')),
     ('Ctrl+Y', N_('Redo it'), N_('Stretch editor')),
     ('Double-click', N_('Reset a stretch slider to the run\'s value'), N_('Stretch editor')),

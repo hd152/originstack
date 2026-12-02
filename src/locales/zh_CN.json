@@ -383,8 +383,6 @@
  "Quality threshold": "质量阈值",
  "Quick look": "快速预览",
  "Re-measure the G1/G2 gain and 2x2 green offsets on every frame (6 sigma-clipped medians each) instead of measuring them once per session (>= 12 light frames, Malvar debayer). The per-session values are a property of the sensor and are less noisy than a per-frame estimate; Debayer runs ~2.4x faster.": "在每帧上重新测量 G1/G2 增益和 2x2 绿色偏移（每帧 6 次 σ 裁剪中位数），而不是每个会话测量一次（>= 12 张亮场，Malvar 去马赛克）。会话级数值是传感器的属性，比逐帧估计噪声更小；去马赛克快约 2.4 倍。",
- "Re-run only Phase 4 (post-processing) on the linear main FITS (RAWSTACK) of an earlier run -- no light frames needed.": "只在早先运行的线性主 FITS（RAWSTACK）上重新运行第 4 阶段（后期处理），无需亮场。",
- "Re-run only Phase 4 (post-processing) on the linear main FITS (RAWSTACK) of an earlier run -- no light frames needed. Settings come from the earlier run's <stem>_config.toml when present (so --auto choices carry over) and any flag given here overrides them. Writes the preview (and --export files) for -o, default <stem>_reprocessed; the linear FITS is not modified.": "只在早先运行的线性主 FITS（RAWSTACK）上重新运行第 4 阶段（后期处理），无需亮场。如存在早先运行的 <stem>_config.toml，则从中读取设置（因此 --auto 的选择得以沿用），此处给出的任何选项都会覆盖它们。为 -o 写出预览（及 --export 文件），默认 <stem>_reprocessed；线性 FITS 不会被修改。",
  "Rebuild saturated (flat-top) star cores from their unsaturated wings via a per-channel Moffat fit — restores a natural peak and star colour instead of a clipped white disk.": "通过逐通道 Moffat 拟合，从未饱和的星翼重建饱和（平顶）的星核，恢复自然的峰值和恒星颜色，而不是被裁切的白色圆盘。",
  "Rebuild saturated (flat-top) star cores from their unsaturated wings via a per-channel Moffat fit — restores a natural…": "通过逐通道 Moffat 拟合，从未饱和的星翼重建饱和（平顶）的星核，恢复自然的…",
  "Recognised from the session, header or folder name, then the frames.": "先根据会话、文件头或文件夹名称识别，再根据各帧识别。",

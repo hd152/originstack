@@ -417,7 +417,9 @@ class MainWindow(QMainWindow):
         self._findings_version = -1
         self._animation_version = -1
         self.preview.wipe_dragged.connect(self.wipe.set_fraction)
-        self.preview.set_empty_hint(_('Drop a folder of light frames on the window, or press Ctrl+O.'))
+        self.preview.set_empty_hint(_('Drop a folder of light frames on the window, or press Ctrl+O.')
+                                    + ' ' + _('To post-process a finished stack, drop it or press '
+                                              'Ctrl+Shift+O.'))
         self.frames_group = QWidget()
         fl = QVBoxLayout(self.frames_group)
         fl.setContentsMargins(0, 0, 0, 0)
@@ -517,6 +519,8 @@ class MainWindow(QMainWindow):
         file_menu = bar.addMenu(_('&File'))
         act = file_menu.addAction(_('Choose light-frames folder…'), self._choose_folder)
         act.setShortcut(QKeySequence('Ctrl+O'))
+        act = file_menu.addAction(_('Open a stacked image…'), self._choose_stack)
+        act.setShortcut(QKeySequence('Ctrl+Shift+O'))
         self.recent_menu = file_menu.addMenu(_('Recent folders'))
         self._refresh_recent_menu()
         file_menu.addSeparator()
@@ -575,13 +579,36 @@ class MainWindow(QMainWindow):
         start = str(self.model.get('directory')).strip()
         path = QFileDialog.getExistingDirectory(self, _('Choose light-frames folder'), start)
         if path:
-            self.model.set('directory', os.path.normpath(path))
+            self.set_lights_folder(os.path.normpath(path))
+
+    def set_lights_folder(self, folder: str) -> None:
+        """Stack this folder of lights (and leave the stacked-image mode)."""
+        if str(self.model.get('from_stack') or '').strip():
+            self.model.set('from_stack', '', rescan=False)
+        self.model.set('directory', folder)
+
+    def _choose_stack(self) -> None:
+        if self.rm.is_running():
+            return
+        current = str(self.model.get('from_stack') or '').strip()
+        start = os.path.dirname(current) if current else str(self.model.get('directory')).strip()
+        path, _sel = QFileDialog.getOpenFileName(
+            self, _('Open a stacked image'), start,
+            _('Stacked images') + ' (*.fits *.fit *.fts *.fz *.tif *.tiff *.xisf)')
+        if path:
+            self.open_stack(os.path.normpath(path))
+
+    def open_stack(self, path: str) -> None:
+        """Post-process this stacked image alone (Phase 4): OriginStack's own linear stack,
+        the Origin's FinalStackedMaster.tiff, or another program's stack. Start runs it."""
+        self.model.set('from_stack', path, rescan=False)
+        self._form_changed()
 
     def _refresh_recent_menu(self) -> None:
         self.recent_menu.clear()
         folders = [d for d in window_state.recent_folders() if os.path.isdir(d)]
         for d in folders:
-            self.recent_menu.addAction(d, lambda _c=False, p=d: self.model.set('directory', p)
+            self.recent_menu.addAction(d, lambda _c=False, p=d: self.set_lights_folder(p)
                                        if not self.rm.is_running() else None)
         self.recent_menu.setEnabled(bool(folders))
 
@@ -887,12 +914,19 @@ class MainWindow(QMainWindow):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
-        """A session folder (or a file from it) dropped on the window sets the light frames."""
-        from src.drop_files import folder_from_drop
+        """A session folder (or a file from it) dropped on the window sets the light frames;
+        one stacked image opens it for post-processing alone."""
+        from src.drop_files import folder_from_drop, stack_from_drop
         paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
+        if self.rm.is_running():
+            return
+        stack = stack_from_drop(paths)
+        if stack:
+            self.open_stack(os.path.normpath(stack))
+            return
         folder = folder_from_drop(paths)
-        if folder and not self.rm.is_running():
-            self.model.set('directory', os.path.normpath(folder))
+        if folder:
+            self.set_lights_folder(os.path.normpath(folder))
 
     # ── preflight, "This run" ───────────────────────────────────────────
 
@@ -952,7 +986,12 @@ class MainWindow(QMainWindow):
         if self.rm.is_running():
             return
         folder = str(self.model.get('directory')).strip()
-        if not folder:
+        stack = str(self.model.get('from_stack') or '').strip()
+        if stack:
+            msg = (_('Stacked image: {name}. Start runs the post-processing only.',
+                     name=os.path.basename(stack)) if os.path.isfile(stack)
+                   else _('Stacked image not found — open an existing file.'))
+        elif not folder:
             msg = _('Choose a light-frame folder to begin.')
         elif not os.path.isdir(folder):
             msg = _('Folder not found — choose an existing light-frame folder.')
