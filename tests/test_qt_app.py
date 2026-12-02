@@ -2023,3 +2023,72 @@ class TestFindingsMarkers:
 def QPointF_(x, y):
     from PySide6.QtCore import QPointF
     return QPointF(x, y)
+
+
+class TestAnimationPlayback:
+    """--animate's file: a "Play animation" button above the picture opens a looping player.
+    Frames come from Pillow, not QMovie: the packaged app has no GIF/WebP Qt plugins."""
+
+    def _gif(self, tmp_path, n=4):
+        from PIL import Image
+        frames = [Image.new('RGB', (64, 48), (20 * i, 40, 60)) for i in range(n)]
+        path = tmp_path / 'x_animation.gif'
+        frames[0].save(path, save_all=True, append_images=frames[1:], duration=50, loop=0)
+        return str(path)
+
+    def test_button_appears_with_the_animation_and_plays_it(self, qapp, tmp_path):
+        from src.qt_app.viewer import PreviewPane
+        p = PreviewPane()
+        p.show()
+        assert p.anim_button.isHidden()
+        p.set_animation(self._gif(tmp_path), 'Test comet: 12 min in 4 frames')
+        assert not p.anim_button.isHidden()
+        p.anim_button.click()
+        d = p._anim_dialog
+        assert d is not None and d.isVisible()
+        assert d.frame_count() == 4 and d.playing()
+        first = d.index
+        d._next()
+        assert d.index == (first + 1) % 4                    # steps through the frames
+        assert 'Test comet' in d.caption.text()
+        d.toggle()
+        assert not d.playing() and d.play_button.text() == 'Play'
+        d.toggle()
+        assert d.playing()
+        d.close()
+        qapp.processEvents()
+        p.set_animation(None)
+        assert p.anim_button.isHidden()
+
+    def test_plays_webp_and_reports_an_unreadable_file(self, qapp, tmp_path):
+        from PIL import Image, features
+
+        from src.qt_app.animation_dialog import AnimationDialog
+        if features.check('webp'):
+            frames = [Image.new('RGB', (32, 24), (30 * i, 0, 0)) for i in range(3)]
+            path = tmp_path / 'a.webp'
+            frames[0].save(path, save_all=True, append_images=frames[1:], duration=60, loop=0)
+            d = AnimationDialog(str(path))
+            assert d.frame_count() == 3 and d.durations == [60, 60, 60]
+            d.close()
+        bad = tmp_path / 'bad.gif'
+        bad.write_bytes(b'not a gif')
+        d = AnimationDialog(str(bad))
+        assert d.frame_count() == 0 and not d.play_button.isEnabled()
+        d.close()
+
+    def test_missing_file_hides_the_button(self, qapp, tmp_path):
+        from src.qt_app.viewer import PreviewPane
+        p = PreviewPane()
+        p.set_animation(str(tmp_path / 'gone.gif'), '')
+        assert p.anim_button.isHidden()
+
+    def test_window_follows_the_run(self, qapp, tmp_path):
+        from src.ui_events import UIEvents
+        ui = UIEvents()
+        ui.active = True
+        ui.set_animation(self._gif(tmp_path), 'cap')
+        snap = ui.snapshot()
+        assert snap['animation_version'] == 1 and ui.animation()['caption'] == 'cap'
+        ui.run_started()
+        assert ui.animation() is None and ui.snapshot()['animation_version'] == 2

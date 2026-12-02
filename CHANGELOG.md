@@ -11,7 +11,8 @@ match the `VERSION` file and `v*` git tags.
   or an asteroid the moving-object search finds -- as `<stem>_animation.webp` (~300 KB, for
   sharing) and `.gif` (640 px). About 30 frames, each the average of several subs in time order,
   cut around the comet's or the mover's track, one stretch for every frame (no flicker), the UTC
-  time on each. A checkbox on the desktop app's Setup page. Costs ~20 s and a few hundred MB
+  time on each. A checkbox on the desktop app's Setup page; after the run a **Play animation**
+  button above the picture opens a player (pause/play, show in folder). Costs ~20 s and a few hundred MB
   during the stack; skipped with a note when nothing moves. It shows the comet where comet mode
   put it: reliable with the ephemeris (online), possibly a star on a faint comet offline.
 

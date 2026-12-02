@@ -2,6 +2,7 @@
 minimap while zoomed in, a pixel inspector, and a histogram."""
 from __future__ import annotations
 
+import os
 from typing import Optional
 
 import numpy as np
@@ -580,11 +581,19 @@ class PreviewPane(QWidget):
                                        'and known asteroids. Point at a mark for details (M)'))
         self.findings_box.toggled.connect(self._toggle_findings)
         self.findings_box.hide()
+        self.anim_button = QPushButton(_('Play animation'))
+        self.anim_button.setToolTip(_('Play the animation of what moved during the session '
+                                      '(a comet or an asteroid against the stars)'))
+        self.anim_button.clicked.connect(self.play_animation)
+        self.anim_button.hide()
+        self._animation = None              # (path, caption) of --animate's file
+        self._anim_dialog = None
         tools.addWidget(fit)
         tools.addWidget(one)
         tools.addWidget(self.zoom_label)
         self.pixel_label = set_role(QLabel(''), 'mono')
         tools.addWidget(self.pixel_label, 1)
+        tools.addWidget(self.anim_button)
         tools.addWidget(self.findings_box)
         tools.addWidget(self.detail_box)
         tools.addWidget(self.detail_all_box)
@@ -689,6 +698,7 @@ class PreviewPane(QWidget):
     def clear(self) -> None:
         self.set_detail_overlay(None)
         self.set_findings(None)
+        self.set_animation(None)
         self._img_a = None
         self._source_bytes = None
         self.current_slug = self.compare_slug = ''
@@ -748,6 +758,33 @@ class PreviewPane(QWidget):
         self.view.set_overlay_visible(self.detail_box.isChecked())
 
     # ── field-check findings ────────────────────────────────────────────
+
+    # ── --animate's animation ────────────────────────────────────────────
+
+    def set_animation(self, path: Optional[str], caption: str = '') -> None:
+        """The run's animation (WebP or GIF), or None to drop it. The button appears with it."""
+        if not path or not os.path.isfile(path):
+            self._animation = None
+            self.anim_button.hide()
+            return
+        self._animation = (path, caption)
+        self.anim_button.show()
+
+    def play_animation(self) -> None:
+        if self._animation is None:
+            return
+        from src.qt_app.animation_dialog import AnimationDialog
+        if self._anim_dialog is not None:
+            try:
+                self._anim_dialog.close()
+            except RuntimeError:                # already deleted on close
+                pass
+        self._anim_dialog = AnimationDialog(*self._animation, parent=self.window())
+        self._anim_dialog.destroyed.connect(self._anim_dialog_gone)
+        self._anim_dialog.show()
+
+    def _anim_dialog_gone(self, *_a) -> None:
+        self._anim_dialog = None
 
     def set_findings(self, markers: Optional[list], size=None, caption: str = '') -> None:
         """The field check's findings for the finished picture (``field_check.markers_for``),

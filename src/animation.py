@@ -318,7 +318,13 @@ def run_animation(args, output_path: str) -> Optional[str]:
             _log.debug("animation write failed", exc_info=True)
     if not written:
         return None
+    caption = f"{target or what.capitalize()}: {span:.0f} min in {len(frames)} frames"
     safe_print(f"  Animation: {what} over {span:.0f} min, {len(frames)} frames of "
                f"{int(np.mean(anim['counts'])):d} subs each -> "
                + ", ".join(os.path.basename(p) for p in written))
+    try:                                        # the window plays the WebP when there is one
+        from src.ui_events import get_ui_events
+        get_ui_events().set_animation(written[0], caption)
+    except Exception as exc:
+        _log.debug("animation: not handed to the window: %s", exc)
     return written[0]
