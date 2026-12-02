@@ -7,6 +7,18 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Post-process a stack made anywhere.** `--from-stack` and the desktop app's new **Open a
+  stacked image** (File menu, Ctrl+Shift+O, or drop one stack on the window) take a linear stack
+  from Siril, DeepSkyStacker, a Seestar, StackingWizard or the Celestron Origin's own
+  `FinalStackedMaster.tiff` -- FITS, 16/32-bit TIFF or XISF -- as well as OriginStack's own, and
+  run the post-processing alone, with the step switches and the stretch editor afterwards. A
+  foreign stack is plate solved from its pointing (for the Origin's TIFF, the session's
+  `info.json`), and `--auto` tunes from the image itself: on the Origin's TIFF of the Black Eye
+  galaxy it chose the same galaxy preset as a full run on the subs. JPEG/PNG pictures are refused
+  (already stretched); an image that may be stretched gets a warning; OriginStack's own
+  post-processed exports are refused with the name of the linear stack to open instead.
+
+### Added
 - **Compared with the Origin's own stack, automatically.** When the session folder holds the
   telescope's `FinalStackedMaster.tiff`, it is matched to the run's stack (rotation found from
   the stars, put on the same flux scale) and compared: star width on the same stars and noise at

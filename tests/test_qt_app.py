@@ -2092,3 +2092,30 @@ class TestAnimationPlayback:
         assert snap['animation_version'] == 1 and ui.animation()['caption'] == 'cap'
         ui.run_started()
         assert ui.animation() is None and ui.snapshot()['animation_version'] == 2
+
+
+class TestOpenStackedImage:
+    """File > Open a stacked image (Ctrl+Shift+O) / dropping one: Start runs Phase 4 alone."""
+
+    def test_open_sets_the_stack_and_a_folder_clears_it(self, win, tmp_path):
+        stack = tmp_path / 'FinalStackedMaster.tiff'
+        stack.write_bytes(b'II*\x00')
+        win.open_stack(str(stack))
+        assert win.model.get('from_stack') == str(stack)
+        assert 'post-processing only' in win.readiness.text() and win.readiness.isVisible()
+        assert win.model.read_form().get('from_stack') == str(stack)
+        folder = tmp_path / 'lights'
+        folder.mkdir()
+        win.set_lights_folder(str(folder))
+        assert win.model.get('from_stack') == '' and win.model.get('directory') == str(folder)
+        assert 'post-processing only' not in win.readiness.text()
+
+    def test_missing_stack_is_reported(self, win, tmp_path):
+        win.open_stack(str(tmp_path / 'gone.fits'))
+        assert 'not found' in win.readiness.text()
+        win.model.set('from_stack', '', rescan=False)
+
+    def test_menu_has_the_action_with_its_shortcut(self, win):
+        acts = [a for m in win.menuBar().actions() for a in m.menu().actions()
+                if a.text() == 'Open a stacked image…']
+        assert len(acts) == 1 and acts[0].shortcut().toString() == 'Ctrl+Shift+O'

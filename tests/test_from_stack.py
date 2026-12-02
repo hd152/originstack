@@ -9,7 +9,7 @@ from src import cli
 from src.pipeline import postprocess_from_stack
 
 
-def _linear_stack(path, h=160, w=200, rawstack=True, seed=0):
+def _linear_stack(path, h=160, w=200, rawstack=True, seed=0, creator=None):
     rng = np.random.default_rng(seed)
     img = 500.0 + rng.normal(0, 5.0, (3, h, w))
     yy, xx = np.mgrid[:h, :w]
@@ -18,6 +18,8 @@ def _linear_stack(path, h=160, w=200, rawstack=True, seed=0):
     hdu = fits.PrimaryHDU(img.astype(np.float32))
     hdu.header['RAWSTACK'] = rawstack
     hdu.header['NFRAMES'] = 12
+    if creator:
+        hdu.header['CREATOR'] = creator
     hdu.writeto(path)
     return img
 
@@ -85,8 +87,10 @@ def test_split_config_args(tmp_path):
 
 
 def test_refuses_a_post_processed_or_same_path_output(tmp_path):
+    # OriginStack's own file that is not its linear stack: refused (it would go through
+    # Phase 4 twice). Another program's stack without RAWSTACK is welcome (test_stack_input).
     src = str(tmp_path / 'done.fits')
-    _linear_stack(src, rawstack=False)
+    _linear_stack(src, rawstack=False, creator='originstack.py')
     args = _args(['--from-stack', src])
     with pytest.raises(ValueError, match='RAWSTACK'):
         postprocess_from_stack(src, args.output, args)

@@ -2912,12 +2912,17 @@ def build_parser() -> argparse.ArgumentParser:
                         'Re-running skips phases 1–3 so you can iterate on post-processing '
                         'settings quickly.')
     g_sessions.add_argument('--from-stack', default=None, metavar='STACK.fits',
-                   help='Re-run only Phase 4 (post-processing) on the linear main FITS '
-                        '(RAWSTACK) of an earlier run -- no light frames needed. Settings '
-                        'come from the earlier run\'s <stem>_config.toml when present (so '
-                        '--auto choices carry over) and any flag given here overrides them. Writes '
-                        'the preview (and --export files) for -o, default '
-                        '<stem>_reprocessed; the linear FITS is not modified.')
+                   help='Run only Phase 4 (post-processing) on a stacked image -- no light '
+                        'frames needed. The linear main FITS of an earlier OriginStack run '
+                        '(settings from its <stem>_config.toml, so --auto choices carry over), '
+                        'or a linear stack from elsewhere: FITS, 16/32-bit TIFF or XISF from '
+                        'Siril, DeepSkyStacker, a Seestar, StackingWizard, or the Celestron '
+                        'Origin\'s own FinalStackedMaster.tiff. A foreign stack is plate solved '
+                        'from its pointing (or the Origin session\'s info.json) and --auto tunes '
+                        'from the image itself. 8-bit pictures (JPEG/PNG) are refused: they are '
+                        'already stretched. Flags given here override. Writes the preview (and '
+                        '--export files) for -o, default <stem>_reprocessed; the input is not '
+                        'modified.')
     g_sessions.add_argument('--no-resume', action='store_true',
                    help='Ignore any existing checkpoint and start from scratch.')
     g_sessions.add_argument('--combine-sessions', action='store_true',
