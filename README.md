@@ -50,7 +50,7 @@ Nsight Systems writes a `.nsys-rep` capture with the `cuda` and `osrt` traces an
 includes child worker processes. These tools are optional and are not used by normal
 runs or CI.
 
-![The OriginStack window during a run: session folder and settings on the left, the live preview and recent frames on the right](docs/img/app-running-1200.webp)
+![The OriginStack window during a run: session folder and settings on the left, the live preview and recent frames on the right](docs/img/app-running-v227-1200.webp)
 
 *The desktop app mid-run: the live log and phase bar on the left, the stack as it builds on the right. [More about the app](#desktop-app)*
 
