@@ -6,6 +6,8 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.27.0] - 2026-12-02
+
 ### Added
 - **Post-process a stack made anywhere.** `--from-stack` and the desktop app's new **Open a
   stacked image** (File menu, Ctrl+Shift+O, or drop one stack on the window) take a linear stack
@@ -37,6 +39,18 @@ match the `VERSION` file and `v*` git tags.
   put it: reliable with the ephemeris (online), possibly a star on a faint comet offline.
 
 ### Fixed
+- **Field check: false "brighter" stars when the deep Gaia query failed.** Without it the
+  blend check was skipped entirely, so a star beside a much brighter one (whose light spills into
+  the aperture) and small galaxies (which Gaia measures at their core) were reported as
+  brightened: five false candidates on a Sunflower Galaxy session. The blend check now falls back
+  to the Gaia stars of the photometry match, and a candidate wider than the field's stars is
+  left out as extended: two candidates remain there.
+- **Translations: 171 strings had lost their accented and CJK characters.** Since the
+  2026-10 translation pass, 139 desktop-app strings and 32 on the translated web pages (the home
+  page's download chooser among them) showed every such character as "?" -- whole Japanese and
+  Chinese labels were question marks. All are retranslated, and `tools/check_translations.py`
+  now refuses a translation with more "?" than its English text. The 60 strings added since
+  2.26 are translated too: every language is complete again.
 - **`tools/bench_vs_origin.py` matched the two stacks' brightness on pixels**, which the
   difference in star width biases (10-23% on a synthetic pair, 4-7% on M64): the gain is now
   the ratio of total star flux in a wide aperture. The README's noise ratios against the Origin
