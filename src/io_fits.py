@@ -453,13 +453,25 @@ def _object_stretch_points(lum: np.ndarray, sky: float, sigma: float, black: flo
 
 
 def _preview_white(lum: np.ndarray, sky: float, sigma: float, percentile: float,
-                   black: float) -> Tuple[float, float]:
+                   black: float, noise_scale: float = 1.0) -> Tuple[float, float]:
     """Preview white point, and the factor to scale GHS's symmetry point by.
 
     White is the given luminance percentile, but never closer to the sky than
     ``Config.PREVIEW_WHITE_MIN_SIGMA`` sky sigmas: on a small target in an empty
     field the percentile is barely above sky, which stretched the sky noise across
-    the whole display range (see the Config note). Raising white by a factor puts
+    the whole display range (see the Config note).
+
+    ``sigma`` is the sky sigma the stretch works with: after ``--denoiser nn`` /
+    ``--deconvolve nn`` that is the noise *before* the step, ``noise_scale`` times
+    the noise left. The 50-sigma floor was tuned on noise as measured in the image,
+    so taken on the pre-denoise noise it sat ``noise_scale`` times higher (7x on a
+    galaxy under ``--auto``) and buried every faint outer disk: Black Eye's halo 8-16
+    sky sigma above the sky rendered 3 L* over a black sky, against 13 for the
+    Origin's own stack under a plain auto-stretch. The floor is therefore taken on
+    ``sigma / sqrt(noise_scale)`` (between the noise before and after the step: the
+    learned denoiser's residual is blotchy, and the noise left alone stretched it to
+    worms), but never below ``Config.PREVIEW_WHITE_FLOOR_DENOISED_MIN`` of the
+    pre-denoise floor (lower, galaxy cores lost their colour). Raising white by a factor puts
     the target's light that much lower in the normalised range, below where the
     curve's contrast is focused (SP), so SP follows it down -- by at most 3x:
     with SP / 3 the galaxies' outer disks and arms came back on a still-clean sky
@@ -467,7 +479,9 @@ def _preview_white(lum: np.ndarray, sky: float, sigma: float, percentile: float,
     back."""
     from src.models import Config
     pct = float(np.percentile(lum, percentile))
-    white = max(pct, float(sky) + Config.PREVIEW_WHITE_MIN_SIGMA * float(sigma))
+    ns = float(noise_scale) if noise_scale and noise_scale > 1.0 else 1.0
+    floor_sigma = float(sigma) * max(Config.PREVIEW_WHITE_FLOOR_DENOISED_MIN, 1.0 / np.sqrt(ns))
+    white = max(pct, float(sky) + Config.PREVIEW_WHITE_MIN_SIGMA * floor_sigma)
     span = white - float(black)
     sp_scale = 1.0 if pct >= white or span <= 0 else max((pct - float(black)) / span, 1.0 / 3.0)
     return white, sp_scale
@@ -1024,7 +1038,8 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # visually indistinguishable from sky even though the pixel data
         # is fine. 99.5 keeps stars comfortably white while giving diffuse
         # signal several times more of the normalized range to live in.
-        unified_white, _sp_scale = _preview_white(lum, _med, _bg_sigma, white_pct, unified_black)
+        unified_white, _sp_scale = _preview_white(lum, _med, _bg_sigma, white_pct, unified_black,
+                                                  noise_scale)
         ghs_sp = ghs_sp * _sp_scale
         if stretch == 'object':
             unified_white, ghs_sp = _object_stretch_points(
@@ -1100,7 +1115,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         lum = luminance(rgb)
         _med, _bg_sigma = _sky_stats(lum, noise_scale)
         black = _med - Config.PREVIEW_NOISE_BLACK_SIGMA * _bg_sigma
-        white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, black)
+        white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, black, noise_scale)
         nb = _noise_limited_b(_med, _bg_sigma, black, white, ghs_hp)
 
         def noise_curve(x: np.ndarray) -> np.ndarray:
@@ -1115,7 +1130,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         lum = luminance(rgb)
         _med, _bg_sigma = _sky_stats(lum, noise_scale)
         black = max(float(np.min(lum)), _med - 2.7 * _bg_sigma)
-        white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, black)
+        white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, black, noise_scale)
         span = max(white - black, 1e-12)
         normalized_lum = np.clip((lum.astype(np.float64) - black) / span, 0.0, 1.0)
         linked_median = float(np.median(normalized_lum))
@@ -1145,7 +1160,8 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # See the 'ghs' branch above for why 99.5 rather than a higher
         # percentile: saturated-star pixels otherwise set a white point far
         # above any extended structure, burying diffuse signal near-black.
-        unified_white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, unified_black)
+        unified_white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, unified_black,
+                                           noise_scale)
         if color == 'preserve':
             out = _preserving_preview(
                 rgb, lum, lambda x: arcsinh_stretch(x, black_point=unified_black,
@@ -1243,7 +1259,7 @@ def render_preview_layered_float(rgb: np.ndarray, starless: np.ndarray,
     # disk (measured on a real stack: white 338 vs 679 at 99.9 vs 1177 for the
     # full image) -- the core blows out and the noise floor is stretched to
     # grain. 99.9 keeps the arms and outer disk visible without either.
-    white, _sp_scale = _preview_white(lum_s, med, sigma, 99.9, black)
+    white, _sp_scale = _preview_white(lum_s, med, sigma, 99.9, black, noise_scale)
     ghs_sp = ghs_sp * _sp_scale
     if color == 'preserve':
         lum = luminance(rgb)

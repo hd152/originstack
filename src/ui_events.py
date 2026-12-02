@@ -734,7 +734,8 @@ class UIEvents:
         out_lum = luminance(img)
         med, sigma, lum = cache['med'], cache['sigma'], cache['lum']
         black = se.marker_axis(med + kw['black_sigma'] * sigma, med, sigma)
-        white = se.marker_axis(se.white_value(lum, med, sigma, kw['white_pct'], kw['black_sigma']),
+        white = se.marker_axis(se.white_value(lum, med, sigma, kw['white_pct'], kw['black_sigma'],
+                                                   kw.get('noise_scale', 1.0)),
                                med, sigma)
         if persist:
             with self._lock:

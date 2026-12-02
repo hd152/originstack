@@ -317,3 +317,15 @@ class TestFullView:
         ui.full_view()
         ui.sample_linear(0, 0)
         assert '_full' in ui._final_src and '_sky' in ui._final_src
+
+
+def test_white_marker_matches_the_render_after_the_learned_denoiser():
+    # the editor passes the noise left; the render the noise before the step
+    from src.io_fits import _preview_white, _sky_stats
+    rng = np.random.default_rng(5)
+    lum = rng.normal(100.0, 1.0, 100_000)
+    ns = 4.0
+    med, sigma = se.sky_of(lum, ns)
+    med_r, sigma_r = _sky_stats(lum, ns)
+    render_white, _ = _preview_white(lum, med_r, sigma_r, 99.5, med_r, ns)
+    assert abs(se.white_value(lum, med, sigma, 99.5, 0.0, ns) - render_white) < 1e-9

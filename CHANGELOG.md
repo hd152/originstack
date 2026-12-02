@@ -6,6 +6,18 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Fixed
+- **Faint galaxy light was hidden after the learned sharpening/denoiser** (`--deconvolve nn`,
+  `--denoiser nn`, which `--auto` picks for galaxies). The preview's white point is never set
+  closer than 50 sky-noise units to the sky; after those steps the noise it counted was the
+  noise *before* them (2-7x larger), so the white point sat far above the whole galaxy and the
+  outer disk rendered barely above a black sky -- dimmer than the Celestron Origin's own stack
+  given a plain auto-stretch. The floor now counts that noise divided by the square root of the
+  reduction, never less than half the old floor. Faint zones 8-16 sky sigma above the sky, in
+  L* over the sky: Black Eye (M64) 3.1 -> 7.6, Sculptor 6.2 -> 16.1, Iris 8.8 -> 14.7; the sky
+  stays black. Runs without the learned denoiser are unchanged. The stretch editor's white
+  marker used the noise after the step and now follows the same rule.
+
 ## [2.26.0] - 2026-12-01
 
 ### Added

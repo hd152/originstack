@@ -84,3 +84,54 @@ def test_unclipped_bright_core_keeps_its_colour():
     expected = img * np.array([0.72, 1.0, 1.09], np.float32)
     apply_scales_inplace(img, (0.72, 1.0, 1.09))
     np.testing.assert_array_equal(img, expected)
+
+
+# ── the white floor after the learned denoiser (noise_scale > 1) ───────
+
+def _empty_sky(seed=3):
+    return np.random.default_rng(seed).normal(100.0, 1.0, 200_000)
+
+
+def test_floor_unchanged_without_the_learned_denoiser():
+    lum = _empty_sky()
+    for ns in (1.0, 0.0, 0.5):
+        white, _ = _preview_white(lum, 100.0, 1.0, 99.5, 101.0, noise_scale=ns)
+        assert white == 100.0 + Config.PREVIEW_WHITE_MIN_SIGMA
+
+
+def test_floor_follows_the_root_of_the_noise_scale():
+    # sigma passed is the pre-denoise noise (4 x the noise left): floor on sigma / 2
+    lum = _empty_sky()
+    white, _ = _preview_white(lum, 100.0, 4.0, 99.5, 101.0, noise_scale=3.0)
+    assert abs(white - (100.0 + Config.PREVIEW_WHITE_MIN_SIGMA * 4.0 / np.sqrt(3.0))) < 1e-9
+
+
+def test_floor_never_below_its_minimum_share():
+    # noise_scale 7 (Black Eye under --auto): 1/sqrt(7) = 0.38 < 0.5 -> half the old floor
+    lum = _empty_sky()
+    white, _ = _preview_white(lum, 100.0, 7.0, 99.5, 101.0, noise_scale=7.0)
+    assert white == 100.0 + Config.PREVIEW_WHITE_MIN_SIGMA * 7.0 * Config.PREVIEW_WHITE_FLOOR_DENOISED_MIN
+
+
+def test_denoised_galaxy_halo_is_brighter_and_the_sky_stays_dark():
+    # A galaxy after the learned denoiser: little noise left (sigma 1.5), noise_scale 7.
+    # The old floor (50 x the pre-denoise noise) sat far above the whole galaxy.
+    rng = np.random.default_rng(4)
+    h, w = 400, 600
+    yy, xx = np.mgrid[:h, :w]
+    r2 = ((yy - 200) / 20.0) ** 2 + ((xx - 300) / 35.0) ** 2
+    galaxy = 600 * np.exp(-r2) + 40 * np.exp(-r2 / 9.0)       # core + faint halo
+    img = (1000 + galaxy[..., None] + rng.normal(0, 1.5, (h, w, 3))).astype(np.float32)
+    halo = (r2 > 4) & (r2 < 9)
+    sky = r2 > 60
+    kw = dict(stretch='ghs', ghs_b=9.1, ghs_sp=0.127, ghs_hp=0.92, black_sigma=0.11,
+              color='preserve', noise_scale=7.0)
+    new = render_preview_float(img, **kw).mean(axis=2)
+    old_min = Config.PREVIEW_WHITE_FLOOR_DENOISED_MIN
+    try:
+        Config.PREVIEW_WHITE_FLOOR_DENOISED_MIN = 1.0          # the floor before the change
+        old = render_preview_float(img, **kw).mean(axis=2)
+    finally:
+        Config.PREVIEW_WHITE_FLOOR_DENOISED_MIN = old_min
+    assert new[halo].mean() > 1.5 * old[halo].mean()
+    assert new[sky].mean() < 0.02 and np.percentile(new[sky], 99) < 0.06
