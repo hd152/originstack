@@ -114,3 +114,15 @@ def test_translated_page_links_resolve():
                 if url.split('#')[0] in ('', './', '../') or url.endswith('/'):
                     target = target / 'index.html'
                 assert target.exists(), f'{folder}/{page}: {url}'
+
+
+def test_checker_catches_characters_lost_as_question_marks():
+    """139 shipped entries had every accented/CJK character turned into '?' (written through a
+    console that could not encode them); the checker now refuses that."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import check_translations as ct
+    keys = ['Open output folder', 'Ready?']
+    assert ct.problems(keys, {'Open output folder': 'Ausgabeordner ?ffnen'})
+    assert ct.problems(keys, {'Open output folder': '??????????'})
+    assert not ct.problems(keys, {'Open output folder': 'Ausgabeordner öffnen'})
+    assert not ct.problems(keys, {'Ready?': 'Bereit?'})            # a question keeps its mark

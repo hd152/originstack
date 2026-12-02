@@ -53,6 +53,7 @@ VAR_SIGMA = 5.0             # times the combined scatter
 # New sources
 NEW_MIN_SNR = 10.0
 DETECT_K = 5.0             # matched-filter detection threshold for the field's sources
+WIDE_FACTOR = 1.3           # a change candidate this much wider than the stars is taken as extended
 GAIA_DEEP_ROWS = 30000
 GAIA_LIMIT_G = 20.7         # Gaia's own completeness limit, used when the cone was not truncated
 MAX_CANDIDATES = 12         # checked against catalogues and survey images, brightest first
@@ -181,6 +182,27 @@ def blended_mask(match_xy: np.ndarray, match_g: np.ndarray, gaia_xy: np.ndarray,
             if 10 ** (-0.4 * (gaia_g[j] - g)) >= flux_ratio:
                 out[i] = True
                 break
+    return out
+
+
+def broader_than_stars(lum: np.ndarray, cand_xy: np.ndarray, star_xy: np.ndarray,
+                       factor: float = None) -> np.ndarray:
+    """True for a candidate whose fitted profile is more than ``factor`` times as wide as the
+    median of the field's stars (``star_xy``, up to 150 fitted the same way): a small galaxy
+    that Gaia measures at its core while the aperture takes all of it, so it reads "brighter".
+    Sunflower 2026-03-12: a G 17.1 "star" read 1.5 mag brighter at 4.9 px against 3.5 px."""
+    from src.shared_stars import _gauss_fit
+    factor = WIDE_FACTOR if factor is None else factor
+    out = np.zeros(len(cand_xy), bool)
+    if len(cand_xy) == 0 or len(star_xy) < 10:
+        return out
+    widths = [f[0] for f in (_gauss_fit(lum, x, y) for x, y in star_xy[:150]) if f]
+    if len(widths) < 10:
+        return out
+    ref = float(np.median(widths))
+    for i, (x, y) in enumerate(cand_xy):
+        f = _gauss_fit(lum, x, y)
+        out[i] = f is not None and f[0] > factor * ref
     return out
 
 
@@ -761,7 +783,8 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
 
     deep = _gaia_deep(ra0, dec0, radius)
     if deep is None:
-        notes.append("the deep Gaia query failed: no new-source or blend check")
+        notes.append("the deep Gaia query failed: no new-source check, and blends were judged "
+                     "from the brighter Gaia stars of the photometry match only")
         gaia_xy = np.zeros((0, 2))
         gaia_g = np.zeros(0)
         complete_g = None
@@ -777,15 +800,28 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
     # -- brightness changes (blends, flattened cores and stars on extended light left out)
     from src.photometry_core import aperture_photometry_batch
     match_xy = np.array([[r['x'], r['y']] for r in rows]) if rows else np.zeros((0, 2))
-    blend = blended_mask(match_xy, np.array([r['gaia_g'] for r in rows]), gaia_xy, gaia_g,
+    # Without the deep list, the photometry match's own Gaia stars (brightest first) stand in:
+    # they hold the bright neighbours whose light spills into a star's aperture. With no blend
+    # check at all, two stars 12-13 px from stars 4x and 25x brighter read 0.25 and 0.84 mag
+    # "brighter" (Sunflower 2026-03-12).
+    if len(gaia_xy):
+        blend_xy, blend_g = gaia_xy, gaia_g
+    else:
+        blend_xy = np.column_stack([np.asarray(gm.x, float), np.asarray(gm.y, float)])
+        blend_g = np.asarray(gm.g, float)
+    blend = blended_mask(match_xy, np.array([r['gaia_g'] for r in rows]), blend_xy, blend_g,
                          radius_px=gm.ap_radius + gm.fwhm)
     _f, m_sky, m_sig, m_peak, _a = aperture_photometry_batch(img, gm.x, gm.y, float(gm.ap_radius),
                                                              gm.r_in, gm.r_out)
     flat = flattened_cores(np.nanmax(m_peak - m_sky, axis=1))
     extended = on_extended_light(m_sky[:, 1], m_sig[:, 1])
     changes, var_stats = find_brightness_changes(rows, blend | flat | extended)
+    wide = broader_than_stars(np.asarray(img, float).mean(axis=2),
+                              np.array([[c['x'], c['y']] for c in changes]).reshape(-1, 2),
+                              match_xy[~(blend | flat | extended)])
+    changes = [c for c, w in zip(changes, wide) if not w]
     var_stats.update(n_blended=int(blend.sum()), n_saturated=int(flat.sum()),
-                     n_on_extended_light=int(extended.sum()))
+                     n_on_extended_light=int(extended.sum()), n_extended_shape=int(wide.sum()))
 
     # -- known variables (VSX)
     known_vars = []

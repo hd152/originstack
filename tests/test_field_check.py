@@ -299,3 +299,19 @@ def test_markers_for_lists_every_finding_with_its_details():
     assert m[1]['label'] == '+0.7 mag' and 'V1 Test' in m[1]['detail']
     assert m[2]['label'] == '821 Fanny' and m[2]['track'] == [(8.0, 8.0), (10.0, 10.0)]
     assert m[3]['label'] == '2010 OQ46 V21.6 (too faint)' and 'too faint' in m[3]['detail']
+
+
+def test_a_candidate_wider_than_the_stars_is_taken_as_extended():
+    # a small background galaxy: Gaia measures its core, the aperture all of it -> "brighter"
+    from src.field_check import broader_than_stars
+    from tests._helpers import star_field
+    rng = np.random.default_rng(7)
+    stars = [(rng.uniform(20, 280), rng.uniform(20, 380), 800.0) for _ in range(40)]
+    img = star_field((300, 400), stars, 1.5, bg=100.0, noise=2.0, rng=rng, dtype=np.float64)
+    yy, xx = np.mgrid[:300, :400]
+    img += 600.0 * np.exp(-((yy - 150) ** 2 + (xx - 200) ** 2) / (2 * 2.6 ** 2))   # wide source
+    star_xy = np.array([[x, y] for y, x, _a in stars])
+    cand = np.array([[200.0, 150.0], star_xy[0]])
+    wide = broader_than_stars(img, cand, star_xy)
+    assert wide.tolist() == [True, False]
+    assert not broader_than_stars(img, cand, star_xy[:5]).any()      # too few stars to judge

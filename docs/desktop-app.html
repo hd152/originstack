@@ -14,7 +14,7 @@
 <meta property="og:url" content="https://originstack.site/desktop-app.html">
 <meta property="og:title" content="OriginStack desktop app guide">
 <meta property="og:description" content="Choose a folder, say what you imaged, press Start: a walk through the app, screen by screen.">
-<meta property="og:image" content="https://originstack.site/img/app-setup-v211.png">
+<meta property="og:image" content="https://originstack.site/img/app-setup-v227.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/favicon.png">
 <link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -68,8 +68,8 @@
   <div class="wrap">
     <h2>Set up a run</h2>
     <figure class="shot-wide">
-      <picture><source type="image/webp" srcset="img/app-setup-v211-800.webp 800w, img/app-setup-v211-1200.webp 1200w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-setup-v211.png" width="1700" height="1250" loading="lazy" alt="The OriginStack window before a run: Light frames, Output and Temp folder fields at the top left, six picture cards for the target type, Start and Cancel buttons, and on the right an example image in the preview, an empty recent-frames table and a This run summary listing 158 lights, 1 dark, 1 flat and 1 bias."></picture>
-      <figcaption>A Sunflower Galaxy session chosen and nothing else changed. The app has counted the frames, read the target from the session file, and marked Galaxy as suggested; <em>This run</em> says what Start will do.</figcaption>
+      <picture><source type="image/webp" srcset="img/app-setup-v227-800.webp 800w, img/app-setup-v227-1200.webp 1200w, img/app-setup-v227-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-setup-v227.png" width="1600" height="1100" loading="lazy" alt="The OriginStack window before a run: the Light frames field with a Sunflower Galaxy session and its count of 158 lights, 1 dark, 1 flat and 1 bias, empty Output and Temp folder fields, six picture cards for the target type with Auto-detect selected, Full quality chosen, the main settings, Start and the preflight check on the left; on the right an example galaxy in the preview and a This run summary."></picture>
+      <figcaption>A Sunflower Galaxy session chosen. The app has counted the frames, read the target from the session file and will start from Galaxy; <em>This run</em> says what Start will do, here including the two checks ticked further down.</figcaption>
     </figure>
     <dl class="feat">
       <div><dt>1. Light frames</dt>
@@ -99,8 +99,8 @@
     <h2>Settings, if you want them</h2>
     <p class="intro measure">You do not need to change anything: settings are tuned to the target and the frames automatically, and anything you set yourself wins over the tuning. Below the cards are the handful of settings that most change a result; <em>Additional options</em> opens the rest.</p>
     <figure class="shot-wide">
-      <picture><source type="image/webp" srcset="img/app-search-v211-800.webp 800w, img/app-search-v211-1200.webp 1200w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-search-v211.png" width="1750" height="1125" loading="lazy" alt="The settings area: denoiser, deconvolution, drizzle scale, trail rejection, GPU and workers, then Additional options with the search box containing drizzle and five matching settings listed."></picture>
-      <figcaption>The main settings, and <em>Additional options</em> searched for "drizzle": five settings match, each with a one-line description.</figcaption>
+      <picture><source type="image/webp" srcset="img/app-search-v227-800.webp 800w, img/app-search-v227-1200.webp 1200w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-search-v227.png" width="1600" height="1100" loading="lazy" alt="The settings area: the last main settings, then the boxes Real-detail check and Field check ticked and Animation of what moved unticked, and below them Additional options with the search box containing drizzle and the matching settings of the Registration and stacking group."></picture>
+      <figcaption>The end of the main settings, with the boxes for the checks and the animation, and <em>Additional options</em> searched for "drizzle".</figcaption>
     </figure>
     <dl class="feat">
       <div><dt>The main settings</dt>
@@ -124,12 +124,12 @@
   <div class="wrap">
     <h2>While it runs</h2>
     <figure class="shot-wide">
-      <picture><source type="image/webp" srcset="img/app-running-800.webp 800w, img/app-running-1200.webp 1200w, img/app-running-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-running.png" width="1600" height="1176" loading="lazy" alt="The app during a run: the first three pipeline steps done and Post-process active, the log showing background extraction and denoising, the preview showing the galaxy and a table of recent frames with their score, SNR, star count and FWHM."></picture>
-      <figcaption>Part-way through the finishing steps. Click any row of the recent-frames table to see that frame in the preview.</figcaption>
+      <picture><source type="image/webp" srcset="img/app-running-v227-800.webp 800w, img/app-running-v227-1200.webp 1200w, img/app-running-v227-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-running-v227.png" width="1600" height="1100" loading="lazy" alt="The app during a run: the first three pipeline steps done and Post-process active, the log showing the end of stacking and the start of post-processing, the preview showing the Sunflower Galaxy before background extraction, and below it the frame graph and table with each frame's score, SNR, star count and FWHM."></picture>
+      <figcaption>Part-way through the finishing steps. The drop-down above the preview lists every stage saved so far.</figcaption>
     </figure>
     <figure class="shot-wide narrow">
-      <picture><source type="image/webp" srcset="img/app-frame-picked-800.webp 800w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-frame-picked.png" width="800" height="1054" loading="lazy" alt="The preview and recent-frames table during a run with one row highlighted: Light0142.fits is selected, and the preview shows that single frame, captioned with its file name."></picture>
-      <figcaption>A row picked in the recent-frames table: the preview shows that frame, and keeps showing it while the run moves on. Choose a stage in the drop-down to follow the run again.</figcaption>
+      <picture><source type="image/webp" srcset="img/app-frame-picked-v227-800.webp 800w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-frame-picked-v227.png" width="800" height="1042" loading="lazy" alt="The preview and the Frames tab during a run with one frame picked: the preview shows Light0005.fits, the graph plots every frame's quality score with the picked one ringed, and the table lists frames with their score, SNR, star count and FWHM."></picture>
+      <figcaption>A frame picked in the graph or the table: the preview shows that frame. Choose a stage in the drop-down to go back to the stack.</figcaption>
     </figure>
     <dl class="feat">
       <div><dt>Pipeline and log</dt>
@@ -150,16 +150,16 @@
   <div class="wrap">
     <h2>When it is done</h2>
     <figure class="shot-wide narrow">
-      <picture><source type="image/webp" srcset="img/app-done-800.webp 800w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-done.png" width="800" height="1374" loading="lazy" alt="The right-hand panels after a run: the final post-processed galaxy in the preview, recent frames, and a Complete panel showing 158 of 158 frames stacked, average FWHM 2.69 pixels, the output name and a total time of 2 minutes 25 seconds."></picture>
-      <figcaption>The finished run: 158 of 158 frames stacked in 2 minutes 25 seconds. The stretch controls above the preview are described below.</figcaption>
+      <picture><source type="image/webp" srcset="img/app-done-v227-800.webp 800w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-done-v227.png" width="800" height="1042" loading="lazy" alt="The right-hand panels after a run: the finished Sunflower Galaxy in the preview, the stretch editor with its histogram, curve and sliders, and the Complete panel: 158 of 158 frames stacked, average FWHM 4.37 pixels, the output name and the time per phase."></picture>
+      <figcaption>The finished run. The stretch editor under the picture changes the stretch live; <em>Apply and save</em> writes it to the JPEG.</figcaption>
     </figure>
     <dl class="feat">
       <div><dt>Complete</dt>
         <dd><p>A summary of the run: frames stacked out of those found, average star width, the output file and the total time. <em>Open Folder</em> opens the output folder with the stack selected; tick <em>Open folder when done</em> to have it open automatically. <em>Copy CLI command</em> places an equivalent reproducible command on the clipboard.</p></dd></div>
       <div><dt>Diagnostics</dt>
         <dd><p>Open the diagnostics panel after a run to see warnings, rejected-frame counts and errors without searching through the full log.</p></dd></div>
-      <div><dt>Re-stretch the preview<code>Stretch</code> <code>Colour</code> <code>Apply to JPEG</code></dt>
-        <dd><p>A bar above the preview offers every display stretch and colour mode. Try them on the finished image and press <em>Apply to JPEG</em> to save the one you like over the run's JPEG. Nothing is re-processed and the FITS files do not change. The <a href="how-it-works-stretches.html">stretch gallery</a> shows what each one does.</p></dd></div>
+      <div><dt>Re-stretch the picture<code>Stretch and levels</code> <code>Apply and save</code></dt>
+        <dd><p>The <em>Stretch and levels</em> tab under the picture offers every display stretch and colour mode, with sliders for strength, symmetry point, black and white point, and a histogram whose markers you can drag. The picture follows live; <em>Apply and save</em> renders the one you like at full size over the run's JPEG. Nothing is re-processed and the FITS files do not change. The <em>Post-processing steps</em> tab switches finishing steps off and on. The <a href="how-it-works-stretches.html">stretch gallery</a> shows what each stretch does.</p></dd></div>
       <div><dt>Compared with the Origin's own stack<code>Compare</code></dt>
         <dd><p>When the session folder holds the Origin's <code>FinalStackedMaster.tiff</code>, the run matches it to your stack and compares them; the log gives star width on the same stars and noise at the scale of a star. Tick <em>Compare</em> and pick <em>The Origin's own stack, auto-stretched</em> to wipe between it and your finished picture, or pick the two <em>same stretch</em> entries to compare the stacks alone with one identical stretch. On a Black Eye session the stars came out 18% narrower than in the Origin's stack, with about the same noise. About 20 seconds; <code>--no-origin-compare</code> turns it off.</p></dd></div>
       <div><dt>Real detail and Findings<code>D</code> <code>M</code></dt>
@@ -167,6 +167,23 @@
       <div><dt>Play animation</dt>
         <dd><p>After a run with <em>Animation of what moved</em>, a button above the picture opens a player that loops it, with pause and <em>Show in folder</em>.</p></dd></div>
     </dl>
+  </div>
+</section>
+
+<section id="after-figures">
+  <div class="wrap">
+    <figure class="shot-wide">
+      <picture><source type="image/webp" srcset="img/app-compare-origin-800.webp 800w, img/app-compare-origin-1150.webp 1150w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-compare-origin.png" width="1150" height="697" loading="lazy" alt="The preview with Compare ticked and The Origin's own stack, auto-stretched, chosen: a wipe line with the finished OriginStack picture of the Sunflower Galaxy on the left and the Origin's own stack on the right; the entry says OriginStack's stars are 17% sharper."></picture>
+      <figcaption>Compare against the Origin's own stack on the same Sunflower session: OriginStack's finished picture left of the line, the Origin's <code>FinalStackedMaster.tiff</code> right of it. Drag the line to move it.</figcaption>
+    </figure>
+    <figure class="shot-wide">
+      <picture><source type="image/webp" srcset="img/app-real-detail-800.webp 800w, img/app-real-detail-1150.webp 1150w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-real-detail.png" width="1150" height="617" loading="lazy" alt="The finished Sunflower Galaxy with Real detail ticked and nothing outlined, and under the picture the explanation of the orange outlines and the line Confirmed by both halves: fine 100%, small 99%, medium 98%."></picture>
+      <figcaption><em>Real detail</em> on this session: nothing is outlined, because the two half-stacks confirm almost all the detail. On a short or heavily sharpened stack, unconfirmed areas are outlined in orange.</figcaption>
+    </figure>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/app-animation-800.webp 800w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-animation.png" width="900" height="778" loading="lazy" alt="The Animation window showing comet C/2025 A6 (Lemmon) with its tail against the stars, with Pause, Show in folder and Close buttons."></picture>
+      <figcaption>The animation player, here on comet C/2025 A6 (Lemmon) from a 79-frame session: about 30 frames, each the average of a few subs.</figcaption>
+    </figure>
   </div>
 </section>
 
