@@ -75,6 +75,9 @@
       <div><dt>1. Light frames</dt>
         <dd><p>Choose the folder with your light frames. For a Celestron Origin, that is the session folder you copied from the telescope. The line underneath counts what it found (lights, darks, flats, bias frames) and names the target if it can tell, from the session file, the FITS header or the folder name. Calibration frames are found in the same folder; a separate calibration library can be set under <em>Additional options</em> (<code>--cal-dir</code>).</p>
         <p>A folder of several session folders works too: the app stacks the nights together or separately, whichever keeps more of the picture, and finishes them as one image.</p></dd></div>
+      <div><dt>Or: a stack you already have<code>File &gt; Open a stacked image</code> <code>Ctrl+Shift+O</code></dt>
+        <dd><p>Runs only the finishing steps on a stack, with no light frames: an earlier OriginStack stack, the Origin's own <code>FinalStackedMaster.tiff</code>, or a linear stack from Siril, DeepSkyStacker, a Seestar or StackingWizard (FITS, 16 or 32-bit TIFF, XISF). Dropping one stack file on the window does the same; a single light frame still means its folder. The line under Start says it will run the finishing only, and choosing a light-frames folder switches back.</p>
+        <p>A stack from another program is plate solved from its pointing (for the Origin's TIFF, from the session's <code>info.json</code> beside it), and the automatic settings are tuned from the image itself. On the Origin's own stack of the Black Eye galaxy they came out the same as a full run on the subs. JPEG and PNG pictures are refused, because they are already stretched; so is an OriginStack export of a finished picture, with the name of the stack to open instead.</p></dd></div>
       <div><dt>2. Output<code>optional</code></dt>
         <dd><p>A folder to save into, or a full <code>.fits</code> path. Leave it blank and the stack is saved beside the light-frames folder, named after the session. An earlier stack is never overwritten: a new name is chosen instead.</p></dd></div>
       <div><dt>3. Temp folder<code>optional</code></dt>
@@ -102,6 +105,11 @@
     <dl class="feat">
       <div><dt>The main settings</dt>
         <dd><p>Stacking method, denoiser, deconvolution, drizzle scale, trail rejection, GPU and the number of workers. Every setting has a one-line description under it; hover for the full help.</p></dd></div>
+      <div><dt>Checks and extras<code>off by default</code></dt>
+        <dd><p>Three boxes under the main settings add work after the stack is made; none of them changes the stack.</p>
+        <p><strong>Real-detail check</strong> processes the odd and the even frames separately and outlines detail the two halves do not agree on: detail the processing may have made out of noise. About two minutes more.</p>
+        <p><strong>Field check: what changed?</strong> compares the stack with star catalogues: stars brighter or fainter than Gaia expects, sources no catalogue lists (with a survey picture beside yours), known asteroids in the field, and a draft Minor Planet Center report. It needs an internet connection. A mark is a place to look, not a discovery.</p>
+        <p><strong>Animation of what moved</strong> saves an animation of a comet (with the Comet card) or an asteroid moving past the stars, about 30 frames each averaging several subs.</p></dd></div>
       <div><dt>Additional options<code>search</code></dt>
         <dd><p>All the other options, grouped like the pipeline: frames and calibration, registration and stacking, post-processing, output and plate solving, multiple sessions, comet mode, diagnostics. Type in <em>Search settings</em> to find one by name or description. They are the same options as the <a href="command-line.html">command line</a>.</p></dd></div>
       <div><dt>Expert options</dt>
@@ -133,7 +141,7 @@
       <div><dt>Cancel</dt>
         <dd><p>Stops the run at the next safe point and removes its temporary files. Closing the window during a run does the same.</p></dd></div>
       <div><dt>Keyboard shortcuts</dt>
-        <dd><p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> starts a run, <kbd>Esc</kbd> cancels, <kbd>F</kbd> fits the preview, <kbd>1</kbd> shows actual pixels and <kbd>C</kbd> toggles compare mode.</p></dd></div>
+        <dd><p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> starts a run, <kbd>Esc</kbd> cancels, <kbd>F</kbd> fits the preview, <kbd>1</kbd> shows actual pixels and <kbd>C</kbd> toggles compare mode. After a run, <kbd>D</kbd> shows the real-detail outlines and <kbd>M</kbd> the field-check marks (click the picture first). <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> opens a stacked image.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -152,6 +160,12 @@
         <dd><p>Open the diagnostics panel after a run to see warnings, rejected-frame counts and errors without searching through the full log.</p></dd></div>
       <div><dt>Re-stretch the preview<code>Stretch</code> <code>Colour</code> <code>Apply to JPEG</code></dt>
         <dd><p>A bar above the preview offers every display stretch and colour mode. Try them on the finished image and press <em>Apply to JPEG</em> to save the one you like over the run's JPEG. Nothing is re-processed and the FITS files do not change. The <a href="how-it-works-stretches.html">stretch gallery</a> shows what each one does.</p></dd></div>
+      <div><dt>Compared with the Origin's own stack<code>Compare</code></dt>
+        <dd><p>When the session folder holds the Origin's <code>FinalStackedMaster.tiff</code>, the run matches it to your stack and compares them; the log gives star width on the same stars and noise at the scale of a star. Tick <em>Compare</em> and pick <em>The Origin's own stack, auto-stretched</em> to wipe between it and your finished picture, or pick the two <em>same stretch</em> entries to compare the stacks alone with one identical stretch. On a Black Eye session the stars came out 18% narrower than in the Origin's stack, with about the same noise. About 20 seconds; <code>--no-origin-compare</code> turns it off.</p></dd></div>
+      <div><dt>Real detail and Findings<code>D</code> <code>M</code></dt>
+        <dd><p>After a run with the checks ticked, boxes appear above the picture. <em>Real detail</em> outlines in orange the detail the two half-stacks do not confirm; <em>Confirmed too</em> adds blue outlines for detail they do. <em>Findings</em> rings what the field check found; point at a ring for the details.</p></dd></div>
+      <div><dt>Play animation</dt>
+        <dd><p>After a run with <em>Animation of what moved</em>, a button above the picture opens a player that loops it, with pause and <em>Show in folder</em>.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -165,6 +179,10 @@
         <tr><td><code>NAME.fits</code></td><td>The stack itself, linear and in 32-bit floating point, with the frame count and integration time in its header. Use it in other software, measure it, or merge it with another night later.</td></tr>
         <tr><td><code>NAME.jpg</code></td><td>The finished, stretched picture, ready to look at and share.</td></tr>
         <tr><td><code>NAME_config.toml</code></td><td>Every setting the run used, including those tuned automatically. Load it again with <code>--config</code>, or let <code>--from-stack</code> pick it up.</td></tr>
+        <tr><td><code>NAME_vs_origin.jpg</code></td><td>The target cropped from the Origin's own stack and from yours, side by side, when the session folder holds the Origin's stack (with the numbers in <code>NAME_vs_origin.json</code>).</td></tr>
+        <tr><td><code>NAME_detail_check.jpg</code></td><td>With the real-detail check: the picture with unconfirmed detail outlined (and a map and numbers as <code>.fits</code> and <code>.json</code>).</td></tr>
+        <tr><td><code>NAME_field_check.html</code></td><td>With the field check: the report, with your stack and a survey picture side by side for each candidate, and a draft MPC report when something moved.</td></tr>
+        <tr><td><code>NAME_animation.webp</code></td><td>With the animation: the small file for sharing, and a <code>.gif</code> that plays everywhere.</td></tr>
       </tbody>
     </table>
     <p class="plain measure">Some options write more, such as a starless copy, a comet stack, an annotated JPEG or diagnostic reports; each is named after the stack and described with its option in the <a href="command-line.html">command-line reference</a>.</p>

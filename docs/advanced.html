@@ -162,6 +162,11 @@
       <div><dt>Noise you can check<code>--noise-validate</code></dt>
         <dd><p>Stacks the odd and even frames separately and compares them. The difference gives the true noise in the stack, and the agreement map shows which structure is repeatable and which is noise.</p>
         <p class="fact">On a real session about 61% of the frame was repeatable, and the measured noise was 1.16 times the per-frame estimate divided by the square root of the frame count.</p></dd></div>
+      <div><dt>Is that detail real?<code>--detail-check</code></dt>
+        <dd><p>Stacks the odd and the even frames on their own, runs each half through the same finishing steps, and compares them at three detail sizes. Detail the finished picture shows but the two processed halves disagree on was probably made out of noise by the processing, or is too faint to confirm; it is outlined in orange in <code>NAME_detail_check.jpg</code> and, in the desktop app, over the picture.</p></dd></div>
+      <div><dt>Compared with the Origin's own stack<code>on by default</code> <code>--no-origin-compare</code></dt>
+        <dd><p>When the session folder holds the Origin's <code>FinalStackedMaster.tiff</code>, it is matched to the stack (rotation from the stars, brightness from the total light of the same stars) and compared: star width on the same stars and noise at the scale of a star, and <code>NAME_vs_origin.jpg</code> with the target from both.</p>
+        <p class="fact">Black Eye, 2026-07-19: stars 3.04 against 3.72 pixels on 112 shared stars, noise at star scale 0.89 to 0.95 of the Origin's.</p></dd></div>
       <div><dt>Error bars on the finished image<code>--uncertainty-propagate</code></dt>
         <dd><p>The stack's error map describes the linear stack, but the finishing steps reshape the noise. This carries the uncertainty through them by drawing noise realisations and running each through the real processing chain, then reporting per-pixel confidence. <code>--error-aware-stretch</code> uses it to keep sub-threshold noise out of the stretch.</p></dd></div>
       <div><dt>Optics distortion fit<code>--distortion-model</code></dt>
@@ -193,6 +198,12 @@
         <dd><p>Compares tonight with an earlier stack using proper image subtraction (ZOGY), which cancels the star residuals a plain subtraction leaves even when the seeing differs. Reports the significance of each candidate in real sigma, and masks the corners that field rotation left uncovered.</p></dd></div>
       <div><dt>Asteroids and other movers<code>--moving-objects</code></dt>
         <dd><p>Links faint detections across different frames into tracks and stacks along them. On a real session with no mover, 1,497 candidate detections produced no false tracks.</p></dd></div>
+      <div><dt>What changed in my field?<code>--field-check</code></dt>
+        <dd><p>Compares the stack with Gaia: stars brighter or fainter than expected, with variable-star names; sources Gaia does not list, checked against Pan-STARRS, SIMBAD and a survey cutout; known asteroids in the field from SkyBoT, matched to anything that moved; and a draft Minor Planet Center report (ADES). Blended, saturated and galaxy-covered stars are left out. It needs an internet connection, and a mark is a place to look, not a confirmed discovery.</p>
+        <p class="fact">On a 25-frame Black Eye session: no brightness changes among 71 stars (0.046 mag scatter), three known asteroids marked, all too faint for that stack.</p></dd></div>
+      <div><dt>See it move<code>--animate</code></dt>
+        <dd><p>An animation of a comet or an asteroid moving past the fixed stars: the aligned frames averaged in about 30 groups in time order, cut around the track, with one stretch for every frame so the sky does not flicker and the time on each. It writes <code>NAME_animation.webp</code> (about 300 KB) and a <code>.gif</code>.</p>
+        <p class="fact">The comet is shown where comet mode put it: with its ephemeris (online) that is reliable; offline, on a faint comet, the fallback can pick a star.</p></dd></div>
       <div><dt>Plate solving, built in<code>--plate-solve</code></dt>
         <dd><p>Solves the field on your own computer against a Gaia star catalogue, in about a second, with no account or API key. The first time it sees a part of the sky it downloads that area once and keeps it; <code>tools/build_star_index.py</code> fills the whole sky ahead of time (about 80 MB) for a machine that is never online. astrometry.net and ASTAP remain available as <code>--plate-solver</code> choices.</p>
         <p class="fact">On a real stack the solution put 48 of 54 catalogue stars within 2 pixels of the detected stars, median 0.12 px.</p></dd></div>
@@ -260,6 +271,7 @@
         <dd><p>A run saves a checkpoint after each phase, tied to the settings and files it came from: change a stacking setting and Phase 1 is reused, change a Phase 1 setting or a file and it starts fresh. Every run writes its effective settings to a config file to reapply later.</p></dd></div>
       <div><dt>Re-run only the finishing<code>--from-stack STACK.fits</code></dt>
         <dd><p>Re-runs the finishing steps on an earlier run's linear stack with that run's settings, no light frames needed. The background and sky steps are cached next to the stack, so changing a later setting such as the stretch or noise reduction takes seconds.</p>
+        <p>It also takes a linear stack from elsewhere: the Origin's own <code>FinalStackedMaster.tiff</code>, or a FITS, TIFF or XISF from Siril, DeepSkyStacker, a Seestar or StackingWizard. Such a stack is plate solved from its pointing (or the Origin session's <code>info.json</code>) and the automatic settings are tuned from the image itself. JPEG and PNG pictures are refused; an image that may already be stretched gets a warning.</p>
         <p class="fact">On a 158-frame session: 108 s for the full run, 28 s from the stack, 8 s with the cache.</p></dd></div>
       <div><dt>Memory or disk, your machine decides<code>--frame-store</code></dt>
         <dd><p>The aligned frames are kept in memory when there is room, always leaving 30% of RAM free, and in temporary files otherwise. The rest move to memory too if the temporary disk would otherwise run short.</p></dd></div>

@@ -102,6 +102,8 @@ The window has two columns:
   - Before a run: an example result for the chosen target, and a **This run** summary of what Start will do (frames, target, mode, changed settings, output file).
   - During and after a run: the stacked result, updated live at each milestone. Scroll to zoom, drag to pan, toggle **Compare** to wipe between two milestones (e.g. the linear pre-post-processing stack vs. the final result). Below it, a running table of per-frame quality (score, SNR, star count, FWHM); click a row to see that frame in the preview.
   - After a run: a **Stretch** / **Colour** bar above the preview offers every `--stretch` and `--stretch-color` choice; **Apply to JPEG** re-renders the preview and overwrites the run's `.jpg` without re-processing (the FITS outputs are unchanged).
+  - With the optional checks: **Real detail** (key D) outlines detail the odd and even half-stacks do not confirm; **Findings** (key M) rings what the field check found; **Play animation** loops a comet's or asteroid's motion. When the session holds the Origin's `FinalStackedMaster.tiff`, **Compare** can show it beside your result.
+- **File > Open a stacked image** (Ctrl+Shift+O, or drop one stack file): run only the post-processing on a stack you already have, OriginStack's own or another program's (see [Iterating on the same data](#iterating-on-the-same-data)).
 
 Leave **Output file** blank and the stack is saved next to the light-frames folder, never overwriting an earlier one.
 
@@ -298,7 +300,11 @@ Eight built-in presets set a group of parameters at once (any flag you pass stil
 
 ### Advanced Features
 - **Plate solving** built in, against a local Gaia DR3 index (no API key, works offline once the index covers the field), or via ASTAP / nova.astrometry.net — writes WCS to FITS header, identifies objects via SIMBAD
-- **Re-run post-processing only** (`--from-stack STACK.fits`) — Phase 4 on an earlier run's linear stack, with that run's saved settings; no light frames needed
+- **Re-run post-processing only** (`--from-stack STACK.fits`) — Phase 4 on an earlier run's linear stack, with that run's saved settings; no light frames needed. Also takes a linear stack from elsewhere (the Origin's `FinalStackedMaster.tiff`, Siril, DeepSkyStacker, Seestar, StackingWizard: FITS, 16/32-bit TIFF, XISF), plate solved and tuned by `--auto` from the image itself
+- **Real-detail check** (`--detail-check`) — the odd and even half-stacks run through the same Phase 4; detail they do not reproduce is outlined (`<output>_detail_check.jpg`, and over the picture in the desktop app)
+- **Field check** (`--field-check`, needs the network) — brightness changes against Gaia (VSX names), sources Gaia does not list (checked against Pan-STARRS, SIMBAD and a survey cutout), known asteroids from SkyBoT matched to the stack's movers, and a draft MPC ADES report; `<output>_field_check.html`
+- **Comparison with the Origin's own stack** (on by default when the session holds `FinalStackedMaster.tiff`; `--no-origin-compare`) — star width on the same stars and noise at star scale, `<output>_vs_origin.jpg`, and Compare entries in the desktop app
+- **Animation** (`--animate`) — a comet or asteroid moving past the stars, ~30 frames each averaging several subs, one stretch for all frames; `<output>_animation.webp` and `.gif`
 - **Colour calibration against Gaia DR3** — on by default when the stack has a sky position (the session solve, refined against Gaia) and the run is online: each star's measured colour is fitted against its Gaia BP-RP on the linear stack, and the channels scaled so a Sun-like (G2V) star is white. `--no-color-calibrate` turns it off; the gray-locus method (`--photometric-calibration`) is the fallback
 - **Colour-preserving stretch** (`--stretch-color preserve`) — the preview curve is applied to brightness only, so stars and galaxy cores keep their colour instead of washing out to white; the default, `--stretch-color channel`, applies the curve to each channel separately
 - **Masked preview stretch** (`--stretch masked`) — softly boosts faint above-sky detail while tapering back toward sky noise and bright highlights; preview JPEG only
@@ -940,6 +946,12 @@ At runtime the startup banner reports `Native accel: astro_native vX ACTIVE …`
 
 ```bash
 python originstack.py --from-stack stacked.fits -o tweak.fits --stretch arcsinh
+```
+
+It also takes a linear stack OriginStack did not make: the Celestron Origin's own `FinalStackedMaster.tiff`, or a FITS / 16-32-bit TIFF / XISF from Siril, DeepSkyStacker, a Seestar or StackingWizard. Such a stack is plate solved from its RA/Dec keywords (for the Origin's TIFF, from the session's `info.json` beside it), its camera is identified from a light in the same folder, and `--auto` tunes from the image itself. 8-bit pictures (JPEG, PNG) and OriginStack's own post-processed exports are refused with a reason; an image that may already be stretched gets a warning, because no statistic tells linear and stretched apart reliably enough to refuse on.
+
+```bash
+python originstack.py --from-stack "Black_Eye_Galaxy_2026-07-19_21-40-29/FinalStackedMaster.tiff" -o m64_from_origin.fits
 ```
 
 An interrupted run resumes from its last checkpoint. With `--keep-checkpoint` the checkpoint also survives a successful run, so a re-run with different stacking settings reuses Phase 1 and one with different post-processing settings reuses Phases 1-3.
