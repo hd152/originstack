@@ -45,6 +45,7 @@ _FIELD_LABELS = {
     'super_res_iters': N_('Super-resolution passes'),
     'bg_method': N_('Background method'),
     'scnr': N_('SCNR (green removal)'),
+    'origin_compare': N_("Compare with the Origin's own stack"),
     'detail_check': N_('Real-detail check'),
     'field_check': N_('Field check: what changed?'),
     'mpc_code': N_('MPC observatory code'),
