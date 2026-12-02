@@ -852,6 +852,13 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
     args._want_halves = bool(getattr(args, 'detail_check', False)
                              or getattr(args, 'field_check', False))
     args._want_movers = bool(getattr(args, 'field_check', False))
+    # --animate: Phase 3 keeps time-binned groups of the aligned frames (args._anim); the
+    # comet's track (args._comet_info) or a mover track says where to look.
+    args._anim = None
+    args._comet_info = None
+    args._want_anim = bool(getattr(args, 'animate', False))
+    if args._want_anim and not getattr(args, 'comet_mode', False):
+        args._want_movers = True
     # applies; defined unconditionally since Phase 3 (where it's normally set)
     # is skipped entirely on a >=phase-3 checkpoint resume below.
     # Settings/input fingerprint: taken before --auto or Phase 1 change args
@@ -1452,6 +1459,9 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                     ref_lum, mem_lum, H, W, args, stats,
                     star_shifts=shifts, star_transforms=transforms)
             if getattr(args, 'comet_mode', False) and comet_dither_info.get('found', True):
+                args._comet_info = {'nucleus_aligned': comet_dither_info.get('nucleus_aligned'),
+                                    'track': comet_dither_info.get('track'),
+                                    'crop_top_left': (top, left)}
                 comet_stacked, _, ct, cb, cl, cr = run_stacking_phase(
                     final, final_indices, mem_rgb,
                     comet_shifts, comet_transforms, H, W, C, args, stats)
@@ -1945,6 +1955,25 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         else:
             safe_print("\n  Field check: no WCS available (needs --plate-solve or a "
                        "session solve) -- skipping")
+
+    if getattr(args, 'animate', False):
+        safe_print("\n  Animation...")
+        try:
+            from src.animation import run_animation
+            from src.moving_objects import frame_time0_utc
+            args._anim_t0_utc = frame_time0_utc(final)
+            _si_a = getattr(args, '_session_info', None)
+            args._anim_label = (_si_a.object_name if _si_a is not None and _si_a.object_name
+                                else '')
+            run_animation(args, output_path)
+        except RunCancelled:
+            raise
+        except Exception as e:
+            # an extra: a failure must never cost the stack
+            safe_print(f"  WARNING: animation failed: {e}")
+            _log.debug("animation failed", exc_info=True)
+        finally:
+            args._anim = None            # a few hundred MB: not kept past this target
 
     # TIFF export
     if getattr(args, 'output_tiff', False):

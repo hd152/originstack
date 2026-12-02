@@ -415,6 +415,7 @@ class MainWindow(QMainWindow):
         self.preview.detail_sampler = self.ui.detail_at
         self._detail_version = -1
         self._findings_version = -1
+        self._animation_version = -1
         self.preview.wipe_dragged.connect(self.wipe.set_fraction)
         self.preview.set_empty_hint(_('Drop a folder of light frames on the window, or press Ctrl+O.'))
         self.frames_group = QWidget()
@@ -1280,6 +1281,15 @@ class MainWindow(QMainWindow):
         else:
             self.preview.set_findings(f['markers'], f['size'], f['caption'])
 
+    def _sync_animation(self, snap) -> None:
+        """Show the "Play animation" button when --animate wrote one, hide it otherwise."""
+        ver = snap.get('animation_version', 0)
+        if ver == self._animation_version:
+            return
+        self._animation_version = ver
+        a = self.ui.animation()
+        self.preview.set_animation(a['path'] if a else None, a['caption'] if a else '')
+
     def _poll(self) -> None:
         try:
             self._refresh()
@@ -1366,6 +1376,7 @@ class MainWindow(QMainWindow):
         self._sync_review(bool(review.get('waiting')))
         self._sync_detail_overlay(snap)
         self._sync_findings(snap)
+        self._sync_animation(snap)
         self._named_cache = snap['named']
         items = [(n['caption'], n['slug']) for n in self._named_cache]
         self._fill_combo(self.view_combo, items)

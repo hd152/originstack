@@ -119,6 +119,8 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'origin_compare': ("When the folder holds the telescope's own stack (FinalStackedMaster.tiff), "
                        'match it to this one and compare: star width and noise, and Compare can '
                        'show it beside your picture.'),
+    'animate': ('Save an animated GIF of a comet or asteroid moving past the stars '
+                '(about 30 frames, each several subs deep).'),
     'detail_check': 'Afterwards, outline any detail your data does not confirm (likely made '
                     'from noise): tick "Real detail" over the picture. Adds two '
                     'post-processing passes.',

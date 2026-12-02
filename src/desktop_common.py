@@ -19,7 +19,7 @@ from src.i18n import N_, _
 # the other ~110 flags are fine-tuning most runs never need.
 _COMMON_DESTS = ['directory', 'output', 'temp_dir', 'auto', 'stack_method',
                  'denoiser', 'deconvolve_mode', 'drizzle_scale', 'trail_reject',
-                 'use_gpu', 'parallel', 'detail_check', 'field_check']
+                 'use_gpu', 'parallel', 'detail_check', 'field_check', 'animate']
 
 # Human field labels. Anything not listed falls back to the dest name with
 # underscores spaced and the first letter capitalised ("stack_method" ->
@@ -46,6 +46,7 @@ _FIELD_LABELS = {
     'bg_method': N_('Background method'),
     'scnr': N_('SCNR (green removal)'),
     'origin_compare': N_("Compare with the Origin's own stack"),
+    'animate': N_('Animation of what moved'),
     'detail_check': N_('Real-detail check'),
     'field_check': N_('Field check: what changed?'),
     'mpc_code': N_('MPC observatory code'),

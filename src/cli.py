@@ -2516,6 +2516,12 @@ def build_parser() -> argparse.ArgumentParser:
                         "app Compare can show the Origin's stack auto-stretched, or both stacks "
                         "given one identical stretch. Takes about half a minute; never alters "
                         "the stack.")
+    g_post.add_argument('--animate', action='store_true',
+                   help='Write <output>_animation.webp and .gif: what moved during the session -- a comet '
+                        '(with --comet-mode) or an asteroid the moving-object search finds -- '
+                        'against the fixed stars, about 30 frames each averaging several subs, '
+                        'with the UTC time on each. Skipped with a note when nothing moves. '
+                        'Keeps a few hundred MB while the stack is made; never alters the stack.')
     g_post.add_argument('--detail-check', dest='detail_check', action='store_true',
                    help='Find detail in the finished picture that your data does not confirm. '
                         'The odd and the even frames are also stacked on their own and each '

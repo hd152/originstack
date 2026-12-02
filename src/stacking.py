@@ -2312,6 +2312,24 @@ def run_stacking_phase(
             finally:
                 _phase_timings['noise_validation'] = time.perf_counter() - _t_noise_validation
 
+        # --animate: time-binned groups of the star-aligned frames, kept while they exist
+        # (src/animation.py). The first stacking pass is the star-aligned one; a comet
+        # mode's second pass must not replace them.
+        if getattr(args, '_want_anim', False) and getattr(args, '_anim', None) is None:
+            try:
+                from src import animation as _anim
+                from src import moving_objects as _mo_t
+                _t_anim = time.time()
+                args._anim = _anim.bin_frames(mem_aligned, _mo_t.frame_times_min(final))
+                if args._anim is not None:
+                    safe_print(f"  Animation frames: {len(args._anim['times'])} groups "
+                               f"({time.time() - _t_anim:.1f}s)")
+            except RunCancelled:
+                raise
+            except Exception as _ane:
+                safe_print(f"  WARNING: animation frames not kept: {_ane}")
+                args._anim = None
+
         # --moving-objects: link per-frame residuals into tracks while the aligned
         # frames are still on disk (see src/moving_objects.py).
         if (getattr(args, 'moving_objects', False)

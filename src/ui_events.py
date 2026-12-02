@@ -114,6 +114,9 @@ class UIEvents:
         # --field-check's findings for the viewer's "Findings" markers (set_field_markers)
         self._findings: Optional[dict] = None
         self._findings_version = 0
+        # --animate's file (WebP, else GIF) for the viewer's "Play animation" button
+        self._animation: Optional[dict] = None
+        self._animation_version = 0
         # named milestone previews: slug -> {caption, ver, jpeg}
         self._named: "OrderedDict[str, dict]" = OrderedDict()
         self._named_version = 0
@@ -371,6 +374,20 @@ class UIEvents:
                               'caption': caption}
             self._findings_version += 1
             self._bump()
+
+    def set_animation(self, path: str, caption: str) -> None:
+        """Keep the path of --animate's animation (``animation.run_animation``) for the window."""
+        if not self.active:
+            return
+        with self._lock:
+            self._animation = {'path': os.path.abspath(path), 'caption': caption}
+            self._animation_version += 1
+            self._bump()
+
+    def animation(self) -> Optional[dict]:
+        """{'path', 'caption'} of the run's animation, or None."""
+        with self._lock:
+            return None if self._animation is None else dict(self._animation)
 
     def field_markers(self) -> Optional[dict]:
         """{'markers': [...], 'size': (W, H), 'caption'} or None."""
@@ -875,6 +892,8 @@ class UIEvents:
             self._detail_version += 1
             self._findings = None
             self._findings_version += 1
+            self._animation = None
+            self._animation_version += 1
             self._bump()
 
     def run_finished(self, status: str, error: Optional[str] = None) -> None:
@@ -930,6 +949,7 @@ class UIEvents:
             snap['postprocess'] = self._pp_session is not None
             snap['detail_version'] = self._detail_version
             snap['findings_version'] = self._findings_version
+            snap['animation_version'] = self._animation_version
             snap['detail_caption'] = None if self._detail is None else self._detail['caption']
             fs = self._final_src
             snap['restretch'] = (None if fs is None else

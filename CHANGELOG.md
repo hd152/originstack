@@ -15,6 +15,14 @@ match the `VERSION` file and `v*` git tags.
   picture, or both linear stacks given one identical stretch. About 20 s; `--no-origin-compare`
   turns it off. M64 2026-07-19: stars 18% narrower (3.04 vs 3.72 px on 112 stars), noise at star
   scale 0.89-0.95 of the Origin's.
+- **`--animate`: an animation of what moved** -- a comet against the stars (with `--comet-mode`)
+  or an asteroid the moving-object search finds -- as `<stem>_animation.webp` (~300 KB, for
+  sharing) and `.gif` (640 px). About 30 frames, each the average of several subs in time order,
+  cut around the comet's or the mover's track, one stretch for every frame (no flicker), the UTC
+  time on each. A checkbox on the desktop app's Setup page; after the run a **Play animation**
+  button above the picture opens a player (pause/play, show in folder). Costs ~20 s and a few hundred MB
+  during the stack; skipped with a note when nothing moves. It shows the comet where comet mode
+  put it: reliable with the ephemeris (online), possibly a star on a faint comet offline.
 
 ### Fixed
 - **`tools/bench_vs_origin.py` matched the two stacks' brightness on pixels**, which the
