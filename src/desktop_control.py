@@ -116,6 +116,8 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'annotate': 'Save a copy of the preview with stars and named objects labelled '
                 '(needs internet).',
     'photometry': 'Measure star brightnesses against Gaia and save a calibrated catalogue (CSV).',
+    'animate': ('Save an animated GIF of a comet or asteroid moving past the stars '
+                '(about 30 frames, each several subs deep).'),
     'detail_check': 'Afterwards, outline any detail your data does not confirm (likely made '
                     'from noise): tick "Real detail" over the picture. Adds two '
                     'post-processing passes.',
