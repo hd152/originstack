@@ -48,6 +48,12 @@ class Config:
     # frames where the percentile is already higher (Crab +70 sigma) are
     # unchanged, Hercules (+37) nearly so. 100 sigma started to dim the galaxies.
     PREVIEW_WHITE_MIN_SIGMA = 50.0
+    # After the learned denoiser the floor above is taken on the pre-denoise sigma /
+    # sqrt(noise_scale), but never below this fraction of it (io_fits._preview_white).
+    # Five stacks (2026-12-02, galaxies noise_scale 2.0-7.1): at 0.5 Black Eye's halo
+    # 8-16 sigma above sky went from 3 to ~8 L* over the sky and Sculptor's outer disk
+    # from 6 to 16; at 0.3 both cores turned white.
+    PREVIEW_WHITE_FLOOR_DENOISED_MIN = 0.5
     # Highlight roll-off above the preview white point, for an *extended* bright
     # region (a nebula core) rather than star cores: on a real Orion stack the
     # 99.5th-percentile white point sat at 68k ADU against a core reaching 166k,

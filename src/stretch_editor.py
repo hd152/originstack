@@ -149,12 +149,15 @@ def tone_curve(lum_in: np.ndarray, lum_out: np.ndarray, med: float, sigma: float
 
 
 def white_value(lum: np.ndarray, med: float, sigma: float, white_pct: float,
-                black_sigma: float) -> float:
+                black_sigma: float, noise_scale: float = 1.0) -> float:
     """The luminance that becomes white for ``white_pct`` (the stretch's own rule, including
-    its floor above the sky)."""
+    its floor above the sky). ``sigma`` is the noise left in the image (``sky_of``); the
+    stretch takes its floor from the noise before ``--denoiser nn`` (``noise_scale`` times
+    that), so it is passed the same way here."""
     from src.io_fits import _preview_white
     black = med + black_sigma * sigma
-    white, _sp = _preview_white(lum, med, sigma, float(white_pct), black)
+    ns = float(noise_scale) if noise_scale and noise_scale > 0 else 1.0
+    white, _sp = _preview_white(lum, med, sigma * ns, float(white_pct), black, ns)
     return float(white)
 
 
