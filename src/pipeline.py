@@ -2015,6 +2015,27 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
             safe_print("  Preview: layered stretch (starless layer + stars)")
     save_final_preview(_preview_src, preview_path, args, starless=_preview_starless)
 
+    # Compare with the Origin's own stack (FinalStackedMaster.tiff in a single-session folder).
+    # Before the final preview is published below: the desktop viewer follows the newest
+    # picture, and that must stay the finished one.
+    if getattr(args, 'origin_compare', True) and not _defer_phase4:
+        _oc_dir = os.path.dirname(frames[0].path) if frames else None
+        try:
+            from src.origin_compare import find_origin_stack, run_origin_compare
+            if find_origin_stack(_oc_dir):
+                safe_print("\n  Compare with the Origin's own stack...")
+                _oc_start = time.time()
+                _oc_lin = np.transpose(np.asarray(hdu.data, dtype=np.float32), (1, 2, 0))
+                if run_origin_compare(_oc_lin, preview_path, args, output_path, _oc_dir,
+                                      n_frames=len(final)) is not None:
+                    safe_print(f"  Compare with the Origin ({format_time(time.time() - _oc_start)})")
+        except RunCancelled:
+            raise
+        except Exception as e:
+            # a comparison: a failure must never cost the stack
+            safe_print(f"  WARNING: comparison with the Origin's stack failed: {e}")
+            _log.debug("origin compare failed", exc_info=True)
+
     if getattr(args, 'annotate', False):
         if _wcs_available:
             try:

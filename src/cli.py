@@ -2507,6 +2507,15 @@ def build_parser() -> argparse.ArgumentParser:
                         '<output>_scorr.fits (significance in sigma) and '
                         '<output>_transients.csv. Diagnostic only -- never alters the '
                         'stack.')
+    g_post.add_argument('--no-origin-compare', dest='origin_compare', action='store_false',
+                   help="Do not compare the result with the Celestron Origin's own stack. By "
+                        "default, when the session folder holds the telescope's "
+                        "FinalStackedMaster.tiff, it is matched to this stack and compared: star "
+                        "width on the same stars and noise at star scale are printed, "
+                        "<output>_vs_origin.jpg shows the two side by side, and in the desktop "
+                        "app Compare can show the Origin's stack auto-stretched, or both stacks "
+                        "given one identical stretch. Takes about half a minute; never alters "
+                        "the stack.")
     g_post.add_argument('--animate', action='store_true',
                    help='Write <output>_animation.webp and .gif: what moved during the session -- a comet '
                         '(with --comet-mode) or an asteroid the moving-object search finds -- '

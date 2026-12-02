@@ -12,8 +12,9 @@ adds a Siril stack of the same lights to both.
 How the two are made comparable:
   * The Origin TIFF is linear but sits on a large pedestal (sky ~30000 of 65535 in G/B), so
     bright stars and cores clip. Its channels are put into OriginStack's flux units with one
-    gain per channel, measured from the brightness above sky in 300-15000 counts, where it is
-    linear (the report says how linear). Clipped stars are left out of the width fits.
+    gain per channel, the median ratio of total star flux in a wide aperture on the same
+    unclipped stars (the report says how far faint and bright stars disagree). Clipped stars
+    are left out of the width fits.
   * OriginStack's figures are for its linear stack (the main FITS, before post-processing),
     the like-for-like product. Its finished JPG is shown in the PNG for reference only.
   * Star width: one shared set of stars, fitted on each image's own pixel grid
@@ -36,7 +37,6 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 _CLIP = 65000          # Origin TIFF values at or above this are treated as clipped
-_LINEAR_RANGE = (300.0, 15000.0)
 
 
 def load_origin(session):
@@ -53,85 +53,25 @@ def run_originstack(session, out):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
 
 
-def _stars(cube):
-    from src.star_detect import detect_stars_matched_filter as detect
-    s = detect(cube.mean(0) - np.median(cube.mean(0)))
-    return s[np.argsort(-s["flux"])]
+# Registration, flux scale and noise figures are shared with the desktop app's comparison
+# (src/origin_compare.py). The gain is matched on total star flux in a wide aperture; until
+# 2026-12 this tool matched smoothed pixel brightness, which the width difference itself biases
+# (10-23% on a synthetic 1.3 vs 1.7 px pair; 4-7% on M64 2026-07-19), so README figures made
+# before then carry that error in their noise ratios.
+from src.origin_compare import channel_gains as _channel_gains  # noqa: E402
+from src.origin_compare import lag4_noise, star_scale_noise, to_os_units  # noqa: E402,F401
+from src.origin_compare import register as _register  # noqa: E402
 
 
 def register(os_cube, org):
-    """(other image on OriginStack's own orientation, other image resampled onto OriginStack's
-    grid). The resampled copy (bilinear, NaN outside) is for the gain fit and the PNG only --
-    widths and noise are measured on each image's own grid. A stack written with its rows the
-    other way up (FITS readers differ) is flipped first: the star match is rigid, not mirrored."""
-    from scipy import ndimage as ndi
-
-    from src.blind_match import match_rigid_unknown_rotation
-    ref = _stars(os_cube)
-    m = match_rigid_unknown_rotation(ref, _stars(org), max_stars=60, pixel_tol=2.0)
-    if m is None:
-        org = org[:, ::-1].copy()
-        m = match_rigid_unknown_rotation(ref, _stars(org), max_stars=60, pixel_tol=2.0)
-    if m is None:
+    reg = _register(os_cube, org)
+    if reg is None:
         sys.exit("could not match stars between the two stacks")
-    p = m.params
-    matrix = np.array([[p[1, 1], p[1, 0]], [p[0, 1], p[0, 0]]])
-    offset = [p[1, 2], p[0, 2]]
-    return org, np.stack([ndi.affine_transform(org[c], matrix, offset=offset, output_shape=os_cube.shape[1:],
-                                               order=1, mode="constant", cval=np.nan) for c in range(3)])
+    return reg
 
 
 def channel_gains(os_cube, org_on):
-    """Per channel: (gain, max departure from it over the linear range, Origin sky, OS sky).
-    gain converts Origin counts above sky into OriginStack counts above sky."""
-    from scipy import ndimage as ndi
-    out = []
-    sl = (slice(100, -100), slice(100, -100))
-    for c in range(3):
-        valid = np.isfinite(org_on[c][sl]).ravel()
-        a = ndi.gaussian_filter(np.nan_to_num(org_on[c]), 1.5)[sl].ravel()[valid]
-        b = ndi.gaussian_filter(os_cube[c], 1.5)[sl].ravel()[valid]
-        sa, sb = float(np.median(a)), float(np.median(b))
-        ea, eb = a - sa, b - sb
-        edges = np.geomspace(*_LINEAR_RANGE, 9)
-        ratios = []
-        for lo, hi in zip(edges[:-1], edges[1:]):
-            sel = (ea >= lo) & (ea < hi) & (a < _CLIP)
-            if sel.sum() >= 50:
-                ratios.append(float(np.median(eb[sel]) / np.median(ea[sel])))
-        if not ratios:
-            out.append((float("nan"), float("nan"), sa, sb))
-            continue
-        g = float(np.median(ratios))
-        out.append((g, float(max(abs(r / g - 1) for r in ratios)), sa, sb))
-    return out
-
-
-def to_os_units(org, gains):
-    """Origin image in OriginStack's flux units (own grid): gain * (x - sky) + OS sky."""
-    return np.stack([g * (org[c] - sa) + sb for c, (g, _, sa, sb) in enumerate(gains)])
-
-
-def lag4_noise(x):
-    d = x[:, 4:] - x[:, :-4]
-    return 1.4826 * float(np.nanmedian(np.abs(d - np.nanmedian(d)))) / np.sqrt(2)
-
-
-def star_scale_noise(cube, fwhm):
-    """Per channel: noise at the scale of a star -- background removed with a wide high-pass,
-    then smoothed with a Gaussian of the stars' FWHM (a matched filter), robust sigma over
-    the central field. This, not per-pixel noise, limits how faint a star can be seen: on
-    oversampled stars a blur too small to widen them measurably still halves per-pixel noise."""
-    from scipy import ndimage as ndi
-    sigma = fwhm / 2.3548
-    sl = (slice(200, -200), slice(200, -200))
-    out = []
-    for c in range(3):
-        x = np.nan_to_num(cube[c])
-        hp = ndi.gaussian_filter(x, sigma) - ndi.gaussian_filter(x, 10 * sigma)
-        v = hp[sl]
-        out.append(1.4826 * float(np.median(np.abs(v - np.median(v)))))
-    return out
+    return _channel_gains(os_cube, org_on)
 
 
 def comparison_png(os_cube, others, jpg_path, png_path, crop=600):
@@ -241,7 +181,7 @@ def main():
     print(f"\n{name}")
     print(f"  sizes: OriginStack {os_cube.shape[2]}x{os_cube.shape[1]}, Origin {org.shape[2]}x{org.shape[1]}")
     for c, (g, dev, sa, _sb) in zip("RGB", gains):
-        print(f"  Origin {c}: linear within {dev * 100:.1f}% over +{_LINEAR_RANGE[0]:.0f}..+{_LINEAR_RANGE[1]:.0f}; "
+        print(f"  Origin {c}: gain {g:.4f}, faint and bright stars within {dev * 100:.1f}% of it; "
               f"sky {sa:.0f}, headroom to clip {65535 - sa:.0f}")
     print(f"  clipped Origin pixels: {(org >= _CLIP).any(0).mean() * 100:.3f}% of the frame")
     report("Origin", *compare(os_cube, org_lin, clip_mask))

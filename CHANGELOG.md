@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Compared with the Origin's own stack, automatically.** When the session folder holds the
+  telescope's `FinalStackedMaster.tiff`, it is matched to the run's stack (rotation found from
+  the stars, put on the same flux scale) and compared: star width on the same stars and noise at
+  star scale are printed, and `<stem>_vs_origin.jpg` shows the target from both side by side. In
+  the desktop app, **Compare** can show the Origin's stack auto-stretched beside the finished
+  picture, or both linear stacks given one identical stretch. About 20 s; `--no-origin-compare`
+  turns it off. M64 2026-07-19: stars 18% narrower (3.04 vs 3.72 px on 112 stars), noise at star
+  scale 0.89-0.95 of the Origin's.
 - **`--animate`: an animation of what moved** -- a comet against the stars (with `--comet-mode`)
   or an asteroid the moving-object search finds -- as `<stem>_animation.webp` (~300 KB, for
   sharing) and `.gif` (640 px). About 30 frames, each the average of several subs in time order,
@@ -15,6 +23,12 @@ match the `VERSION` file and `v*` git tags.
   button above the picture opens a player (pause/play, show in folder). Costs ~20 s and a few hundred MB
   during the stack; skipped with a note when nothing moves. It shows the comet where comet mode
   put it: reliable with the ephemeris (online), possibly a star on a faint comet offline.
+
+### Fixed
+- **`tools/bench_vs_origin.py` matched the two stacks' brightness on pixels**, which the
+  difference in star width biases (10-23% on a synthetic pair, 4-7% on M64): the gain is now
+  the ratio of total star flux in a wide aperture. The README's noise ratios against the Origin
+  were measured the old way.
 
 ## [2.26.0] - 2026-12-01
 
