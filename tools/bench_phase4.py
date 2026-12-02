@@ -27,6 +27,19 @@ before the stretch, ``L`` = linear input stack):
   sky_noise      robust sigma of D's high-passed luminance on sky, 8-bit units.
   faint_cnr      (median D on faint signal - median D on sky) / sky_noise.
                  Faint = 2-10 sigma (3 px smoothed) above sky in L. Means, not medians.
+  faint_dL       mean CIE L* of D on the faint region minus mean L* on sky: how much
+                 lighter the faint signal *looks* than the sky (1-2 L* is just visible).
+                 faint_cnr cannot see a stretch that crushes faint light toward black:
+                 signal and noise shrink together and the ratio holds. faint_dL can --
+                 a white point 7x too high after --deconvolve nn (fixed 2026-12-02) left
+                 Black Eye's faint region at faint_dL 2.2; the fix took it to 4.7 while
+                 faint_cnr stayed at 61. Unreliable on targets larger than the ~120 px
+                 background model of the faint mask (Sculptor, M33/M101-size galaxies,
+                 frame-filling nebulae): part of the target is then counted as sky, which
+                 also inflates sky_spots (Sculptor 4.5 -> 12 with that fix).
+  sky_spots      p99 minus median of D's L* on sky: sparse bright texture (denoiser
+                 residual "worms", colour speckle) that a robust sky_noise ignores.
+                 Read faint_dL together with it: a stronger stretch raises both.
   ring           median over bright isolated stars of the deepest annulus
                  (1.5-5 FWHM) of D's luminance below the 6-10 FWHM background,
                  in sky_noise units. Negative = dark moat.
@@ -230,6 +243,23 @@ def gaia_for(header, shape, cache_path: str):
 # Scoring
 # ---------------------------------------------------------------------------
 
+def _lstar(D: np.ndarray) -> np.ndarray:
+    """CIE L* (0-100) of a display-encoded (sRGB) float RGB image."""
+    d = np.clip(np.asarray(D, dtype=np.float64), 0.0, 1.0)
+    lin = np.where(d <= 0.04045, d / 12.92, ((d + 0.055) / 1.055) ** 2.4)
+    y = lin @ np.array([0.2126, 0.7152, 0.0722])
+    f = np.where(y > 216 / 24389, np.cbrt(y), (24389 / 27 * y + 16) / 116)
+    return 116 * f - 16
+
+
+def display_faint(D: np.ndarray, faint: np.ndarray, sky: np.ndarray):
+    """(faint_dL, sky_spots) of display image ``D`` -- see the module docstring."""
+    lstar = _lstar(D)
+    dL = float(np.mean(lstar[faint]) - np.mean(lstar[sky])) if faint.any() else float("nan")
+    sky_l = lstar[sky]
+    return dL, float(np.percentile(sky_l, 99) - np.median(sky_l))
+
+
 def score(L, P, D, reg, fwhm, gaia=None, truth=None) -> Dict[str, float]:
     from common_star_fwhm import common_star_fwhm
 
@@ -245,6 +275,7 @@ def score(L, P, D, reg, fwhm, gaia=None, truth=None) -> Dict[str, float]:
     # can the faint region's median.
     m["faint_cnr"] = (float(np.mean(dl[reg["faint"]]) - np.mean(dl[reg["sky"]])) * 255
                       / max(sky_noise, 1e-9)) if reg["faint"].any() else float("nan")
+    m["faint_dL"], m["sky_spots"] = display_faint(D, reg["faint"], reg["sky"])
 
     # Star colours: bright, isolated, unsaturated-in-L stars
     xs, ys, flux = reg["xs"], reg["ys"], reg["flux"]
