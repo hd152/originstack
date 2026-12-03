@@ -6,6 +6,8 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.28.0] - 2026-12-02
+
 ### Added
 - **The field check sees a supernova.** New sources are now found by comparing the stack with
   one Pan-STARRS g image of the whole field, fetched on the stack's own pixel grid (CDS
