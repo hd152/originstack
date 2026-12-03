@@ -66,6 +66,15 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   barely changes: the sky floor step and the stretch's black point take it out again. Open: let those two
   read the same reference (a look change; needs the Horsehead / Lagoon / Flaming Star sessions, which are
   not on the laptop, and a dust map for reflection nebulae). **code**, M.
+- Broadband reference-survey gradient correction (PixInsight MARS / MultiscaleGradientCorrection style):
+  extends the H-alpha reference to every target. Blocked on a linear, background-preserving all-sky
+  survey we may use: DSS2 Red explains only 37-50% of a stack's large-scale light, Mellinger is JPEG,
+  Pan-STARRS is sky-subtracted, MARS DR2 is PixInsight-only ([research-2026-12](research-2026-12.md)).
+  **data**, M once a survey exists.
+- Per-session denoiser fine-tuning with a SURE loss (AstroSURE 2026): needs the generalised
+  (correlated-noise) form and a CPU time budget ([research-2026-12](research-2026-12.md)). **train**, L.
+- Diffusion-posterior deconvolution (arXiv 2411.19158) as an evaluation reference for invented
+  features, not as a shipped step. **train**, L.
 
 ## 5. Desktop app and ease of use
 
@@ -115,3 +124,6 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   survey H-alpha reference for DBE (opt-in); dropped after measuring: NN U-Net on wgpu, more of the dark's
   pixel pattern, a multi-exposure denoiser, `--stream` for low memory, 3 x 2^k GPU FFT planes, joint
   multi-frame restoration (ImageMM).
+- Research round 2026-12-03 ([research-2026-12.md](research-2026-12.md)): dropped after measuring:
+  sensor-curve (SPCC-style) and reddening-aware colour calibration (dust reddens IMX178 colours along
+  the temperature sequence; real stacks agree within estimator noise).
