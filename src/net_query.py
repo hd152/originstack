@@ -234,7 +234,10 @@ def tap_query(sync_url: str, adql: str, timeout: float = 60.0):
                 arrays[name] = np.array(
                     ["" if v is None else v for v in vals], dtype=object)
         return Table(arrays)
-    except Exception:
+    except Exception as exc:
+        # a 429 from ESA's archive ("maximum number of jobs allowed per user in the queue")
+        # and an unreachable TAPVizieR looked the same as an empty answer without this
+        _log.debug("TAP query to %s failed: %s", sync_url.split('/')[2], exc)
         return None
 
 
@@ -439,6 +442,18 @@ def hips2fits_cutout(hips: str, ra_deg: float, dec_deg: float, fov_deg: float, s
         return _http_get(f"{_HIPS2FITS}?{q}", timeout=timeout)
     except Exception as exc:
         _log.debug("hips2fits cutout failed: %s", exc)
+        return None
+
+
+def hips2fits_wcs(hips: str, wcs_json: str, timeout: float = 120.0) -> Optional[bytes]:
+    """A survey image (FITS bytes) resampled by CDS hips2fits onto the grid ``wcs_json``
+    describes (a FITS WCS header as JSON, with NAXIS1/NAXIS2), or None. Used for the whole
+    stack at once, so it is slower than a cutout: ~30 s for 1500 x 1000 px."""
+    q = urllib.parse.urlencode({'hips': hips, 'wcs': wcs_json, 'format': 'fits'})
+    try:
+        return _http_get(f"{_HIPS2FITS}?{q}", timeout=timeout)
+    except Exception as exc:
+        _log.debug("hips2fits image failed: %s", exc)
         return None
 
 

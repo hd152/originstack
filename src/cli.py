@@ -2537,9 +2537,10 @@ def build_parser() -> argparse.ArgumentParser:
     g_post.add_argument('--field-check', dest='field_check', action='store_true',
                    help='Look for anything that changed in the field, with no reference image: '
                         'stars brighter or fainter than Gaia says (named from VSX when known), '
-                        'sources no catalogue lists (checked against Pan-STARRS, SIMBAD and a '
-                        'survey cutout, after dropping artifacts that are not in both odd/even '
-                        'half-stacks), and moving objects matched to known asteroids (SkyBoT), '
+                        'sources that are new or far brighter than a Pan-STARRS image of the field '
+                        'shows, on a galaxy too (a supernova; south of Dec -30, sources no catalogue '
+                        'lists), after dropping artifacts that are not in both odd/even '
+                        'half-stacks, and moving objects matched to known asteroids (SkyBoT), '
                         'with a draft MPC ADES report of their positions. Writes '
                         '<output>_field_check.html/.json/.jpg; in the desktop app, tick '
                         '"Findings" above the picture to mark them on it. Needs a WCS and the network. '

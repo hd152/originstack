@@ -746,6 +746,13 @@ _METHOD = ("Stars matched to Gaia DR3 were photometered on the linear stack (ape
            "Pan-STARRS DR1 and SIMBAD and compared with a survey cutout (CDS hips2fits). Moving "
            "objects are straight constant-speed tracks through the aligned frames; known objects "
            "come from IMCCE SkyBoT (geocentric, matched within 15 arcsec).")
+_SURVEY_METHOD = (" With a Pan-STARRS1 g image of the whole field (north of Dec -30), new sources were "
+                  "found differently: smooth light (sky, a galaxy's disk) was removed from the stack's "
+                  "G channel and from the survey image, and every source at SNR >= 10 that is not a "
+                  "Gaia star and is at least 3x brighter than a brightness curve fitted to the "
+                  "field's own sources predicts from the survey was a candidate, before the shape, "
+                  "halo and half-stack tests. This finds a new source on a galaxy, which the "
+                  "catalogue route cannot.")
 
 
 def run_field_check(linear: np.ndarray, header, args, output_path: str, final: Sequence[Any],
@@ -783,8 +790,8 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
 
     deep = _gaia_deep(ra0, dec0, radius)
     if deep is None:
-        notes.append("the deep Gaia query failed: no new-source check, and blends were judged "
-                     "from the brighter Gaia stars of the photometry match only")
+        notes.append("the deep Gaia query failed: blends were judged from the brighter Gaia "
+                     "stars of the photometry match only")
         gaia_xy = np.zeros((0, 2))
         gaia_g = np.zeros(0)
         complete_g = None
@@ -866,46 +873,104 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
             det_mag = np.where(fg > 0, -2.5 * np.log10(np.where(fg > 0, fg, 1.0)) - kx + (zp_g or 0.0), np.nan)
     complete_mask = (np.isfinite(det_mag) & (det_mag <= (complete_g - 0.3))
                      if complete_g is not None and zp_g is not None else np.zeros(len(det_xy), bool))
-    idx, counts = (unmatched_sources(det_xy, det_snr, det_shape, gaia_xy, gaia_g, (H, W), gm.fwhm,
-                                     gm.r_out + 4, complete_mask)
-                   if deep is not None else (np.zeros(0, int), {}))
+    # One survey image of the whole field is the reference where there is one (Pan-STARRS g,
+    # north of Dec -30): it sees sources on a galaxy, which the catalogue route cannot, and it
+    # does not need the deep Gaia list. Elsewhere, or when it cannot be fetched, the catalogue
+    # route below (Gaia, then Pan-STARRS/SIMBAD and a cutout per candidate).
+    from src import survey_compare
+    survey_label = None
+    sc = None
+    if not getattr(args, '_no_survey_image', False):
+        survey_img, why = survey_compare.fetch_survey(header, (H, W), dec0)
+        if survey_img is None:
+            if dec0 >= survey_compare.DEC_MIN:
+                notes.append(f"survey image comparison not made ({why}): new sources were checked "
+                             "against catalogues only, which cannot see one on a galaxy")
+        else:
+            excl_xy, excl_g = (gaia_xy, gaia_g) if len(gaia_xy) else (blend_xy, blend_g)
+            sc = survey_compare.survey_candidates(img[..., 1], survey_img, excl_xy, excl_g,
+                                                  float(gm.fwhm), gm.r_out + 4)
+            if sc['curve'] is None:
+                notes.append(f"survey image comparison not made: {sc.get('reason', '')}")
+                sc = None
+    if sc is not None:
+        survey_label = survey_compare.SURVEY_LABEL
+        counts = dict(sc['counts'])
+        cand_xy = np.column_stack([sc['x'], sc['y']])
+        cand_snr = np.asarray(sc['snr'], float)
+        cand_extra = [survey_compare.note_for(float(r), float(q))
+                      for r, q in zip(sc['ratio'], sc['survey_snr'])]
+        if len(cand_xy) and zp_g is not None:
+            flux, _sky, _sig, _pk, _ar = aperture_photometry_batch(
+                img, cand_xy[:, 0], cand_xy[:, 1], float(gm.ap_radius), gm.r_in, gm.r_out)
+            fg = flux[:, 1]
+            with np.errstate(divide='ignore', invalid='ignore'):
+                cand_mag = np.where(fg > 0, -2.5 * np.log10(np.where(fg > 0, fg, 1.0)) - kx + zp_g,
+                                    np.nan)
+        else:
+            cand_mag = np.full(len(cand_xy), np.nan)
+    else:
+        if deep is None:
+            notes.append("no new-source check: it needs either the survey image or the deep "
+                         "Gaia list")
+        idx, counts = (unmatched_sources(det_xy, det_snr, det_shape, gaia_xy, gaia_g, (H, W), gm.fwhm,
+                                         gm.r_out + 4, complete_mask)
+                       if deep is not None else (np.zeros(0, int), {}))
+        cand_xy = det_xy[idx].reshape(-1, 2)
+        cand_snr = det_snr[idx]
+        cand_mag = det_mag[idx]
+        cand_extra = [None] * len(idx)
+    keep = np.ones(len(cand_xy), bool)
     halves = getattr(args, '_halves', None)
-    if halves is not None and len(idx):
+    if halves is not None and len(cand_xy):
         r0, c0 = getattr(args, '_halves_core', (0, 0))
         ha, hb = halves[0], halves[1]
-        loc = det_xy[idx] - np.array([c0, r0])
+        loc = cand_xy - np.array([c0, r0])
         inside = ((loc[:, 0] >= gm.r_out + 2) & (loc[:, 0] < ha.shape[1] - gm.r_out - 2)
                   & (loc[:, 1] >= gm.r_out + 2) & (loc[:, 1] < ha.shape[0] - gm.r_out - 2))
-        both = np.zeros(len(idx), bool)
+        both = np.zeros(len(cand_xy), bool)
         if inside.any():
             both[inside] = in_both_halves(ha, hb, loc[inside], float(gm.ap_radius), gm.r_in, gm.r_out)
-        idx = idx[both]
-        counts['in_both_halves'] = int(len(idx))
-    elif len(idx):
+        keep &= both
+        counts['in_both_halves'] = int(keep.sum())
+    elif len(cand_xy):
         notes.append("no half-stacks in this run: new-source candidates were not checked for "
                      "cosmic rays and satellite remnants")
-    idx = idx[np.argsort(-det_snr[idx])][:MAX_CANDIDATES] if len(idx) else idx
+    order = [i for i in np.argsort(-cand_snr) if keep[i]][:MAX_CANDIDATES]
+    if sc is not None:
+        res_method_extra = list(survey_compare.describe(sc['counts'], sc['curve'], int(keep.sum())))
+    else:
+        res_method_extra = []
 
-    survey_fits, survey_jpg, survey_label = survey_for(dec0)
+    survey_fits, survey_jpg, cutout_label = survey_for(dec0)
     new_sources = []
     half_stamp = 24
-    for i in idx:
-        x, y = float(det_xy[i, 0]), float(det_xy[i, 1])
+    for i in order:
+        x, y = float(cand_xy[i, 0]), float(cand_xy[i, 1])
         try:
             ra, dec = (float(v[0]) for v in wcs.all_pix2world(np.array([x]), np.array([y]), 0))
         except Exception:
             continue
-        ps1 = _ps1_count(ra, dec)
         sim = _simbad_near(ra, dec)
         fov_arcsec = 2 * half_stamp * scale
         from src.net_query import hips2fits_cutout
-        sfits = hips2fits_cutout(survey_fits, ra, dec, fov_arcsec / 3600.0, 64, fmt='fits')
-        present = survey_shows_source(sfits, core_arcsec=max(2.5, 1.0 * gm.fwhm * scale),
-                                      fov_arcsec=fov_arcsec)
-        cls, note = classify_candidate(False, ps1, sim, present)
+        if cand_extra[i] is not None:
+            # the survey image already decided; SIMBAD only says what it is on or whether it is known
+            if sim is not None and sim[1] and ('SN' in sim[1] or sim[1] in ('No*', 'NL*', 'CV*')):
+                cls, note = "known_transient", f"SIMBAD: {sim[0]} ({sim[1]})"
+            else:
+                cls, note = "new", cand_extra[i]
+                if sim is not None and sim[0]:
+                    note += f"; on/near {sim[0]} ({sim[1]})"
+        else:
+            ps1 = _ps1_count(ra, dec)
+            sfits = hips2fits_cutout(survey_fits, ra, dec, fov_arcsec / 3600.0, 64, fmt='fits')
+            present = survey_shows_source(sfits, core_arcsec=max(2.5, 1.0 * gm.fwhm * scale),
+                                          fov_arcsec=fov_arcsec)
+            cls, note = classify_candidate(False, ps1, sim, present)
         new_sources.append({
-            'x': x, 'y': y, 'ra': ra, 'dec': dec, 'snr': float(det_snr[i]),
-            'mag': float(det_mag[i]) if np.isfinite(det_mag[i]) else float('nan'),
+            'x': x, 'y': y, 'ra': ra, 'dec': dec, 'snr': float(cand_snr[i]),
+            'mag': float(cand_mag[i]) if np.isfinite(cand_mag[i]) else float('nan'),
             'class': cls, 'note': note,
             '_stamp_own': _stamp_from_preview(preview, x, y, half_stamp),
             '_stamp_survey': hips2fits_cutout(survey_jpg, ra, dec, fov_arcsec / 3600.0, 128),
@@ -959,11 +1024,14 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
         'target': target,
         'field': {'ra': ra0, 'dec': dec0, 'radius_deg': radius, 'scale_arcsec': scale},
         'mid_utc': mid.isoformat(timespec='seconds') if mid else None,
-        'survey': survey_label,
+        'survey': cutout_label,
+        'survey_image': survey_label,
         'brightness_changes': changes, 'brightness_stats': var_stats,
         'known_variables': known_vars, 'new_sources': new_sources, 'new_source_counts': counts,
         'movers': [{k: v for k, v in m.items() if k != 'observations'} for m in movers],
-        'solar_system': sso, 'notes': notes, 'method': _METHOD,
+        'solar_system': sso, 'notes': notes,
+        'method': _METHOD + (" " + " ".join(res_method_extra) if res_method_extra else "")
+        + (_SURVEY_METHOD if survey_label else ""),
         'gaia_complete_g': complete_g, 'limiting_g': limit_mag,
     }
     res['summary'] = {

@@ -6,6 +6,18 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- **The field check sees a supernova.** New sources are now found by comparing the stack with
+  one Pan-STARRS g image of the whole field, fetched on the stack's own pixel grid (CDS
+  hips2fits, ~30 s): the smooth light of the sky and of a galaxy's disk is removed from both,
+  and a source at least 3x brighter than the survey shows there is a candidate. The catalogue
+  route it replaces could not see a new source on a galaxy (Pan-STARRS lists knots all over a
+  disk, and the cutout test saw the galaxy's own light), and needed Gaia's deep query, which
+  ESA's archive refuses under load -- then there was no new-source check at all. Fake
+  supernovae added to real stacks: Sunflower Galaxy found down to G 16.5 on the disk, M33 to
+  14.5, Eastern Veil to 15, with no false candidates on those or on a second M33 session. South
+  of Dec -30 the catalogue route is kept.
+
 ## [2.27.0] - 2026-12-02
 
 ### Added
