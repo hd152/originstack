@@ -274,6 +274,77 @@ def test_run_field_check_end_to_end(tmp_path, monkeypatch):
     assert not (tmp_path / 'stack_mpc_ades.psv').exists()       # no movers
 
 
+def test_run_field_check_uses_the_survey_image_when_there_is_one(tmp_path, monkeypatch):
+    """With a survey image of the field the new-source search compares against it, not the
+    catalogues: a source on a galaxy (the catalogue route's blind spot) is found, and the deep
+    Gaia list is not needed (here it fails, as ESA's archive does under load)."""
+    from src import survey_compare
+    from src.photometry_core import _celestial_wcs
+    H = W = 480
+    hdr = _wcs_header(H, W)
+    wcs = _celestial_wcs(hdr)
+    rng = np.random.default_rng(11)
+    xs, ys = rng.uniform(30, W - 30, 400), rng.uniform(30, H - 30, 400)
+    keep = [0]
+    for i in range(1, len(xs)):
+        if np.min(np.hypot(xs[keep] - xs[i], ys[keep] - ys[i])) > 18:
+            keep.append(i)
+    xs, ys = xs[keep], ys[keep]
+    g = rng.uniform(12.5, 17.5, len(xs))
+    gal = (240.0, 240.0)
+    far = np.hypot(xs - gal[0], ys - gal[1]) > 70
+    xs, ys, g = xs[far], ys[far], g[far]
+    own = np.zeros((H, W))
+    sur = np.zeros((H // 2, W // 2))
+    for x, y, m in zip(xs, ys, g):
+        f = 10 ** (-0.4 * (m - 25.0))
+        _star(own, x, y, f)
+        _star(sur, x / 2 - 0.25, y / 2 - 0.25, f ** 0.85, sigma=0.6)
+    yy, xx = np.mgrid[0:H, 0:W]
+    own += 300 * np.exp(-((xx - gal[0]) ** 2 + (yy - gal[1]) ** 2) / (2 * 35.0 ** 2))
+    yb, xb = np.mgrid[0:H // 2, 0:W // 2]
+    sur += 300 ** 0.85 * np.exp(-((xb - gal[0] / 2) ** 2 + (yb - gal[1] / 2) ** 2) / (2 * 17.5 ** 2))
+    sn = (gal[0] + 25.0, gal[1] - 20.0)
+    _star(own, sn[0], sn[1], 10 ** (-0.4 * (14.5 - 25.0)))
+    img = np.repeat((own + 100 + rng.normal(0, 2.0, own.shape))[..., None], 3, axis=2)
+    sur = sur + 5 + rng.normal(0, 0.3, sur.shape)
+    bright = g < 16.0                                     # the photometry match's Gaia stars
+    ra, dec = wcs.all_pix2world(xs[bright], ys[bright], 0)
+    gaia = Table({'source_id': np.arange(bright.sum()), 'ra': ra, 'dec': dec,
+                  'phot_g_mean_mag': g[bright], 'phot_bp_mean_mag': g[bright],
+                  'phot_rp_mean_mag': g[bright]})
+
+    def gaia_cone(ra0, dec0, radius, columns, max_rows=500, require_not_null=None,
+                  order_by="phot_g_mean_mag", min_mag=None):
+        return None if max_rows >= fc.GAIA_DEEP_ROWS else gaia[list(columns)]
+
+    asked = []
+
+    def vizier(ra0, dec0, radius, catalog, columns, max_rows=500, order_by=None):
+        asked.append(catalog)
+        return Table({c: [] for c in columns})
+
+    monkeypatch.setattr(net_query, 'gaia_cone_search', gaia_cone)
+    monkeypatch.setattr(net_query, 'vizier_cone_search', vizier)
+    monkeypatch.setattr(net_query, 'simbad_cone_search',
+                        lambda *a, **k: Table({'main_id': ['NGC 9999'], 'otype': ['G']}))
+    monkeypatch.setattr(net_query, 'hips2fits_cutout', lambda *a, **k: None)
+    monkeypatch.setattr(net_query, 'skybot_cone_search', lambda *a, **k: [])
+    monkeypatch.setattr(survey_compare, 'fetch_survey', lambda header, shape, dec0: (sur, ''))
+    args = argparse.Namespace(_halves=None, _moving_result=None, _session_info=None,
+                              _inferred_target='Test galaxy')
+    res = fc.run_field_check(img, hdr, args, str(tmp_path / 'stack.fits'),
+                             [_Frame('2026-11-02T21:00:00')], preview=None)
+    assert res is not None and res['survey_image'] == 'Pan-STARRS1 g'
+    news = [c for c in res['new_sources'] if c['class'] == 'new']
+    assert len(news) == 1, (res['new_source_counts'], res['method'][-300:])
+    assert abs(news[0]['x'] - sn[0]) < 2 and abs(news[0]['y'] - sn[1]) < 2
+    assert 'Pan-STARRS1 g' in news[0]['note'] and 'NGC 9999' in news[0]['note']
+    assert 'II/349/ps1' not in asked                      # no per-candidate catalogue lookup
+    assert not any('no new-source check' in n for n in res['notes'])
+    assert 'Pan-STARRS1 g' in res['method']
+
+
 def test_markers_for_lists_every_finding_with_its_details():
     res = {
         'new_sources': [
