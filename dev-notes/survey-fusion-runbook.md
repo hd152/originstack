@@ -156,3 +156,10 @@ moves toward 1-2.
   (Messier 75, dec -22) have no truth survey, and Messier 22 is not stacked. A guard "decline when the
   PS1 inputs' mean airmass > 1.4" (about dec < -20) is the candidate rule; it would need a second
   low-elevation field with truth to confirm before the fusion ships.
+- 2026-12-04 (calibration for the app): `eval_uncertainty.py collect --method shipped [--blend]` runs
+  the default Phase 4 `--deconvolve nn` call (star rescaling, star-aware restore, blend with the nn
+  denoiser); same split (tune 89 / cal 93 / test 43 held-out crops), change weight grid extended to 30
+  before looking at the test set. Blend 0.75: weights (a, b) = (0, 3), lambda 0.507; 93% of test images
+  reach 90% coverage; half-width 1.02 sigma vs 1.13 constant; worst crop 0.876 (Sculptor). Blend 0.35
+  (`--auto` galaxies): (0.3, 0), lambda 1.090; 95%; 1.10 vs 1.14 sigma; worst 0.880. Shipped as
+  `src/nn_uncertainty.CALIBRATION` (`--nn-uncertainty`).

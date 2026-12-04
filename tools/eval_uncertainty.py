@@ -13,6 +13,7 @@ larger scales come from the stack in every method), in units of the stack's sky 
 outside saturated stars.
 
     python tools/eval_uncertainty.py collect CROPS_DIR --method v4 --out DIR
+    python tools/eval_uncertainty.py collect CROPS_DIR --method shipped --out DIR [--keys-from SPLIT_DIR]
     python tools/eval_uncertainty.py collect CROPS_DIR --method fusion --fusion W.npz --out DIR
     python tools/eval_uncertainty.py calibrate --tune DIR [DIR ...] --cal DIR [DIR ...] --test DIR [DIR ...]
 """
@@ -42,15 +43,30 @@ GRID_B = (0.0, 0.3, 1.0, 3.0)       # weight of what the model changed in the st
 GRID_C = (0.0, 0.3, 1.0, 3.0)       # weight of the output's departure from the prior (fusion only)
 
 
-def collect(crops, method, out_dir, fusion=None):
+def shipped_nn(A, blend=0.75):
+    """The default Phase 4 ``--deconvolve nn`` call (postprocess.py): the deconvolver with star
+    rescaling and the star-aware restore, blended ``blend`` / ``1 - blend`` with the nn denoiser
+    (0.75 by default, 0.35 under ``--auto`` for galaxies)."""
+    from src.nn_denoise import DECONV_MODEL_PATH, TRAIN_FWHM_RANGE, nn_denoise
+    A = A.astype(np.float32)
+    dec = nn_denoise(A, model_path=DECONV_MODEL_PATH, restore_sigma=4.0, fwhm_range=TRAIN_FWHM_RANGE,
+                     star_restore_frac=0.4)
+    den = nn_denoise(A, restore_sigma=4.0)
+    return (np.float32(blend) * dec + np.float32(1.0 - blend) * den).astype(np.float64)
+
+
+def collect(crops, method, out_dir, fusion=None, keys_from=None, blend=0.75):
     """Per crop: the error d and the run-time inputs of the scale map, in noise units."""
     from src.nn_denoise import nn_denoise
     v4 = os.path.join(ROOT, "src", "data", "nn_deconv.npz")
     os.makedirs(out_dir, exist_ok=True)
+    keys = None
+    if keys_from:
+        keys = {os.path.basename(q)[:-4] for q in glob.glob(os.path.join(keys_from, "*.npz"))}
     for p in sorted(glob.glob(os.path.join(crops, "*.npz"))):
         k = os.path.basename(p)[:-4]
         dst = os.path.join(out_dir, k + ".npz")
-        if os.path.exists(dst):
+        if os.path.exists(dst) or (keys is not None and k not in keys):
             continue
         f = np.load(p)
         A = f["origin"].astype(np.float64)
@@ -68,6 +84,8 @@ def collect(crops, method, out_dir, fusion=None):
         sig = E.mad(E.hp(la)[mask & (sm < np.quantile(sm[mask], 0.4))])
         if method == "v4":
             out = nn_denoise(A.astype(np.float32), model_path=v4, restore_sigma=4.0).astype(np.float64)
+        elif method == "shipped":
+            out = shipped_nn(A, blend)
         else:
             import train_survey_fusion as TF
             o = TF.apply(A, P, fusion)
@@ -154,9 +172,13 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     c = sp.add_parser("collect")
     c.add_argument("crops")
-    c.add_argument("--method", choices=("v4", "fusion"), required=True)
+    c.add_argument("--method", choices=("v4", "shipped", "fusion"), required=True,
+                   help="v4: the deconvolver alone; shipped: the default Phase 4 --deconvolve nn call")
     c.add_argument("--fusion")
     c.add_argument("--out", required=True)
+    c.add_argument("--keys-from", help="only the crops with a file of the same name in this directory "
+                                       "(reuse an earlier tune / calibration split)")
+    c.add_argument("--blend", type=float, default=0.75, help="shipped: the deconvolver's share (default 0.75)")
     k = sp.add_parser("calibrate")
     k.add_argument("--tune", nargs="+", required=True)
     k.add_argument("--cal", nargs="+", required=True)
@@ -165,7 +187,7 @@ def main():
     k.add_argument("--json")
     a = ap.parse_args()
     if a.cmd == "collect":
-        collect(a.crops, a.method, a.out, a.fusion)
+        collect(a.crops, a.method, a.out, a.fusion, a.keys_from, a.blend)
     else:
         rows = calibrate(a.tune, a.cal, a.test, a.prior)
         if a.json:
