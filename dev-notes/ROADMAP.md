@@ -66,6 +66,13 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   barely changes: the sky floor step and the stretch's black point take it out again. Open: let those two
   read the same reference (a look change; needs the Horsehead / Lagoon / Flaming Star sessions, which are
   not on the laptop, and a dust map for reflection nebulae). **code**, M.
+  Measured 2026-12-04 on eight nebula stacks (Eagle, Horsehead, NGC 2244, Flaming Star, Rosette, Lagoon,
+  Orion, Omega; `tools/bench_phase4.py`, each with its own settings and with `dbe_halpha_mask` on): a
+  sky floor that leaves out the H-alpha excess mask, and a final neutralise that uses the same mask and
+  DBE's diffuse threshold (commit 12608dd, not merged), did not help: Lagoon, Eagle, Rosette and Orion
+  look the same or a little dimmer, Horsehead lost much of IC 434's red, and sky flatness / blotch got
+  worse on Rosette (+16% / +38%) and NGC 2244. Only the mask path was measured; the survey reference
+  path (`dbe_halpha_reference`) was not.
 - Broadband reference-survey gradient correction (PixInsight MARS / MultiscaleGradientCorrection style):
   extends the H-alpha reference to every target. Blocked on a linear, background-preserving all-sky
   survey we may use: DSS2 Red explains only 37-50% of a stack's large-scale light, Mellinger is JPEG,
