@@ -130,3 +130,19 @@ moves toward 1-2.
   Calibrated on Sunflower + Sculptor, tested on the new fields: 100%, with a constant half-width of
   5.57 sigma (set by Sculptor's core crop) against 1.63 sigma adaptive: the fusion needs the adaptive
   map. Its best weights sit at the grid's edge (change and prior departure 3.0): widen the grid.
+- 2026-12-04: **why Sculptor fails, and whether a run can tell.** Per crop over the 43 held-out crops,
+  the fusion's error relative to v4 follows the Pan-STARRS prior's own error relative to v4 (Spearman
+  0.95): the fusion wins on all 22 crops where the prior beats v4 and on 8 of the other 21. Sculptor's
+  prior is worse than v4 (median ratio 1.35; the other fields 0.35-0.89), so the fusion trusts a bad
+  prior. The "galaxy fills the crop" hypothesis is wrong: extended light above 3 sigma covers <= 2%
+  of every held-out crop, and the light's level does not predict the loss (Spearman -0.09). Nothing a
+  run has predicts the prior's quality either: the stack-prior disagreement at matched resolution
+  (Gaussian 1-3 px) is dominated by the stack's noise (Spearman -0.13 to -0.16; a gate on it keeps the
+  same 8 losses and drops 8-16 wins), and the prior's sky noise is the same on Antennae (fusion wins)
+  and Sculptor (0.06 stack sigma). So the fusion is limited by a per-field prior quality that a run
+  cannot measure; until one is found (a second survey to cross-check, PS1 per-field seeing/depth
+  metadata), it cannot ship as a default, and its uncertainty map under-covers on exactly those fields.
+  Widened uncertainty grid (signal weight up to 3, change and prior-departure up to 30): the tune set
+  picks prior departure 30, and calibrated on Sunflower + Sculptor the half-width becomes 5.36 sigma
+  (1.63 with the old grid); the reverse direction stays at 85%. Kept the old grid: the edge optimum was
+  the tune set's, not a real one.
