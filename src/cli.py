@@ -2072,6 +2072,12 @@ def build_parser() -> argparse.ArgumentParser:
                         'the rest is the neural denoiser output. Lower values leave less sky noise '
                         'and keep faint galaxy contrast, higher values sharpen more. '
                         'Default: automatic (0.75; with --auto galaxies 0.35).')
+    g_post.add_argument('--nn-uncertainty', action='store_true', dest='nn_uncertainty',
+                   help='With --deconvolve nn: also write <output>_nn_uncertainty.fits, a calibrated '
+                        'per-pixel half-width of the sharpened fine detail (90%% of pixels within it '
+                        'on 90%% of images like the calibration set of Origin stacks, checked against '
+                        'SDSS / Legacy Surveys images). Large values mark detail the network made '
+                        'up or changed most; saturated star cores are left blank.')
     g_post.add_argument('--nn-local-optics', action='store_true',
                    dest='nn_tilt_equalise',
                    help='With --deconvolve nn: apply a conservative local optical correction '
