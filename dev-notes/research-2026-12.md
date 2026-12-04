@@ -107,3 +107,125 @@ Diffusion posterior sampling gave Hubble-like resolution on HSC data with a meas
 features come from the prior. Far too slow to ship on a CPU; useful as an evaluation reference
 next to the invented-peaks count. **Needs:** a diffusion prior trained on survey images at
 Origin sampling (the Pan-STARRS crops of the v4 bank are a start) and GPU time.
+
+# Second pass, 2026-12-03
+
+Three more candidates, each with a cheap test of whether it can pay before anything is built.
+None changed the pipeline; one leaves a small candidate (an OIII-aware luminance).
+
+## 5. Flickering pixels (random telegraph noise) -- dropped
+
+CMOS pixels that jump between levels frame to frame are not in Origin's averaged library darks,
+and jumps of 2-4 sigma pass the coadd's 5-sigma outlier cleaning. `tools/eval_pixel_flicker.py`:
+raw lights, central 768 px crop, sensor coordinates; each pixel's residual against a 9-frame
+running temporal median (removes sky, transparency and drifting objects), robust temporal sigma
+divided by its same-colour neighbours' median (ratio 1 = ordinary pixel), 120 frames:
+
+| Session | ISO, exposure, sensor | Frame sigma | Ratio > 1.5 | > 2 | Extra variance, pixels > 1.5 (MAD / 4-sigma-clipped) |
+|---|---|---|---|---|---|
+| Stephan's Quintet 2025-10-11 | 200, 10 s, 25.5 C | 370 ADU | 0.11% | 0.008% | 0.20% / 0.09% |
+| Needle Galaxy 2026-03-19 | 500, 20 s, 30.9 C | 1325 ADU | 0.15% | 0.014% | 0.28% / 0.16% |
+| Whirlpool 2026-09-15 | 500, 15 s, 26.6 C | 1214 ADU | 0.12% | 0.005% | 0.21% / 0.10% |
+| Pleiades 2025-12-27 | 200, 20 s, 19.1 C | 569 ADU | 0.16% | 0.009% | 0.29% / 0.11% |
+
+At most 0.3% of a frame's variance, an upper bound on what per-pixel weights could take out of
+the stack: sky noise (370-1325 ADU per frame) swamps the telegraph pixels. 36-61% of the hot
+pixels also flicker; the dark already handles their level.
+
+## 6. Transparency that varies across the frame -- dropped
+
+Proper coadd gives each frame one transparency. `tools/eval_local_transparency.py`: raw lights
+as 2 x 2 superpixels, the reference frame's brightest stars tracked frame to frame (similarity
+transform), aperture fluxes over each star's session median, a robust plane per frame; the
+per-tile SNR of tile weights (T_tile^2) against frame weights (T^2), and the same with the stars
+shuffled within each frame (the noise floor of the fit):
+
+| Session | Frames, stars | Frame T 5-95% | Across-field spread median / max (null) | Per-tile SNR gain best tile (null) |
+|---|---|---|---|---|
+| Stephan's Quintet 2025-10-11 | 120, 369 | 0.978-1.022 | 0.4% / 1.1% (0.4% / 1.3%) | 0.00% (0.00%) |
+| Sunflower 2026-03-12 | 158, 66 | 0.944-1.041 | 1.0% / 3.8% (0.9% / 3.8%) | 0.02% (0.02%) |
+| Messier 101 2026-02-14 | 173, 72 | 0.982-1.020 | 0.6% / 1.9% (0.6% / 1.9%) | 0.01% (0.01%) |
+| Pleiades 2025-11-10 | 200, 351 | 0.930-1.046 | 1.1% / 7.2% (0.8% / 6.7%) | 0.03% (0.02%) |
+| Horsehead 2025-11-07 | 200, 58 | 0.863-1.091 | 1.3% / 4.4% (1.1% / 4.3%) | 0.04% (0.02%) |
+| Trifid 2025-10-11 | 200, 382 | 0.953-1.059 | 0.9% / 2.1% (0.4% / 2.0%) | 0.01% (0.00%) |
+
+(Whirlpool 2026-09-15: tracking lost.) The measured gradients are the null's: no session had a
+cloud edge across the field, and a tile weight cannot gain where there is none. Frames whose
+stars could not be tracked (a thick cloud) were left out here; the quality gate and the
+per-frame transparency already reject or down-weight those.
+
+## 7. The Origin 'Nebula' filter passes OIII, not H-alpha -- dual-band unmixing does not apply
+
+Eleven sessions on disk have FITS FILTER = 'Nebula' (Eagle x3, Lagoon, Flaming Star, Andromeda,
+Ring, C/2025 R2). The plan was to unmix H-alpha and OIII with the sensor curve's ratios at the two
+lines (IMX178: H-alpha G/R 0.185, B/R 0.07; OIII R/G 0.035, B/G 0.56). Lagoon 2026-08-25 (71 x 25 s)
+stacked with `--white-balance none --no-color-calibrate --offline`, the flat's colour undone
+(OriginStack divides by the flat over its global median: R 0.660, G 1.054, B 0.960),
+`tools/eval_nebula_filter.py`:
+
+- bright nebula (top 10% of the large-scale G, stars masked): R/G 0.038, B/G 0.541; the same in
+  the brightest-R regions (R/G 0.041). That is the OIII line (curve 0.035 / 0.56); there is no
+  H-alpha in R even on the Lagoon. Sky R/G 0.031-0.033 on Lagoon, Eagle and Flaming Star raw frames.
+- stars R/G 0.085, B/G 0.69: a little continuum outside the line.
+
+So the filter (on this unit; sample session 12 is labelled OIII too) is OIII-only. Nothing to unmix.
+
+**What follows instead: an OIII-aware luminance.** R carries ~4% of the signal and all of its own
+noise, and the luminance Phase 4 uses (0.299 / 0.587 / 0.114) gives it 30%. Signal-to-noise of
+weightings against that luminance, on the same stack:
+
+| Scale | G only | (G + B) / 2 | G + 0.3 B |
+|---|---|---|---|
+| 1 px | +25% | +12% | +21% |
+| 4 px | +3% | +6% | +8% |
+| 8 px | 0% | +2% | +5% |
+
+Adding B helps less than its photon count suggests: after the debayer its noise is partly G's.
+At the scales a nebula is seen at, the gain is 5-8%; at pixel scale 21%. **Candidate (small):**
+for FILTER = 'Nebula' with a sky R/G under ~0.06, use G + 0.3 B as the luminance (denoiser
+guidance, stretch, star detection) and render the picture as OIII teal or mono. One session
+measured; check on Eagle and Ring before building.
+
+## 8. Survey-anchored restoration (the field's own Pan-STARRS image as a prior) -- promising, not built
+
+**Idea.** v4 learned from Pan-STARRS generically. Here the PS1 image of the *same field* is the
+prior at run time: result = prior + whatever the stack says that the prior does not, so detail
+comes from a survey ~8x deeper and ~6x sharper wherever the two agree, and the stack wins where
+they differ (transients, variables, comets, a star the survey lacks). `tools/eval_survey_prior.py`;
+crops from `tools/fetch_ps1_truth.py` (600 px, 3 per stack). Scoring needs a truth that is not the
+prior: **SDSS DR9** (CDS hips2fits; Legacy DR10's g/r/i are DECam-only and NaN at these fields),
+both surveys mapped to Origin colour and the v4 target (2 px FWHM) by `gen_survey_pairs.make_target`.
+Fine-scale error in the stack's noise units, as `eval_ps1_truth.py`.
+
+**Sunflower 2026-03-12 (held out of v4's training), medians of 3 crops:**
+
+| Method | Error | Star width / truth | Invented peaks / Mpx | Sky noise / input | Injected point source recovered (5 / 8 / 15 sigma) | Star erased from prior recovered |
+|---|---|---|---|---|---|---|
+| Stack (input) | 3.14 | 2.04 | 829 | 1.00 | 0.99 / 0.99 / 0.99 | 1.21 |
+| v4 | 2.41 | 1.42 | 575 | 0.15 | 0.89 / 0.84 / 0.77 | 1.00 |
+| PS1 prior alone | **1.04** | **1.01** | **280** | 0.07 | 0 / 0 / 0 | 0 |
+| Anchored v2 (prior + gated residual) | 4.19 | 1.29 | 1429 | 0.07 | 0.90 / 0.93 / 0.96 | 1.20 |
+
+- The prior is the closest to an independent truth by a wide margin: 2.3x lower error than v4,
+  stars at the truth's width. Away from the brightest 0.5% of pixels, prior vs stack error on six
+  crops (Sunflower x3, M33 x3): 0.74 vs 2.53, 3.50 vs 1.70, 0.10 vs 1.03, 0.71 vs 1.60, 0.36 vs
+  1.40, 1.44 vs 2.65 -- 2-10x better in five of six.
+- The exception (Sunflower c1) and most of the remaining error sit in a few 75 px blocks around
+  bright stars (block RMS 4-19 against ~0.1 elsewhere), where SDSS saturates (r ~ 14, brighter than
+  PS1's limit): there the *truth* is unreliable, and so is any score.
+- Honesty is reachable: a change gate (residual of stack - forward(prior), difference of Gaussians
+  at the PSF scale, > 5 robust sigma, grown 2 PSF widths) brings back 90-96% of point sources
+  injected at 5-15 sigma and stars erased from the prior.
+- **What failed:** the combination. v1 (Fourier Wiener on the whole residual) amplified the
+  stack's correlated noise 3.4x. v2 gated the residual and v3 fitted a 15 x 15 prior -> stack
+  kernel per channel; both pasted the stack's own version of bright stars and galaxy cores back in
+  (gate 1-10% of the crop; the threshold from 5 to 20 sigma hardly changes the error). The
+  survey -> Origin forward model (saturation, PSF wings, colour of a galaxy core) is not good
+  enough at bright objects, and that is where the error is.
+
+**Verdict.** The prior's quality is real and large, and compact changes can be kept honestly. The
+missing piece is a forward model / fusion that is right at bright objects and that also catches
+the survey's own artifacts. That is a learned fusion (inputs: stack + survey prior; target: a third
+survey, bright stars masked in both), weeks of work with GPU training, plus a product decision:
+the picture is then largely survey photons, which must be opt-in and disclosed. PS1 covers
+dec > -30 only.

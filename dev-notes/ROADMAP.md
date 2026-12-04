@@ -75,6 +75,30 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   (correlated-noise) form and a CPU time budget ([research-2026-12](research-2026-12.md)). **train**, L.
 - Diffusion-posterior deconvolution (arXiv 2411.19158) as an evaluation reference for invented
   features, not as a shipped step. **train**, L.
+- Survey-anchored restoration: the field's own Pan-STARRS image as a run-time prior, kept consistent with
+  the stack by a change gate. Measured: the prior is 2.3x closer to SDSS truth than v4 on held-out Sunflower
+  (stars at truth width), and the gate keeps 90-96% of injected 5-15 sigma transients; the simple fusions
+  failed at bright stars and cores. Learned fusion v2 beats v4 on four of five held-out fields but follows
+  the prior's per-field quality (Spearman 0.95) and loses where the prior is poor (Sculptor); no run-time
+  measure of that quality found yet ([survey-fusion-runbook](survey-fusion-runbook.md), 2026-12-04).
+  Blocked on that measure, then an opt-in / disclosure decision. **train**, L.
+- OIII-aware luminance for FILTER = 'Nebula' sessions (the filter passes OIII only): G + 0.3 B instead of
+  0.299/0.587/0.114, +5-8% SNR at 4-8 px on Lagoon; confirm on Eagle / Ring first
+  ([research-2026-12](research-2026-12.md)). **code**, S.
+- Calibrated per-pixel uncertainty for the learned steps (conformal intervals, Angelopoulos et al., ICML
+  2022): calibrate on the survey-fusion held-out crops (SDSS/Legacy truth) and ship a "where to trust it"
+  map with `--deconvolve nn` and the fusion. First of the 2026-12 candidates; started after fusion v2.
+  **code**, M.
+- Spatially varying deconvolution (MultiWienerNet, Yanny et al., Optica 2022): Wiener filters seeded from
+  the measured PSF map (`psf_field`) blended by a network, for the 12-55% horizontal FWHM gradient the NN
+  deconvolver only partly removes (the column-adaptive RL pass rang). **train**, L.
+- Training pairs from a calibrated physical noise model of the IMX178 (Wei et al., CVPR 2020): row noise,
+  quantisation, read-noise shape; a data source other than more stacks, which stopped improving v3/v4.
+  **train**, M.
+- Deconvolution conditioned on the measured PSF (unrolled plug-and-play ADMM, Li & Alexander, MNRAS
+  Letters 2023) in place of resampling stars outside `TRAIN_FWHM_RANGE`. **train**, L.
+- Learned multi-frame merging (Deep Burst SR, Bhat et al., CVPR 2021): lowest priority; proper coadd is
+  optimal for background-limited stacks and the closest classical method (Wronski 2019) lost. **train**, L.
 
 ## 5. Desktop app and ease of use
 
@@ -126,4 +150,6 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   multi-frame restoration (ImageMM).
 - Research round 2026-12-03 ([research-2026-12.md](research-2026-12.md)): dropped after measuring:
   sensor-curve (SPCC-style) and reddening-aware colour calibration (dust reddens IMX178 colours along
-  the temperature sequence; real stacks agree within estimator noise).
+  the temperature sequence; real stacks agree within estimator noise); flickering-pixel (telegraph)
+  weights (<= 0.3% of frame variance); per-tile transparency weights (gradients at the noise floor on six
+  sessions); dual-band H-alpha/OIII unmixing (the 'Nebula' filter passes OIII only).
