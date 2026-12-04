@@ -78,8 +78,10 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 - Survey-anchored restoration: the field's own Pan-STARRS image as a run-time prior, kept consistent with
   the stack by a change gate. Measured: the prior is 2.3x closer to SDSS truth than v4 on held-out Sunflower
   (stars at truth width), and the gate keeps 90-96% of injected 5-15 sigma transients; the simple fusions
-  failed at bright stars and cores. Needs a learned fusion (stack + prior -> third survey) and an opt-in /
-  disclosure decision ([research-2026-12](research-2026-12.md) section 8). **train**, L.
+  failed at bright stars and cores. Learned fusion v2 beats v4 on four of five held-out fields but follows
+  the prior's per-field quality (Spearman 0.95) and loses where the prior is poor (Sculptor); no run-time
+  measure of that quality found yet ([survey-fusion-runbook](survey-fusion-runbook.md), 2026-12-04).
+  Blocked on that measure, then an opt-in / disclosure decision. **train**, L.
 - OIII-aware luminance for FILTER = 'Nebula' sessions (the filter passes OIII only): G + 0.3 B instead of
   0.299/0.587/0.114, +5-8% SNR at 4-8 px on Lagoon; confirm on Eagle / Ring first
   ([research-2026-12](research-2026-12.md)). **code**, S.
