@@ -481,3 +481,18 @@ details.tech[open] > summary { border-bottom: 1px solid var(--line); }
 details.tech > :not(summary) { margin-inline: 20px; }
 details.tech > :last-child { margin-bottom: 20px; }
 details.tech > summary + * { margin-top: 20px; }
+
+/* ---------- whitepaper (whitepaper.html) ---------- */
+.paper { max-width: 72ch; }
+.paper h2 { margin: 2.2em 0 .6em; font-size: clamp(1.35rem, 2.2vw, 1.8rem); scroll-margin-top: 16px; }
+.paper h2:first-child { margin-top: 0; }
+.paper h3 { margin: 1.6em 0 .5em; font-size: 1.15rem; }
+.paper ul, .paper ol { padding-left: 1.4em; margin: 0 0 1em; }
+.paper li { margin-bottom: .35em; }
+.paper-table { max-width: 100%; overflow-x: auto; margin: 0 0 1.4em; }
+.paper-table table { font-size: .92rem; min-width: 34rem; }
+.paper-table th, .paper-table td { padding: 8px 12px 8px 0; }
+.paper-fig { margin: 1.6em 0; }
+.paper-fig svg { width: 100%; height: auto; display: block; }
+.paper-fig figcaption { margin-top: 8px; font-size: .95rem; color: var(--slate); }
+.hero .byline { margin: 14px 0 0; font-family: var(--display); font-size: 1.05rem; font-weight: 600; color: #dbe5f3; }
