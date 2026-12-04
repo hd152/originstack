@@ -98,13 +98,31 @@ def test_oklab_star_cores_brighter_and_still_coloured():
     _assert_display(o)
     for y, x in ((60, 80), (330, 500)):
         # ghs fades a core at display white to white (no flat saturated disc);
-        # oklab keeps the core's colour
+        # oklab keeps a tint of the core's colour at near-white brightness (the
+        # adaptive-L0 gamut fit trades saturation for lightness: the red core went
+        # from [1, .50, .43] when dimmed to fit to [1, .83, .77])
         assert _sat(g[y, x]) < 0.1
-        assert o[y, x] @ W > 0.5
-        assert _sat(o[y, x]) > 0.3
+        assert o[y, x] @ W > 0.8
+        assert _sat(o[y, x]) > 0.15
     # mid-tones keep the ghs preview's colour
     neb = (r > 20) & (r < 80)
     assert abs(_sat(o[neb]).mean() - _sat(g[neb]).mean()) < 0.02
+
+
+def test_oklab_out_of_gamut_keeps_hue_and_most_lightness():
+    """A saturated colour asked to display near white is moved toward an adaptive grey along its
+    own hue (Ottosson's adaptive-L0 gamut clipping), not divided down by its brightest channel:
+    that dimmed a red core to OKLab L 0.74 and a blue one to 0.65 where 0.93 was asked for."""
+    rgb = np.array([[[1.0, 0.15, 0.1], [0.15, 0.3, 1.0], [0.8, 0.8, 0.8]]]) * 100.0
+    lum = rgb @ W
+    out = iof.oklab_stretch(rgb, np.full(lum.shape, 0.95), 0.0, float(lum.max()), 0.01)
+    _assert_display(out)
+    lab = iof._linear_to_oklab(iof._srgb_decode(out.astype(np.float64)))
+    hue = np.degrees(np.arctan2(lab[..., 2], lab[..., 1]))[0]
+    assert abs(hue[0] - 29.5) < 1.0 and abs(hue[1] + 94.2) < 1.0       # red, blue hue kept
+    assert lab[0, 0, 0] > 0.83 and lab[0, 1, 0] > 0.80                 # dimming gave 0.74 / 0.65
+    assert _sat(out[0, 0]) > 0.2 and _sat(out[0, 1]) > 0.2             # still coloured
+    np.testing.assert_allclose(out[0, 2], 0.95, atol=1e-6)             # grey untouched
 
 
 def test_oklab_roundtrip():
