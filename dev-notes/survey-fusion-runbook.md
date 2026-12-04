@@ -97,3 +97,36 @@ moves toward 1-2.
   input), or limit the feature by declination; a third held-out field between dec -25 and +42 is
   needed to place such a limit, and an SDSS-scored southern field to separate PS1 depth from the
   truth-survey change.
+- 2026-12-03 (night): **v2** (`model_v2.npz`): prior-noise input channel (`prior_quality`, 7 inputs)
+  and degraded-prior augmentation (noise 0-0.6 stack sigma in half the patches), stars erased from the
+  prior in 50% of patches (1-3, > 5 sigma); Sombrero, Antennae and Cetus A moved to held out
+  (`heldout2`), 195 training crops, 15000 steps in 57 min. Held out, medians:
+
+  | field (dec, truth) | v4 | prior | v1 | **v2** | v2 beats v4 | v2 8-sigma transient | v2 erased star | v2 / v4 invented per Mpx |
+  |---|---|---|---|---|---|---|---|---|
+  | Sunflower (+42, SDSS9), 12 | 1.06 | 0.63 | 0.58 | **0.50** | 10/12 | 0.91 | 1.00 | 237 / 739 |
+  | Cetus A (-1, SDSS9), 5 | 1.01 | 0.54 | - | **0.47** | 5/5 | 0.89 | 1.09 | 190 / 1063 |
+  | Sombrero (-12, mostly Legacy), 5 | 2.33 | 0.66 | - | 0.67 | 4/5 | 0.82 | 1.41 | 127 / 688 |
+  | Antennae (-19, Legacy), 6 | 2.12 | 1.82 | - | **1.32** | 5/6 | 0.82 | 1.13 | 471 / 388 |
+  | Sculptor (-25, Legacy), 15 | **1.22** | 1.95 | 1.74 | 1.45 | 6/15 | 0.93 | 0.76 | 187 / 425 |
+
+  (v1 trained on the three new fields, so it is not scored there.) Declination is not the cause of
+  Sculptor's failure: Antennae at -19 against the same truth survey is 38% below v4. Sculptor's sky
+  error is lower than Antennae's; its error sits in the galaxy, a large dusty edge-on disk filling most
+  crops, so the likely limit is the kind of field, not the sky position (one such galaxy held out: a
+  hypothesis). Gate 3 on the southern fields: transients 0.82-0.89 (v4 0.68-0.85 on the same fields,
+  so part of it is the measurement); Sombrero's erased stars overshoot (1.41; v4 1.53). Gate 4 fails
+  on Antennae only.
+- 2026-12-03 (night): **calibrated uncertainty** (`tools/eval_uncertainty.py`; conformal, Angelopoulos
+  et al. 2022): interval `out +- lambda * s` on the fine-scale luminance, `s` from run-time quantities
+  (smoothed squared change from the stack, departure from the prior, signal); per-image guarantee:
+  with probability >= 90%, >= 90% of a new image's pixels covered. v4: weights tuned on 89 training
+  crops, lambda on 93 others (16 stacks each), tested on the 43 held-out crops: 93% of images reach
+  90% coverage with either map; the adaptive map (change from the stack only) is 13% narrower
+  (half-width 0.95 vs 1.09 sigma); every field holds (worst crop 0.87, Sculptor). Fusion v2: weights
+  tuned on its 29 validation crops. Calibrated on the three new fields, tested on Sunflower +
+  Sculptor: 85% of images reach 90% (below target): the misses are Sculptor crops (worst 0.75), a
+  field the calibration set does not represent, so the map does not flag the failure there.
+  Calibrated on Sunflower + Sculptor, tested on the new fields: 100%, with a constant half-width of
+  5.57 sigma (set by Sculptor's core crop) against 1.63 sigma adaptive: the fusion needs the adaptive
+  map. Its best weights sit at the grid's edge (change and prior departure 3.0): widen the grid.
