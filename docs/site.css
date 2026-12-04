@@ -495,3 +495,4 @@ details.tech > summary + * { margin-top: 20px; }
 .paper-fig { margin: 1.6em 0; }
 .paper-fig svg { width: 100%; height: auto; display: block; }
 .paper-fig figcaption { margin-top: 8px; font-size: .95rem; color: var(--slate); }
+.hero .byline { margin: 14px 0 0; font-family: var(--display); font-size: 1.05rem; font-weight: 600; color: #dbe5f3; }
