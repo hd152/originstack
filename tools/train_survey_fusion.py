@@ -274,7 +274,8 @@ def apply(A, P, weights):
         return None
     zA, zP, bg, sigma, _mask, _s = r
     w = nd.load_weights(weights)
-    pred = nd.forward(net_input(zA, zP).transpose(2, 0, 1).astype(np.float32), w).transpose(1, 2, 0)
+    x = net_input(zA, zP)[..., :w["e0a.weight"].shape[1]]   # v1 weights: no prior-noise channel
+    pred = nd.forward(x.transpose(2, 0, 1).astype(np.float32), w).transpose(1, 2, 0)
     z = zP + pred * np.sqrt(1.0 + np.maximum(zP, 0))
     return z * sigma + bg
 

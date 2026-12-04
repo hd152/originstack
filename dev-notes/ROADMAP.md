@@ -83,6 +83,20 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 - OIII-aware luminance for FILTER = 'Nebula' sessions (the filter passes OIII only): G + 0.3 B instead of
   0.299/0.587/0.114, +5-8% SNR at 4-8 px on Lagoon; confirm on Eagle / Ring first
   ([research-2026-12](research-2026-12.md)). **code**, S.
+- Calibrated per-pixel uncertainty for the learned steps (conformal intervals, Angelopoulos et al., ICML
+  2022): calibrate on the survey-fusion held-out crops (SDSS/Legacy truth) and ship a "where to trust it"
+  map with `--deconvolve nn` and the fusion. First of the 2026-12 candidates; started after fusion v2.
+  **code**, M.
+- Spatially varying deconvolution (MultiWienerNet, Yanny et al., Optica 2022): Wiener filters seeded from
+  the measured PSF map (`psf_field`) blended by a network, for the 12-55% horizontal FWHM gradient the NN
+  deconvolver only partly removes (the column-adaptive RL pass rang). **train**, L.
+- Training pairs from a calibrated physical noise model of the IMX178 (Wei et al., CVPR 2020): row noise,
+  quantisation, read-noise shape; a data source other than more stacks, which stopped improving v3/v4.
+  **train**, M.
+- Deconvolution conditioned on the measured PSF (unrolled plug-and-play ADMM, Li & Alexander, MNRAS
+  Letters 2023) in place of resampling stars outside `TRAIN_FWHM_RANGE`. **train**, L.
+- Learned multi-frame merging (Deep Burst SR, Bhat et al., CVPR 2021): lowest priority; proper coadd is
+  optimal for background-limited stacks and the closest classical method (Wronski 2019) lost. **train**, L.
 
 ## 5. Desktop app and ease of use
 
