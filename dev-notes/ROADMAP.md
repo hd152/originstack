@@ -75,6 +75,14 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   (correlated-noise) form and a CPU time budget ([research-2026-12](research-2026-12.md)). **train**, L.
 - Diffusion-posterior deconvolution (arXiv 2411.19158) as an evaluation reference for invented
   features, not as a shipped step. **train**, L.
+- Survey-anchored restoration: the field's own Pan-STARRS image as a run-time prior, kept consistent with
+  the stack by a change gate. Measured: the prior is 2.3x closer to SDSS truth than v4 on held-out Sunflower
+  (stars at truth width), and the gate keeps 90-96% of injected 5-15 sigma transients; the simple fusions
+  failed at bright stars and cores. Needs a learned fusion (stack + prior -> third survey) and an opt-in /
+  disclosure decision ([research-2026-12](research-2026-12.md) section 8). **train**, L.
+- OIII-aware luminance for FILTER = 'Nebula' sessions (the filter passes OIII only): G + 0.3 B instead of
+  0.299/0.587/0.114, +5-8% SNR at 4-8 px on Lagoon; confirm on Eagle / Ring first
+  ([research-2026-12](research-2026-12.md)). **code**, S.
 
 ## 5. Desktop app and ease of use
 
@@ -126,4 +134,6 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   multi-frame restoration (ImageMM).
 - Research round 2026-12-03 ([research-2026-12.md](research-2026-12.md)): dropped after measuring:
   sensor-curve (SPCC-style) and reddening-aware colour calibration (dust reddens IMX178 colours along
-  the temperature sequence; real stacks agree within estimator noise).
+  the temperature sequence; real stacks agree within estimator noise); flickering-pixel (telegraph)
+  weights (<= 0.3% of frame variance); per-tile transparency weights (gradients at the noise floor on six
+  sessions); dual-band H-alpha/OIII unmixing (the 'Nebula' filter passes OIII only).

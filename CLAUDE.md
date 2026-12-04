@@ -290,6 +290,7 @@ files from different sessions have landed in the wrong PR before). So:
 Details in the linked notes.
 - Sensor-curve (SPCC-style) or reddening-aware colour calibration for the IMX178: dust moves star colours along the temperature sequence (reddening slope 0.65-0.86 vs temperature 0.66-0.84 on real stacks), so the solar fit has no reddening bias beyond 0.03-0.07 mag estimator noise; the Siril IMX178 curve is 13% shallow; GSP-Phot covers 4-17% of stars on Galactic-plane fields ([research-2026-12](dev-notes/research-2026-12.md)).
 - DSS2 Red as a broadband gradient reference: explains 37-50% of a stack's large-scale light (plates saturate and were flattened) ([research-2026-12](dev-notes/research-2026-12.md)).
+- Per-pixel weights for flickering (telegraph) pixels: <= 0.3% of a frame's variance on four sessions; per-tile transparency weights in the coadd: across-field gradients at the shuffled-star noise floor on six sessions; H-alpha/OIII unmixing: the Origin 'Nebula' filter passes OIII only (Lagoon nebula R/G 0.04) ([research-2026-12](dev-notes/research-2026-12.md)).
 - Fused native `compute_quality_metrics`/`validate_image_data` stats via one sort: slower than numpy ([native-kernels](dev-notes/native-kernels.md)).
 - Sort-based MAD sigma-clip / sort-once u32 keys for patch-weighted combine: 13-45% slower than quickselect.
 - Windowed selection predicted from the neighbour pixel; radix-histogram median: no faster.
