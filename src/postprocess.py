@@ -40,7 +40,7 @@ from src.denoising import (
     scnr,
     shrink_stars,
 )
-from src.models import Config, FrameInfo, ProcessingStats
+from src.models import Config, FrameInfo, ProcessingStats, RunCancelled
 from src.photometric_calibration import photometric_color_calibrate
 from src.psf_deconvolution import (
     clipped_core_mask,
@@ -170,6 +170,41 @@ def _save_sidecar_fits(img: np.ndarray, output_path: str, suffix: str) -> None:
     hdu.header["COMBINED"] = (True, "Sidecar output")
     hdu.writeto(path, overwrite=True)
     safe_print(f"  Saved: {os.path.basename(path)}")
+
+
+def _write_nn_uncertainty(args, before: np.ndarray, after: np.ndarray, blend: float,
+                          rel: Optional[np.ndarray]) -> None:
+    """``--nn-uncertainty``: write ``<output>_nn_uncertainty.fits``, the calibrated half-width of
+    the learned deconvolution's fine-scale luminance (src/nn_uncertainty.py). ``before`` /
+    ``after`` are the noise-flattened step input and output; ``rel`` scales the map back to the
+    image's own noise. Never fails the run."""
+    output_path = getattr(args, 'output', None)
+    if not output_path:
+        return
+    if getattr(args, 'nn_tilt_equalise', False):
+        safe_print("    NN uncertainty map: not calibrated with nn_tilt_equalise -- it describes the "
+                   "output before the tilt pass")
+    try:
+        from src.nn_uncertainty import half_width_map, save_map
+        h, info = half_width_map(before, after, blend)
+        if rel is not None:
+            h = (h * rel.astype(np.float32)).astype(np.float32)
+        path = os.path.splitext(output_path)[0] + '_nn_uncertainty.fits'
+        cam = (getattr(args, '_camera', None) or {}).get('model')
+        save_map(h, info, path, camera=cam)
+        note = "" if info['exact'] else (f" (blend {blend:.2f} not calibrated: widest of the "
+                                         f"calibrated maps, no guarantee of its own)")
+        if cam is None:
+            note += " (calibrated on Origin stacks)"
+        elif cam != 'Origin178':
+            note += f" (calibrated on Origin stacks only: not a guarantee for {cam})"
+        safe_print(f"    NN uncertainty: median half-width {info['median_sigma']:.2f} sky sigma "
+                   f"(90% of pixels within it on 90% of calibration-like images){note}; "
+                   f"saved {os.path.basename(path)}")
+    except RunCancelled:
+        raise
+    except Exception as e:  # a side file must never end a run
+        safe_print(f"    NN uncertainty map: skipped ({e})")
 
 
 def _apply_physical_sky(stacked: np.ndarray, args, star_mask, exclusion_mask):
@@ -1093,6 +1128,8 @@ def postprocess_stack(
             if _den is not None:
                 stacked = (np.float32(_blend) * stacked + np.float32(1.0 - _blend) * _den).astype(np.float32)
                 del _den
+            if _nn_deconv and getattr(args, 'nn_uncertainty', False):
+                _write_nn_uncertainty(args, _pre_nn, stacked, _blend, _rel)
             del _pre_nn
             if _nn_deconv and getattr(args, 'nn_tilt_equalise', False):
                 # The stars are wider along one sensor axis (a tilted PSF, 12-55% on every Origin

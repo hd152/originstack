@@ -270,6 +270,8 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
           <p class="meta">Choices: <code>off</code>, <code>rl</code>, <code>tv</code>, <code>rl-sv</code>, <code>sparse</code>, <code>nn</code> &middot; Default: <code>off</code></p></dd></div>
       <div id="opt-nn-deconv-blend"><dt><code>--nn-deconv-blend</code> <var>FRAC</var></dt>
         <dd><p>With --deconvolve nn: the share (0-1) of the deconvolver output kept; the rest is the neural denoiser output. Lower values leave less sky noise and keep faint galaxy contrast, higher values sharpen more. Default: automatic (0.75; with --auto galaxies 0.35).</p></dd></div>
+      <div id="opt-nn-uncertainty"><dt><code>--nn-uncertainty</code></dt>
+        <dd><p>With --deconvolve nn: also write &lt;output&gt;_nn_uncertainty.fits, a calibrated per-pixel half-width of the sharpened fine detail (90% of pixels within it on 90% of images like the calibration set of Origin stacks, checked against SDSS / Legacy Surveys images). Large values mark detail the network made up or changed most; saturated star cores are left blank.</p></dd></div>
       <div id="opt-nn-local-optics"><dt><code>--nn-local-optics</code></dt>
         <dd><p>With --deconvolve nn: apply a conservative local optical correction that measures star width across the field and selectively sharpens softer regions toward the sharpest region. Off by default.</p></dd></div>
       <div id="opt-skip-step"><dt><code>--skip-step</code> <var>STEP</var></dt>

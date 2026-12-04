@@ -6,6 +6,17 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- **How far to trust the learned sharpening, pixel by pixel.** `--nn-uncertainty` (with
+  `--deconvolve nn`) writes `<output>_nn_uncertainty.fits`: for each pixel, how far the sharpened
+  fine detail may be from the truth. It was calibrated against SDSS and Legacy Surveys images of
+  Origin stacks the network never trained on, and tested on five other targets: on 93-95% of
+  those pictures at least 90% of the pixels were within it. Typical width is about one sky-noise
+  sigma; it widens where the network changed the stack most, the place to look for made-up
+  detail. Saturated star cores are left blank. The guarantee is for Origin stacks at the two
+  default sharpening blends (0.75, and 0.35 under `--auto` for galaxies); other blends get the
+  wider of the two maps, and other cameras get a note in the log.
+
 ## [2.28.0] - 2026-12-02
 
 ### Added

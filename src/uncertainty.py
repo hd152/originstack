@@ -106,6 +106,7 @@ _log = logging.getLogger("originstack")
 # writes a file or calls out to the network belongs here.
 _QUIET_OFF = (
     'remove_stars',            # writes <output>_starless.fits
+    'nn_uncertainty',          # writes <output>_nn_uncertainty.fits
     'nmf_separate',            # writes _star_component/_nebula_component.fits
     'photometric_calibration',  # Gaia/VizieR network queries, per-channel scalar
     'halo_removal',            # halo_removal_method=psf queries Gaia (cached)
