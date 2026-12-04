@@ -146,3 +146,13 @@ moves toward 1-2.
   picks prior departure 30, and calibrated on Sunflower + Sculptor the half-width becomes 5.36 sigma
   (1.63 with the old grid); the reverse direction stays at 85%. Kept the old grid: the edge optimum was
   the tune set's, not a real one.
+- 2026-12-04 (later): **PS1 metadata as the prior-quality measure.** The r-band stack-cutout header has no
+  seeing keyword but lists each input's airmass (`AIR_nnnn`), zero point and scale (`SCL_nnnn`, 0 = not
+  used). Over the 43 held-out crops: mean input airmass vs prior/v4 Spearman +0.53 (vs fusion/v4 +0.51);
+  inputs used -0.18; PS1 star FWHM measured in the cutout -0.08; PS1/Origin FWHM ratio +0.41. Per
+  field (median): Sculptor airmass 1.48, the others 1.14-1.32, and Sculptor is the only field whose
+  prior is worse than v4. Every training field is northern (low-airmass PS1), so the network never saw
+  a prior taken low in Hawaii's sky. Consistent, but it rests on one field: the other southern stacks
+  (Messier 75, dec -22) have no truth survey, and Messier 22 is not stacked. A guard "decline when the
+  PS1 inputs' mean airmass > 1.4" (about dec < -20) is the candidate rule; it would need a second
+  low-elevation field with truth to confirm before the fusion ships.
