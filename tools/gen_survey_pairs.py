@@ -216,8 +216,36 @@ def main() -> None:
     ap.add_argument("--max-colour-scatter", type=float, default=0.25,
                     help="dex: crops whose stars fit the colour model worse are left out "
                          "(nebula-dominated photometry, a poor match)")
+    ap.add_argument("--cond-stacks", default=None,
+                    help="folder of the crops' whole linear stacks (<session>.fits): add the width-"
+                         "conditioned deconvolver's extra input (psf_field.width_condition of the star-"
+                         "FWHM plane fitted on the whole stack, cut at the crop's box) as 'cond'")
+    ap.add_argument("--exclude", nargs="*", default=[],
+                    help="crop folders whose sessions are held out (e.g. the uncertainty test crops): "
+                         "their sessions never enter the bank")
     args = ap.parse_args()
     from train_nn_denoise import is_holdout
+    excluded = {_SESSION.sub("", os.path.basename(q).split(".npz")[0])
+                for d in args.exclude for q in glob.glob(os.path.join(d, "*.npz*"))}
+    planes = {}
+
+    def cond_for(key, f, shape):
+        """The crop's width-condition map: the plane of its whole stack, cut at its box."""
+        from astropy.io import fits
+
+        from src.psf_field import fwhm_plane, width_condition
+        sess = _SESSION.sub("", key)
+        if sess not in planes:
+            st = fits.getdata(os.path.join(args.cond_stacks, sess + ".fits")).astype(np.float32)
+            st = np.ascontiguousarray(np.moveaxis(st, 0, -1))
+            planes[sess] = (fwhm_plane(st), st.shape[:2])
+            pl = planes[sess][0]
+            print(f"  {sess}: FWHM plane " + ("none" if pl is None else
+                  f"{pl[0]:.2f} px at the centre, {pl[1] * st.shape[1]:+.2f} px across x, "
+                  f"{pl[2] * st.shape[0]:+.2f} across y ({pl[3]} stars)"), flush=True)
+        plane, full = planes[sess]
+        y0, x0 = (int(v) for v in f["box"][:2])
+        return width_condition(shape, plane, offset=(y0, x0), full=full)
     rng = np.random.default_rng(args.seed)
     files = sorted(glob.glob(os.path.join(args.crops, "*.npz")))
     crops, stars = {}, {}
@@ -231,7 +259,7 @@ def main() -> None:
     s = {k: crop_scale(v[0], v[1], M) for k, v in stars.items() if len(v[0]) >= 3}    # held-out crops too
     print("colour matrix (rows Origin R, G, B -- the stacks' channel order; columns PS1 g, r, i):\n",
           np.round(M, 4), flush=True)
-    za_l, zb_l, w_l, sess, meta = [], [], [], [], {}
+    za_l, zb_l, w_l, c_l, sess, meta = [], [], [], [], [], {}
     names = sorted(crops)
     for i, k in enumerate(names):
         A, P = crops[k]
@@ -244,7 +272,7 @@ def main() -> None:
         resid = np.log(np.maximum(fo, 1e-9) / np.maximum(s[k] * fp @ M.T, 1e-9))
         meta[k] = {"ps1_fwhm": fw, "scale": [float(v) for v in s[k]], "stars": int(len(fo)), "masked": float(1 - mask.mean()),
                    "colour_scatter_dex": [float(np.std(resid[:, c]) / np.log(10)) for c in range(3)]}
-        if is_holdout(target_name(k)):
+        if is_holdout(target_name(k)) or _SESSION.sub("", k) in excluded:
             continue                                       # evaluation crops: never in the bank
         if max(meta[k]["colour_scatter_dex"]) > args.max_colour_scatter:
             print(f"{k}: colour scatter {np.round(meta[k]['colour_scatter_dex'], 2)} dex, left out", flush=True)
@@ -284,6 +312,7 @@ def main() -> None:
         w[big] = 0.0
         zb = np.clip(np.nan_to_num(zb), -3e4, 3e4)
         H, W = za.shape[:2]
+        cmap = cond_for(k, np.load(os.path.join(args.crops, k + ".npz")), (H, W))             if args.cond_stacks else None
         pos = stars[k][2]
         for j in range(args.per_crop):
             if len(pos) and j % 2 == 0:
@@ -297,12 +326,16 @@ def main() -> None:
             za_l.append(za[y:y + PATCH, x:x + PATCH].astype(np.float16))
             zb_l.append(zb[y:y + PATCH, x:x + PATCH].astype(np.float16))
             w_l.append(w[y:y + PATCH, x:x + PATCH].astype(np.float16))
+            if cmap is not None:
+                c_l.append(cmap[y:y + PATCH, x:x + PATCH, None].astype(np.float16))
             sess.append(i)
         print(f"[{i + 1}/{len(names)}] {k}: PS1 FWHM {fw:.2f} px, colour scatter "
               f"{np.round(meta[k]['colour_scatter_dex'], 3)} dex, masked {meta[k]['masked']:.2f}", flush=True)
-    np.savez(args.bank, za=np.stack(za_l), zb=np.stack(zb_l), w=np.stack(w_l), sess=np.array(sess))
+    extra = {"cond": np.stack(c_l)} if c_l else {}
+    np.savez(args.bank, za=np.stack(za_l), zb=np.stack(zb_l), w=np.stack(w_l), sess=np.array(sess), **extra)
     with open(os.path.splitext(args.bank)[0] + "_meta.json", "w") as fh:
-        json.dump({"M": M.tolist(), "target_fwhm": args.target_fwhm, "keep_sigma": args.keep_sigma, "crops": meta}, fh, indent=1)
+        json.dump({"M": M.tolist(), "target_fwhm": args.target_fwhm, "keep_sigma": args.keep_sigma, "crops": meta,
+                   "cond_planes": {s: (list(p[0]) if p[0] else None) for s, p in planes.items()}}, fh, indent=1)
     print(f"bank: {len(za_l)} patches -> {args.bank}")
 
 

@@ -1057,3 +1057,43 @@ detection.
 - `nn_denoise` reuses the first measurement for the restore when `src` is `img` (all finite).
 - Result per call 2.4-3.3x (574 -> 174 ms on Whirlpool, interleaved min-of-5), per NN step ~1.5 s
   saved of ~11 s (the rest is the network, the restore filters and the star mask).
+
+## Width-conditioned deconvolver and a v4 fine-tune on current stacks (2026-12-05) -- not shipped yet
+
+Question: does the deconvolver leave the left-right star-width gradient (8-18% against survey truth,
+[psf-tilt-equalise](psf-tilt-equalise.md)) because it does not know the local PSF? Test: a 4th input
+channel `log(FWHM / 2.5 px)` from a star-width plane fitted on the image (`psf_field.fwhm_plane`,
+`width_condition`; `nn_denoise` builds it for any 4-input weights), against a control trained the
+same way without it.
+
+Bank: `gen_survey_pairs.py --crops C:/nn_work/fusion/train --cond-stacks C:/nn_work/fusion/stacks
+--exclude <the uncertainty test crops>`: 4340 patches from the 2026-12 survey-fusion crops of 37
+sessions (PS1 target, S/N gate, v4 bright-star targets), widths 2.4-7.8 px (median ~4), almost
+constant within a 128 px patch. Both runs from v4, 15k steps, lr 3e-4, ~26 min each on the RTX 3050:
+`model_wcond` (best val 0.0883) and `model_ctrl` (`--no-cond`, 0.0901); identity 1.341.
+
+`tools/eval_tilt_truth.py` on the 43 held-out SDSS/Legacy-truth crops, whole-stack shipped call
+(blend 0.75), ratio to v4 (median, share of crops better):
+
+| | wcond | ctrl |
+|---|---|---|
+| error | 0.970 (88%) | 0.974 (84%) |
+| width / truth | 0.948 (100%) | 0.959 (100%) |
+| invented peaks | 0.914 (81%) | 0.870 (91%) |
+| sky noise | 1.000 | 1.002 |
+
+Left / right width against truth (v4, wcond, ctrl): Antennae 1.132 / 1.068 / 1.091, Cetus A 1.170 /
+1.145 / 1.134, Sculptor 1.08-1.18 / 1.08-1.16 / 1.07-1.16, Sunflower 1.05-1.12 for all three,
+Sombrero (wide stars) 1.157 / 0.990 / 0.983.
+
+- **The width channel does not flatten the gradient**: the control flattens as much. With the
+  equaliser result, the likely reading is that a least-squares deconvolver sharpens a wider, noisier
+  region less on purpose; flattening would mean under-sharpening the good side or accepting noise
+  on the bad one -- a look decision, not missing information. MultiWienerNet would get the same
+  information and is not worth building for this.
+- **The fine-tune itself beats v4 against independent truth** (error -3%, width -4/-5%, invented
+  peaks -9/-13%). v5 (3x the data, 2026-10) gained nothing, so the difference is probably that these
+  crops are stacks made by the current pipeline: v4 may be mildly mismatched to today's stacks.
+  The control is the candidate (fewest invented peaks). Before shipping: the Phase 4 bench on the
+  five held-out stacks (width, sky noise, faint contrast, colour), `eval_nn_faint`, the galaxy blend
+  (0.35), and a recalibration of `nn_uncertainty.CALIBRATION`.

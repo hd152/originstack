@@ -201,23 +201,32 @@ def forward(x: np.ndarray, w: Dict[str, np.ndarray]) -> np.ndarray:
     return out + w['out.bias'][:, None, None]
 
 
-def denoise_z(z: np.ndarray, w: Dict[str, np.ndarray], workers: Optional[int] = None) -> np.ndarray:
+def denoise_z(z: np.ndarray, w: Dict[str, np.ndarray], workers: Optional[int] = None,
+              cond: Optional[np.ndarray] = None) -> np.ndarray:
     """Denoise noise-unit data (H, W, C) tile by tile; returns the same shape.
 
     Tiles are independent, so ``workers`` of them run at once (default ``TILE_WORKERS``):
     the native convolutions release the GIL and spread over all cores, but the
     pool/upsample/concat glue between them is single-threaded, and a second tile in
     flight fills those gaps. Each tile's arithmetic is unchanged, so the result does not
-    depend on ``workers``."""
+    depend on ``workers``.
+
+    ``cond`` (H, W): an extra input channel for a width-conditioned model (first layer with one
+    more input than ``z`` has channels; ``psf_field.width_condition``), tiled and padded with ``z``."""
     h, wd, _ = z.shape
     ph, pw = (-h) % TILE, (-wd) % TILE
     zp = np.pad(z, ((MARGIN, MARGIN + ph), (MARGIN, MARGIN + pw), (0, 0)), mode='reflect')
+    cp = (np.pad(cond.astype(np.float32), ((MARGIN, MARGIN + ph), (MARGIN, MARGIN + pw)), mode='reflect')
+          if cond is not None else None)
     out = np.empty_like(z)
 
     def one(pos):
         y0, x0 = pos
         t = zp[y0:y0 + TILE + 2 * MARGIN, x0:x0 + TILE + 2 * MARGIN]
-        pred = forward(to_input(t).transpose(2, 0, 1).astype(np.float32), w).transpose(1, 2, 0)
+        x = to_input(t).transpose(2, 0, 1).astype(np.float32)
+        if cp is not None:
+            x = np.concatenate([x, cp[None, y0:y0 + TILE + 2 * MARGIN, x0:x0 + TILE + 2 * MARGIN]], axis=0)
+        pred = forward(x, w).transpose(1, 2, 0)
         res = (t + pred * output_scale(t))[MARGIN:MARGIN + TILE, MARGIN:MARGIN + TILE]
         hh, ww = min(TILE, h - y0), min(TILE, wd - x0)
         out[y0:y0 + hh, x0:x0 + ww] = res[:hh, :ww]    # tiles write disjoint blocks
@@ -544,7 +553,13 @@ def nn_denoise(img: np.ndarray, strength: float = 1.0, model_path: Optional[str]
     bg = background_at(grid, 0, 0, *src.shape[:2])
     sig = sigma.astype(np.float32)
     z = (src - bg) / sig
-    den = denoise_z(z, w) * sig + bg
+    cond = None
+    if w['e0a.weight'].shape[1] == src.shape[2] + 1:
+        # a width-conditioned deconvolver: its extra input is the stars' FWHM across the field,
+        # measured here, on the image it is given (after any rescale above)
+        from src.psf_field import fwhm_plane, width_condition
+        cond = width_condition(src.shape[:2], fwhm_plane(src))
+    den = (denoise_z(z, w) if cond is None else denoise_z(z, w, cond=cond)) * sig + bg
     if restore_sigma > 0:
         res = src - den
         if star_restore_frac <= 0:

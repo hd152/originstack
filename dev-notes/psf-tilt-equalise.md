@@ -33,3 +33,34 @@ Limits: five stacks, one camera unit; a second pass on the network's own output 
 training distribution (the checks above are flux, colour, large-scale light and visual
 inspection of crops, not a truth comparison); the strip widths come from unsaturated stars brighter
 than 25 sigma, so a star-poor strip falls back to no change.
+
+## Against survey truth (2026-12-05): safe, but it does not flatten the gradient at typical widths
+
+`tools/eval_tilt_truth.py` on the 43 held-out survey crops of the uncertainty calibration
+(SDSS DR9 / Legacy DR10 truth; Antennae, Cetus A, Sculptor x3, Sombrero, Sunflower x2): the shipped
+`--deconvolve nn` step (blend 0.75) on each whole stack, then the equaliser on that output, each
+crop cut at its `box` and scored as in `eval_uncertainty` (fine-scale luminance, stack sky sigma).
+
+On the 35 crops it changed (equalised / shipped, median, share improved): error 0.992 (94%), sky
+noise 0.952 (86%), invented peaks 1.000 (+-8%, 43%), star width / truth 1.000 (34%). So it never
+hurts against truth, and it lowers the noise by about 5%.
+
+But the width it measures on its own strips is not the width against truth. Left / right crop
+(pos 0.11 / 0.89) of width / truth, shipped -> equalised:
+
+| Session | Strip FWHM (output) | Left / right |
+|---|---|---|
+| Antennae 2026-03-07 | 2.34 ... 2.02 | 1.132 -> 1.124 |
+| Cetus A 2025-11-24 | 2.20 ... 1.80 | 1.170 -> 1.179 |
+| Sculptor 2025-10-11 | 2.13 ... 1.80 | 1.084 -> 1.089 |
+| Sculptor 2025-10-15 | 2.40 ... 1.74 | 1.123 -> 1.117 |
+| Sculptor 2025-10-20 | 2.32 ... 1.70 | 1.180 -> 1.178 |
+| Sombrero 2026-03-14 | 6.08 ... 3.72 | 1.157 -> **0.963** |
+| Sunflower 2026-03-12 | 2.28 ... 1.91 | 1.117 -> 1.122 |
+
+With stars near 2 px the second pass removes noise rather than sharpening (its strip widths fall
+on its own estimator, not against truth); only with wide stars (Sombrero) does it really narrow
+them. The default pipeline therefore keeps an 8-18% left-right width gradient against truth.
+A post-hoc pass cannot fix that at typical widths: the network has to know the local PSF.
+Next: a PSF-conditioned deconvolver (the local FWHM map as an extra input channel, fine-tuned
+from v4 with the new weights at zero), scored with this tool.

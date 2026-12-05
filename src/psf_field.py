@@ -89,6 +89,64 @@ def cell_map(lum: np.ndarray, sources, grid: int, sigma: float) -> np.ndarray:
     return out
 
 
+WIDTH_REF = 2.5            # px: the width-conditioned deconvolver's channel is log(FWHM / WIDTH_REF)
+MIN_PLANE_STARS = 30
+
+
+def fwhm_plane(img: np.ndarray, sigma: Optional[float] = None
+               ) -> Optional[Tuple[float, float, float, int]]:
+    """Star FWHM across the field as a plane, ``fwhm = c + gx * (x - W/2) + gy * (y - H/2)``, from
+    the adaptive-moment widths of up to 1500 bright unsaturated stars of ``img`` ((H, W, 3) or
+    (H, W)), fitted by least squares with 3-MAD clipping. Origin stacks have a clean linear
+    gradient (the plane leaves 1-2.5%, ``dev-notes/stack-optics.md``). Returns ``(c, gx, gy, n)``
+    or None with fewer than ``MIN_PLANE_STARS`` measured stars."""
+    from src.background import _pixel_noise_sigma
+    from src.debayer import luminance
+    from src.quality import detect_stars_auto
+    lum = (luminance(img) if img.ndim == 3 else img).astype(np.float32)
+    if sigma is None:
+        sigma = float(_pixel_noise_sigma(lum))
+    src = detect_stars_auto(lum, float(sigma), background=float(np.median(lum)))
+    if src is None or len(src) < MIN_PLANE_STARS:
+        return None
+    idx = bright_unsaturated(lum, src, 1500, float(sigma))
+    ys = np.asarray(src['ycentroid'], float)[idx]
+    xs = np.asarray(src['xcentroid'], float)[idx]
+    f = np.array([star_fwhm(lum, y, x) or np.nan for y, x in zip(ys, xs)])
+    ok = np.isfinite(f) & (f > 0.8) & (f < 20.0)
+    H, W = lum.shape
+    X = np.column_stack([np.ones(len(f)), xs - W / 2.0, ys - H / 2.0])
+    for _ in range(4):
+        if ok.sum() < MIN_PLANE_STARS:
+            return None
+        coef, *_ = np.linalg.lstsq(X[ok], f[ok], rcond=None)
+        r = f - X @ coef
+        mad = 1.4826 * float(np.median(np.abs(r[ok] - np.median(r[ok]))))
+        ok_new = np.isfinite(f) & (np.abs(r) <= 3.0 * max(mad, 0.02))
+        if np.array_equal(ok_new, ok):
+            break
+        ok = ok_new
+    return float(coef[0]), float(coef[1]), float(coef[2]), int(ok.sum())
+
+
+def width_condition(shape: Tuple[int, int], plane: Optional[Tuple[float, float, float, int]],
+                    offset: Tuple[int, int] = (0, 0), full: Optional[Tuple[int, int]] = None
+                    ) -> np.ndarray:
+    """The width-conditioned deconvolver's extra input: ``log(fwhm / WIDTH_REF)`` of ``plane`` on an
+    (H, W) grid, float32. ``offset`` and ``full`` place the grid as a window of a larger image (a
+    training crop of a whole stack; ``full`` = that image's (H, W), the plane's frame). No plane:
+    zeros (the reference width), the network's unconditioned behaviour."""
+    h, w = shape
+    if plane is None:
+        return np.zeros((h, w), np.float32)
+    c, gx, gy = plane[:3]
+    FH, FW = full if full is not None else (h, w)
+    yy = np.arange(h, dtype=np.float64)[:, None] + offset[0] - FH / 2.0
+    xx = np.arange(w, dtype=np.float64)[None, :] + offset[1] - FW / 2.0
+    fw = np.clip(c + gx * xx + gy * yy, 1.0, 12.0)
+    return np.log(fw / WIDTH_REF).astype(np.float32)
+
+
 def _strip_widths(lum: np.ndarray, pos: np.ndarray, across: np.ndarray, edges: np.ndarray
                   ) -> np.ndarray:
     """Median star FWHM in each strip ``[edges[i], edges[i+1])`` of the coordinate ``pos`` (NaN: fewer
