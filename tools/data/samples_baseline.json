@@ -1,5 +1,5 @@
 {
- "note": "OriginStack 2.21.0; stacked with -v on the unzipped Zenodo sessions. Session 01 re-baselined at 2.24.0 (2026-11-09): since 2.23.0 its dark calibration changed (stack FWHM 2.85 -> 2.48, noise 176 -> 90, 43 of 45 frames accepted); sessions 02-12 still hold their 2.21.0 values (11 re-checked at 2.24.0 on a Linux runner: OK)",
+ "note": "OriginStack 2.21.0; stacked with -v on the unzipped Zenodo sessions. Session 01 re-baselined at 2.24.0 (2026-11-09): since 2.23.0 its dark calibration changed (stack FWHM 2.85 -> 2.48, noise 176 -> 90, 43 of 45 frames accepted); sessions 02-12 still hold their 2.21.0 values (11 re-checked at 2.24.0 on a Linux runner: OK) 13_interstellar_comet_3I_ATLAS baselined at OriginStack 2.28.0 (2026-12-04). 14_dark_nebula_Horsehead_IC434 baselined at OriginStack 2.28.0 (2026-12-04).",
  "sessions": {
   "01_face-on_spiral_galaxy_M51_Whirlpool": {
    "accepted": 43,
@@ -140,6 +140,42 @@
    "stack_fwhm": 6.88,
    "stack_noise": 85.13,
    "target": "Lagoon Nebula",
+   "target_type": "Emission Nebula",
+   "total": 45,
+   "warnings": 0
+  },
+  "13_interstellar_comet_3I_ATLAS": {
+   "accepted": 45,
+   "colour_calibrated": true,
+   "colour_scales": [
+    0.7031,
+    1.0,
+    1.1595
+   ],
+   "frame_fwhm": 5.1,
+   "integration_min": 18.8,
+   "returncode": 0,
+   "seconds": 118.6,
+   "stack_fwhm": 4.94,
+   "stack_noise": 85.44,
+   "total": 45,
+   "warnings": 0
+  },
+  "14_dark_nebula_Horsehead_IC434": {
+   "accepted": 45,
+   "colour_calibrated": true,
+   "colour_scales": [
+    0.7938,
+    1.0,
+    1.0145
+   ],
+   "frame_fwhm": 5.3,
+   "integration_min": 15.0,
+   "returncode": 0,
+   "seconds": 66.9,
+   "stack_fwhm": 3.01,
+   "stack_noise": 77.48,
+   "target": "Horsehead Nebula",
    "target_type": "Emission Nebula",
    "total": 45,
    "warnings": 0
