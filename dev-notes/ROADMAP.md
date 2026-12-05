@@ -99,9 +99,10 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 - Spatially varying deconvolution (MultiWienerNet, Yanny et al., Optica 2022): Wiener filters seeded from
   the measured PSF map (`psf_field`) blended by a network, for the 12-55% horizontal FWHM gradient the NN
   deconvolver only partly removes (the column-adaptive RL pass rang). **train**, L.
-- Training pairs from a calibrated physical noise model of the IMX178 (Wei et al., CVPR 2020): row noise,
-  quantisation, read-noise shape; a data source other than more stacks, which stopped improving v3/v4.
-  **train**, M.
+- ~~Training pairs from a physical IMX178 noise model~~: measured 2026-12-04, not worth it. Stack noise is
+  Gaussian, uniform and free of fixed pattern; the sensor's own structure averages away
+  ([stack-noise](stack-noise.md)). The denoiser's sigma-clipped training pairs do not match the proper
+  coadd it runs on, but the cost is ~1% of the input noise variance on five held-out sessions: no retrain.
 - Deconvolution conditioned on the measured PSF (unrolled plug-and-play ADMM, Li & Alexander, MNRAS
   Letters 2023) in place of resampling stars outside `TRAIN_FWHM_RANGE`. **train**, L.
 - Learned multi-frame merging (Deep Burst SR, Bhat et al., CVPR 2021): lowest priority; proper coadd is
