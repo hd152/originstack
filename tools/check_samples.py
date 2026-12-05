@@ -219,9 +219,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     os.makedirs(a.out, exist_ok=True)
     try:
         with open(a.baseline, encoding='utf-8') as fh:
-            base = json.load(fh).get('sessions', {})
+            _doc = json.load(fh)
+        base = _doc.get('sessions', {})
+        old_note = _doc.get('note') or ''
     except OSError:
-        base = {}
+        base, old_note = {}, ''
     cur: Dict[str, Dict[str, object]] = {}
     failed = 0
     for n in names:
@@ -235,7 +237,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         ratio = (res.get('seconds') or 0) / base[n]['seconds'] if n in base and base[n].get('seconds') else None
         if ratio and ratio > TIME_FLAG:
             problems.append(f"slow: {res.get('seconds')} s against {base[n]['seconds']} s ({ratio:.1f}x)")
-        note = None if a.update else colour_mismatch(base.get(n, {}), res)
+        cnote = None if a.update else colour_mismatch(base.get(n, {}), res)
         cal = res.get('colour_calibrated')
         if cal and res.get('colour_scales'):
             cal_text = 'colour R/G/B x' + '/'.join(f'{v:.3f}' for v in res['colour_scales'])
@@ -246,10 +248,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"{n}: {'OK' if not problems else 'DIFFERS'}  accepted {res.get('accepted')}/{res.get('total')}, "
               f"stack FWHM {res.get('stack_fwhm')}, noise {res.get('stack_noise')}, {cal_text}, {res.get('seconds')} s"
               + ''.join('\n    ' + p for p in problems)
-              + (f"\n    note: {note}" if note else ''))
+              + (f"\n    note: {cnote}" if cnote else ''))
         failed += bool(problems)
     if a.update:
         merged = {**base, **cur}
+        if old_note and set(base) - set(cur):
+            # a partial update keeps the history of the sessions it did not touch
+            note = (f"{old_note} {', '.join(sorted(cur))} baselined at "
+                    f"{note.split(';')[0]} ({time.strftime('%Y-%m-%d')}).")
         _write(a.baseline, merged, note)
         print(f'baseline updated ({len(cur)} sessions) -> {a.baseline}')
         return 0

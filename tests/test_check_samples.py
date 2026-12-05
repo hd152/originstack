@@ -123,3 +123,19 @@ def test_adopt_builds_a_baseline_from_logs_and_stacks(tmp_path, capsys):
     assert e['accepted'] == 43 and e['target_type'] == 'Emission Nebula' and 'stack_fwhm' in e
     assert set(data['sessions']) == {'04_demo'} and 'OriginStack' in data['note']
     assert cs.compare(e, e) == []
+
+
+def test_partial_update_keeps_the_baseline_note(tmp_path, monkeypatch):
+    """--update --only NAME used to write the per-session colour note (None) over the file's note."""
+    import json
+    samples = tmp_path / 'samples'
+    for n in ('01_a', '13_new'):
+        (samples / n).mkdir(parents=True)
+    base = tmp_path / 'base.json'
+    base.write_text(json.dumps({'note': 'history kept', 'sessions': {'01_a': {'accepted': 45}}}))
+    monkeypatch.setattr(cs, 'run_session', lambda folder, out, name: {'accepted': 44, 'total': 45, 'returncode': 0})
+    assert cs.main([str(samples), '--only', '13', '--update', '--baseline', str(base),
+                    '--out', str(tmp_path / 'out')]) == 0
+    doc = json.loads(base.read_text())
+    assert doc['note'].startswith('history kept') and '13_new baselined at' in doc['note']
+    assert doc['sessions']['01_a'] == {'accepted': 45} and doc['sessions']['13_new']['accepted'] == 44
