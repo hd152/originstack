@@ -796,9 +796,10 @@ def oklab_stretch(rgb: np.ndarray, lum_stretched: np.ndarray, black: float,
     (a synthetic red star's wing: saturation 0.67 vs 0.41), and the existing
     previews' colour is the look to keep. Near white
     the chroma is compressed by up to ``Config.PREVIEW_OKLAB_MAX_DESAT``
-    (over ``PREVIEW_OKLAB_KNEE``..1); whatever is still out of gamut is fitted
-    by dimming (as Lupton et al.), so star cores keep some colour instead of
-    turning white. Chroma fades in over the first 3 sky sigma above black, as
+    (over ``PREVIEW_OKLAB_KNEE``..1); whatever is still out of gamut is moved
+    along its hue toward an adaptive grey anchor (Ottosson's adaptive-L0 gamut
+    clipping) rather than dimmed, so star cores keep some colour and their
+    brightness instead of turning white or grey. Chroma fades in over the first 3 sky sigma above black, as
     in ``colour_preserving_stretch``.
     """
     from src.models import Config
@@ -825,7 +826,27 @@ def oklab_stretch(rgb: np.ndarray, lum_stretched: np.ndarray, black: float,
     mn = out.min(axis=2, keepdims=True)
     s_lo = np.where(mn < 0.0, grey / np.maximum(grey - mn, 1e-12), 1.0)
     out = grey + np.clip(s_lo, 0.0, 1.0) * (out - grey)
-    out = out / np.maximum(out.max(axis=2, keepdims=True), 1.0)
+    # Still over range (bright saturated colour): adaptive-L0 gamut compression
+    # (Ottosson 2021, "gamut clipping"): move along constant OKLab hue toward a
+    # grey anchor L0 that depends on L and chroma, to the gamut edge (bisection).
+    # Dividing all channels by max(RGB) instead dimmed saturated star cores ~50%.
+    oog = out.max(axis=2) > 1.0
+    if np.any(oog):
+        L_s, C_s, h_s = L[oog], C[oog], hue[oog]
+        a_s, b_s = C_s * np.cos(h_s), C_s * np.sin(h_s)
+        ld = L_s - 0.5
+        e1 = 0.5 + np.abs(ld) + 0.5 * C_s
+        L0 = np.clip(0.5 * (1.0 + np.sign(ld) * (e1 - np.sqrt(np.maximum(e1 * e1 - 2.0 * np.abs(ld), 0.0)))),
+                     0.0, 1.0)
+        lo_t, hi_t = np.zeros_like(L_s), np.ones_like(L_s)
+        for _ in range(12):
+            mid = 0.5 * (lo_t + hi_t)
+            rgb_m = _oklab_to_linear(np.stack([L0 + mid * (L_s - L0), mid * a_s, mid * b_s], axis=-1))
+            inside = (rgb_m.max(axis=-1) <= 1.0) & (rgb_m.min(axis=-1) >= 0.0)
+            lo_t = np.where(inside, mid, lo_t)
+            hi_t = np.where(inside, hi_t, mid)
+        out[oog] = _oklab_to_linear(np.stack([L0 + lo_t * (L_s - L0), lo_t * a_s, lo_t * b_s], axis=-1))
+    out = out / np.maximum(out.max(axis=2, keepdims=True), 1.0)   # bisection rounding only
     return _srgb_encode(out).astype(np.float32)
 
 
