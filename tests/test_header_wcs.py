@@ -42,14 +42,14 @@ def test_raw_frame_solution_is_carried_from_binned_to_native_pixels(monkeypatch)
                            n_match=43, rms_px=0.44, scale_arcsec=4.741)
     seen = {}
 
-    def fake_solve(img, hint, fetch=True, verbose=False):
-        seen['shape'], seen['scale'] = img.shape, hint.scale
+    def fake_solve(img, hint, fetch=True, verbose=False, binning=1):
+        seen["shape"], seen["scale"], seen["binning"] = img.shape, hint.scale, binning
         return binned
     monkeypatch.setattr(local_solve, 'solve_local', fake_solve)
 
     raw = np.zeros((1920, 1080), np.uint16)
     cards = solve_raw_frame(raw, _seestar_header())
-    assert seen['shape'] == (960, 540)
+    assert seen['shape'] == (960, 540) and seen['binning'] == 2
     native_scale = 2.9 / 1000.0 / 250 * 206264.806
     assert abs(seen['scale'] - 2 * native_scale) < 1e-6
 

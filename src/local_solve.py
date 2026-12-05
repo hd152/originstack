@@ -475,8 +475,11 @@ def _scales(hint: SolveHint) -> List[float]:
 
 def solve_local(lum: np.ndarray, hint: SolveHint, fetch: bool = True,
                 root: Optional[str] = None, verbose: bool = False,
-                time_budget_s: float = 120.0) -> Optional[LocalSolution]:
-    """Plate-solve *lum* (2-D) near *hint*. Returns the solution or None."""
+                time_budget_s: float = 120.0, binning: int = 1) -> Optional[LocalSolution]:
+    """Plate-solve *lum* (2-D) near *hint*. Returns the solution or None.
+
+    ``binning``: *lum* is a binned copy of the caller's image (``solve_raw_frame``); only the
+    log line uses it, to report the scale of the native pixels the caller will write."""
     import time
     t0 = time.time()
     h, w = lum.shape
@@ -574,8 +577,9 @@ def solve_local(lum: np.ndarray, hint: SolveHint, fetch: bool = True,
                         scale_arcsec=float(np.sqrt(abs(np.linalg.det(cd))) * 3600.0))
     if verbose:
         safe_print(f"  [local solve] solved in {time.time() - t0:.1f}s: RA {sol.crval[0]:.5f} "
-                   f"Dec {sol.crval[1]:+.5f}, {sol.scale_arcsec:.3f}\"/px, "
-                   f"{n} stars, rms {rms:.2f} px")
+                   f"Dec {sol.crval[1]:+.5f}, {sol.scale_arcsec / binning:.3f}\"/px, "
+                   f"{n} stars, rms {rms * binning:.2f} px"
+                   + (f" (solved on a {binning}x{binning}-binned copy)" if binning > 1 else ""))
     return sol
 
 
@@ -629,7 +633,7 @@ def solve_raw_frame(data: np.ndarray, header, verbose: bool = False,
         return None
     hint = SolveHint(hint.ra, hint.dec, search_radius=hint.search_radius,
                      scale=hint.scale * 2.0, scale_tol=hint.scale_tol, source=hint.source)
-    sol = solve_local(binned, hint, fetch=fetch, verbose=verbose)
+    sol = solve_local(binned, hint, fetch=fetch, verbose=verbose, binning=2)
     if sol is None:
         return None
     cards = sol.header_cards()
