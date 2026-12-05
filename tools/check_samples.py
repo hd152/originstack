@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression check on the twelve public sample sessions: stack each one and compare with a baseline.
+"""Regression check on the public sample sessions (fourteen): stack each one and compare with a baseline.
 
     python tools/check_samples.py SAMPLES_DIR                 # stack all, compare, exit 1 on a difference
     python tools/check_samples.py SAMPLES_DIR --only 01,11    # some sessions (name prefixes)
