@@ -533,3 +533,20 @@ def test_monochrome_input_stays_monochrome(monkeypatch):
     colour[..., 2] *= 1.3                                    # not identical planes: untouched logic
     out = nd.nn_denoise(colour)
     assert not np.array_equal(out[..., 0], out[..., 2])
+
+
+def test_width_conditioned_weights_with_a_zero_extra_input_match_the_plain_model():
+    """A 4-input deconvolver whose extra first-layer weights are zero is the 3-input one: the
+    width channel is built and fed (psf_field.width_condition) without changing the output."""
+    import src.nn_denoise as nd
+    rng = np.random.default_rng(5)
+    img = (400 + rng.normal(0, 8, (96, 128, 3))).astype(np.float32)
+    yy, xx = np.mgrid[:96, :128]
+    for y, x in ((30, 40), (60, 90), (20, 100)):
+        img += (3000 * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * 1.4 ** 2)))[..., None].astype(np.float32)
+    w3 = dict(nd.load_weights(nd.DECONV_MODEL_PATH))
+    w4 = dict(w3)
+    w4['e0a.weight'] = np.concatenate([w3['e0a.weight'], np.zeros_like(w3['e0a.weight'][:, :1])], axis=1)
+    z = rng.normal(0, 1, (96, 128, 3)).astype(np.float32)
+    cond = rng.normal(0, 0.2, (96, 128)).astype(np.float32)
+    np.testing.assert_allclose(nd.denoise_z(z, w4, cond=cond), nd.denoise_z(z, w3), rtol=1e-5, atol=1e-5)

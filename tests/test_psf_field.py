@@ -89,3 +89,30 @@ def test_declines_without_a_tilt_and_handles_a_vertical_gradient():
     assert info is not None and info['axis'] == 'y'
     assert seen and all(shape[1] == W for shape in seen)          # strips reach the network as (h, W, 3)
     assert out.shape == vert.shape
+
+
+def test_fwhm_plane_recovers_a_linear_gradient_along_either_axis():
+    for axis, fwhm_of in (('x', lambda v: 3.6 - 1.2 * v / W), ('y', lambda v: 2.6 + 1.0 * v / H)):
+        plane = pf.fwhm_plane(_field(fwhm_of, axis=axis))
+        assert plane is not None and plane[3] >= pf.MIN_PLANE_STARS
+        c, gx, gy, _n = plane
+        assert abs(c - (3.0 if axis == 'x' else 3.1)) < 0.12              # the centre's width
+        g_true = -1.2 / W if axis == 'x' else 1.0 / H
+        g_est, g_other = (gx, gy) if axis == 'x' else (gy, gx)
+        assert abs(g_est - g_true) < 0.15 * abs(g_true)
+        assert abs(g_other) < 0.15 * abs(g_true)
+
+
+def test_fwhm_plane_declines_without_stars():
+    rng = np.random.default_rng(1)
+    assert pf.fwhm_plane(np.repeat((200 + rng.normal(0, 2, (H, W)))[..., None], 3, axis=2)) is None
+
+
+def test_width_condition_is_log_ratio_and_crops_consistently():
+    plane = (3.0, 0.002, -0.001, 100)
+    full = pf.width_condition((H, W), plane)
+    assert full.dtype == np.float32
+    assert abs(full[H // 2, W // 2] - np.log(3.0 / pf.WIDTH_REF)) < 1e-6
+    crop = pf.width_condition((128, 160), plane, offset=(200, 300), full=(H, W))
+    np.testing.assert_allclose(crop, full[200:328, 300:460], atol=1e-6)
+    assert np.all(pf.width_condition((10, 10), None) == 0)

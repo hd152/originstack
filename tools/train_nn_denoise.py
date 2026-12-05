@@ -187,7 +187,7 @@ def build_bank(pairs_dirs, out: str, per_pair, seed: int = 0, mode: str = "denoi
     print(f"bank: {len(za_l)} patches -> {out}")
 
 
-def make_net(filters: int = 24):
+def make_net(filters: int = 24, c_in: int = 3):
     import torch.nn as nn
 
     def conv(i, o):
@@ -198,7 +198,8 @@ def make_net(filters: int = 24):
 
         def __init__(self, c=3, f=filters):
             super().__init__()
-            self.e0a, self.e0b = conv(c, f), conv(f, f)
+            # c_in = 4: the width-conditioned deconvolver (psf_field.width_condition as a 4th input)
+            self.e0a, self.e0b = conv(c_in, f), conv(f, f)
             self.e1a, self.e1b = conv(f, 2 * f), conv(2 * f, 2 * f)
             self.ma, self.mb = conv(2 * f, 4 * f), conv(4 * f, 4 * f)
             self.d1a, self.d1b = conv(4 * f + 2 * f, 2 * f), conv(2 * f, 2 * f)
@@ -223,6 +224,17 @@ def make_net(filters: int = 24):
     return NnDenoiseNet()
 
 
+def widen_first_layer(state: dict, c_in: int) -> dict:
+    """Exported 3-input weights for a ``c_in``-input net: the new inputs' first-layer weights are
+    zero, so the widened net starts as exactly the old one."""
+    import torch
+    w = state["e0a.weight"]
+    if w.shape[1] < c_in:
+        state = dict(state)
+        state["e0a.weight"] = torch.cat([w, torch.zeros(w.shape[0], c_in - w.shape[1], *w.shape[2:])], 1)
+    return state
+
+
 def export(net, path: str) -> None:
     np.savez(path, **{k: v.detach().cpu().numpy().astype(np.float32) for k, v in net.state_dict().items()})
 
@@ -230,7 +242,7 @@ def export(net, path: str) -> None:
 def check_parity(net, path: str) -> float:
     """Max |torch - numpy| on a random input; the shipped path must match the trained one."""
     import torch
-    x = np.random.default_rng(1).normal(0, 1, (3, 64, 96)).astype(np.float32)
+    x = np.random.default_rng(1).normal(0, 1, (net.e0a.in_channels, 64, 96)).astype(np.float32)
     with torch.no_grad():
         ref = net.cpu().eval()(torch.from_numpy(x)[None])[0].numpy()
     nd._weights_cache.pop(path, None)
@@ -302,26 +314,31 @@ def peak_penalty(out, truth, w, masked: bool = True):
 def train(bank: str, steps: int, out: str, batch: int, lr: float, seed: int = 0, resume: bool = False,
           inject: bool = False, synth: Optional[str] = None, synth_frac: float = 0.5,
           init: Optional[str] = None, synth_set: Optional[dict] = None, peak_pen: float = 0.0,
-          filters: int = 24) -> None:
+          filters: int = 24, use_cond: bool = True) -> None:
     import torch
     torch.manual_seed(seed)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     f = np.load(bank)
     za, zb, w, sess = f["za"], f["zb"], f["w"], f["sess"]
+    cond = f["cond"] if (use_cond and "cond" in f.files) else None
+    c_in = 4 if cond is not None else 3
     n = len(za)
     # hold out ~5% of sessions' patches for a validation loss (holdout targets are not in the bank at all)
     rng = np.random.default_rng(seed)
     val_sess = rng.choice(np.unique(sess), max(1, len(np.unique(sess)) // 20), replace=False)
     val = np.isin(sess, val_sess)
     tr_idx, va_idx = np.flatnonzero(~val), np.flatnonzero(val)
-    print(f"{n} patches, train {len(tr_idx)}, val {len(va_idx)}, device {dev}", flush=True)
+    print(f"{n} patches, train {len(tr_idx)}, val {len(va_idx)}, device {dev}, "
+          f"{'width-conditioned (4 inputs)' if cond is not None else '3 inputs'}", flush=True)
 
-    net = make_net(filters).to(dev)
+    net = make_net(filters, c_in).to(dev)
     if init:
         with np.load(init) as fw:
-            net.load_state_dict({k: torch.from_numpy(fw[k]) for k in fw.files})
+            net.load_state_dict(widen_first_layer({k: torch.from_numpy(fw[k]) for k in fw.files}, c_in))
         print(f"initialised from {init}", flush=True)
     syn = n_syn = syn_val = None
+    if synth and cond is not None:
+        raise SystemExit("--synth pairs carry no width condition; use --no-cond with --synth")
     if synth:
         sys.path.insert(0, os.path.join(ROOT, "tools"))
         import synth_blur
@@ -341,21 +358,25 @@ def train(bank: str, steps: int, out: str, batch: int, lr: float, seed: int = 0,
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr, total_steps=steps, pct_start=0.05)
 
     def batch_of(idx, aug):
-        a, b, ww = (torch.from_numpy(arr[idx].astype(np.float32)).permute(0, 3, 1, 2).to(dev) for arr in (za, zb, w))
+        arrs = (za, zb, w) + ((cond,) if cond is not None else ())
+        ts = [torch.from_numpy(arr[idx].astype(np.float32)).permute(0, 3, 1, 2).to(dev) for arr in arrs]
         if aug:
             k = int(rng.integers(4))
-            a, b, ww = (torch.rot90(t, k, (2, 3)) for t in (a, b, ww))
+            ts = [torch.rot90(t, k, (2, 3)) for t in ts]
             if rng.random() < 0.5:
-                a, b, ww = (torch.flip(t, (3,)) for t in (a, b, ww))
+                ts = [torch.flip(t, (3,)) for t in ts]
             if inject:
-                src = faint_sources(a.shape[0], a.shape[2], rng, dev)
-                a, b = a + src, b + src
-        return a, b, ww
+                src = faint_sources(ts[0].shape[0], ts[0].shape[2], rng, dev)
+                ts[0], ts[1] = ts[0] + src, ts[1] + src
+        return tuple(ts) if cond is not None else (*ts, None)
 
-    def loss_of(a, b, ww, n_tail=0):
+    def loss_of(a, b, ww, c=None, n_tail=0):
         """(loss, identity loss); with ``n_tail`` the last n samples are synthetic and also
-        pay the peak penalty."""
-        pred = net(torch.asinh(a / nd.ASINH_SOFT)) * torch.sqrt(1.0 + torch.clamp(a, min=0.0))
+        pay the peak penalty. ``c``: the width condition (B, 1, H, W) of a 4-input net."""
+        x = torch.asinh(a / nd.ASINH_SOFT)
+        if c is not None:
+            x = torch.cat([x, c], 1)
+        pred = net(x) * torch.sqrt(1.0 + torch.clamp(a, min=0.0))
         lo = (ww * (a + pred - b) ** 2).mean()
         if peak_pen > 0 and n_tail:
             lo = lo + peak_pen * peak_penalty((a + pred)[-n_tail:], b[-n_tail:], ww[-n_tail:])
@@ -375,7 +396,7 @@ def train(bank: str, steps: int, out: str, batch: int, lr: float, seed: int = 0,
     def validate_synth():
         net.eval()
         with torch.no_grad():
-            r = [loss_of(*(t.to(dev) for t in b), n_tail=len(b[0])) for b in syn_val]
+            r = [loss_of(*(t.to(dev) for t in b), None, n_tail=len(b[0])) for b in syn_val]
         net.train()
         return float(np.mean([float(a) for a, _ in r])), float(np.mean([float(b) for _, b in r]))
 
@@ -400,9 +421,9 @@ def train(bank: str, steps: int, out: str, batch: int, lr: float, seed: int = 0,
         if syn is None:
             lo, _ = loss_of(*batch_of(rng.choice(tr_idx, batch), True))
         else:
-            a, b, ww = batch_of(rng.choice(tr_idx, batch - n_syn), True)
+            a, b, ww, _c = batch_of(rng.choice(tr_idx, batch - n_syn), True)
             sa, sb, sw = syn.batch(n_syn, rng)
-            lo, _ = loss_of(torch.cat([a, sa]), torch.cat([b, sb]), torch.cat([ww, sw]), n_tail=n_syn)
+            lo, _ = loss_of(torch.cat([a, sa]), torch.cat([b, sb]), torch.cat([ww, sw]), None, n_tail=n_syn)
         opt.zero_grad()
         lo.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
@@ -439,7 +460,8 @@ def train(bank: str, steps: int, out: str, batch: int, lr: float, seed: int = 0,
     with open(os.path.splitext(out)[0] + "_train.json", "w") as fh:
         json.dump({"steps": steps, "batch": batch, "lr": lr, "patches": int(n), "val": final_val,
                    "inject": inject, "synth": synth, "synth_frac": synth_frac if synth else None,
-                   "init": init, "synth_set": synth_set, "peak_penalty": peak_pen, "filters": filters}, fh)
+                   "init": init, "synth_set": synth_set, "peak_penalty": peak_pen, "filters": filters,
+                   "inputs": c_in}, fh)
 
 
 def main() -> None:
@@ -469,13 +491,15 @@ def main() -> None:
                    help="weight of the synthetic-batch peak penalty (peak_penalty)")
     t.add_argument("--synth-set", action="append", default=[], metavar="NAME=VALUE",
                    help="override a synth_blur.py constant, e.g. FLUX=20,5e5 (repeatable)")
+    t.add_argument("--no-cond", action="store_true",
+                   help="ignore the bank's width condition (the 3-input control run)")
     args = ap.parse_args()
     if args.cmd == "bank":
         build_bank(args.pairs, args.bank, args.per_pair, mode=args.mode)
     else:
         train(args.bank, args.steps, args.out, args.batch, args.lr, resume=args.resume, inject=args.inject,
               synth=args.synth, synth_frac=args.synth_frac, init=args.init, peak_pen=args.peak_penalty,
-              filters=args.filters,
+              filters=args.filters, use_cond=not args.no_cond,
               synth_set={k: tuple(float(x) for x in v.split(",")) if "," in v else float(v)
                          for k, v in (kv.split("=", 1) for kv in args.synth_set)})
 
