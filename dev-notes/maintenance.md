@@ -12,7 +12,7 @@ Linux. This note is what to do to keep it that way, and where the knowledge live
 | Issues | https://github.com/hd152/originstack/issues | first route for users (the sample page and README point there) |
 | The contact mailbox | `originstack@originstack.site` | listed on the sample-sessions page, README and `SECURITY.md`; a security report arrives here |
 | Dependency updates | `requirements*.txt`, `ext/astro_native/Cargo.toml` | Python 3.12+ is the supported version; the installers ship 3.12 |
-| The Zenodo records | the twelve DOIs on `docs/sample-sessions.html` | they must keep resolving; metadata (not files) can still be edited after publishing |
+| The Zenodo records | the fourteen DOIs on `docs/sample-sessions.html` | they must keep resolving; metadata (not files) can still be edited after publishing |
 
 ## Cutting a release
 
@@ -37,9 +37,13 @@ Do not tag a release without deciding to: the tag triggers builds and public dow
 
 ## The sample sessions (Zenodo)
 
-Twelve sessions, one per target type, 42-45 frames each, CC BY 4.0, author "OriginStack": see
+Fourteen sessions (the first twelve 2026-11-02, 13 and 14 added 2026-12-04), one per target type, 42-45 frames each, CC BY 4.0, author "OriginStack": see
 `docs/sample-sessions.html` for the list, DOIs and checksums. Procedure, so it can be repeated or
-extended (a new version of a record, a thirteenth session):
+extended (a new version of a record, a fifteenth session):
+
+Considered on 2026-12-04 and dropped: a mosaic sample (M24, four tiles from 2026-09-30). Tiles 2 and 3 kept
+7 of 23 and 11 of 30 frames (1-18 stars per frame, SNR ~2) and the stitched result showed tile seams and
+blotchy panels; no other complete mosaic was on the drive.
 
 1. **Choose.** Score candidate sessions with the `--quality-sweep` metric (`quality_sweep._score_one`,
    8 evenly spaced lights per session) and rank within a target type by median FWHM, its spread,
