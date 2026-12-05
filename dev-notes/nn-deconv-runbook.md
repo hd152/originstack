@@ -1058,7 +1058,7 @@ detection.
 - Result per call 2.4-3.3x (574 -> 174 ms on Whirlpool, interleaved min-of-5), per NN step ~1.5 s
   saved of ~11 s (the rest is the network, the restore filters and the star mask).
 
-## Width-conditioned deconvolver and a v4 fine-tune on current stacks (2026-12-05) -- not shipped yet
+## Width-conditioned deconvolver and a v4 fine-tune on current stacks (2026-12-05) -- the control shipped as v4.1
 
 Question: does the deconvolver leave the left-right star-width gradient (8-18% against survey truth,
 [psf-tilt-equalise](psf-tilt-equalise.md)) because it does not know the local PSF? Test: a 4th input
@@ -1097,3 +1097,26 @@ Sombrero (wide stars) 1.157 / 0.990 / 0.983.
   The control is the candidate (fewest invented peaks). Before shipping: the Phase 4 bench on the
   five held-out stacks (width, sky noise, faint contrast, colour), `eval_nn_faint`, the galaxy blend
   (0.35), and a recalibration of `nn_uncertainty.CALIBRATION`.
+
+### v4.1 shipped (2026-12-05): the control
+
+`src/data/nn_deconv.npz` is now `model_ctrl` (v4 + 15k steps on the 4340-patch bank above, 3 inputs).
+Checks on the five benchmark sessions, restacked with the current pipeline where needed
+(`C:/nn_work/v41`):
+
+- **Survey truth** (43 held-out crops, ratio to v4, median): blend 0.75 error 0.974, width 0.959,
+  invented 0.870, sky noise 1.002; blend 0.35 error 0.977 (98% of crops better), width 0.982,
+  invented 0.973, sky noise 1.004.
+- **Phase 4 bench** (`bench_phase4`, each stack's own `--auto` config, v4 -> v4.1): fwhm_ratio Omega
+  0.913 -> 0.875, Orion 0.707 -> 0.597, Pleiades 0.687 -> 0.484, Sculptor 0.656 -> 0.659, Sunflower
+  0.647 -> 0.595; sky_noise -1.8% to +1.7%; faint_cnr -1.8% to +0.4%; Gaia / linear colour rho
+  unchanged (within 0.004); ring Orion +0.27 -> -0.36 sky-noise units (no visible moat in 3x crops
+  of the four brightest isolated stars), Sunflower 4.7 -> 5.4, the others within 0.5.
+- **eval_nn_faint** (five seeing pairs rebuilt with the fixed `gen_n2n_pairs`, restore 4): faint
+  discs and point sources keep the same flux (0.96-1.02 both), ring 0.00 both; unconfirmed peaks
+  equal except Pleiades (> 2 sigma 74 / Mpx 94% confirmed -> 81 / Mpx 89%).
+- **Second night** (`eval_peaks_second_night`, Pleiades 2025-11-10 against 2025-10-11's 277
+  frames): unconfirmed peaks 0.0 / Mpx for both v4 and v4.1; the other direction 89.7 vs 89.1, both
+  references 1.3 vs 1.3. The Pleiades excess is real faint stars the 82-frame sharp stack misses.
+- **Uncertainty map**: the 2026-12-04 calibration still holds on the 43 held-out crops (95% at both
+  blends); it is kept (`src/nn_uncertainty.py` says why it was not refitted).

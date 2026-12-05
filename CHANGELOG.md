@@ -17,6 +17,16 @@ match the `VERSION` file and `v*` git tags.
   default sharpening blends (0.75, and 0.35 under `--auto` for galaxies); other blends get the
   wider of the two maps, and other cameras get a note in the log.
 
+### Changed
+- **Sharper learned deconvolution (v4.1).** `--deconvolve nn`, which `--auto` uses for galaxies,
+  nebulae and star fields, has new weights: v4 fine-tuned on stacks made by the current pipeline.
+  Against SDSS/Legacy Surveys images of five targets it never saw, the result is closer to the
+  truth (error -2 to -3%) with stars 2-4% narrower and 3-13% fewer peaks that are not in the
+  survey. In the finished picture of five test stacks, stars are 4-30% narrower on four (Pleiades
+  most) and unchanged on the fifth, sky noise moves by under 2%, and star colour, faint-source
+  flux and ringing are unchanged. The extra faint peaks on the Pleiades are real: a deeper second
+  night shows every one of them.
+
 ## [2.28.0] - 2026-12-02
 
 ### Added

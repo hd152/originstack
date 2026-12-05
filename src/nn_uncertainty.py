@@ -43,6 +43,10 @@ SATURATED_GROW = 3     # px grown around those pixels
 #   blend 0.75: 93% of test images reach 90% pixel coverage; mean half-width 1.02 sky sigma
 #               (a constant width needs 1.13); worst crop 0.876 (Sculptor).
 #   blend 0.35: 95%; 1.10 sky sigma (constant 1.14); worst crop 0.880 (Sculptor).
+# Re-checked 2026-12-05 with the v4.1 weights (fine-tuned on the 2026-12 survey crops, i.e. on the
+# sessions above that set the weights and lambda, so those could not be reused): on the same 43
+# held-out crops this calibration gives 95% at both blends (worst 0.875 / 0.880), so it is kept.
+# Recalibrate on sessions the next weights never trained on.
 CALIBRATION = {
     0.35: (1.0905, 0.3, 0.0),
     0.75: (0.5073, 0.0, 3.0),
