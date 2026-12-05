@@ -1,7 +1,8 @@
 """Noise2Noise training data for the learned denoiser (``--denoiser nn``) from real sessions.
 
 For each session, runs the normal stacker and, while the aligned frames still exist (the
-``--noise-validate`` hook in ``stacking.run_stacking_phase``), writes four sigma-clipped
+odd/even half-stack call ``noise_validation.half_means`` that ``--noise-validate`` makes in
+``stacking.run_stacking_phase``, which is the one place still handed the aligned frames), writes four sigma-clipped
 quarter-stacks of them: frames ``i % 4 == q``. Any two quarters see the same sky with
 independent noise, which is all Noise2Noise needs -- no clean ground truth. The run then
 exits; Phase 4 is not needed.
@@ -40,12 +41,14 @@ _BAND_ROWS = 256
 
 def clipped_mean(frames: np.ndarray, idx: np.ndarray, sigma: float = 3.0, iters: int = 3) -> np.ndarray:
     """MAD sigma-clipped mean of ``frames[idx]`` (N, H, W, C) -- the stacker's own combine,
-    run per row band so a disk-backed stack is read once per band."""
+    run per row band so a disk-backed stack is read once per band. Frames are read one at a
+    time (``frames[j, rows]``): the default aligned stack is a ``frame_store.HalfFloatStack``,
+    which refuses an index list."""
     from src.stacking import sigma_clip_combine
     _, h, w, c = frames.shape
     out = np.empty((h, w, c), np.float32)
     for y0 in range(0, h, _BAND_ROWS):
-        band = np.ascontiguousarray(frames[idx, y0:y0 + _BAND_ROWS], dtype=np.float32)
+        band = np.stack([np.asarray(frames[int(j), y0:y0 + _BAND_ROWS], dtype=np.float32) for j in idx])
         out[y0:y0 + band.shape[1]] = sigma_clip_combine(band, sigma=sigma, max_iters=iters)
     return out
 
@@ -111,7 +114,7 @@ def _worker(session: str, out_dir: str, mode: str = "quarters", sharp_frac: floa
     sys.path.insert(0, ROOT)
     import src.noise_validation as nv
 
-    def capture(frames, frame_noise=None):
+    def capture(frames):
         n = frames.shape[0]
         os.makedirs(out_dir, exist_ok=True)
         t = time.time()
@@ -139,7 +142,9 @@ def _worker(session: str, out_dir: str, mode: str = "quarters", sharp_frac: floa
         print(f"[n2n] {mode}: {n} frames in {time.time() - t:.0f} s", flush=True)
         raise SystemExit(0)          # BaseException: not swallowed by the stacker's fail-soft except
 
-    nv.validate_noise = capture
+    # the stacker imports half_means from the module at call time, so this reaches it; it used
+    # to hook validate_noise, which is now handed the finished halves (frames=None) instead
+    nv.half_means = capture
     tmp = os.path.join(out_dir, "_stack.fits")
     sys.argv = ["originstack", "-d", session, "-o", tmp, "--noise-validate", "--offline"]
     from src.cli import main

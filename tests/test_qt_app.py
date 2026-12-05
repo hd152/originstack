@@ -670,6 +670,13 @@ class TestLevelsView:
 @pytest.fixture(scope='module')
 def win(qapp):
     from src.qt_app.main_window import MainWindow
+    from src.ui_events import get_ui_events
+    # UIEvents is one object per process, and many tests start a run without finishing it. A new
+    # window that finds run_status 'running' takes it for a new run and clears its picture on the
+    # first poll -- which test ran before decided whether TestMainWindowFullSize passed under xdist.
+    ui = get_ui_events()
+    with ui._lock:
+        ui._state['run_status'] = 'idle'
     w = MainWindow()
     w.resize(1300, 850)
     w.show()
@@ -1303,8 +1310,9 @@ class TestMainWindowFullSize:
         win._show_picture(data, 'final', 'Final')
         assert win.preview.view.image_size() == (400, 300) and win.preview.view.item_scale() > 3
         win.preview.view._zoom_by(8.0)
-        assert _wait(qapp, lambda: win.preview.view.item_scale() == 1.0, 8.0)
-        assert win.preview.view.image_size() == (400, 300)
+        # item_scale() is 1.0 for an empty view too: wait for the full-size picture itself
+        assert _wait(qapp, lambda: win.preview.view.image_size() == (400, 300)
+                     and win.preview.view.has_image() and win.preview.view.item_scale() == 1.0, 8.0)
 
     def test_a_picture_change_during_the_load_discards_it(self, win, stack, qapp):
         win._show_picture(win.ui.live_stretch(max_dim=100)['jpeg'], 'final', 'Final')
