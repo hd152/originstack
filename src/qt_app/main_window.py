@@ -713,6 +713,32 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             import logging
             logging.getLogger('originstack').debug('could not restore window state: %s', exc)
+        self._repair_layout()
+
+    # least width of both panes together to split evenly
+    _MIN_PANE = 160
+
+    def _repair_layout(self) -> None:
+        """Undo a restored layout that cannot be used: a main-window pane collapsed to nothing,
+        or a window larger than, or off, the screen it was saved on (another monitor, another
+        scaling). Defaults come back for just that part."""
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        avail = screen.availableGeometry()
+        fm = self.frameGeometry()
+        w = min(self.width(), avail.width() - (fm.width() - self.width()))      # the frame counts
+        h = min(self.height(), avail.height() - (fm.height() - self.height()))
+        if (w, h) != (self.width(), self.height()):
+            self.resize(w, h)
+        frame = self.frameGeometry()
+        x = min(max(frame.x(), avail.left()), max(avail.left(), avail.right() - frame.width() + 1))
+        y = min(max(frame.y(), avail.top()), max(avail.top(), avail.bottom() - frame.height() + 1))
+        if (x, y) != (frame.x(), frame.y()):
+            self.move(x, y)
+        split = self.main_split           # after the resize: a smaller window squeezes the panes
+        sizes = split.sizes()
+        if min(sizes) < 40:               # a pane dragged shut (a narrow window leaves ~50)
+            total = max(sum(sizes), 2 * self._MIN_PANE)
+            split.setSizes([total // 2, total - total // 2])
 
     def _shortcuts(self) -> None:
         ctx = Qt.ShortcutContext.WindowShortcut
