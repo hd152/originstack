@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import re
 import threading
 from typing import Any, Dict, List, Optional
@@ -328,9 +329,17 @@ class RunManager:
     at a handful of checkpoints (``frame_processor._check_cancel`` between
     Phase 1 frames -- usually the longest phase -- and between targets in
     ``cli.process_directory``). Phases 2-4 of a single target aren't
-    interruptible yet: once one starts, it runs to completion."""
+    interruptible yet: once one starts, it runs to completion.
 
-    def __init__(self) -> None:
+    ``isolated``: run in a process of its own (``src.run_process``), so a crash or an
+    out-of-memory end of the run leaves the window standing and says what happened. The
+    app's manager (``get_run_manager``) is isolated unless ``$ORIGINSTACK_RUN_IN_PROCESS``
+    is 1; a plain ``RunManager()`` runs on a thread here (tests, and the run's own process)."""
+
+    def __init__(self, isolated: bool = False) -> None:
+        self.isolated = isolated
+        self._proc = None          # the RunProcess of the newest isolated run
+        self.last_error: Optional[str] = None
         self._lock = threading.Lock()
         self.status = 'idle'
         self.thread: Optional[threading.Thread] = None
@@ -356,12 +365,16 @@ class RunManager:
         than once. Takes effect at the next checkpoint, not instantly."""
         if self.status == 'running':
             self._cancel_event.set()
+            if self._proc is not None:
+                self._proc.cancel()
 
     def review_continue(self, drop_names=()) -> None:
         """Resume a run waiting for the frame review, leaving out the frames named in
         ``drop_names`` (file names)."""
         self._review_drop = {str(n) for n in drop_names}
         self._review_event.set()
+        if self._proc is not None:
+            self._proc.review_continue(self._review_drop)
 
     def _review_hook(self, final, lights, rejected_reasons):
         """Runs on the run thread between quality analysis and registration: publish every
@@ -404,10 +417,52 @@ class RunManager:
                 return {'ok': False, 'error': f'invalid form: {e}'}
             self.status = 'running'
             self._cancel_event = threading.Event()  # fresh flag per run
+        if self.isolated:
+            return self._start_process(argv)
         self.thread = threading.Thread(target=self._run, args=(argv,),
                                        name='desktop-run', daemon=True)
         self.thread.start()
         return {'ok': True}
+
+    def _start_process(self, argv: List[str]) -> Dict[str, Any]:
+        from src.run_process import RunProcess
+        from src.ui_events import get_ui_events
+        self.shutdown()                 # the previous run's process, kept for its Phase 4 session
+        ui = get_ui_events()
+        ui.run_started()                # at once: the new process takes a few seconds to start
+
+        def done(status: str, error: Optional[str], output: Optional[str]) -> None:
+            self.last_error = error
+            if output:
+                self.last_output = output
+            with self._lock:
+                self.status = status
+        try:
+            proc = RunProcess(argv, self.review_frames, done)
+        except Exception as e:
+            with self._lock:
+                self.status = 'error'
+            ui.run_finished('error', f'could not start the run: {e}')
+            return {'ok': False, 'error': f'could not start the run: {e}'}
+        self._proc = proc
+        ui._remote = proc.call
+        self.thread = proc.thread
+        return {'ok': True}
+
+    def shutdown(self) -> None:
+        """End the newest run's process (it outlives its run to serve the Phase 4 step
+        switches); the window closing or a new run. A no-op on the thread path."""
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        try:
+            from src.ui_events import get_ui_events
+            ui = get_ui_events()
+            if ui._remote is proc.call:
+                ui._remote = None
+            proc.shutdown()
+        except Exception:
+            _log.debug("shutdown: ignored error", exc_info=True)
 
     def _run(self, argv: List[str]) -> None:
         import os
@@ -467,6 +522,7 @@ class RunManager:
                 _log.debug("_run: ignored error", exc_info=True)
             if args is not None and getattr(args, 'output', None):
                 self.last_output = os.path.abspath(str(args.output))
+            self.last_error = error
             wv.run_finished(status, error)
             with self._lock:
                 self.status = status
@@ -478,7 +534,8 @@ class RunManager:
 # (concurrent POST /api/start requests on separate request-handling
 # threads) there's no construction race to guard against here. Kept eager
 # anyway: RunManager() has no expensive setup, so it costs nothing.
-_run_manager: RunManager = RunManager()
+_run_manager: RunManager = RunManager(
+    isolated=os.environ.get('ORIGINSTACK_RUN_IN_PROCESS') != '1')
 
 
 def get_run_manager() -> RunManager:
