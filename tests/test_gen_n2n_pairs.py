@@ -52,3 +52,26 @@ def test_worker_hooks_the_call_that_still_receives_the_aligned_frames(tmp_path, 
     assert e.value.code == 0
     assert sorted(os.listdir(out)) == ['meta.json', 'q0.npy', 'q1.npy', 'q2.npy', 'q3.npy']
     assert np.load(out / 'q0.npy').shape == (40, 30, 3)
+
+
+def test_mode_both_writes_quarters_and_the_seeing_pair(tmp_path, monkeypatch):
+    import src.cli
+    fr = _frames(n=12, h=64, w=64)
+    rng = np.random.default_rng(3)
+    yy, xx = np.mgrid[:64, :64]
+    for j in range(12):                       # stars, widening with the frame index (seeing)
+        sig = 1.0 + 0.08 * j
+        for y, x in [(r, c) for r in range(14, 56, 12) for c in range(14, 56, 12)]:
+            fr[j] += (4000 * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * sig ** 2)))[..., None].astype(np.float32)
+    fr += rng.normal(0, 1, fr.shape).astype(np.float32)
+
+    def fake_main():
+        from src.noise_validation import half_means
+        half_means(_half(fr))
+    monkeypatch.setattr(src.cli, 'main', fake_main)
+    monkeypatch.setattr(g, 'frame_fwhms', lambda frames: 1.0 + 0.08 * np.arange(frames.shape[0]))
+    out = tmp_path / 'pair'
+    with pytest.raises(SystemExit):
+        g._worker('SESSION', str(out), mode='both')
+    names = sorted(os.listdir(out))
+    assert names == ['fwhm.npy', 'input.npy', 'meta.json', 'q0.npy', 'q1.npy', 'q2.npy', 'q3.npy', 'target.npy']

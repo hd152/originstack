@@ -11,6 +11,8 @@ Output per session, under ``--out``:
     <name>/q0.npy .. q3.npy   (H, W, 3) float32 linear, aligned to each other
     <name>/meta.json          frame count, source folder
 
+``--mode both`` writes both kinds from one stacking run.
+
 ``--mode seeing`` (training data for the learned deconvolver) instead measures every
 aligned frame's FWHM on the same bright isolated stars and writes the stack of the
 sharpest ``--sharp-frac`` of frames (target) and of the rest (input): the same sky, a
@@ -119,7 +121,7 @@ def _worker(session: str, out_dir: str, mode: str = "quarters", sharp_frac: floa
         os.makedirs(out_dir, exist_ok=True)
         t = time.time()
         meta = {"session": session, "frames": int(n), "shape": list(frames.shape[1:]), "mode": mode}
-        if mode == "seeing":
+        if mode in ("seeing", "both"):
             fw = frame_fwhms(frames)
             ok = np.flatnonzero(np.isfinite(fw))
             if len(ok) < 6:
@@ -134,7 +136,7 @@ def _worker(session: str, out_dir: str, mode: str = "quarters", sharp_frac: floa
             np.save(os.path.join(out_dir, "input.npy"), clipped_mean(frames, rest))
             meta.update(sharp_frac=sharp_frac, n_target=int(len(sharp)), n_input=int(len(rest)),
                         fwhm_target=float(np.median(fw[sharp])), fwhm_input=float(np.median(fw[rest])))
-        else:
+        if mode in ("quarters", "both"):
             for q in range(4):
                 np.save(os.path.join(out_dir, f"q{q}.npy"), clipped_mean(frames, np.arange(q, n, 4)))
         with open(os.path.join(out_dir, "meta.json"), "w") as fh:
@@ -160,7 +162,8 @@ def main() -> None:
     ap.add_argument("sessions", nargs="*")
     ap.add_argument("--list", help="text file, one session folder per line")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--mode", choices=["quarters", "seeing"], default="quarters")
+    ap.add_argument("--mode", choices=["quarters", "seeing", "both"], default="quarters",
+                    help="both: the seeing pair and the four quarter-stacks from one stacking run")
     ap.add_argument("--sharp-frac", type=float, default=0.3,
                     help="--mode seeing: fraction of frames, sharpest first, in the target stack")
     ap.add_argument("--worker", nargs=2, metavar=("SESSION", "OUT"), help=argparse.SUPPRESS)
