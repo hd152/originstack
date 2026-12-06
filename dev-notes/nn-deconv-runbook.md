@@ -1120,3 +1120,34 @@ Checks on the five benchmark sessions, restacked with the current pipeline where
   references 1.3 vs 1.3. The Pleiades excess is real faint stars the 82-frame sharp stack misses.
 - **Uncertainty map**: the 2026-12-04 calibration still holds on the 43 held-out crops (95% at both
   blends); it is kept (`src/nn_uncertainty.py` says why it was not refitted).
+
+## Refresh of the denoiser and the star remover on current stacks (2026-12-05) -- neither shipped
+
+After v4.1 gained from current-pipeline stacks, the same was tried for the other two networks.
+`gen_n2n_pairs.py --mode both` (quarters and seeing pairs from one stacking run) on 69 sessions of 55
+targets (runbook selection rule; 3.9 h on the desktop, 27 GB), 14 sessions of 10 targets reserved
+(`dev-notes/nn-reserved-sessions.txt`, below). Banks of 14,160 patches each; both fine-tuned from the
+shipped weights, lr 3e-4 (denoiser 15k steps with `--inject`, star remover 10k steps, alpha 1.0).
+
+- **Denoiser** (val 1.0531 at step 1000 -> best 1.0475; the Noise2Noise floor is 1.0): held-out
+  N2N score on 10 sessions of the five benchmark targets, median ratio to the shipped one 0.991 (all
+  pixels; better on 8 of 10), but Orion 2025-12-11's bright-signal error 0.400 -> 0.534 (+34%), and
+  the mean is slightly worse (0.0552 -> 0.0556). The clipped-mean / proper-coadd mismatch was
+  predicted at ~1% ([stack-noise](stack-noise.md)); measured, it is that, with one regression. Kept.
+- **Star remover** (val 16.99 -> best 14.72, noisy; identity 41.3): `eval_star_n2n` on the five
+  benchmark stacks against v7: holes better on four (Orion -0.44 -> +0.01, Pleiades -0.83 -> -0.24),
+  but injected stars over-removed on all five (inject_left all -0.007 to -0.136 vs -0.075 to +0.001;
+  faint -0.08 to -0.29), and the sky lifted 2-40x more (sky_shift +0.020 to +0.049 vs -0.003 to
+  +0.014; the go gate is 0.05). Kept v7.
+
+So of the three networks only the deconvolver gained from current stacks: its target (Pan-STARRS)
+is independent of the pipeline, while the denoiser's and the star remover's targets are made by
+the same pipeline as their inputs.
+
+### Reserved sessions
+
+`dev-notes/nn-reserved-sessions.txt`: 14 sessions of 10 targets (Barnard's Galaxy, Cone, Duck,
+Fireworks, Helix, Iris, M15, NGC 6514, Perseus A, Rosette) that no network has trained on: chosen
+2026-12-05 from targets outside every training and benchmark set, north of Dec -30 so survey truth
+exists. Keep them out of every future bank; they are the clean set for the next recalibration of
+`nn_uncertainty.CALIBRATION` (which v4.1 could only re-check, not refit).
