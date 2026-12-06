@@ -6,6 +6,15 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Changed
+- **Faint nebulae that fill the frame come out brighter.** The automatic stretch lifts a nebula's
+  faint outer parts when part of it is brighter than the white point (Orion's core), but not when
+  the brightest pixels are stars: 10 hours of Soul Nebula H-alpha rendered dim. It now also lifts
+  a nebula whose extended light, with the stars filtered out, covers at least 5% of the frame.
+  Faint-region lightness: Soul Nebula 7.3 -> 10.6 L*, California Nebula 5.9 -> 7.0 L*, with the
+  sky noise more visible (17-55%). Galaxies, clusters and star fields, and nebulae that were
+  already lifted, render exactly as before.
+
 ### Fixed
 - **Mono stacks no longer run the colour steps.** A single-filter or mono-camera stack (one
   narrowband filter, a mono SER/XISF, a foreign mono stack in `--from-stack`) used to get a Gaia

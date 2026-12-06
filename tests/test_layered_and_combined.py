@@ -38,7 +38,9 @@ def test_starless_from_image_declines_without_stars():
 def test_layered_stretch_gives_faint_structure_more_of_the_range():
     img = _galaxy_with_stars()
     sl = starless_from_image(img)
-    kw = dict(ghs_b=8.0, ghs_sp=0.15, ghs_hp=0.95, black_sigma=0.0)
+    # a galaxy gets a dark-sky preset (black_sigma > 0); at 0 the plain render now takes the
+    # diffuse-nebula wing lift (io_fits._diffuse_extent), which is not what this compares
+    kw = dict(ghs_b=8.0, ghs_sp=0.15, ghs_hp=0.95, black_sigma=0.5)
     plain = render_preview_uint8(img, stretch='ghs', **kw)
     layered = render_preview_layered_uint8(img, sl, **kw)
     assert layered.shape == plain.shape and layered.dtype == np.uint8
