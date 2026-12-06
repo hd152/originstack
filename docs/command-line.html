@@ -524,8 +524,7 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
       <div id="combine-continuum-scale"><dt><code>--continuum-scale</code> <var>SCALE</var></dt>
         <dd><p>Manual continuum subtraction scale factor. Default: fit automatically (sweeps candidate scales, picks the one that maximises the background residual&#x27;s pixel-value skewness -- verified against synthetic ground truth, see optimal_continuum_scale&#x27;s docstring) instead of eyeballing a slider.</p></dd></div>
       <div id="combine-scnr"><dt><code>--scnr</code> <var>AMOUNT</var></dt>
-        <dd><p>Average-neutral SCNR green removal for narrowband palettes (0=off, 1=full; recommended ~1.0 for SHO to kill the green cast)</p>
-          <p class="meta">Default: <code>0.0</code></p></dd></div>
+        <dd><p>Average-neutral SCNR green removal for narrowband palettes (0=off, 1=full). Default: 1 for SHO (Ha in green leaves the whole field green), 0 for the other modes</p></dd></div>
       <div id="combine-star-recolor"><dt><code>--star-recolor</code></dt>
         <dd><p>Fix magenta narrowband stars: &#x27;desaturate&#x27; neutralises star colour; &#x27;rgb&#x27; transplants colours from --rgb-stars.</p>
           <p class="meta">Choices: <code>none</code>, <code>desaturate</code>, <code>rgb</code> &middot; Default: <code>none</code></p></dd></div>

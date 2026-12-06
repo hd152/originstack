@@ -74,3 +74,52 @@ def test_recolor_noop_when_no_stars():
     rgb = np.full((30, 30, 3), 0.2, np.float32)  # flat, no stars
     out = fix_narrowband_stars(rgb, mode="desaturate")
     assert np.allclose(out, rgb)
+
+
+def test_load_channel_reads_tiff_and_fits_alike(tmp_path):
+    """combine takes channels post-processed with --from-stack --export tiff (32-bit planar RGB of
+    a mono stack) as well as FITS."""
+    import pytest
+    tifffile = pytest.importorskip('tifffile')
+    from astropy.io import fits
+
+    from src.channel_combine import _load_channel
+    rng = np.random.default_rng(0)
+    mono = rng.uniform(0, 1, (40, 60)).astype(np.float32)
+    tifffile.imwrite(tmp_path / 'ha.tiff', np.stack([mono] * 3), photometric='rgb', planarconfig='separate')
+    fits.PrimaryHDU(mono).writeto(tmp_path / 'ha.fits')
+    a, b = _load_channel(str(tmp_path / 'ha.tiff')), _load_channel(str(tmp_path / 'ha.fits'))
+    assert a.shape == b.shape == (40, 60)
+    np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-6)
+
+
+def test_mono_stack_skips_the_colour_steps(capsys):
+    """A mono stack (one filter, replicated to RGB) gets no Gaia colour calibration: the scales
+    would be 1.000 after a 30 s query. Colour images are not affected by the check."""
+    import argparse
+
+    from src.pipeline import _colour_calibrate_stack
+    from src.utils import is_mono_rgb
+    mono = np.repeat(np.random.default_rng(1).uniform(0, 1, (50, 70, 1)), 3, axis=2).astype(np.float32)
+    colour = mono.copy()
+    colour[..., 2] *= 1.01
+    assert is_mono_rgb(mono) and not is_mono_rgb(colour) and not is_mono_rgb(mono[..., 0])
+    args = argparse.Namespace(color_calibrate=True, verbose=False)
+    _colour_calibrate_stack(args, mono, header=object())     # a header that would fail if it were used
+    assert args._colcal_scales is None
+    assert 'mono stack' in capsys.readouterr().out
+
+
+def test_sho_removes_the_green_cast_by_default(tmp_path, monkeypatch):
+    """combine --mode sho applies SCNR 1 unless --scnr is given; other palettes do not."""
+    from src import channel_combine as cc
+    calls = []
+    monkeypatch.setattr(cc, '_load_channel', lambda path: np.ones((8, 8), np.float32))
+    monkeypatch.setattr(cc, '_save_combined', lambda *a, **k: None)
+    monkeypatch.setattr(cc, 'scnr_green', lambda rgb, amount=1.0: calls.append(amount) or rgb)
+    base = ['--ha', 'h', '--oiii', 'o', '--sii', 's', '-o', str(tmp_path / 'x.fits')]
+    cc.run_combine_cli(['--mode', 'sho'] + base)
+    cc.run_combine_cli(['--mode', 'sho', '--scnr', '0'] + base)
+    cc.run_combine_cli(['--mode', 'hoo'] + base)
+    cc.run_combine_cli(['--mode', 'hoo', '--scnr', '0.5'] + base)
+    assert calls == [1.0, 0.5]

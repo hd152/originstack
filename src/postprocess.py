@@ -946,6 +946,9 @@ def postprocess_stack(
     stats: ProcessingStats,
 ) -> np.ndarray:
     """Apply all post-processing steps to the stacked image and return it."""
+    from src.utils import is_mono_rgb
+    # a mono stack (replicated planes): SCNR and gray-locus calibration have nothing to do on it
+    _mono = is_mono_rgb(stacked)
     _apply_auto_nn_guard(stacked, args)
     skip_steps = set(getattr(args, 'skip_step', []) or [])
     _diag_dir = getattr(args, '_diagnostic_dir', None)
@@ -1184,8 +1187,11 @@ def postprocess_stack(
         _dn_stars = None
 
     # 6.9. SCNR (Subtractive Chromatic Noise Reduction)
-    if (_at('scnr', bool(getattr(args, 'scnr', False)))
-            and getattr(args, 'scnr', False) and 'scnr' not in skip_steps):
+    _scnr_on = bool(getattr(args, 'scnr', False)) and not _mono
+    if _mono and getattr(args, 'scnr', False):
+        safe_print("\n  SCNR: mono stack -- skipped")
+    if (_at('scnr', _scnr_on)
+            and _scnr_on and 'scnr' not in skip_steps):
         _diag_save(stacked, _diag_dir, _diag_counter, 'before_scnr')
         scnr_amount = getattr(args, 'scnr_amount', 1.0)
         scnr_target = getattr(args, 'scnr_target', 'green')
@@ -1198,8 +1204,10 @@ def postprocess_stack(
     # The gray-locus step makes the *median* star neutral; once the linear
     # stack was calibrated against Gaia (a G2V star white), it would only
     # pull that back toward the field's median colour.
-    _pc_ok = _at('photo_cal', bool(getattr(args, 'photometric_calibration', False)))
-    if _pc_ok and getattr(args, '_colcal_scales', None) and getattr(args, 'photometric_calibration', False):
+    _pc_ok = _at('photo_cal', bool(getattr(args, 'photometric_calibration', False)) and not _mono)
+    if _mono and getattr(args, 'photometric_calibration', False):
+        safe_print("\n  Gray-locus colour calibration: mono stack -- skipped")
+    elif _pc_ok and getattr(args, '_colcal_scales', None) and getattr(args, 'photometric_calibration', False):
         safe_print("\n  Gray-locus colour calibration skipped: colour already "
                    "calibrated against Gaia")
     elif _pc_ok and getattr(args, 'photometric_calibration', False) and 'photo_cal' not in skip_steps:

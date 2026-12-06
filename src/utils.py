@@ -252,6 +252,19 @@ def format_time(seconds: float) -> str:
         return f"{hours}h {mins}m"
 
 
+def is_mono_rgb(img, step: int = 16) -> bool:
+    """True when an (H, W, 3) image's three channels are the same picture: a mono stack replicated
+    to RGB (a foreign mono stack, mono SER/XISF, one narrowband filter). Checked exactly on a
+    strided sample: replicated planes are bit-identical, while a real colour image differs almost
+    everywhere. Colour steps (Gaia and gray-locus calibration, SCNR) have nothing to do on it."""
+    import numpy as np
+    a = np.asarray(img)
+    if a.ndim != 3 or a.shape[2] != 3:
+        return False
+    s = a[::step, ::step]
+    return bool(np.array_equal(s[..., 0], s[..., 1]) and np.array_equal(s[..., 0], s[..., 2]))
+
+
 def embed_to_shape(arr, H: int, W: int):
     """Place ``arr`` in the top-left of an ``(H, W[, C])`` zero canvas (crop
     if larger). Pixel coordinates are preserved, so a transform computed on

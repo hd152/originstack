@@ -19,7 +19,7 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 | Star removal on other cameras (same rescale idea; in progress) | code | M |
 | Ellipticity guard (0.35) against a real trailed-star session | data | S |
 | Faint-source flux vs Pan-STARRS truth on S50 data (only Origin has it) | code | S |
-| Narrowband workflow end to end: per-filter stacks -> `combine` SHO/HOO with the learned deconvolver on each mono channel and the same blend | data | M |
+| ~~Narrowband workflow end to end~~: done 2026-12-05 on Soul Nebula Ha / OIII / SII (3 x 120 x 300 s, ZWO ASI294MM Pro, 416 mm, 1.15"/px; Siril stacks, not redistributable): `--from-stack FILTER --export tiff` per filter (solved, learned deconvolver ran, ~3 min Phase 4 each at 44 MP), then `combine --mode sho --scnr 1` / `--mode hoo`. Open: SHO without `--scnr` is all green (the raw Hubble palette); the per-filter automatic stretch leaves a frame-filling Ha nebula dim | data | M |
 | Camera profiles for S50 / S30 / common DSLRs (gain per ISO, colour slopes) like Origin178 (`src/data/camera_profiles/`) | data | M |
 | Wider-PSF fine-tuning of the network (decided not warranted; revisit only if a camera shows the rescale failing) | train | L |
 

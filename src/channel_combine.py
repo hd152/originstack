@@ -37,16 +37,31 @@ _log = logging.getLogger("originstack")
 # ---------------------------------------------------------------------------
 
 def _load_channel(path: str) -> np.ndarray:
-    """Load a FITS file and return a 2-D float32 luminance array.
+    """Load a FITS, TIFF or XISF file and return a 2-D float32 luminance array.
+
+    TIFF and XISF are read directly (not through ``stack_input``, which refuses OriginStack's own
+    processed exports on purpose): a channel post-processed with ``--from-stack ... --export tiff``
+    -- background, denoising and the learned deconvolver done per filter -- is what this wants.
 
     Accepts:
       * (H, W)      mono
       * (3, H, W)   colour cube  → converted to luminance
       * (H, W, 3)   HWC colour   → converted to luminance
     """
-    from astropy.io import fits
-    with fits.open(path, memmap=False) as hdul:
-        data = hdul[0].data.astype(np.float32)
+    ext = os.path.splitext(path)[1].lower()
+    if ext in ('.tif', '.tiff'):
+        try:
+            import tifffile
+        except ImportError as e:      # optional dependency
+            raise SystemExit(f"{path}: reading TIFF channels needs tifffile (pip install tifffile)") from e
+        data = np.asarray(tifffile.imread(path), dtype=np.float32)
+    elif ext == '.xisf':
+        from src.io_xisf import read_xisf
+        data = np.asarray(read_xisf(path)[0], dtype=np.float32)
+    else:
+        from astropy.io import fits
+        with fits.open(path, memmap=False) as hdul:
+            data = hdul[0].data.astype(np.float32)
 
     if data.ndim == 2:
         return data
@@ -538,9 +553,10 @@ def build_combine_parser() -> argparse.ArgumentParser:
                         "verified against synthetic ground truth, see "
                         "optimal_continuum_scale's docstring) instead of eyeballing a "
                         "slider.")
-    p.add_argument("--scnr", type=float, default=0.0, metavar="AMOUNT",
+    p.add_argument("--scnr", type=float, default=None, metavar="AMOUNT",
                    help="Average-neutral SCNR green removal for narrowband palettes "
-                        "(0=off, 1=full; recommended ~1.0 for SHO to kill the green cast)")
+                        "(0=off, 1=full). Default: 1 for SHO (Ha in green leaves the whole "
+                        "field green), 0 for the other modes")
     p.add_argument("--star-recolor", choices=["none", "desaturate", "rgb"], default="none",
                    help="Fix magenta narrowband stars: 'desaturate' neutralises star "
                         "colour; 'rgb' transplants colours from --rgb-stars.")
@@ -615,9 +631,13 @@ def run_combine_cli(argv=None) -> None:
             mode=args.mode, ha=ha_arr, oiii=oiii_arr, sii=sii_arr
         )
 
-        if args.scnr > 0.0:
-            print(f"  SCNR green removal (amount={args.scnr:.2f})...")
-            combined = scnr_green(combined, amount=args.scnr)
+        # SHO puts Ha, the strongest line, in green: without SCNR the whole field is green
+        # (Soul Nebula 2026-12-05), and green removal is what gives the usual gold/blue palette
+        scnr_amount = args.scnr if args.scnr is not None else (1.0 if args.mode == "sho" else 0.0)
+        if scnr_amount > 0.0:
+            print(f"  SCNR green removal (amount={scnr_amount:.2f}"
+                  f"{'' if args.scnr is not None else ', the SHO default; --scnr 0 turns it off'})...")
+            combined = scnr_green(combined, amount=scnr_amount)
 
         if args.star_recolor != "none":
             rgb_stars = _load_rgb(args.rgb_stars) if args.rgb_stars else None
