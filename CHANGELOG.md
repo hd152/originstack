@@ -18,6 +18,11 @@ match the `VERSION` file and `v*` git tags.
   SII from a ZWO ASI294MM Pro: each filter solved (1.15"/px), the learned deconvolver ran, and SHO
   (with `--scnr 1`) and HOO came out as expected.
 
+### Changed
+- **`combine --mode sho` removes the green cast by default** (SCNR 1). The Hubble palette puts
+  H-alpha, the strongest line, in green, and without it the whole field came out green; with it
+  the usual gold/blue palette. `--scnr 0` turns it off; other palettes are unchanged.
+
 ### Added
 - **How far to trust the learned sharpening, pixel by pixel.** `--nn-uncertainty` (with
   `--deconvolve nn`) writes `<output>_nn_uncertainty.fits`: for each pixel, how far the sharpened

@@ -550,9 +550,10 @@ def build_combine_parser() -> argparse.ArgumentParser:
                         "verified against synthetic ground truth, see "
                         "optimal_continuum_scale's docstring) instead of eyeballing a "
                         "slider.")
-    p.add_argument("--scnr", type=float, default=0.0, metavar="AMOUNT",
+    p.add_argument("--scnr", type=float, default=None, metavar="AMOUNT",
                    help="Average-neutral SCNR green removal for narrowband palettes "
-                        "(0=off, 1=full; recommended ~1.0 for SHO to kill the green cast)")
+                        "(0=off, 1=full). Default: 1 for SHO (Ha in green leaves the whole "
+                        "field green), 0 for the other modes")
     p.add_argument("--star-recolor", choices=["none", "desaturate", "rgb"], default="none",
                    help="Fix magenta narrowband stars: 'desaturate' neutralises star "
                         "colour; 'rgb' transplants colours from --rgb-stars.")
@@ -627,9 +628,13 @@ def run_combine_cli(argv=None) -> None:
             mode=args.mode, ha=ha_arr, oiii=oiii_arr, sii=sii_arr
         )
 
-        if args.scnr > 0.0:
-            print(f"  SCNR green removal (amount={args.scnr:.2f})...")
-            combined = scnr_green(combined, amount=args.scnr)
+        # SHO puts Ha, the strongest line, in green: without SCNR the whole field is green
+        # (Soul Nebula 2026-12-05), and green removal is what gives the usual gold/blue palette
+        scnr_amount = args.scnr if args.scnr is not None else (1.0 if args.mode == "sho" else 0.0)
+        if scnr_amount > 0.0:
+            print(f"  SCNR green removal (amount={scnr_amount:.2f}"
+                  f"{'' if args.scnr is not None else ', the SHO default; --scnr 0 turns it off'})...")
+            combined = scnr_green(combined, amount=scnr_amount)
 
         if args.star_recolor != "none":
             rgb_stars = _load_rgb(args.rgb_stars) if args.rgb_stars else None

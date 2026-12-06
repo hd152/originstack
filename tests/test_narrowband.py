@@ -107,3 +107,18 @@ def test_mono_stack_skips_the_colour_steps(capsys):
     _colour_calibrate_stack(args, mono, header=object())     # a header that would fail if it were used
     assert args._colcal_scales is None
     assert 'mono stack' in capsys.readouterr().out
+
+
+def test_sho_removes_the_green_cast_by_default(tmp_path, monkeypatch):
+    """combine --mode sho applies SCNR 1 unless --scnr is given; other palettes do not."""
+    from src import channel_combine as cc
+    calls = []
+    monkeypatch.setattr(cc, '_load_channel', lambda path: np.ones((8, 8), np.float32))
+    monkeypatch.setattr(cc, '_save_combined', lambda *a, **k: None)
+    monkeypatch.setattr(cc, 'scnr_green', lambda rgb, amount=1.0: calls.append(amount) or rgb)
+    base = ['--ha', 'h', '--oiii', 'o', '--sii', 's', '-o', str(tmp_path / 'x.fits')]
+    cc.run_combine_cli(['--mode', 'sho'] + base)
+    cc.run_combine_cli(['--mode', 'sho', '--scnr', '0'] + base)
+    cc.run_combine_cli(['--mode', 'hoo'] + base)
+    cc.run_combine_cli(['--mode', 'hoo', '--scnr', '0.5'] + base)
+    assert calls == [1.0, 0.5]

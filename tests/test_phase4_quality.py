@@ -244,13 +244,14 @@ def test_colour_calibrate_stack_scales_both_arrays(monkeypatch):
     monkeypatch.setattr(cc, 'fit_channel_scales_solar',
                         lambda img, header, verbose=False, slope_prior=None: ((0.5, 1.0, 2.0), dict(
                             n=20, slope_br=1.0, slope_gr=0.5, scatter_br=0.05)))
-    stacked = np.ones((4, 4, 3), np.float32)
+    # a colour stack (distinct channels): identical ones are a mono stack, which skips the step
+    stacked = np.ones((4, 4, 3), np.float32) * np.float32([1.0, 2.0, 4.0])
     fits_copy = stacked.copy()
     args = argparse.Namespace(color_calibrate=True, color_calibrate_method='solar',
                               verbose=False, _stack_wcs={'CTYPE1': ('RA---TAN', '')})
     pipeline._colour_calibrate_stack(args, stacked, fits_copy)
-    np.testing.assert_array_equal(stacked[0, 0], [0.5, 1.0, 2.0])
-    np.testing.assert_array_equal(fits_copy[0, 0], [0.5, 1.0, 2.0])
+    np.testing.assert_array_equal(stacked[0, 0], [0.5, 2.0, 8.0])
+    np.testing.assert_array_equal(fits_copy[0, 0], [0.5, 2.0, 8.0])
     assert args._colcal_scales == (0.5, 1.0, 2.0)
     from astropy.io import fits
     h = fits.Header()
