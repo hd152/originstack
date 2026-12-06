@@ -40,6 +40,22 @@
 </header>
 
 <main>
+<section id="v2-29">
+  <div class="wrap">
+    <h2>2.29 <small class="when">6 December 2026</small></h2>
+    <div class="releases">
+      <article id="v2-29-0"><h3>2.29.0 <span>6 Dec</span></h3>
+        <ul>
+          <li><strong>Sharper stars from the learned sharpening.</strong> The network that sharpens your picture has been retrained on stacks made by today's version of OriginStack. Compared with Pan-STARRS and SDSS survey images of targets it never saw, the result is closer to the real sky, and in the finished picture stars come out 4-30% narrower on four of five test targets (the Pleiades most), with the same colours and about the same noise.</li>
+          <li><strong>Faint nebulae that fill the frame come out brighter.</strong> A large faint nebula whose brightest pixels are stars, not a bright core, used to look dim. Its outer parts are now lifted: on 10 hours of Soul Nebula H-alpha the faint regions are clearly brighter and the whole structure shows, with the sky still dark. Galaxies, clusters and star fields look exactly as before.</li>
+          <li><strong>See how far to trust the sharpening.</strong> <code>--nn-uncertainty</code> writes a map of how far the sharpened fine detail may be from the real sky, pixel by pixel. It was checked against survey images: on 93-95% of test pictures at least 90% of the pixels were within it. It widens where the network changed your stack the most, the place to look for made-up detail.</li>
+          <li><strong>Narrowband from a mono camera.</strong> Post-process each filter's stack on its own (<em>Open a stacked image</em>, or <code>--from-stack</code> with <code>--export tiff</code>), then combine them with <code>combine</code>. Tested on 30 hours of Soul Nebula H-alpha, OIII and SII from a ZWO ASI294MM Pro. SHO now removes the green cast by default, which gives the familiar gold-and-blue Hubble palette (<code>--scnr 0</code> turns it off).</li>
+          <li><strong>Mono stacks skip the colour steps.</strong> A single-filter or mono-camera stack no longer runs a colour calibration that could only come out as "no change" (about 30 seconds and a Gaia query saved), nor the other colour steps.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
 <section id="v2-28">
   <div class="wrap">
     <h2>2.28 <small class="when">2 December 2026</small></h2>
