@@ -79,7 +79,8 @@ def test_recolor_noop_when_no_stars():
 def test_load_channel_reads_tiff_and_fits_alike(tmp_path):
     """combine takes channels post-processed with --from-stack --export tiff (32-bit planar RGB of
     a mono stack) as well as FITS."""
-    import tifffile
+    import pytest
+    tifffile = pytest.importorskip('tifffile')
     from astropy.io import fits
 
     from src.channel_combine import _load_channel

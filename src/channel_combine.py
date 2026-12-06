@@ -50,7 +50,10 @@ def _load_channel(path: str) -> np.ndarray:
     """
     ext = os.path.splitext(path)[1].lower()
     if ext in ('.tif', '.tiff'):
-        import tifffile
+        try:
+            import tifffile
+        except ImportError as e:      # optional dependency
+            raise SystemExit(f"{path}: reading TIFF channels needs tifffile (pip install tifffile)") from e
         data = np.asarray(tifffile.imread(path), dtype=np.float32)
     elif ext == '.xisf':
         from src.io_xisf import read_xisf
