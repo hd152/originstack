@@ -256,3 +256,56 @@ def test_single_hue_object_above_white_keeps_its_ring(stretch, monkeypatch):
     assert ring - centre > lum0[(r > 18) & (r < 22)].mean() - lum0[r < 6].mean() + 0.05
     far = r > 60
     np.testing.assert_array_equal(out[far], before[far])
+
+
+def _diffuse_nebula_with_stars(seed=3):
+    """A faint nebula filling the frame (~5 sky sigma per pixel, nowhere near the white point)
+    plus bright stars, which set the white point: 10 h of Soul Nebula H-alpha rendered dim."""
+    rng = np.random.default_rng(seed)
+    img = _sky(seed=seed)
+    yy, xx = np.mgrid[:400, :600]
+    neb = 100.0 * np.exp(-(((yy - 200) / 95.0) ** 2 + ((xx - 300) / 140.0) ** 2))   # ~a third of the frame
+    img += neb[..., None].astype(np.float32)
+    for _ in range(250):
+        _add_star(img, rng.uniform(10, 390), rng.uniform(10, 590), rng.uniform(2e3, 4e4))
+    return img, neb
+
+
+def test_diffuse_extent_tells_a_frame_filling_nebula_from_a_galaxy_and_a_star_field():
+    img, _ = _diffuse_nebula_with_stars()
+    W = np.array([0.299, 0.587, 0.114])
+    sky = float(iof._sky_stats((img @ W.astype(np.float32)))[0])
+    assert iof._diffuse_extent(img @ W, sky) > 0.10           # twice the threshold
+    galaxy = _sky(seed=4)
+    yy, xx = np.mgrid[:400, :600]
+    # a galaxy of typical size (a disk covering ~5% of the frame does read as ~5% diffuse light,
+    # correctly; galaxy presets never use the lift, black_sigma > 0)
+    galaxy += (3000.0 * np.exp(-(np.hypot(yy - 200, xx - 300) / 15.0) ** 2))[..., None].astype(np.float32)
+    lg = galaxy @ W
+    assert iof._diffuse_extent(lg, float(iof._sky_stats(lg.astype(np.float32))[0])) < 0.05
+    stars = _sky(seed=5)
+    rng = np.random.default_rng(5)
+    for _ in range(600):                       # ~2500 per megapixel: a rich Milky Way field
+        _add_star(stars, rng.uniform(10, 390), rng.uniform(10, 590), rng.uniform(300, 4e4))
+    ls = stars @ W
+    assert iof._diffuse_extent(ls, float(iof._sky_stats(ls.astype(np.float32))[0])) < 0.05
+
+
+def test_diffuse_nebula_below_white_gets_the_wing_lift(monkeypatch):
+    from src.models import Config
+    img, neb = _diffuse_nebula_with_stars()
+    info = {}
+    on = iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11, info=info)
+    assert info.get('lifted') and info['diffuse_frac'] > Config.PREVIEW_DIFFUSE_NEBULA_FRAC
+    monkeypatch.setattr(Config, 'PREVIEW_DIFFUSE_NEBULA_FRAC', 9.0)    # the trigger off: as before
+    off = iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11)
+    W = np.array([0.299, 0.587, 0.114])
+    faint = (neb > 30) & (neb < 60)
+    assert np.median((on @ W)[faint]) > 1.3 * np.median((off @ W)[faint])
+    # a dark-sky (galaxy / cluster) preset is never lifted
+    monkeypatch.setattr(Config, 'PREVIEW_DIFFUSE_NEBULA_FRAC', 0.05)
+    info2 = {}
+    dark = iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11, black_sigma=2.5, info=info2)
+    monkeypatch.setattr(Config, 'PREVIEW_DIFFUSE_NEBULA_FRAC', 9.0)
+    dark_off = iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11, black_sigma=2.5)
+    assert not info2.get('lifted') and np.array_equal(dark, dark_off)

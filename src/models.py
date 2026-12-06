@@ -96,6 +96,14 @@ class Config:
     # with their own settings; Orion's outer wings needed ~0.25), with b capped.
     PREVIEW_NEBULA_FAINT_LEVEL = 0.25
     PREVIEW_NEBULA_MAX_B = 500.0
+    # The same lift for a diffuse nebula that fills the frame without rising above the white
+    # point (no roll-off: the brightest pixels are stars, as in 10 h of Soul Nebula H-alpha that
+    # rendered dim): used when at least this share of the frame, star-filtered, is clearly above
+    # the sky (io_fits._diffuse_extent). Nebula presets only (black_sigma <= 0). Measured
+    # 2026-12-06 on 14 stacks: Soul Ha 0.33, California 0.063, Eastern Veil 0.054, Crab 0.026 (a
+    # compact nebula, left alone); faint-region L* Soul 7.3 -> 10.6, California 5.9 -> 7.0, for
+    # 17-55% more visible sky noise. Galaxy, cluster and star-field presets never reach it.
+    PREVIEW_DIFFUSE_NEBULA_FRAC = 0.05
     # Extended clipped core (io_fits._feather_clipped_core): the largest connected
     # region at >= LEVEL of the image's peak luminance, when it has at least
     # MIN_PIXELS (Orion's Trapezium plateau ~15k px; saturated star cores a few

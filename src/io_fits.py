@@ -573,8 +573,32 @@ def _rolloff_curve(curve, lum: np.ndarray, white: float, roll: _Rolloff,
                     knee + (hi - knee) * np.log1p(a * over) / np.log1p(a)).astype(np.float32)
 
 
+def _diffuse_extent(lum: np.ndarray, sky: float) -> float:
+    """Share of the frame covered by extended emission: the median of each 8x8 block (stars cover
+    a small part of a block, so its median stays at the sky between them even in a dense star
+    field, while diffuse light lifts the whole block; 4x4 means read 42% of a synthetic dense
+    star field as diffuse), a 3x3 median over the blocks, and the blocks more than 3 sigma above
+    ``sky``, sigma from the blocks below the sky (the side the emission does not reach). A galaxy,
+    cluster or star field leaves a few percent; a frame-filling nebula tens of percent."""
+    from scipy import ndimage
+    h, w = (lum.shape[0] // 8) * 8, (lum.shape[1] // 8) * 8
+    if h < 64 or w < 64:
+        return 0.0
+    blocks = np.median(lum[:h, :w].astype(np.float64).reshape(h // 8, 8, w // 8, 8)
+                       .transpose(0, 2, 1, 3).reshape(h // 8, w // 8, 64), axis=2)
+    smooth = ndimage.median_filter(blocks, size=3)
+    below = blocks[blocks <= sky]
+    if below.size < 100:
+        return 0.0
+    sigma = 1.4826 * float(np.median(sky - below))
+    if sigma <= 0:
+        return 0.0
+    return float(np.mean(smooth > sky + 3.0 * sigma))
+
+
 def _extended_nebula_ghs(lum: np.ndarray, sky: float, sky_sigma: float, black: float,
-                         white: float, b: float, sp: float, hp: float) -> Tuple[float, float]:
+                         white: float, b: float, sp: float, hp: float,
+                         knee: Optional[float] = None) -> Tuple[float, float]:
     """GHS stretch factor and symmetry point for a frame-filling bright nebula.
 
     The curve is ``asinh(b (x - SP))``, which lifts the faintest signal only
@@ -601,7 +625,9 @@ def _extended_nebula_ghs(lum: np.ndarray, sky: float, sky_sigma: float, black: f
         lo = np.arcsinh(-bb * s)
         return float((np.arcsinh(bb * (q - s)) - lo) / (np.arcsinh(bb * (hp - s)) - lo))
 
-    target = Config.PREVIEW_NEBULA_FAINT_LEVEL / Config.PREVIEW_ROLLOFF_KNEE
+    # with the roll-off the curve below white is scaled into [0, knee]; without it (a diffuse
+    # nebula below white, knee=1.0) the level is the display level itself
+    target = Config.PREVIEW_NEBULA_FAINT_LEVEL / (Config.PREVIEW_ROLLOFF_KNEE if knee is None else knee)
     if level(b, sp) >= target:
         return b, sp
     lo_b, hi_b = float(b), Config.PREVIEW_NEBULA_MAX_B
@@ -1082,6 +1108,20 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                                                      unified_white, ghs_b, ghs_sp, ghs_hp)
                 if info is not None:
                     info['lifted'] = (ghs_b, ghs_sp) != (_b0, _sp0)
+            elif _top is None and black_sigma <= 0 and nebula_auto:
+                # a diffuse nebula that fills the frame below the white point (the stars are
+                # the brightest pixels, so no roll-off case): the same faint-wing lift
+                from src.models import Config
+                _frac = _diffuse_extent(lum, _med)
+                if info is not None:
+                    info['diffuse_frac'] = _frac
+                if _frac >= Config.PREVIEW_DIFFUSE_NEBULA_FRAC:
+                    _b0, _sp0 = ghs_b, ghs_sp
+                    ghs_b, ghs_sp = _extended_nebula_ghs(lum, _med, _bg_sigma, unified_black,
+                                                         unified_white, ghs_b, ghs_sp, ghs_hp,
+                                                         knee=1.0)
+                    if info is not None:
+                        info['lifted'] = (ghs_b, ghs_sp) != (_b0, _sp0)
         if info is not None:
             info.update(ghs_b=float(ghs_b), ghs_sp=float(ghs_sp))
 
