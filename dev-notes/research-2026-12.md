@@ -92,7 +92,7 @@ backgrounds were flattened per plate. Not usable as a gradient reference. **Need
 background-preserving broadband all-sky survey with a licence that allows redistribution or
 on-demand use. Until then the H-alpha reference stays the only one.
 
-## 3. SURE-based denoiser training (AstroSURE, arXiv 2604.16793) -- not started
+## 3. SURE-based denoiser training (AstroSURE, arXiv 2604.16793) -- dropped (2026-12-05)
 
 Stein's unbiased risk estimate trains a denoiser from noisy data and the noise parameters,
 without pairs; it would allow per-session fine-tuning of the nn denoiser. Plain SURE assumes
@@ -101,12 +101,35 @@ white noise; these stacks are correlated (aperture factor R ~3 in G, ~5 in R/B,
 brittleness to a mis-set noise level. **Needs:** torch training runs ([nn-deconv-runbook](nn-deconv-runbook.md)
 setup), a correlated-noise SURE loss, and a per-session time budget (CPU-only users).
 
-## 4. Diffusion-posterior deconvolution (arXiv 2411.19158) -- not started
+**Ceiling measured 2026-12-05, before building it.** SURE is an unbiased stand-in for training on
+the session's own data, so its upper bound is fine-tuning on the session's real Noise2Noise pairs:
+the shipped denoiser, 2000 steps at lr 1e-4 on quarters q0 <-> q1 only (600 patches, `--inject`),
+applied to (q0+q1)/2 and scored against the independent (q2+q3)/2 (`eval_nn_denoise.score`) on the
+five benchmark sessions. Tuned / shipped: all pixels median 0.964 (0.890-0.997), sky 0.970, bright
+signal 0.946 (Orion 0.809). The shipped denoiser leaves 3-9% of the input noise variance; the
+oracle takes ~3-5% of that away (a ~2% change in the residual error, not visible), and SURE would get
+less, at minutes per run on a GPU and about an hour on a CPU. Not worth building.
+
+## 4. Diffusion-posterior deconvolution (arXiv 2411.19158) -- dropped (2026-12-05)
 
 Diffusion posterior sampling gave Hubble-like resolution on HSC data with a measure of which
 features come from the prior. Far too slow to ship on a CPU; useful as an evaluation reference
 next to the invented-peaks count. **Needs:** a diffusion prior trained on survey images at
 Origin sampling (the Pan-STARRS crops of the v4 bank are a start) and GPU time.
+
+**Dropped 2026-12-05:** its only role would be an evaluation reference where survey truth is
+missing, and the learned steps are already scored against Pan-STARRS / SDSS / Legacy truth
+directly. 304 of the 306 solved sessions on the archive drive (99%) are north of Pan-STARRS' Dec -30
+limit; the southernmost is -37.2 deg.
+
+## 4b. Learned multi-frame merging (Deep Burst SR) -- dropped (2026-12-05)
+
+Burst networks recover detail that aliases in each raw frame. Per channel a Bayer frame samples
+R and B every 2 px (Nyquist 0.25 cycles/px). For a Gaussian PSF the share of a channel's signal
+power above that limit is 16.8% at FWHM 2.0 px, 6.2% at 2.5, 1.8% at 3.0, 0.4% at 3.5 and ~0 from
+4.5 px; Origin frames measured 2.6-6.5 px FWHM this week (seeing pairs of the benchmark sessions).
+So there is almost nothing to recover, as the classical burst merge (Wronski et al. 2019) and
+`--cfa-drizzle` already showed by losing to RCD + proper coadd.
 
 # Second pass, 2026-12-03
 

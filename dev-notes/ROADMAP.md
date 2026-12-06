@@ -79,10 +79,10 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   survey we may use: DSS2 Red explains only 37-50% of a stack's large-scale light, Mellinger is JPEG,
   Pan-STARRS is sky-subtracted, MARS DR2 is PixInsight-only ([research-2026-12](research-2026-12.md)).
   **data**, M once a survey exists.
-- Per-session denoiser fine-tuning with a SURE loss (AstroSURE 2026): needs the generalised
-  (correlated-noise) form and a CPU time budget ([research-2026-12](research-2026-12.md)). **train**, L.
-- Diffusion-posterior deconvolution (arXiv 2411.19158) as an evaluation reference for invented
-  features, not as a shipped step. **train**, L.
+- ~~Per-session SURE fine-tuning~~: dropped 2026-12-05; even fine-tuning on the session's own N2N pairs
+  takes only 3-5% of the denoiser's residual error ([research-2026-12](research-2026-12.md) section 3).
+- ~~Diffusion-posterior deconvolution as an evaluation reference~~: dropped 2026-12-05; survey truth
+  covers 99% of the sessions directly ([research-2026-12](research-2026-12.md) section 4).
 - Survey-anchored restoration: the field's own Pan-STARRS image as a run-time prior, kept consistent with
   the stack by a change gate. Measured: the prior is 2.3x closer to SDSS truth than v4 on held-out Sunflower
   (stars at truth width), and the gate keeps 90-96% of injected 5-15 sigma transients; the simple fusions
@@ -106,8 +106,8 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   coadd it runs on, but the cost is ~1% of the input noise variance on five held-out sessions: no retrain.
 - Deconvolution conditioned on the measured PSF (unrolled plug-and-play ADMM, Li & Alexander, MNRAS
   Letters 2023) in place of resampling stars outside `TRAIN_FWHM_RANGE`. **train**, L.
-- Learned multi-frame merging (Deep Burst SR, Bhat et al., CVPR 2021): lowest priority; proper coadd is
-  optimal for background-limited stacks and the closest classical method (Wronski 2019) lost. **train**, L.
+- ~~Learned multi-frame merging (Deep Burst SR)~~: dropped 2026-12-05; at the measured 2.6-6.5 px frame
+  FWHM almost no signal aliases ([research-2026-12](research-2026-12.md) section 4b).
 
 ## 5. Desktop app and ease of use
 
