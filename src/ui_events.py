@@ -15,6 +15,7 @@ Mirrors the ``get_gpu()`` module-level singleton pattern.
 """
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import re
@@ -97,9 +98,30 @@ def _slugify(text: str) -> str:
     return s or 'preview'
 
 
+def _forwarded(fn):
+    """A publish method that, in a run's own process (``run_process``), is sent to the
+    window's process and applied there instead of here."""
+    name = fn.__name__
+
+    @functools.wraps(fn)
+    def wrapper(self, *a, **kw):
+        if self._sink is not None:
+            if self.active:
+                self._sink(name, a, kw)
+            return None
+        return fn(self, *a, **kw)
+    return wrapper
+
+
 class UIEvents:
     def __init__(self) -> None:
         self.active = False
+        # In a run's own process: ``sink(op, args, kwargs)`` sends what would change the state
+        # here to the window's process (``run_process``), which applies it. None in the window.
+        self._sink = None
+        # In the window: ``remote(name, args)`` calls the run's process for the Phase 4 work
+        # its session holds (``remember_postprocess`` stayed there).
+        self._remote = None
         self._lock = threading.Lock()
         self._version = 0          # bumped on every state change (GUI polls this)
         # latest preview (back-compat single slot)
@@ -168,6 +190,7 @@ class UIEvents:
     def _bump(self) -> None:
         self._version += 1
 
+    @_forwarded
     def log(self, text: str) -> None:
         if not self.active:
             return
@@ -180,6 +203,7 @@ class UIEvents:
                 del log[:len(log) - _MAX_LOG_LINES]
             self._bump()
 
+    @_forwarded
     def set_run_info(self, **info: Any) -> None:
         if not self.active:
             return
@@ -187,6 +211,7 @@ class UIEvents:
             self._state['run'].update(info)
             self._bump()
 
+    @_forwarded
     def phase(self, num: int, title: str) -> None:
         if not self.active:
             return
@@ -204,6 +229,7 @@ class UIEvents:
                                        'started': now, 'eta': None}
             self._bump()
 
+    @_forwarded
     def progress(self, label: str, done: int, total: int) -> None:
         if not self.active:
             return
@@ -221,6 +247,7 @@ class UIEvents:
                                        'eta': eta}
             self._bump()
 
+    @_forwarded
     def frame_metrics(self, name: str, metrics: Optional[dict],
                       accepted: bool = True) -> None:
         if not self.active:
@@ -239,6 +266,7 @@ class UIEvents:
                 del rows[:len(rows) - _MAX_FRAME_ROWS]
             self._bump()
 
+    @_forwarded
     def review_request(self, rows: list) -> None:
         """The run is waiting for the user to look at the frames (``RunManager._review_hook``).
         ``rows``: one dict per light (name, score, snr, stars, fwhm, ok, reason)."""
@@ -248,12 +276,14 @@ class UIEvents:
             self._state['review'] = {'waiting': True, 'frames': [dict(r) for r in rows]}
             self._bump()
 
+    @_forwarded
     def review_done(self) -> None:
         with self._lock:
             if self._state.get('review'):
                 self._state['review'] = {'waiting': False, 'frames': []}
                 self._bump()
 
+    @_forwarded
     def frame_report(self, rows: list) -> None:
         """Publish the per-frame kept/rejected table (``src/frame_report.py``)."""
         if not self.active:
@@ -304,11 +334,25 @@ class UIEvents:
             return
         if not data:
             return
-        slug = _slugify(slot or caption)
+        self._last_preview_time = now
+        self._deliver('_apply_preview', _slugify(slot or caption), caption, data, now)
+
+    def _deliver(self, op: str, *a) -> None:
+        """Apply a computed change here, or send it to the window's process."""
+        if self._sink is not None:
+            self._sink(op, a, {})
+        else:
+            getattr(self, op)(*a)
+
+    def _apply_preview(self, slug: str, caption: str, data: bytes, now: float) -> None:
         with self._lock:
             self._preview_caption = caption
             self._preview_version += 1
             self._last_preview_time = now
+            self._set_named_slot(slug, caption, data)
+
+    def _apply_named(self, slug: str, caption: str, data: bytes) -> None:
+        with self._lock:
             self._set_named_slot(slug, caption, data)
 
     @contextmanager
@@ -342,8 +386,7 @@ class UIEvents:
         except Exception:
             _log.debug("publish_image: encode failed", exc_info=True)
             return
-        with self._lock:
-            self._set_named_slot(slug, caption, data)
+        self._deliver('_apply_named', slug, caption, data)
 
     def set_detail_overlay(self, support, caption: str, max_dim: int = 2048) -> None:
         """Keep the real-detail map (``detail_check.assess``'s ``support``, the finished
@@ -358,12 +401,16 @@ class UIEvents:
         small = sup[::step, ::step]
         rgba = overlay_rgba(small, scale=step)                       # unconfirmed detail only
         rgba_all = overlay_rgba(small, confirmed=True, scale=step)   # and the confirmed
+        self._deliver('_apply_detail', {'rgba': rgba, 'rgba_all': rgba_all, 'support': small,
+                                        'step': step, 'size': (w, h), 'caption': caption})
+
+    def _apply_detail(self, detail: dict) -> None:
         with self._lock:
-            self._detail = {'rgba': rgba, 'rgba_all': rgba_all, 'support': small, 'step': step,
-                            'size': (w, h), 'caption': caption}
+            self._detail = detail
             self._detail_version += 1
             self._bump()
 
+    @_forwarded
     def set_field_markers(self, markers: list, size, caption: str) -> None:
         """Keep the field check's findings (``field_check.markers_for``) for the viewer, made for
         a real picture of ``size`` (w, h) pixels."""
@@ -375,6 +422,7 @@ class UIEvents:
             self._findings_version += 1
             self._bump()
 
+    @_forwarded
     def set_animation(self, path: str, caption: str) -> None:
         """Keep the path of --animate's animation (``animation.run_animation``) for the window."""
         if not self.active:
@@ -445,6 +493,9 @@ class UIEvents:
             return
         if not data:
             return
+        self._deliver('_apply_frame_thumb', name, data)
+
+    def _apply_frame_thumb(self, name: str, data: bytes) -> None:
         with self._lock:
             self._frame_thumb_seq += 1
             fid = self._frame_thumb_seq
@@ -464,11 +515,28 @@ class UIEvents:
             return
         kw = self._stretch_kw(args)
         from src.io_fits import preview_exports
+        exports = tuple(preview_exports(args)) if args is not None else ()
+        if self._sink is not None:       # the window needs its own copy of the pixels
+            rgb = np.asarray(rgb)
+            starless = None if starless is None else np.asarray(starless)
+        self._deliver('_apply_final_src', rgb, starless, os.path.abspath(path), kw, exports)
+
+    def _apply_final_src(self, rgb, starless, path: str, kw: dict, exports) -> None:
         with self._lock:
-            self._final_src = {'rgb': rgb, 'starless': starless,
-                               'path': os.path.abspath(path), 'kw': kw, 'kw0': dict(kw),
-                               'exports': preview_exports(args) if args is not None else ()}
+            self._final_src = {'rgb': rgb, 'starless': starless, 'path': path,
+                               'kw': kw, 'kw0': dict(kw), 'exports': exports}
             self._bump()
+
+    def _apply_pp_remote(self) -> None:
+        """The run's process holds a finished Phase 4 (``remember_postprocess``)."""
+        with self._lock:
+            self._pp_session = {'remote': True}
+            self._bump()
+
+    def _remote_call(self, name: str, *a):
+        if self._remote is None:
+            raise RuntimeError("the run's process has ended; start a new run")
+        return self._remote(name, a)
 
     def remember_postprocess(self, linear, args, final, stats, snaps) -> None:
         """Keep a finished Phase 4 -- the linear stack it started from, its settings and the
@@ -481,12 +549,16 @@ class UIEvents:
             self._pp_session = {'linear': linear, 'args': args, 'final': final,
                                 'stats': stats, 'snaps': snaps}
             self._bump()
+        if self._sink is not None:       # kept here; the window asks for the work by name
+            self._sink('_apply_pp_remote', (), {})
 
     def postprocess_steps(self) -> Optional[list]:
         """The Phase 4 steps of the remembered run as {id, label, on}, or None."""
         from src.postprocess import phase4_toggles
         with self._lock:
             sess = self._pp_session
+        if sess is not None and sess.get('remote'):
+            return self._remote_call('postprocess_steps')
         return None if sess is None else phase4_toggles(sess['args'])
 
     def rerun_postprocess(self, off: Iterable[str]) -> Optional[bytes]:
@@ -495,10 +567,38 @@ class UIEvents:
         re-render the final preview with the stretch it has now (as ``restretch``). Returns
         the viewer JPEG, or None when nothing changed. Slow (seconds to a minute): call it
         off the GUI thread. ``RuntimeError`` when there is no run to redo."""
-        from src.postprocess import PHASE4_TOGGLES, phase4_resume_step, postprocess_stack
         with self._lock:
             sess, fs = self._pp_session, self._final_src
         if sess is None or fs is None:
+            raise RuntimeError('no finished run to post-process again')
+        out = (self._remote_call('_rerun_compute', sorted(off)) if sess.get('remote')
+               else self._rerun_compute(off))
+        if out is None:
+            return None
+        result, starless, kw = out
+        # the real-detail map described the picture before this change
+        self.clear_detail_overlay()
+        with self._lock:
+            if self._final_src is not fs:
+                raise RuntimeError('a new run started')
+            from src.stretch_editor import STRETCH_KEYS
+            # what the user set in the stretch editor (and the stretch and colour picked) stays;
+            # the noise scale and anchor come from the new run
+            kw.update({k: fs['kw'][k] for k in STRETCH_KEYS if k in fs['kw']})
+            fs.update(rgb=result, starless=starless, kw=kw)
+            fs.pop('starless_img', None)
+            fs.pop('_edit', None)
+            fs.pop('_full', None)
+            fs.pop('_sky', None)
+        return self.restretch(kw['stretch'], kw['color'])
+
+    def _rerun_compute(self, off: Iterable[str]):
+        """The Phase 4 re-run of ``rerun_postprocess``, where the session is held: ``(result,
+        starless, stretch kw of the new run)``, or None when nothing changed."""
+        from src.postprocess import PHASE4_TOGGLES, phase4_resume_step, postprocess_stack
+        with self._lock:
+            sess = self._pp_session
+        if sess is None:
             raise RuntimeError('no finished run to post-process again')
         args, snaps = sess['args'], sess['snaps']
         ids = {i for i, _, _, _ in PHASE4_TOGGLES}
@@ -525,22 +625,7 @@ class UIEvents:
         if getattr(args, 'layered_stretch', False) and getattr(args, 'stretch', 'ghs') == 'ghs':
             from src.star_removal import starless_from_image
             starless = starless_from_image(result)
-        # the real-detail map described the picture before this change
-        self.clear_detail_overlay()
-        with self._lock:
-            if self._final_src is not fs:
-                raise RuntimeError('a new run started')
-            from src.stretch_editor import STRETCH_KEYS
-            kw = self._stretch_kw(args)
-            # what the user set in the stretch editor (and the stretch and colour picked) stays;
-            # the noise scale and anchor come from the new run
-            kw.update({k: fs['kw'][k] for k in STRETCH_KEYS if k in fs['kw']})
-            fs.update(rgb=result, starless=starless, kw=kw)
-            fs.pop('starless_img', None)
-            fs.pop('_edit', None)
-            fs.pop('_full', None)
-            fs.pop('_sky', None)
-        return self.restretch(kw['stretch'], kw['color'])
+        return result, starless, self._stretch_kw(args)
 
     def compare_postprocess_step(self, step_id: str, max_dim: int = 1600, cancel=None):
         """Before/after of one Phase 4 step: ``(off_jpeg, on_jpeg)`` -- the finished run's
@@ -553,14 +638,38 @@ class UIEvents:
         it off the GUI thread. ``cancel`` (a ``threading.Event``) set -> ``RunCancelled``
         once the re-run returns (Phase 4 steps do not poll it). ``RuntimeError`` without a
         finished run; ``ValueError`` for a step this run did not use."""
-        import copy
-
         from src.models import RunCancelled
-        from src.postprocess import phase4_resume_step, phase4_toggles, postprocess_stack
-        from src.uncertainty import _QUIET_OFF
         with self._lock:
             sess, fs = self._pp_session, self._final_src
         if sess is None or fs is None:
+            raise RuntimeError('no finished run to compare steps of')
+        if sess.get('remote'):
+            # Phase 4 steps do not poll the cancel flag, so the remote side needs none
+            result, starless, kw_other, on_now = self._remote_call('_compare_compute', step_id)
+        else:
+            result, starless, kw_other, on_now = self._compare_compute(step_id, cancel)
+        if cancel is not None and cancel.is_set():
+            raise RunCancelled()
+        with self._lock:
+            if self._final_src is not fs:
+                raise RuntimeError('a new run started')
+            kw_cur = dict(fs['kw'])
+            rgb_cur, sl_cur = fs['rgb'], fs['starless']
+        kw_other['stretch'], kw_other['color'] = kw_cur['stretch'], kw_cur['color']
+        jpeg_cur = render_compare_jpeg(rgb_cur, sl_cur, kw_cur, max_dim)
+        jpeg_other = render_compare_jpeg(result, starless, kw_other, max_dim)
+        return compare_order(jpeg_cur, jpeg_other, on_now)
+
+    def _compare_compute(self, step_id: str, cancel=None):
+        """The Phase 4 re-run of ``compare_postprocess_step``, where the session is held:
+        ``(result, starless, stretch kw of the re-run, whether the step is on now)``."""
+        import copy
+
+        from src.postprocess import phase4_resume_step, phase4_toggles, postprocess_stack
+        from src.uncertainty import _QUIET_OFF
+        with self._lock:
+            sess = self._pp_session
+        if sess is None:
             raise RuntimeError('no finished run to compare steps of')
         args = sess['args']
         if step_id not in {t['id'] for t in phase4_toggles(args)}:
@@ -579,21 +688,12 @@ class UIEvents:
         other._pp_snaps = snaps
         result = postprocess_stack(sess['linear'].copy(), other, sess['final'], sess['stats'])
         if cancel is not None and cancel.is_set():
-            raise RunCancelled()
+            return None, None, {}, on_now
         starless = None
         if getattr(other, 'layered_stretch', False) and getattr(other, 'stretch', 'ghs') == 'ghs':
             from src.star_removal import starless_from_image
             starless = starless_from_image(result)
-        with self._lock:
-            if self._final_src is not fs:
-                raise RuntimeError('a new run started')
-            kw_cur = dict(fs['kw'])
-            rgb_cur, sl_cur = fs['rgb'], fs['starless']
-        kw_other = self._stretch_kw(other)
-        kw_other['stretch'], kw_other['color'] = kw_cur['stretch'], kw_cur['color']
-        jpeg_cur = render_compare_jpeg(rgb_cur, sl_cur, kw_cur, max_dim)
-        jpeg_other = render_compare_jpeg(result, starless, kw_other, max_dim)
-        return compare_order(jpeg_cur, jpeg_other, on_now)
+        return result, starless, self._stretch_kw(other), on_now
 
     def starless_view(self, on: bool) -> bytes:
         """Show the final image without its stars (``on``) or with them again, in the
@@ -843,6 +943,7 @@ class UIEvents:
         return {'rgb': (float(px[0]), float(px[1]), float(px[2])),
                 'sigma': (lum - sky[1]) / (sky[2] if sky[2] > 0 else 1.0)}
 
+    @_forwarded
     def summary(self, **fields: Any) -> None:
         if not self.active:
             return
@@ -851,6 +952,7 @@ class UIEvents:
             self._state['done'] = True
             self._bump()
 
+    @_forwarded
     def run_started(self) -> None:
         """Mark the start of a GUI-triggered pipeline run and clear state left
         over from a previous run. ``summary``/``done`` track per-*target*
@@ -897,6 +999,7 @@ class UIEvents:
             self._animation_version += 1
             self._bump()
 
+    @_forwarded
     def run_finished(self, status: str, error: Optional[str] = None) -> None:
         if not self.active:
             return
