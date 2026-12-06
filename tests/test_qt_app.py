@@ -918,6 +918,23 @@ class TestMenusAndLayout:
         win.set_tools_collapsed(False)
         win.form.goal.set_cards_open(True)
 
+    def test_a_collapsed_pane_and_an_off_screen_window_are_repaired(self, win):
+        from PySide6.QtGui import QGuiApplication
+        win.main_split.setSizes([0, 1400])
+        avail = QGuiApplication.primaryScreen().availableGeometry()
+        win.resize(avail.width() + 400, avail.height() + 300)
+        win.move(avail.right() - 100, avail.bottom() - 100)
+        win._repair_layout()
+        assert min(win.main_split.sizes()) >= 40
+        fg = win.frameGeometry()
+        fits_w = avail.width() >= win.minimumWidth() + 20        # the window has a minimum size
+        fits_h = avail.height() >= win.minimumHeight() + 50
+        assert avail.left() <= fg.left() and avail.top() <= fg.top()
+        if fits_w:
+            assert fg.width() <= avail.width() and fg.right() <= avail.right() + 1
+        if fits_h:
+            assert fg.height() <= avail.height() and fg.bottom() <= avail.bottom() + 1
+
     def test_recent_menu_lists_existing_folders_only(self, win, tmp_path):
         from src.qt_app import window_state as ws
         ws.remember_folder(str(tmp_path))
