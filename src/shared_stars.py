@@ -83,6 +83,9 @@ def common_star_fwhm(cube_a, cube_b, max_stars=400, exclude_b=None):
     xs, ys = np.asarray(sb["xcentroid"], float), np.asarray(sb["ycentroid"], float)
     order = np.argsort(-np.asarray(sb["flux"]))
     sat_b = np.percentile(lb, 99.99) * 0.6
+    # computed once: it was evaluated per star inside the loop below, a full-image percentile
+    # each time (~3.5 of the Origin comparison's 15 s on a 6 MP stack)
+    sat_a = np.percentile(la, 99.99) * 0.6
     keep = []
     for i in order:
         d2 = (xs - xs[i]) ** 2 + (ys - ys[i]) ** 2
@@ -105,7 +108,7 @@ def common_star_fwhm(cube_a, cube_b, max_stars=400, exclude_b=None):
         ax = p[0, 0] * xs[i] + p[0, 1] * ys[i] + p[0, 2]
         ay = p[1, 0] * xs[i] + p[1, 1] * ys[i] + p[1, 2]
         ra = _gauss_fit(la, ax, ay)
-        if ra is None or ra[2] >= np.percentile(la, 99.99) * 0.6:
+        if ra is None or ra[2] >= sat_a:
             continue
         if not (1.0 < rb[0] < 14 and 1.0 < ra[0] < 14):
             continue
