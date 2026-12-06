@@ -188,12 +188,13 @@ def star_scale_noise(cube: np.ndarray, fwhm: float) -> List[float]:
     stars' FWHM (a matched filter), robust sigma over the central field. This limits how faint
     a star can be seen; per-pixel noise on oversampled stars mostly says how much a stack
     smooths."""
+    from src.background import _gaussian_blur  # native, scipy's result to double rounding
     sigma = fwhm / 2.3548
     sl = (slice(_EDGE, -_EDGE), slice(_EDGE, -_EDGE))
     out = []
     for c in range(3):
         x = np.nan_to_num(cube[c])
-        hp = _ndi.gaussian_filter(x, sigma) - _ndi.gaussian_filter(x, 10 * sigma)
+        hp = _gaussian_blur(x, sigma) - _gaussian_blur(x, 10 * sigma)
         v = hp[sl]
         out.append(1.4826 * float(np.median(np.abs(v - np.median(v)))))
     return out
@@ -234,7 +235,17 @@ def _apply_stf(ch: np.ndarray, lo: float, white: float, m: float) -> np.ndarray:
 
 
 def _to_u8(chw: np.ndarray) -> np.ndarray:
-    return (np.clip(np.nan_to_num(np.moveaxis(chw, 0, -1)), 0, 1) * 255 + 0.5).astype(np.uint8)
+    """(C, H, W) in [0, 1] -> (H, W, C) uint8: the same operations as
+    ``(clip(nan_to_num(x), 0, 1) * 255 + 0.5).astype(uint8)``, done in place on one copy
+    (the chained form made four full-size float64 temporaries: 0.5 s per picture at 6 MP)."""
+    x = np.ascontiguousarray(np.moveaxis(chw, 0, -1), dtype=np.float64)
+    if x is chw or np.shares_memory(x, chw):
+        x = x.copy()
+    np.nan_to_num(x, copy=False)
+    np.clip(x, 0, 1, out=x)
+    x *= 255
+    x += 0.5
+    return x.astype(np.uint8)
 
 
 def render_auto_stretch(cube: np.ndarray, valid: np.ndarray, white: float = 65535.0) -> np.ndarray:
@@ -294,7 +305,8 @@ def target_centre(lum: np.ndarray) -> Tuple[int, int]:
     h, w = lum.shape
     x = np.nan_to_num(lum, nan=float(np.nanmedian(lum)))
     x = np.minimum(x, np.percentile(x, 99.5))
-    s = _ndi.gaussian_filter(x, 30)
+    from src.background import _gaussian_blur
+    s = _gaussian_blur(np.ascontiguousarray(x, dtype=np.float64), 30)
     my, mx = int(h * 0.1), int(w * 0.1)
     core = s[my:h - my, mx:w - mx]
     rest = s[np.isfinite(s)]
