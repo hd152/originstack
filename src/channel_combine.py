@@ -37,16 +37,28 @@ _log = logging.getLogger("originstack")
 # ---------------------------------------------------------------------------
 
 def _load_channel(path: str) -> np.ndarray:
-    """Load a FITS file and return a 2-D float32 luminance array.
+    """Load a FITS, TIFF or XISF file and return a 2-D float32 luminance array.
+
+    TIFF and XISF are read directly (not through ``stack_input``, which refuses OriginStack's own
+    processed exports on purpose): a channel post-processed with ``--from-stack ... --export tiff``
+    -- background, denoising and the learned deconvolver done per filter -- is what this wants.
 
     Accepts:
       * (H, W)      mono
       * (3, H, W)   colour cube  → converted to luminance
       * (H, W, 3)   HWC colour   → converted to luminance
     """
-    from astropy.io import fits
-    with fits.open(path, memmap=False) as hdul:
-        data = hdul[0].data.astype(np.float32)
+    ext = os.path.splitext(path)[1].lower()
+    if ext in ('.tif', '.tiff'):
+        import tifffile
+        data = np.asarray(tifffile.imread(path), dtype=np.float32)
+    elif ext == '.xisf':
+        from src.io_xisf import read_xisf
+        data = np.asarray(read_xisf(path)[0], dtype=np.float32)
+    else:
+        from astropy.io import fits
+        with fits.open(path, memmap=False) as hdul:
+            data = hdul[0].data.astype(np.float32)
 
     if data.ndim == 2:
         return data

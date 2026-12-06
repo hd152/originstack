@@ -541,6 +541,10 @@ def _colour_calibrate_stack(args, stacked: np.ndarray, *also, header=None) -> No
     args._colcal_scales = None
     if not getattr(args, 'color_calibrate', False):
         return
+    from src.utils import is_mono_rgb
+    if is_mono_rgb(stacked):
+        safe_print("\n  Colour calibration: mono stack (one filter or a mono camera) -- skipped")
+        return
     hdr = header if header is not None else _stack_wcs_header(args)
     if hdr is None:
         safe_print("\n  Colour calibration: no stack WCS -- skipped")
