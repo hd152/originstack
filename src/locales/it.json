@@ -11,7 +11,6 @@
  "--stream: number of frames MAD-rejected as a batch to seed the running sigma-clip state before streaming begins.": "--stream: numero di frame rigettati in blocco con MAD per inizializzare lo stato del sigma clipping progressivo prima dell'avvio dello streaming.",
  "--stream: sigma-clip rejection threshold (default: --rejection-sigma).": "--stream: soglia di rigetto del sigma clipping (predefinito: --rejection-sigma).",
  "--stream: sigma-clip rejection threshold.": "--stream: soglia di rigetto del sigma clipping.",
- "A stacking run is still in progress. Quit anyway?": "Uno stacking è ancora in corso. Uscire comunque?",
  "A starting point for the settings: quick, quality, or tuned for a target type.": "Un punto di partenza per le impostazioni: rapido, qualità o ottimizzato per un tipo di soggetto.",
  "ACDNR denoise": "Riduzione del rumore ACDNR",
  "Aberration report": "Report aberrazioni",
