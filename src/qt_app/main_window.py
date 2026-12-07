@@ -259,6 +259,7 @@ class MainWindow(QMainWindow):
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self._on_cancel)
         self.status_label = set_role(QLabel(_('Idle')), 'dim')
+        self.status_label.setWordWrap(True)
         self.open_when_done = QCheckBox(_('Open folder when done'))
         open_btn = QPushButton(_('Open Folder'))
         open_btn.clicked.connect(self._open_output_folder)
@@ -296,6 +297,7 @@ class MainWindow(QMainWindow):
         self.preflight_group = QGroupBox(_('PREFLIGHT'))
         pg = QGridLayout(self.preflight_group)
         self.preflight_ok = set_role(QLabel(''), 'dim')
+        self.preflight_ok.setWordWrap(True)
         pg.addWidget(self.preflight_ok, 0, 0, 1, 2)
         self.preflight_labels: Dict[str, QLabel] = {}
         self._preflight_titles = {
@@ -304,6 +306,7 @@ class MainWindow(QMainWindow):
             'output': _('Output location')}
         for i, (key, text) in enumerate(self._preflight_titles.items()):
             lbl = set_role(QLabel(f'○ {text}'), 'dim')
+            lbl.setWordWrap(True)        # a long message must not widen the whole left pane
             pg.addWidget(lbl, 1 + i // 2, i % 2)
             self.preflight_labels[key] = lbl
         lay.addWidget(self.preflight_group)
@@ -321,6 +324,7 @@ class MainWindow(QMainWindow):
         self.progress.setTextVisible(False)
         pl.addWidget(self.progress, 1, 0, 1, 4)
         self.progress_text = QLabel('')
+        self.progress_text.setWordWrap(True)
         self.eta_text = set_role(QLabel(''), 'dim')
         pl.addWidget(self.progress_text, 2, 0, 1, 3)
         pl.addWidget(self.eta_text, 2, 3, Qt.AlignmentFlag.AlignRight)

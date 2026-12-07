@@ -993,6 +993,18 @@ class TestMenusAndLayout:
         if fits_h:
             assert fg.height() <= avail.height() and fg.bottom() <= avail.bottom() + 1
 
+    def test_long_status_text_does_not_widen_the_left_pane(self, win):
+        """The left pane's minimum width followed the longest message in the preflight and
+        status labels, so the pane (and the splitter) jumped as texts changed."""
+        before = win.main_split.widget(0).minimumSizeHint().width()
+        long = 'word ' * 60
+        for lbl in win.preflight_labels.values():
+            lbl.setText('⚠ ' + long)
+        win.preflight_ok.setText(long)
+        win.status_label.setText(long)
+        win.progress_text.setText(long)
+        assert win.main_split.widget(0).minimumSizeHint().width() <= before
+
     def test_recent_menu_lists_existing_folders_only(self, win, tmp_path):
         from src.qt_app import window_state as ws
         ws.remember_folder(str(tmp_path))
