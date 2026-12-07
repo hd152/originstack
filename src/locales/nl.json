@@ -11,7 +11,6 @@
  "--stream: number of frames MAD-rejected as a batch to seed the running sigma-clip state before streaming begins.": "--stream: aantal frames dat als groep met MAD wordt verworpen om de lopende sigma-clip-toestand te starten voordat het streamen begint.",
  "--stream: sigma-clip rejection threshold (default: --rejection-sigma).": "--stream: drempel voor sigma-clip-verwerping (standaard: --rejection-sigma).",
  "--stream: sigma-clip rejection threshold.": "--stream: drempel voor sigma-clip-verwerping.",
- "A stacking run is still in progress. Quit anyway?": "Er loopt nog een stack. Toch afsluiten?",
  "A starting point for the settings: quick, quality, or tuned for a target type.": "Een startpunt voor de instellingen: snel, kwaliteit, of afgestemd op een type object.",
  "ACDNR denoise": "ACDNR-ruisonderdrukking",
  "Aberration report": "Aberratierapport",

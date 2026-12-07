@@ -1225,6 +1225,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                     best, best_idx, pyramid_shifts = select_reference_frame(
                         final, final_indices, mem_lum, H, W,
                         cached_lums=cached_lums,
+                        cancel_event=getattr(args, '_cancel_event', None),
                     )
 
                 print(f"  Reference frame: {os.path.basename(best.path)} "
@@ -1664,6 +1665,8 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                     f"when handed 2x the noise -- this chain adapts strongly to its "
                     f"input noise level, so read these error bars as a lower bound")
             safe_print(f"  Uncertainty propagation: {time.time() - _unc_start:.1f}s")
+        except RunCancelled:
+            raise
         except Exception as e:
             safe_print(f"  WARNING: uncertainty propagation failed: {e}")
             _snr_map = None

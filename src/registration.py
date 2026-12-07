@@ -14,7 +14,7 @@ from scipy import ndimage
 
 from src.background import _gaussian_blur, gaussian_filter_ds
 from src.gpu_context import get_gpu
-from src.models import Config, FrameInfo, ProcessingStats
+from src.models import Config, FrameInfo, ProcessingStats, RunCancelled, check_cancel
 from src.utils import get_logger, progress_disabled, safe_print, tqdm
 
 _log = get_logger()
@@ -997,6 +997,7 @@ def select_reference_frame(
     centrality_weight: float = None,
     n_workers: int = None,
     cached_lums: Optional[List[Optional[np.ndarray]]] = None,
+    cancel_event=None,
 ) -> Tuple[FrameInfo, int, List[Tuple[float, float]]]:
     """Choose reference frame by blending quality score with alignment centrality.
 
@@ -1016,6 +1017,7 @@ def select_reference_frame(
                            the outlier filter so the pyramid pass runs only once).
     """
     from src.models import Config
+    check_cancel(cancel_event, "cancelled during reference selection")
     if centrality_weight is None:
         centrality_weight = Config.ALIGNMENT_CENTRALITY_WEIGHT
     if n_workers is None:
@@ -1049,6 +1051,7 @@ def select_reference_frame(
     pyramid_shifts: List[Tuple[float, float]] = [(0.0, 0.0)] * len(final)
 
     def _pyramid_one(j: int, orig_idx: int) -> Tuple[int, float, float]:
+        check_cancel(cancel_event, "cancelled during reference selection")
         if orig_idx == tentative_idx_in_lights:
             return j, 0.0, 0.0
         lum = _get_lum(orig_idx)
@@ -1056,6 +1059,8 @@ def select_reference_frame(
             sy, sx = calculate_shift_pyramid_pref(ref_prepared, lum)
             if np.isfinite(sy) and np.isfinite(sx):
                 return j, float(sy), float(sx)
+        except RunCancelled:
+            raise
         except Exception:
             _log.debug("_pyramid_one: ignored error", exc_info=True)
         return j, 0.0, 0.0
@@ -1071,6 +1076,7 @@ def select_reference_frame(
         for fut in tqdm(as_completed(futs), total=len(final),
                         desc="  Ref-select", unit="frame",
                         disable=progress_disabled()):
+            check_cancel(cancel_event, "cancelled during reference selection")
             j, sy, sx = fut.result()
             pyramid_shifts[j] = (sy, sx)
             _wv_done += 1
@@ -1257,6 +1263,7 @@ def score_registration_residuals(
     cached_lums: Optional[List[Optional[np.ndarray]]] = None,
     return_correspondences: bool = False,
     force_full_check: bool = False,
+    cancel_event=None,
 ) -> Tuple[List[float], List[bool], Optional[List[Optional[Tuple[np.ndarray, np.ndarray]]]]]:
     """Post-registration centroid residual check.
 
@@ -1303,6 +1310,7 @@ def score_registration_residuals(
     ref_tree = cKDTree(ref_xy)
 
     def _check_one(j: int, f: FrameInfo, orig_idx: int) -> Tuple[int, float, bool, Optional[Tuple[np.ndarray, np.ndarray]]]:
+        check_cancel(cancel_event, "cancelled during registration residual checks")
         if orig_idx == best_lights_idx:
             return j, 0.0, True, None
         try:
@@ -1321,6 +1329,8 @@ def score_registration_residuals(
                              matched_ref_xy[:, 1] - matched_frame_xy[:, 1])
             rms = float(np.sqrt(np.mean(dists ** 2)))
             return j, rms, rms <= max_residual_px, match
+        except RunCancelled:
+            raise
         except Exception as exc:
             _log.debug("Residual check failed for frame %s: %s",
                        os.path.basename(f.path), exc)
@@ -1359,6 +1369,7 @@ def score_registration_residuals(
             for fut in tqdm(as_completed(futs), total=len(indices),
                             desc=label, unit="frame",
                             disable=progress_disabled()):
+                check_cancel(cancel_event, "cancelled during registration residual checks")
                 j, rms, ok, match = fut.result()
                 residuals[j] = rms
                 passed[j] = ok
@@ -1593,6 +1604,8 @@ def run_registration_phase(
     """
     _reg_timings: Dict[str, float] = {}
     _t = time.time()
+    _cancel_event = getattr(args, '_cancel_event', None)
+    check_cancel(_cancel_event, "cancelled during registration")
 
     ref_stars = best.metrics.get('_star_sources')
     if ref_stars is not None and len(ref_stars) == 0:
@@ -1799,6 +1812,7 @@ def run_registration_phase(
             return None
 
     def _register_one(j, f, orig_idx):
+        check_cancel(_cancel_event, "cancelled during registration")
         if outlier_mask[j]:
             rescued = _rescue_outlier(j, f, orig_idx)
             if rescued is not None:
@@ -1887,6 +1901,7 @@ def run_registration_phase(
         for future in tqdm(as_completed(futures), total=len(final),
                            desc="  Registering", unit="frame",
                            disable=progress_disabled(args.verbose)):
+            check_cancel(_cancel_event, "cancelled during registration")
             j, shift_val, transform_val = future.result()
             shifts[j] = shift_val
             transforms[j] = transform_val
@@ -1990,6 +2005,7 @@ def run_registration_phase(
             cached_lums=cached_lums,
             return_correspondences=elastic_on,
             force_full_check=elastic_on,
+            cancel_event=_cancel_event,
         )
         n_res_failed = sum(1 for p in res_passed if not p)
         # A threshold that rejects most of a session is not finding bad frames,

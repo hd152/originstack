@@ -61,6 +61,44 @@ def test_decision_is_remembered_for_the_reload_and_cfa_probe(monkeypatch, cores)
     assert fp.phase1_uses_gpu(args) is False
 
 
+def test_frame_prefetcher_limits_loaded_frames_to_its_window(monkeypatch):
+    seen = []
+    monkeypatch.setattr(fp, 'load_frame', lambda path: seen.append(path) or path)
+    prefetch = fp._FramePrefetcher(['f0', 'f1', 'f2', 'f3'], workers=1, window=2)
+    try:
+        assert prefetch.result(0) == 'f0'
+        assert prefetch.result(1) == 'f1'
+        assert seen == ['f0', 'f1']
+        prefetch.release(0)
+        assert prefetch.result(2) == 'f2'
+        prefetch.release(1)
+        assert prefetch.result(3) == 'f3'
+        assert seen == ['f0', 'f1', 'f2', 'f3']
+    finally:
+        prefetch.shutdown()
+
+
+def test_prefetch_window_keeps_a_batch_ahead_of_the_workers():
+    assert fp._prefetch_window(1) == 2
+    assert fp._prefetch_window(6) == 12
+
+
+def test_frame_prefetcher_reports_a_cancel_not_a_window_error(monkeypatch):
+    import threading
+
+    from src.models import RunCancelled
+    monkeypatch.setattr(fp, 'load_frame', lambda path: path)
+    event = threading.Event()
+    prefetch = fp._FramePrefetcher(['f0', 'f1', 'f2'], workers=1, window=1, cancel_event=event)
+    try:
+        event.set()                  # the refill stops; f1 is never loaded
+        prefetch.release(0)
+        with pytest.raises(RunCancelled):
+            prefetch.result(1)
+    finally:
+        prefetch.shutdown()
+
+
 def test_cli_flag_parses():
     from src.cli import parse_args
     assert parse_args(['-d', 'x']).gpu_phase1 == 'auto'

@@ -155,7 +155,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Preview JPEGs take their settings from `io_fits.preview_stretch_kw(args)`; never hand-build the kwargs.
 
 **Memory and streaming**
-- Never hold all frames in memory unless `frame_store` decided they fit (available RAM minus 20% of total minus the worker reserve). Output is bit-identical across RAM/disk placement (`tests/test_frame_store.py`).
+- Never hold all frames in memory unless `frame_store` decided they fit (available RAM minus 20% of total minus the worker reserve); Phase 1's threaded loader keeps only a bounded window of raw frames ahead of its workers (`_FramePrefetcher`). Output is bit-identical across RAM/disk placement (`tests/test_frame_store.py`).
 - The aligned stack is float16 by default (`HalfFloatStack`, `--aligned-stack full` off); every read decodes into a fresh float32 array. A new consumer of `mem_aligned` reads by frame/band or joins the exclusions in `stacking._half_stack_wanted` (`tests/test_half_aligned_stack.py`).
 - Shared-memory arrays open in workers with `track=False`. A combine over a disk-backed stack goes through `stacking._combine_in_bands`. `frame_store` refuses an array the temp disk cannot hold (`FrameStoreSpaceError`).
 - Long per-frame loops report through `ui_events.progress` and check `args._cancel_event`; an `except Exception` around them re-raises `RunCancelled`. Pools shut down with `cancel_futures=True`.
@@ -211,7 +211,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Mono SER/XISF become 3 channels at load; a mono TIFF is Bayer unless a `.json` sidecar gives `bayerPattern`.
 - `--use-gpu` stays opt-in; GPU arrays go through `to_host` before numpy-only calls.
 - Comet mode (`run_comet_registration_phase`, `blend_comet_star_stacks`): [module-notes](dev-notes/module-notes.md#detail-moved-out-of-claudemd).
-- Cancel is cooperative (`args._cancel_event`).
+- Cancel is cooperative (`args._cancel_event`, checked at frame and phase boundaries through registration, stacking and Phase 4, and between targets; a running native/numerical operation is not preempted). Desktop close cancels and waits up to `MainWindow.CLOSE_GRACE_MS` (15 s; a second close quits at once), then leaves through `_shutdown_and_exit`. An `except Exception` around a cancellable loop (uncertainty realizations) re-raises `RunCancelled`.
 
 ### Tried and reverted: don't retry blind
 Full entries: [module-notes](dev-notes/module-notes.md) (end of file) and the linked notes.

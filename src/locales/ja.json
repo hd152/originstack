@@ -11,7 +11,6 @@
  "--stream: number of frames MAD-rejected as a batch to seed the running sigma-clip state before streaming begins.": "--stream: ストリーミング開始前に、逐次シグマクリップの状態を初期化するためにまとめて MAD 除外するフレーム数。",
  "--stream: sigma-clip rejection threshold (default: --rejection-sigma).": "--stream: シグマクリップの除外しきい値（既定値: --rejection-sigma）。",
  "--stream: sigma-clip rejection threshold.": "--stream: シグマクリップの除外しきい値。",
- "A stacking run is still in progress. Quit anyway?": "スタック処理がまだ実行中です。終了しますか？",
  "A starting point for the settings: quick, quality, or tuned for a target type.": "設定の出発点：高速、高品質、または対象の種類に合わせた調整。",
  "ACDNR denoise": "ACDNRノイズ低減",
  "Aberration report": "収差レポート",

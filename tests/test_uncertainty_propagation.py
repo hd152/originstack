@@ -88,6 +88,17 @@ class TestPropagateUncertainty(unittest.TestCase):
         self.assertAlmostEqual(float(sigma_post.mean()), sigma_in, delta=0.25)
         self.assertAlmostEqual(float(mean_post.mean()), 100.0, delta=0.5)
 
+    def test_a_cancel_inside_a_realization_is_not_swallowed(self):
+        from src.models import RunCancelled
+
+        def cancelled(img, a, f, s):
+            raise RunCancelled("cancelled during Phase 4")
+
+        with self.assertRaises(RunCancelled):
+            propagate_uncertainty(
+                self.stacked, np.full((self.h, self.w), 4.0, dtype=np.float32),
+                self.args, [], None, postprocess_fn=cancelled, n_realizations=4)
+
     def test_linear_scale_scales_sigma_by_the_same_factor(self):
         sigma_map = np.full((self.h, self.w), 4.0, dtype=np.float32)
         gain = 3.0
