@@ -16,7 +16,7 @@ from scipy import ndimage
 from src.cleanup import deregister as _cleanup_deregister
 from src.cleanup import register as _cleanup_register
 from src.gpu_context import get_gpu
-from src.models import Config, FrameInfo, ProcessingStats, RunCancelled
+from src.models import Config, FrameInfo, ProcessingStats, RunCancelled, check_cancel
 from src.utils import (
     diff_mad_sigma,
     format_time,
@@ -579,7 +579,7 @@ def iterative_back_projection(stacked: np.ndarray, mem_rgb: np.ndarray,
                               top: float, left: float, drizzle_scale: float,
                               psf: np.ndarray, H: int, W: int, C: int,
                               iters: int = 5, relax: float = Config.IBP_RELAX,
-                              verbose: bool = False) -> np.ndarray:
+                              verbose: bool = False, cancel_event=None) -> np.ndarray:
     """Refine a drizzle output via iterative back-projection (Irani & Peleg
     1991): forward-simulate what each original frame *should* look like
     given the current super-res estimate, compare to what was actually
@@ -612,6 +612,7 @@ def iterative_back_projection(stacked: np.ndarray, mem_rgb: np.ndarray,
     frame_geom: List[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]] = []
     weight_accum = np.zeros((out_h, out_w), dtype=np.float64)
     for j in range(n_final):
+        check_cancel(cancel_event, "cancelled during iterative back-projection")
         M, off = _drizzle_matrix(transforms[j], shifts[j], top, left, inv_scale)
         M_inv = np.linalg.inv(M)
         off_inv = -M_inv @ off
@@ -624,9 +625,11 @@ def iterative_back_projection(stacked: np.ndarray, mem_rgb: np.ndarray,
     safe_w = np.where(weight_accum > 1e-6, weight_accum, 1.0)
 
     for it in range(iters):
+        check_cancel(cancel_event, "cancelled during iterative back-projection")
         accum = np.zeros((out_h, out_w, C), dtype=np.float64)
 
         def _backproject_one(j: int) -> None:
+            check_cancel(cancel_event, "cancelled during iterative back-projection")
             M, off, M_inv, off_inv, w = frame_geom[j]
 
             # Forward-simulate: current estimate (drizzle grid) -> frame j's
@@ -1908,6 +1911,7 @@ def run_stacking_phase(
     """
     from src.registration import apply_transform, calc_common_crop, sample_displacement_field
 
+    check_cancel(getattr(args, '_cancel_event', None), "cancelled during stacking")
     _phase_timings = phase_timings if phase_timings is not None else {}
     n_final = len(final)
     print(f"  Method: {args.stack_method}")
@@ -1999,6 +2003,7 @@ def run_stacking_phase(
         gpu = get_gpu()
 
         def _align_one(j):
+            check_cancel(getattr(args, '_cancel_event', None), "cancelled during alignment")
             with gpu.stream_context():
                 # a view, not a copy: the native warp reads the frame store in place and
                 # writes straight into this frame's slot of the aligned stack (two 70 MB
@@ -2064,6 +2069,7 @@ def run_stacking_phase(
             for future in tqdm(as_completed(futures), total=n_final,
                                desc="  Aligning", unit="frame",
                                disable=progress_disabled(getattr(args, 'verbose', False))):
+                check_cancel(getattr(args, '_cancel_event', None), "cancelled during alignment")
                 future.result()
                 _wv_done += 1
                 _wv.progress('Aligning frames', _wv_done, n_final)
@@ -2077,6 +2083,7 @@ def run_stacking_phase(
         # (moonlight, LP drift, thin cloud) don't tilt the stack or skew
         # sigma-clip. Operates in place on the aligned stack.
         _t_local_normalize = time.perf_counter()
+        check_cancel(getattr(args, '_cancel_event', None), "cancelled during stacking")
         if getattr(args, 'local_normalize', False):
             _t_ln = time.time()
             try:
@@ -2101,6 +2108,7 @@ def run_stacking_phase(
         # --auto turns patch weighting on at 15+ frames, so a requested
         # median kept every cosmic ray and trail while the log said "median".
         _t_combine = time.perf_counter()
+        check_cancel(getattr(args, '_cancel_event', None), "cancelled during stacking")
         _patch_ok = args.stack_method in _PATCH_WEIGHTED_METHODS
         if quality_maps is not None and len(quality_maps) == n_final and not _patch_ok:
             safe_print(f"  NOTE: patch weighting is not available for --stack-method "
@@ -2228,6 +2236,7 @@ def run_stacking_phase(
         else:
             stacked = median_combine(mem_aligned, verbose=args.verbose)
 
+        check_cancel(getattr(args, '_cancel_event', None), "cancelled during stacking")
         # Poisson factor of the stack (photometry's shot-noise term): for a weighted
         # mean, var = f k * sum w^2 / (sum w)^2 with k the frames' own coefficient.
         # Proper coadd below replaces it with its own exact value.
@@ -2239,6 +2248,7 @@ def run_stacking_phase(
         # same aligned frames (src/proper_coadd.py); the stack above is its outlier
         # reference and the fallback.
         if getattr(args, 'proper_coadd', False) and n_final >= 3:
+            check_cancel(getattr(args, '_cancel_event', None), "cancelled before proper coaddition")
             _t_pc_perf = time.perf_counter()
             try:
                 from src.proper_coadd import proper_coadd
@@ -2438,6 +2448,7 @@ def run_stacking_phase(
 
             def _drizzle_one(j):
                 """Single-pass drizzle: raw frame → upscaled output via one affine."""
+                check_cancel(getattr(args, '_cancel_event', None), "cancelled during drizzle")
                 rgb = np.array(mem_rgb[final_indices[j]])
                 w = float(weights[j])
                 shift_j = shifts[j]
@@ -2558,6 +2569,7 @@ def run_stacking_phase(
                     pending = loader.submit(_load_frame, 0)
                     for j in tqdm(range(n_final), desc="  Drizzling", unit="frame",
                                   disable=progress_disabled(getattr(args, 'verbose', False))):
+                        check_cancel(getattr(args, '_cancel_event', None), "cancelled during drizzle")
                         rgb_j = pending.result()
                         if j + 1 < n_final:
                             pending = loader.submit(_load_frame, j + 1)
@@ -2602,6 +2614,7 @@ def run_stacking_phase(
                     for future in tqdm(as_completed(futures), total=n_final,
                                        desc="  Drizzling", unit="frame",
                                        disable=progress_disabled(getattr(args, 'verbose', False))):
+                        check_cancel(getattr(args, '_cancel_event', None), "cancelled during drizzle")
                         future.result()
 
             if want_splat:
@@ -2631,7 +2644,8 @@ def run_stacking_phase(
                     stacked = iterative_back_projection(
                         stacked, mem_rgb, final_indices, shifts, transforms, weights,
                         top, left, drizzle_scale, psf, H, W, C,
-                        iters=ibp_iters, relax=ibp_relax, verbose=args.verbose)
+                        iters=ibp_iters, relax=ibp_relax, verbose=args.verbose,
+                        cancel_event=getattr(args, '_cancel_event', None))
             _phase_timings['drizzle_resample_combine'] = time.perf_counter() - _t_drizzle
 
         else:
@@ -2641,6 +2655,7 @@ def run_stacking_phase(
             gpu = get_gpu()
 
             def _align_crop(j):
+                check_cancel(getattr(args, '_cancel_event', None), "cancelled during stacking")
                 with gpu.stream_context():
                     rgb = np.array(mem_rgb[final_indices[j]])
                     lf = (displacement_fields[j]
@@ -2659,6 +2674,7 @@ def run_stacking_phase(
                 for future in tqdm(as_completed(futures), total=n_final,
                                    desc="  Stacking", unit="frame",
                                    disable=progress_disabled(getattr(args, 'verbose', False))):
+                    check_cancel(getattr(args, '_cancel_event', None), "cancelled during stacking")
                     j, cropped = future.result()
                     w = float(weights[j])
                     acc += cropped.astype(np.float64) * w
@@ -2671,6 +2687,7 @@ def run_stacking_phase(
     # reference and the fallback where the mosaic lattice is still too sparse.
     _t_finalize = time.perf_counter()
     if getattr(args, 'cfa_drizzle', False):
+        check_cancel(getattr(args, '_cancel_event', None), "cancelled before CFA drizzle")
         from src.cfa_drizzle import apply_cfa_drizzle
         stacked = apply_cfa_drizzle(stacked, mem_rgb, final_indices, shifts, transforms,
                                     top, left, args, displacement_fields)

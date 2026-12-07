@@ -40,7 +40,7 @@ from src.denoising import (
     scnr,
     shrink_stars,
 )
-from src.models import Config, FrameInfo, ProcessingStats, RunCancelled
+from src.models import Config, FrameInfo, ProcessingStats, RunCancelled, check_cancel
 from src.photometric_calibration import photometric_color_calibrate
 from src.psf_deconvolution import (
     clipped_core_mask,
@@ -369,8 +369,13 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
     state the rest of postprocess_stack reads -- so --from-stack can cache
     it (``_EARLY_CACHE``). Keep it that way: a new local this section sets
     and a later step reads must be added to the return value."""
+    _cancel_event = getattr(args, '_cancel_event', None)
+
+    def _check_cancel() -> None:
+        check_cancel(_cancel_event, "cancelled during Phase 4")
 
     # Per-channel hot pixel removal
+    _check_cancel()
     if 'hot_pixel' not in skip_steps:
         _diag_save(stacked, _diag_dir, _diag_counter, 'before_hot_pixel')
         print("\n  Removing residual hot pixels (per-channel)...")
@@ -397,6 +402,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
     pp_star_mask = None
     _pp_sources = None
     _bg_star_mask = None   # star mask for background *sampling* only (wing-aware)
+    _check_cancel()
     if sigma_clipped_stats is not None:
         try:
             _pp_lum = luminance(stacked)
@@ -416,6 +422,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
 
     # Field aberration / optical-tilt inspector (on the linear stack, before any
     # denoise/deconvolution reshapes the stars). Runs on the shared _pp_sources.
+    _check_cancel()
     if (getattr(args, 'aberration_report', False) or getattr(args, 'diagnostic', False)) \
             and _pp_sources is not None and len(_pp_sources) > 0:
         try:
@@ -430,6 +437,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             safe_print(f"  WARNING: aberration report failed: {_abe}")
 
     # Saturated star core repair (before background/denoise reshape the stars)
+    _check_cancel()
     if getattr(args, 'repair_stars', False) and 'repair_stars' not in skip_steps:
         _sr_start = time.time()
         from src.star_repair import repair_saturated_stars
@@ -439,6 +447,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             safe_print(f"    ({format_time(time.time() - _sr_start)})")
 
     # Star halo removal (before background extraction)
+    _check_cancel()
     if getattr(args, 'halo_removal', False) and _pp_sources is not None and len(_pp_sources) > 0:
         _halo_fwhm = _stack_fwhm(stacked, _pp_sources, final)     # NaN on --from-stack before
         _halo_start = time.time()
@@ -482,6 +491,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
     # function -- reuses the same comet/galaxy exclusion instead of silently
     # re-flattening the object it was built to protect.
     _bg_excl_mask = None
+    _check_cancel()
     if getattr(args, 'keep_intermediates', False) and args.background_extraction:
         _pre_bg = stacked.copy()
     if args.background_extraction and 'background' not in skip_steps:
@@ -672,6 +682,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
 
     # 2. Chroma noise reduction. Not before --denoiser nn / --deconvolve nn unless
     # --config nn_chroma_nr=true: the networks were trained on stacks without it.
+    _check_cancel()
     if (getattr(args, 'chroma_nr', True) and 'chroma_nr' not in skip_steps
             and (not (getattr(args, 'denoise_nn', False) or getattr(args, 'deconvolve_nn', False))
                  or getattr(args, 'nn_chroma_nr', False))):
@@ -690,6 +701,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
         stacked = _sanitize(stacked, "chroma noise reduction")
 
     # Sky floor correction (per-channel pedestal removal after background extraction)
+    _check_cancel()
     if args.background_extraction and 'sky_floor' not in skip_steps:
         _diag_save(stacked, _diag_dir, _diag_counter, 'before_sky_floor')
         try:
@@ -751,6 +763,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             _log.debug("_postprocess_early: ignored error", exc_info=True)
 
     # 4.5. Sky residual correction (always after background extraction)
+    _check_cancel()
     if args.background_extraction and 'sky_residual' not in skip_steps:
         _diag_save(stacked, _diag_dir, _diag_counter, 'before_sky_residual')
         _sr_mesh = max(32, args.bg_mesh_size // 2)
@@ -776,6 +789,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
     # black holes (unusable linear FITS, mottled autostretch). A scalar lift
     # preserves the noise distribution; colour neutralisation happens at the end
     # (after photometric calibration, which re-scales the channels).
+    _check_cancel()
     if args.background_extraction and 'sky_pedestal' not in skip_steps:
         _ped_lum = luminance(stacked)
         _ped_med = float(np.median(_ped_lum))
@@ -949,6 +963,8 @@ def postprocess_stack(
     from src.utils import is_mono_rgb
     # a mono stack (replicated planes): SCNR and gray-locus calibration have nothing to do on it
     _mono = is_mono_rgb(stacked)
+    _cancel_event = getattr(args, '_cancel_event', None)
+    check_cancel(_cancel_event, "cancelled during Phase 4")
     _apply_auto_nn_guard(stacked, args)
     skip_steps = set(getattr(args, 'skip_step', []) or [])
     _diag_dir = getattr(args, '_diagnostic_dir', None)
@@ -1012,6 +1028,7 @@ def postprocess_stack(
         fast-forwarding to a snapshot; at the target, loads it; otherwise records the
         state the step starts from (when the step is enabled, so it can be toggled)."""
         nonlocal stacked, _dn_stars, _ff
+        check_cancel(_cancel_event, "cancelled during Phase 4")
         if _ff is not None:
             if name != _ff:
                 return False

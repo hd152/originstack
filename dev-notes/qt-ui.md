@@ -33,6 +33,11 @@ Gotchas met:
   widget (`PixmapLabel`).
 - The finished snapshot can arrive while the run thread still counts as running (the same
   latent bug was in the tkinter window): apply the last snapshot's status on every poll.
+- Closing during a run requests cooperative cancellation and defers closing until the run
+  thread has completed cleanup, but only for `CLOSE_GRACE_MS` (15 s; a second close quits
+  at once): proper coadd and native combines are not preempted, so an unbounded wait left a
+  wedged run with no way to close the window. Both end in `_shutdown_and_exit`. The run
+  thread is non-daemon so interpreter shutdown cannot abandon its cleanup.
 - `QPushButton` text `&&`: avoid ampersands in labels, write "and".
 
 ## Stretch editor

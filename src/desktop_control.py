@@ -325,11 +325,9 @@ class RunManager:
     Cancellation is cooperative, not a thread kill (CPython threads can't be
     force-stopped, and Phase 1 workers are real OS processes/subprocesses
     mid-computation anyway): ``cancel()`` sets a ``threading.Event`` shared
-    onto the run's ``args`` as ``_cancel_event``, and the pipeline notices it
-    at a handful of checkpoints (``frame_processor._check_cancel`` between
-    Phase 1 frames -- usually the longest phase -- and between targets in
-    ``cli.process_directory``). Phases 2-4 of a single target aren't
-    interruptible yet: once one starts, it runs to completion.
+    onto the run's ``args`` as ``_cancel_event``. The pipeline checks it at
+    phase and frame boundaries; an individual native or numerical operation
+    is not preempted.
 
     ``isolated``: run in a process of its own (``src.run_process``), so a crash or an
     out-of-memory end of the run leaves the window standing and says what happened. The
@@ -420,7 +418,7 @@ class RunManager:
         if self.isolated:
             return self._start_process(argv)
         self.thread = threading.Thread(target=self._run, args=(argv,),
-                                       name='desktop-run', daemon=True)
+                                       name='desktop-run')
         self.thread.start()
         return {'ok': True}
 

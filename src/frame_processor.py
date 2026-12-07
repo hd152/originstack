@@ -39,7 +39,7 @@ from src.debayer import (
 from src.frame_discovery import is_nebula_filter
 from src.gpu_context import get_gpu
 from src.io_fits import load_frame, mono_reason
-from src.models import Config, FrameInfo, ProcessingStats, RunCancelled
+from src.models import Config, FrameInfo, ProcessingStats, RunCancelled, check_cancel
 from src.quality import (
     collect_frame_statistics,
     compute_quality_metrics,
@@ -62,6 +62,55 @@ _log = logging.getLogger("originstack")
 def _get_ui_events():
     from src.ui_events import get_ui_events
     return get_ui_events()
+
+
+def _prefetch_window(n_workers: int) -> int:
+    """Frames the loaders may hold ahead of the compute workers: one batch in flight
+    plus one batch loading, so a worker that finishes finds its next frame ready."""
+    return max(2, 2 * int(n_workers))
+
+
+class _FramePrefetcher:
+    """Keep only a bounded window of loaded frame results alive."""
+
+    def __init__(self, paths: List[str], workers: int, window: int, cancel_event=None):
+        self._paths = paths
+        self._pool = ThreadPoolExecutor(max_workers=workers)
+        self._window = max(1, min(len(paths), window))
+        self._cancel_event = cancel_event
+        self._futures = {}
+        self._next = 0
+        self._closed = False
+        self._lock = threading.Lock()
+        with self._lock:
+            self._fill_locked()
+
+    def _fill_locked(self) -> None:
+        while (not self._closed and self._next < len(self._paths)
+               and len(self._futures) < self._window
+               and not (self._cancel_event is not None and self._cancel_event.is_set())):
+            i = self._next
+            self._next += 1
+            self._futures[i] = self._pool.submit(load_frame, self._paths[i])
+
+    def result(self, index: int):
+        with self._lock:
+            future = self._futures.get(index)
+        if future is None:
+            # a cancel stops the refill, so a frame that was never loaded is a cancel
+            check_cancel(self._cancel_event, "cancelled during Phase 1 frame loading")
+            raise RuntimeError(f"frame {index} is outside the active prefetch window")
+        return future.result()
+
+    def release(self, index: int) -> None:
+        with self._lock:
+            self._futures.pop(index, None)
+            self._fill_locked()
+
+    def shutdown(self, wait: bool = True, cancel_futures: bool = False) -> None:
+        with self._lock:
+            self._closed = True
+        self._pool.shutdown(wait=wait, cancel_futures=cancel_futures)
 
 
 def _publish_frame_thumb(wv, args, name: str, rgb, counter: list) -> None:
@@ -1229,9 +1278,8 @@ def _check_cancel(args: argparse.Namespace) -> None:
     sets this, so it's a no-op there. Called between frames -- not inside a
     worker, which has already committed to processing the frame it picked
     up -- so cancelling stops new work starting, not work in flight."""
-    ev = getattr(args, '_cancel_event', None)
-    if ev is not None and ev.is_set():
-        raise RunCancelled("cancelled during Phase 1 frame processing")
+    check_cancel(getattr(args, '_cancel_event', None),
+                 "cancelled during Phase 1 frame processing")
 
 
 @_with_session_cfa
@@ -1441,9 +1489,9 @@ def execute_frame_processing(
 
         # I/O prefetch pool — sized to keep GPU workers fed without thrashing the disk
         _io_workers = min(max(n_workers, 8), 32, n)
-        _io_pool = ThreadPoolExecutor(max_workers=_io_workers)
-        _load_futures = {i: _io_pool.submit(load_frame, f.path)
-                         for i, f in enumerate(lights)}
+        _load_pool = _FramePrefetcher(
+            [f.path for f in lights], _io_workers, _prefetch_window(n_workers),
+            getattr(args, '_cancel_event', None))
 
         # When GPU is active, quality metrics (CPU-bound: star detection, FWHM) run
         # in a dedicated CPU pool so GPU workers are never idle waiting for them.
@@ -1463,29 +1511,38 @@ def execute_frame_processing(
 
         def _thread_process_frame(i, f):
             try:
-                preloaded = _load_futures[i].result()
+                _check_cancel(args)
+                preloaded = _load_pool.result(i)
+            except RunCancelled:
+                _load_pool.release(i)
+                raise
             except Exception as e:
+                _load_pool.release(i)
                 return i, None, f'load error: {e}', None, None
-            with gpu.stream_context():
-                result = _process_single_frame(
-                    f.path, f.header, masters, args.debayer_method, args.white_balance,
-                    ca_correction=_ca,
-                    cosmic_ray_rejection=_cr,
-                    advanced_metrics=_adv,
-                    preloaded_data=preloaded,
-                    session_bayer=_sb,
-                    pre_gradient_removal=_pgr,
-                    skip_quality=_use_qpool,  # GPU workers skip quality
-                    ca_shifts=_ca_shifts,
-                    trail_reject=getattr(args, 'trail_reject', False),
-                    banding=_banding_cfg(args),
-                    spike_reject=getattr(args, 'spike_reject', False),
-                    quality_level='gate')
-            if result.get('error'):
-                return i, None, result['error'], None, None
-            mem_rgb[i] = result['rgb']
-            mem_lum[i] = result['lum']
-            return i, result['metrics'], None, result['lum'], result.get('timings')
+            try:
+                with gpu.stream_context():
+                    result = _process_single_frame(
+                        f.path, f.header, masters, args.debayer_method, args.white_balance,
+                        ca_correction=_ca,
+                        cosmic_ray_rejection=_cr,
+                        advanced_metrics=_adv,
+                        preloaded_data=preloaded,
+                        session_bayer=_sb,
+                        pre_gradient_removal=_pgr,
+                        skip_quality=_use_qpool,  # GPU workers skip quality
+                        ca_shifts=_ca_shifts,
+                        trail_reject=getattr(args, 'trail_reject', False),
+                        banding=_banding_cfg(args),
+                        spike_reject=getattr(args, 'spike_reject', False),
+                        quality_level='gate')
+                if result.get('error'):
+                    return i, None, result['error'], None, None
+                mem_rgb[i] = result['rgb']
+                mem_lum[i] = result['lum']
+                return i, result['metrics'], None, result['lum'], result.get('timings')
+            finally:
+                del preloaded
+                _load_pool.release(i)
 
         _completed = 0
         _free_interval = Config.GPU_POOL_FREE_INTERVAL
@@ -1551,9 +1608,10 @@ def execute_frame_processing(
                 # whatever's already in flight.
                 if _use_qpool:
                     _qpool.shutdown(wait=False, cancel_futures=True)
-                _io_pool.shutdown(wait=False, cancel_futures=True)
+                _load_pool.shutdown(wait=False, cancel_futures=True)
                 executor.shutdown(wait=False, cancel_futures=True)
                 raise
+        _load_pool.shutdown(wait=True)
 
         # Collect deferred quality results (CPU pool runs while GPU was active)
         if _qfuts:
@@ -1575,7 +1633,6 @@ def execute_frame_processing(
         if gpu.active:
             gpu.free_pool()  # final pool flush before moving to Phase 2
 
-        _io_pool.shutdown(wait=False)
         mem_rgb.flush()
         mem_lum.flush()
 
@@ -1825,52 +1882,68 @@ def reload_accepted_frames(
 
         # Match I/O prefetch threads to compute threads so compute is never
         # idle waiting on file reads.
-        _io_pool = ThreadPoolExecutor(max_workers=min(n_workers, n))
-        _load_futures = {final_indices[j]: _io_pool.submit(load_frame, final[j].path)
-                         for j in range(n)}
+        _load_pool = _FramePrefetcher(
+            [f.path for f in final], n_workers, _prefetch_window(n_workers),
+            getattr(args, '_cancel_event', None))
 
         def _reload_one(j: int, f: FrameInfo, orig_idx: int):
             try:
-                preloaded = _load_futures[orig_idx].result()
+                _check_cancel(args)
+                preloaded = _load_pool.result(j)
+            except RunCancelled:
+                _load_pool.release(j)
+                raise
             except Exception as e:
+                _load_pool.release(j)
                 return j, orig_idx, None, None, f'load error: {e}'
-            with gpu.stream_context():
-                result = _process_single_frame(
-                    f.path, f.header, masters, args.debayer_method, args.white_balance,
-                    ca_correction=_ca,
-                    cosmic_ray_rejection=_cr,
-                    skip_quality=True,
-                    session_bayer=_sb,
-                    pre_gradient_removal=_pgr,
-                    preloaded_data=preloaded,
-                    ca_shifts=_ca_shifts,
-                    trail_reject=_tr,
-                    banding=_banding_cfg(args),
-                    spike_reject=getattr(args, 'spike_reject', False),
-                    quality_level='gate')
-            if result.get('error'):
-                return j, orig_idx, None, None, result['error']
-            return j, orig_idx, result['rgb'], result['lum'], None
+            try:
+                with gpu.stream_context():
+                    result = _process_single_frame(
+                        f.path, f.header, masters, args.debayer_method, args.white_balance,
+                        ca_correction=_ca,
+                        cosmic_ray_rejection=_cr,
+                        skip_quality=True,
+                        session_bayer=_sb,
+                        pre_gradient_removal=_pgr,
+                        preloaded_data=preloaded,
+                        ca_shifts=_ca_shifts,
+                        trail_reject=_tr,
+                        banding=_banding_cfg(args),
+                        spike_reject=getattr(args, 'spike_reject', False),
+                        quality_level='gate')
+                if result.get('error'):
+                    return j, orig_idx, None, None, result['error']
+                return j, orig_idx, result['rgb'], result['lum'], None
+            finally:
+                del preloaded
+                _load_pool.release(j)
 
-        with ThreadPoolExecutor(max_workers=n_workers) as executor:
-            futures = {executor.submit(_reload_one, j, f, orig_idx): j
-                       for j, (f, orig_idx) in enumerate(zip(final, final_indices))}
-            for future in tqdm(as_completed(futures), total=n,
-                               desc="  Reloading", unit="frame",
-                               disable=progress_disabled(getattr(args, 'verbose', False))):
-                j, orig_idx, rgb, lum, error = future.result()
-                if error:
-                    safe_print(f"  WARNING: Could not reload "
-                               f"{os.path.basename(final[j].path)}: {error}")
-                    n_failed += 1
-                else:
-                    mem_rgb[orig_idx] = rgb
-                    mem_lum[orig_idx] = lum
-                    cached_lums[orig_idx] = lum
-                    if args.verbose:
-                        safe_print(f"    Reloaded: {os.path.basename(final[j].path)}")
+        try:
+            with ThreadPoolExecutor(max_workers=n_workers) as executor:
+                futures = {executor.submit(_reload_one, j, f, orig_idx): j
+                           for j, (f, orig_idx) in enumerate(zip(final, final_indices))}
+                for future in tqdm(as_completed(futures), total=n,
+                                   desc="  Reloading", unit="frame",
+                                   disable=progress_disabled(getattr(args, 'verbose', False))):
+                    _check_cancel(args)
+                    j, orig_idx, rgb, lum, error = future.result()
+                    futures.pop(future)
+                    if error:
+                        safe_print(f"  WARNING: Could not reload "
+                                   f"{os.path.basename(final[j].path)}: {error}")
+                        n_failed += 1
+                    else:
+                        mem_rgb[orig_idx] = rgb
+                        mem_lum[orig_idx] = lum
+                        cached_lums[orig_idx] = lum
+                        if args.verbose:
+                            safe_print(f"    Reloaded: {os.path.basename(final[j].path)}")
+        except BaseException:
+            _load_pool.shutdown(wait=False, cancel_futures=True)
+            raise
+        else:
+            _load_pool.shutdown(wait=True)
 
-        _io_pool.shutdown(wait=False)
         mem_rgb.flush()
         mem_lum.flush()
 

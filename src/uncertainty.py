@@ -89,6 +89,7 @@ from typing import Callable, Optional, Tuple
 
 import numpy as np
 
+from src.models import RunCancelled
 from src.utils import safe_print
 
 _log = logging.getLogger("originstack")
@@ -241,6 +242,8 @@ def propagate_uncertainty(
                 buf = io.StringIO()
                 with redirect_stdout(buf):
                     out = postprocess_fn(noisy, quiet, final, stats)
+            except RunCancelled:
+                raise
             except Exception as exc:
                 _log.debug("uncertainty realization %d (%s) failed (%s); skipping",
                            k, label, exc)

@@ -39,6 +39,38 @@ class TestCheckCancel(unittest.TestCase):
         _check_cancel(argparse.Namespace())
 
 
+class TestPhaseCancellation(unittest.TestCase):
+    def setUp(self):
+        self.event = threading.Event()
+        self.event.set()
+        self.args = argparse.Namespace(_cancel_event=self.event)
+
+    def test_reference_selection_stops_before_work(self):
+        from src.registration import select_reference_frame
+        with self.assertRaises(RunCancelled):
+            select_reference_frame([], [], None, 0, 0, cancel_event=self.event)
+
+    def test_registration_stops_before_work(self):
+        from src.models import ProcessingStats
+        from src.registration import run_registration_phase
+        with self.assertRaises(RunCancelled):
+            run_registration_phase([], [], None, 0, None, None, [], 0, 0,
+                                   self.args, ProcessingStats())
+
+    def test_stacking_stops_before_work(self):
+        from src.models import ProcessingStats
+        from src.stacking import run_stacking_phase
+        with self.assertRaises(RunCancelled):
+            run_stacking_phase([], [], None, [], [], 0, 0, 3,
+                               self.args, ProcessingStats())
+
+    def test_postprocessing_stops_before_work(self):
+        from src.models import ProcessingStats
+        from src.postprocess import postprocess_stack
+        with self.assertRaises(RunCancelled):
+            postprocess_stack(None, self.args, [], ProcessingStats())
+
+
 class TestExecuteFrameProcessingStopsEarly(unittest.TestCase):
     def test_sequential_path_raises_before_processing_any_frame(self):
         """A pre-cancelled event must stop the sequential dispatch path

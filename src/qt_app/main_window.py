@@ -105,6 +105,7 @@ class MainWindow(QMainWindow):
         self._update_url = ''
         self._update_info: Optional[Dict[str, Any]] = None
         self._update_busy = False
+        self._close_when_run_finished = False
         self._bridge = _Bridge(self)
         self._bridge.update_found.connect(self._show_update)
         self._bridge.update_progress.connect(self._on_update_progress)
@@ -926,14 +927,34 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         if self.rm.is_running():
-            ask = QMessageBox.question(self, 'OriginStack',
-                                       _('A stacking run is still in progress. Quit anyway?'))
-            if ask != QMessageBox.StandardButton.Yes:
-                event.ignore()
-                return
+            if self._close_when_run_finished:
+                # closed a second time while it was still stopping: the user wants out now
+                self._force_quit()
+            self._close_when_run_finished = True
+            self.rm.cancel()
+            self.cancel_btn.setEnabled(False)
+            self.status_label.setText(_('Cancelling…'))
+            # Cancel is cooperative: proper coadd, a native combine or a worker mid-frame
+            # is not preempted, so do not wait for it for ever.
+            QTimer.singleShot(self.CLOSE_GRACE_MS, self._close_grace_expired)
+            event.ignore()
+            return
         self.post.close_compare()
         self._save_state()
         event.accept()
+
+    CLOSE_GRACE_MS = 15000
+
+    def _close_grace_expired(self) -> None:
+        if self._close_when_run_finished and self.rm.is_running():
+            self._force_quit()
+
+    def _force_quit(self) -> None:
+        """Leave now: save the layout, then ``_shutdown_and_exit`` (cancels the run, gives it a
+        few seconds, stops the worker processes, removes temp files, ``os._exit``)."""
+        self.post.close_compare()
+        self._save_state()
+        _shutdown_and_exit(0)
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls():
@@ -1553,6 +1574,9 @@ class MainWindow(QMainWindow):
                     self._open_output_folder()
             elif snap is None or snap['run_status'] == 'idle':
                 self.header_status.setText(_('Idle'))
+            if self._close_when_run_finished:
+                self._close_when_run_finished = False
+                QTimer.singleShot(0, self.close)
         self._update_taskbar(snap, running)
         if snap is not None:
             self._last_run_status = snap['run_status']

@@ -746,18 +746,76 @@ class TestMainWindow:
         win.compare_box.setChecked(False)
         assert not win.wipe.isVisibleTo(win)
 
-    def test_close_confirms_while_running(self, win, monkeypatch):
+    def test_close_cancels_and_waits_for_run_to_finish(self, win, monkeypatch):
+        from PySide6.QtCore import QTimer
         from PySide6.QtGui import QCloseEvent
-        from PySide6.QtWidgets import QMessageBox
+        win._close_when_run_finished = False     # the window is shared between tests
+        cancelled = []
+        scheduled = []
+        monkeypatch.setattr(QTimer, 'singleShot', lambda ms, callback: scheduled.append((ms, callback)))
         monkeypatch.setattr(win.rm, 'is_running', lambda: True)
-        monkeypatch.setattr(QMessageBox, 'question', lambda *a, **k: QMessageBox.StandardButton.No)
+        monkeypatch.setattr(win.rm, 'cancel', lambda: cancelled.append(True))
         ev = QCloseEvent()
         win.closeEvent(ev)
         assert not ev.isAccepted()
-        monkeypatch.setattr(QMessageBox, 'question', lambda *a, **k: QMessageBox.StandardButton.Yes)
-        ev = QCloseEvent()
-        win.closeEvent(ev)
-        assert ev.isAccepted()
+        assert cancelled == [True]
+        assert win._close_when_run_finished
+        assert [ms for ms, _cb in scheduled] == [win.CLOSE_GRACE_MS]    # the grace timer
+
+        scheduled.clear()
+        closed = []
+        monkeypatch.setattr(win.rm, 'is_running', lambda: False)
+        monkeypatch.setattr(win, 'close', lambda: closed.append(True))
+        win._refresh_run_button()
+        assert not win._close_when_run_finished
+        assert len(scheduled) == 1
+        scheduled[0][1]()
+        assert closed == [True]
+
+    def test_close_gives_up_waiting_for_a_run_that_does_not_stop(self, win, monkeypatch):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtGui import QCloseEvent
+        scheduled, forced = [], []
+        monkeypatch.setattr(QTimer, 'singleShot', lambda ms, callback: scheduled.append(callback))
+        monkeypatch.setattr(win.rm, 'is_running', lambda: True)
+        monkeypatch.setattr(win.rm, 'cancel', lambda: None)
+        monkeypatch.setattr(win, '_force_quit', lambda: forced.append(True))
+        win._close_when_run_finished = False     # the window is shared between tests
+        try:
+            win.closeEvent(QCloseEvent())
+            assert forced == []
+            scheduled[0]()                   # the grace period ran out, the run is still going
+            assert forced == [True]
+        finally:
+            win._close_when_run_finished = False
+
+    def test_close_grace_does_nothing_once_the_run_has_stopped(self, win, monkeypatch):
+        forced = []
+        monkeypatch.setattr(win, '_force_quit', lambda: forced.append(True))
+        monkeypatch.setattr(win.rm, 'is_running', lambda: False)
+        win._close_when_run_finished = True
+        try:
+            win._close_grace_expired()
+            assert forced == []
+        finally:
+            win._close_when_run_finished = False
+
+    def test_a_second_close_while_stopping_quits_now(self, win, monkeypatch):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtGui import QCloseEvent
+        forced = []
+        monkeypatch.setattr(QTimer, 'singleShot', lambda ms, callback: None)
+        monkeypatch.setattr(win.rm, 'is_running', lambda: True)
+        monkeypatch.setattr(win.rm, 'cancel', lambda: None)
+        monkeypatch.setattr(win, '_force_quit', lambda: forced.append(True))
+        win._close_when_run_finished = False
+        try:
+            win.closeEvent(QCloseEvent())
+            assert forced == []
+            win.closeEvent(QCloseEvent())
+            assert forced == [True]
+        finally:
+            win._close_when_run_finished = False
 
 
 def test_done_status_is_applied_even_when_the_run_thread_outlives_the_snapshot(qapp, monkeypatch):
