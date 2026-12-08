@@ -6,6 +6,18 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Fixed
+- **Ripples and dark rings around bright stars in a proper-coadded stack.** The proper coadd's
+  matched filter passes, at the frequencies where its fitted Moffat has no power, whatever a very
+  bright star holds there (a clipped core's edges, the wings of a wide PSF), so every star above
+  ~100 sky-noise sigmas drew axis-aligned streaks 50-60 px out (a 31-frame Pleiades night at 12 px
+  FWHM: 5-10x the noise; a 6 px night: none). Merged into a many-night stack they showed as a dark
+  moat and, through `--deconvolve nn`, as black rims on the smaller stars. Around such cores the
+  result now goes back to the normal stack of the same frames (reach 4.5 PSF FWHM, level and gain
+  matched from the data, no step), so stars lose the proper coadd's sharpening only there: mid-
+  brightness star widths and noise are unchanged on a clean night. Stacks made before this
+  carry the ripples (re-stack the affected nights; `--merge` of old stacks inherits them).
+
 ## [2.29.0] - 2026-12-06
 
 ### Added

@@ -267,3 +267,65 @@ def test_tiled_combine_bit_identical(field, monkeypatch, tmp_path, batch):
     got_mm, _ = run(mm, True)
     np.testing.assert_array_equal(got_mm, want)
     del mm
+
+
+# --- bright cores: the filter rings around them, so they keep the normal stack's profile ---
+
+def _ref_with_core(size=200, sky=100.0, noise=5.0, peak=2000.0, seed=3):
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[:size, :size].astype(np.float32)
+    star = peak * np.exp(-((yy - 100) ** 2 + (xx - 100) ** 2) / (2 * 3.0 ** 2))
+    img = sky + star + rng.normal(0, noise, (size, size))
+    return np.ascontiguousarray(np.repeat(img.astype(np.float32)[..., None], 3, -1))
+
+
+def test_bright_core_weight_ramps_from_the_core_and_ignores_faint_stars():
+    ref = _ref_with_core()
+    w = pc.bright_core_weight(ref, fwhm=6.0)
+    assert w is not None and w.shape == ref.shape[:2]
+    assert w[100, 100] == 1.0
+    assert w[100, 100 + 6] == 1.0                           # inside half the reach (13.5 px)
+    reach = 6.0 * pc._RING_REACH_FWHM
+    assert 0.0 < w[100, 100 + int(0.75 * reach) + 8] < 1.0  # on the ramp
+    assert w[100, 100 + int(reach) + 12] == 0.0 and w[0, 0] == 0.0
+    # a star well under the trigger leaves the proper coadd alone
+    assert pc.bright_core_weight(_ref_with_core(peak=40.0), fwhm=6.0) is None
+
+
+def test_reach_scales_with_the_psf_width():
+    ref = _ref_with_core()
+    narrow = (pc.bright_core_weight(ref, 3.0) > 0).sum()
+    wide = (pc.bright_core_weight(ref, 9.0) > 0).sum()
+    assert wide > 2 * narrow
+
+
+def test_suppress_ringing_leaves_the_far_field_and_matches_the_scale():
+    ref = _ref_with_core()
+    # a proper coadd on a different flux scale and sky (3%, +20 ADU) with ripples near the core
+    out = (20.0 + 1.03 * ref).astype(np.float32)
+    yy, xx = np.mgrid[:200, :200]
+    ripple = (60.0 * np.cos(0.9 * np.hypot(yy - 100, xx - 100)) * np.exp(-np.hypot(yy - 100, xx - 100) / 25.0))
+    out = out + ripple[..., None].astype(np.float32)
+    res, frac = pc.suppress_core_ringing(out, ref, 6.0)
+    w = pc.bright_core_weight(ref, 6.0)
+    assert 0.0 < frac < 1.0
+    assert np.array_equal(res[w <= 0], out[w <= 0])        # untouched where the weight is 0
+    core = (w == 1.0)
+    # no step: the blended core sits on the proper coadd's scale (within the noise), and the
+    # ripple is gone from it
+    assert abs(float(np.mean(res[core] - 1.03 * ref[core] - 20.0))) < 15.0
+    assert np.abs(res[core] - out[core]).max() > 20.0       # it is not the ripple-laden output
+
+
+def test_proper_coadd_blends_around_a_very_bright_star(field):
+    A, _ = field
+    yy, xx = np.mgrid[:240, :300]
+    star = (3.0e5 * np.exp(-((yy - 120) ** 2 + (xx - 150) ** 2) / (2 * 3.5 ** 2)) / (2 * np.pi * 3.5 ** 2))
+    B = (A + star.astype(np.float32)[None, ..., None]).astype(np.float32)
+    stats = {}
+    out = pc.proper_coadd(B, B.mean(0), fwhm=5.0, verbose=False, stats=stats)
+    assert out is not None and np.isfinite(out).all()
+    assert stats['ring_blend_frac'] > 0.0
+    # and the blend is what keeps the star's surroundings on the normal stack's profile
+    w = pc.bright_core_weight(B.mean(0), 5.0)
+    assert w[120, 150] == 1.0
