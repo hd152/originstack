@@ -162,3 +162,10 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   the temperature sequence; real stacks agree within estimator noise); flickering-pixel (telegraph)
   weights (<= 0.3% of frame variance); per-tile transparency weights (gradients at the noise floor on six
   sessions); dual-band H-alpha/OIII unmixing (the 'Nebula' filter passes OIII only).
+- Proper coadd ripples around bright stars (2026-12-08, PR #373): the matched filter has about unit gain
+  where the fitted Moffat has no power, so very bright cores rang (cross-shaped streaks 50-60 px out at
+  12 px FWHM; none at 6 px), and merged stacks inherited them. Cores above 100 noise sigmas now keep the
+  normal stack's profile (`proper_coadd.suppress_core_ringing`). Tried and dropped: a hard or tapered
+  PSF-kernel edge (a taper made concentric rings), `proper_merge`, local contrast, DBE as the cause.
+  Open: not run through `tools/check_samples.py` (sample sessions not on the laptop); an old many-night
+  stack must be re-stacked night by night to lose the ripples.
