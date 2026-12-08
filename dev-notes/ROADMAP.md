@@ -97,9 +97,11 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   2022): calibrate on the survey-fusion held-out crops (SDSS/Legacy truth) and ship a "where to trust it"
   map with `--deconvolve nn` and the fusion. First of the 2026-12 candidates; started after fusion v2.
   **code**, M.
-- Spatially varying deconvolution (MultiWienerNet, Yanny et al., Optica 2022): Wiener filters seeded from
-  the measured PSF map (`psf_field`) blended by a network, for the 12-55% horizontal FWHM gradient the NN
-  deconvolver only partly removes (the column-adaptive RL pass rang). **train**, L.
+- ~~Spatially varying deconvolution (MultiWienerNet, Yanny et al., Optica 2022)~~: not worth building. The
+  width-conditioned deconvolver (2026-12-05) gave the network the measured local star width and did not
+  flatten the left-right gradient any more than its control; MultiWienerNet would get the same
+  information. What is left is a look decision (sharpen the wide side less), not missing information
+  ([nn-deconv-runbook](nn-deconv-runbook.md)).
 - ~~Training pairs from a physical IMX178 noise model~~: measured 2026-12-04, not worth it. Stack noise is
   Gaussian, uniform and free of fixed pattern; the sensor's own structure averages away
   ([stack-noise](stack-noise.md)). The denoiser's sigma-clipped training pairs do not match the proper
