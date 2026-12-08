@@ -682,6 +682,71 @@ def _combine_gpu(aligned, ref_sig, use, meas, n_thr: int, tick, verbose: bool, c
     return img, wsum, w2f, sky_acc, len(use) - used
 
 
+# Bright cores: the matched filter has about unit gain at the frequencies where the fitted
+# Moffat has no power, so whatever a very bright star holds there that the model does not
+# describe (a clipped core's edges, the wings of a wide PSF) comes out as ringing in
+# proportion to the star's flux -- a 31-frame night at 12 px FWHM drew a cross of axis-aligned
+# streaks 50-60 px out around every saturated star, 10x the noise (a 6 px night: none).
+# Around cores brighter than _RING_CORE_SIGMA noise sigmas the result goes back to the
+# normal stack, which holds the same data without the filter; a core that bright is clipped
+# or nearly so, and has no PSF detail to gain.
+_RING_CORE_SIGMA = 100.0
+_RING_REACH_FWHM = 4.5      # blend radius, in PSF FWHMs from the core's edge (ripples: ~5 FWHM)
+
+
+def bright_core_weight(ref: np.ndarray, fwhm: float):
+    """Per pixel 0..1: how much of ``ref`` (the normal stack) replaces the proper coadd, or
+    None when no core is bright enough. 1 on a core and out to half the reach, then a
+    linear ramp to 0 at ``_RING_REACH_FWHM`` x ``fwhm`` px from the core's edge."""
+    from scipy import ndimage as ndi
+    C = ref.shape[2]
+    score = None
+    for c in range(C):
+        ch = ref[..., c]
+        sig = _noise(ch)
+        if not (np.isfinite(sig) and sig > 0):
+            continue
+        sc = (ndi.gaussian_filter(ch, 2.0) - np.float32(_sky(ch))) / np.float32(sig)
+        score = sc if score is None else np.maximum(score, sc)
+    if score is None:
+        return None
+    core = score > _RING_CORE_SIGMA
+    if not core.any():
+        return None
+    reach = max(float(fwhm), 1.0) * _RING_REACH_FWHM
+    dist = ndi.distance_transform_edt(~core)
+    return np.clip((reach - dist) / (0.5 * reach), 0.0, 1.0).astype(np.float32)
+
+
+def suppress_core_ringing(out: np.ndarray, ref: np.ndarray, fwhm: float):
+    """Blend the proper coadd ``out`` back to ``ref`` around very bright cores (see
+    ``_RING_CORE_SIGMA``). Returns (image, fraction of pixels touched).
+
+    ``out`` is on the median frame's flux scale and ``ref`` on the frames' own, and neither
+    scale is known better than a percent from the PSF fits (the stack is no Moffat). So per
+    channel ``ref`` is put on ``out``'s scale from the data: sky level from the pixels the
+    blend leaves alone, gain from the flux both hold over the blended area (the filter's
+    ripples average out there, and a proper coadd conserves flux). No step appears."""
+    w = bright_core_weight(ref, fwhm)
+    if w is None:
+        return out, 0.0
+    far, near = w <= 0, w > 0
+    adj = np.empty_like(out)
+    for c in range(out.shape[2]):
+        r, o = ref[..., c], out[..., c]
+        if far.sum() > 1000:
+            s_o, s_r = float(np.median(o[far][::7])), float(np.median(r[far][::7]))
+        else:
+            s_o = s_r = float(_sky(r))
+        num = float((o[near] - s_o).sum(dtype=np.float64))
+        den = float((r[near] - s_r).sum(dtype=np.float64))
+        g = num / den if den > 0 else 1.0
+        g = g if 0.8 < g < 1.25 else 1.0
+        adj[..., c] = np.float32(s_o) + (r - np.float32(s_r)) * np.float32(g)
+    w3 = w[..., None]
+    return (w3 * adj + (1.0 - w3) * out).astype(np.float32), float(near.mean())
+
+
 def proper_coadd(aligned, reference: np.ndarray, fwhm: float = 5.0,
                  workers: Optional[int] = None, verbose: bool = True,
                  stats: Optional[dict] = None, premeasured=None,
@@ -894,7 +959,13 @@ def proper_coadd(aligned, reference: np.ndarray, fwhm: float = 5.0,
         else:
             safe_print(f"    proper coadd: combined in {time.time() - t1:.1f}s, "
                        f"{n_rep / max(len(use) * H * W * C, 1) * 100:.3f}% of samples replaced as outliers")
+    _fwhm_med = float(np.median([psf_fwhm(meas[j][0]) for j in use]))
+    out, _ring_frac = suppress_core_ringing(out, ref, _fwhm_med)
+    if verbose and _ring_frac > 0:
+        safe_print(f"    proper coadd: bright star cores keep the normal stack's profile "
+                   f"({_ring_frac * 100:.2f}% of pixels; the filter rings around them)")
     if stats is not None:
+        stats['ring_blend_frac'] = _ring_frac
         # Poisson variance of a source of flux f in the output, per unit of the frames'
         # own Poisson coefficient: at zero frequency the output is sum w_j (M_j / F_j) /
         # sum w_j with var(M_j / F_j) = f k / F_j, so var = f k * sum(w^2 / F) / (sum w)^2

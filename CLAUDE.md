@@ -77,7 +77,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `transparency.py` / `distortion.py` | `--transparency-min` (`to_aligned_yx` inverts `apply_transform`); `--distortion-model` (null result on Origin) |
 | `stacking.py` | Combines, drizzle, lacosmic, `run_stacking_phase`; numpy combines share `_tile_grid`/`_combine_tiles` |
 | `quick_look.py` | Desktop only: quick-look preview after registration; failures logged and swallowed (not a cancel) |
-| `proper_coadd.py` | Zackay-Ofek proper coadd, default (`--no-proper-coadd`); `_PSF_FLOOR` in every PSF kernel; `--gpu-coadd` (opt-in, wgpu): not bit-identical, declines integrated GPUs, drops itself when slower than the CPU, depends on the laptop power plan. Not a general speed-up: [gpu-coadd](dev-notes/gpu-coadd.md) |
+| `proper_coadd.py` | Zackay-Ofek proper coadd, default (`--no-proper-coadd`); `_PSF_FLOOR` in every PSF kernel; cores above `_RING_CORE_SIGMA` (100) noise sigmas go back to the normal stack within `_RING_REACH_FWHM` PSF widths (`suppress_core_ringing`: the matched filter rings around stars the Moffat does not describe; a hard or tapered kernel edge was not the cause, a cosine taper made concentric rings); `--gpu-coadd` (opt-in, wgpu): not bit-identical, declines integrated GPUs, drops itself when slower than the CPU, depends on the laptop power plan. Not a general speed-up: [gpu-coadd](dev-notes/gpu-coadd.md) |
 | `cfa_drizzle.py` | `--cfa-drizzle` (opt-in, not recommended on Origin) |
 | `full_field.py` | Stack beyond the common crop (default, FRAC 0.5; skipped with drizzle, comet, elastic, uncertainty map); reads each frame once per pass |
 | `merge.py` / `mosaic.py` | `--merge` and hierarchical combine (`merge_previous_stacks`); `--mosaic` |
