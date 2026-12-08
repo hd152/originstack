@@ -25,12 +25,15 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 
 ## 2. Star removal and star handling
 
-- Brightest unsaturated stars keep a small core (real_left bright up to 0.20 on Orion): inference
-  residual-core step in progress; real fix is a training change. **train**, L.
+- ~~Brightest unsaturated stars keep a small core~~: fixed at inference 2026-11-01 (`remove_residual_cores`):
+  bright `real_left` 0.12-0.20 -> 0.00-0.02 on the five held-out stacks, no retraining
+  ([star-n2n runbook](star-n2n-runbook.md)).
 - Saturated stars are left in place by design; their diffraction spikes and reflection rings
   remain. A spike/ring model (symmetric halo is already subtracted) would let `--remove-stars`
   finish the job. **code**, L.
-- Stars below detection are not injected in training, so they stay. **train**, M.
+- Stars below detection are not injected in training, so they stay. **train**, M. Not started: a star under the
+  detection limit cannot be a donor (no clean stamp), and removing them risks eating faint real structure;
+  the faint-kept check (0.93-0.96) is the guard against that.
 - Star recolouring / per-star colour correction on the stretched image (Gaia colour is known).
   **code**, M.
 
