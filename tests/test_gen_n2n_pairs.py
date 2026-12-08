@@ -14,6 +14,15 @@ g = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(g)
 
 
+@pytest.fixture(autouse=True)
+def _restore_half_means(monkeypatch):
+    """``g._worker`` installs its capture hook with a plain assignment (it runs in a process of
+    its own in real use); without this the hook outlived these tests and every later
+    ``noise_validation`` test called it and exited."""
+    import src.noise_validation as nv
+    monkeypatch.setattr(nv, 'half_means', nv.half_means)
+
+
 def _frames(n=8, h=40, w=30, seed=0):
     rng = np.random.default_rng(seed)
     return (500.0 + rng.normal(0, 10, (n, h, w, 3))).astype(np.float32)
