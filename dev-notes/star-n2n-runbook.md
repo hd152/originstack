@@ -372,3 +372,31 @@ hole -1.54 -> -0.30, fill_noise 1.19 -> 0.94, sky_shift -0.027 -> +0.015, sky_ma
 -0.08, sat_left 0.0006. Crops: arms kept, no dark blotches or fringes; the bright cores of M51
 and its companion keep a small speckled patch. sigma 0.5 gives faint_kept 0.90 / hole -1.7,
 0.7 gives 0.92 / -0.41 but real_left faint 0.11.
+
+## Learned saturated-core reconstruction (2026-12-08): passes a synthetic gate, fails on real stars -- not built
+
+Question: can a network rebuild clipped star cores better than `star_repair` (Moffat wing fit per channel)?
+Truth for a real saturated core does not exist, so: bright stars that did *not* saturate (3271 patches of
+49 px from 85 sessions' `input.npy`, `tools/gen_sat_core_bank.py`), clipped at a random per-channel ceiling
+(0.25-0.8 x the star's peak); a small U-Net (`tools/train_sat_core.py`, 6000 steps, ~10 min on the RTX 3050)
+sees the clipped patch and the clip mask and replaces only clipped pixels. Held-out targets (the five
+`HOLDOUT`), clip at 0.5 x peak, median error of the 6 px aperture flux / spread (MAD) of log B/R against
+truth: clipped 0.157 / 0.089, **classical 0.102 / 0.193**, network 0.021 / 0.041 (at 0.3 x peak 0.227 / 0.367
+for the classical repair, 0.032 / 0.054 for the network). The classical repair often makes the colour worse
+than the clipped star.
+
+**Real saturated stars, Gaia as truth** (`tools/eval_sat_core_gaia.py`, Pleiades stack): the flux-vs-G
+relation with a BP-RP term is fitted per channel on the same image's 417 unsaturated stars (scatter
+0.047 / 0.047 / 0.068 mag R/G/B), then each isolated clipped Gaia star's aperture flux is compared with it.
+Median G-band flux error in magnitudes (too faint), for a clip mask of >= 0.9 / 0.7 / 0.5 x the channel
+maximum: stack 1.95 / 1.23 / 0.66, classical 1.88 / 1.14 / 0.63, network 1.89 / 1.10 / 0.54. The network
+is 0.04-0.1 mag better than the classical repair and its colour is no better (B-R error MAD 0.34 against
+0.27 at 0.5). **No-go.**
+
+Why the synthetic gate did not carry over: the training clip loses at most a factor of ~4 of the peak, real
+saturated stars are 10-1000x above the ceiling; Origin's stack saturates softly (red pins at 0.79-0.85 of
+its maximum, see v6/v7 above), so the depressed region is far larger than the hard-clip mask the network
+saw. The sample of "saturated" stars also holds some faint stars inside bright halos (G up to 15.5), so the
+medians are rough; the direction is not in doubt. A retry would need much heavier and soft clipping
+modelled from real saturated stars, and the information is in the wings that the classical fit already
+uses. Do not retry with hard clips of a few times the peak.
