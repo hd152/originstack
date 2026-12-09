@@ -174,6 +174,30 @@ moves toward 1-2.
   column differs between the v2 and v3 logs for the same fields (Sculptor 1.22 vs 1.02), so the eval
   crop sets may not match; the fusion numbers barely moved either way. Pleiades was not parsed in
   this comparison. Logs: `C:/nn_work/fusion/eval_v3_heldout*.log`, `train_v3.log`.
+- 2026-12-09 (black dots and halos at bright stars: documented trade-off, no fix shipped): the fusion
+  (v2) leaves black dots in bright-star cores and a soft halo the stack does not have. Cause of the
+  dots: PS1 cores saturate and are NaN-masked (and Legacy truth has core artifacts), and the fusion
+  follows the prior, so a core reads ~6,400 against ~155,000 in the stack (Messier 79 crop, r < 3 px).
+  Fixes tried (scratch `fixrun.py`, not in the repo): refill the NaN cores and any bright pixel where
+  the fusion is under half the deconvolved stack from the v4 output, with a feathered mask (`core`);
+  also take scales above 8 or 16 px from the stack (`core+low8`, `core+low16`); and carry the
+  fusion-minus-stack offset from outside the hole across it (`core+match`, normalised convolution,
+  sigma 6). Core flux is restored (157,000 vs 155,000), and `core+match` also removes the dark patches
+  that a plain refill leaves inside the halo around saturated stars (the prior's halo is brighter than
+  the stack's, so sky-level stack values read as a hole). Held-out median fusion error (27 crops, same
+  crops in every run; lower is better): unfixed **0.952**, `core` 1.193, `core+low8` 1.202,
+  `core+low16` 1.197, `core+match` 1.194; Messier 79 + Helix (11 crops): unfixed 1.541, `core` 1.504,
+  `core+low8` 1.592, `core+low16` 1.546, `core+match` 1.510. Sky error and invented peaks fall (held-out
+  invented peaks per Mpx 210 -> 157 for `core`), signal error rises (1.23 -> 1.33). So every fix costs
+  about 25% error on the held-out set while removing the visible dots. Probable reason, untested:
+  the truth has its own bad cores, so refilling cores with real flux scores as a loss (scoring only
+  away from cores would show it). The halo is **not** fixed: `core` and `core+match` leave it 16%
+  above the stack at 12-24 px; `core+low16` shrinks it but makes arcs and smears around saturated
+  stars. Only one crop was inspected by eye. Decision: leave the fusion as it is (it is not in the
+  pipeline) and treat the dots and halo as a known property of following the survey; a future build
+  should refill cores (`core+match`) and judge it on a score that ignores core pixels. An earlier
+  note in this session quoted the unfixed baseline from another log (1.19); the like-for-like
+  value is 0.952. Logs: `C:/nn_work/tta/{base_fusion_hold,fix_*}.log`, panels `m79match*.png`.
 - 2026-12-04 (calibration for the app): `eval_uncertainty.py collect --method shipped [--blend]` runs
   the default Phase 4 `--deconvolve nn` call (star rescaling, star-aware restore, blend with the nn
   denoiser); same split (tune 89 / cal 93 / test 43 held-out crops), change weight grid extended to 30
