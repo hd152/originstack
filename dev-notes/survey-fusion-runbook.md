@@ -156,6 +156,15 @@ moves toward 1-2.
   (Messier 75, dec -22) have no truth survey, and Messier 22 is not stacked. A guard "decline when the
   PS1 inputs' mean airmass > 1.4" (about dec < -20) is the candidate rule; it would need a second
   low-elevation field with truth to confirm before the fusion ships.
+- 2026-12-08 (airmass guard rejected): two more low-elevation fields with Legacy truth, fusion v2
+  unchanged (`run_fusion_data.py` + `eval_survey_prior.py eval --fusion`, 11 crops). Helix (dec -21,
+  PS1 mean airmass 1.41, 3 scorable crops) and Messier 79 (dec -25, 1.45, 8 crops; a crowded globular
+  cluster). Both exceed the 1.4 rule, yet the fusion beats v4 on 10 of 11 crops (Helix 1.34/3.80/1.60
+  vs 1.41/3.81/1.71; Messier 79 better on 7 of 8, worse on one: 1.39 vs 1.34). Median error: fusion
+  1.54, v4 1.70, prior 1.72; invented peaks 155 vs 374 per Mpx. So the rule would switch the fusion off
+  where it helps; Sculptor is a one-off, not an airmass effect. No guard built; the prior-quality
+  input channel already covers a poor prior. Caveat: Helix has few crops, and only these two fields
+  were added. Logs: `C:/nn_work/fusion_hx/eval.log`.
 - 2026-12-04 (calibration for the app): `eval_uncertainty.py collect --method shipped [--blend]` runs
   the default Phase 4 `--deconvolve nn` call (star rescaling, star-aware restore, blend with the nn
   denoiser); same split (tune 89 / cal 93 / test 43 held-out crops), change weight grid extended to 30
