@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from src import stretch_editor as se
-from src.io_fits import luminance, render_preview_rgb_float, to_uint8
+from src.io_fits import luminance, render_preview_rgb_float, temperature_gains, to_uint8
 from src.ui_events import UIEvents
 
 
@@ -28,8 +28,8 @@ class TestControls:
     def test_each_stretch_lists_only_what_it_reads(self):
         assert set(se.controls_for('ghs')) == set(se.PARAM_KEYS)
         assert se.controls_for('oklab') == se.controls_for('ghs')
-        assert se.controls_for('arcsinh') == ('black_sigma', 'white_pct')
-        assert se.controls_for('linear') == ()
+        assert se.controls_for('arcsinh') == ('black_sigma', 'white_pct', 'temperature')
+        assert se.controls_for('linear') == ('temperature',)
         assert se.controls_for('nonsense') == ()
 
     def test_a_listed_control_changes_the_picture_an_unlisted_one_does_not(self):
@@ -37,7 +37,7 @@ class TestControls:
         for stretch in ('ghs', 'arcsinh', 'noisefloor', 'seti'):
             base = render_preview_rgb_float(img, stretch=stretch, nebula_auto=False)
             for key, alt in (('ghs_b', 14.0), ('ghs_sp', 0.3), ('ghs_hp', 0.8),
-                             ('black_sigma', 2.0), ('white_pct', 99.0)):
+                             ('black_sigma', 2.0), ('white_pct', 99.0), ('temperature', 40.0)):
                 out = render_preview_rgb_float(img, stretch=stretch, nebula_auto=False, **{key: alt})
                 changed = not np.array_equal(base, out)
                 assert changed == (key in se.controls_for(stretch)), (stretch, key)
@@ -45,6 +45,40 @@ class TestControls:
     def test_clamp_drops_unknown_and_limits(self):
         out = se.clamp_params({'ghs_b': 99, 'white_pct': 10, 'bogus': 1})
         assert out == {'ghs_b': 25.0, 'white_pct': 95.0}
+
+
+class TestTemperature:
+    def test_zero_is_the_identity(self):
+        img = _scene()
+        assert np.array_equal(render_preview_rgb_float(img, stretch='ghs'),
+                              render_preview_rgb_float(img, stretch='ghs', temperature=0.0))
+        assert np.array_equal(temperature_gains(0.0), np.ones(3, np.float32))
+
+    def test_positive_is_warmer_and_luminance_is_kept(self):
+        warm, cool = temperature_gains(50.0), temperature_gains(-50.0)
+        assert warm[0] > 1.0 > warm[2] and cool[2] > 1.0 > cool[0]
+        for g in (warm, cool):
+            assert abs(float(np.dot((0.299, 0.587, 0.114), g)) - 1.0) < 1e-5
+
+    def test_signal_shifts_the_sky_stays_neutral_and_the_input_is_kept(self):
+        img = _scene()
+        img -= np.median(img, axis=(0, 1))          # sky-centred, as after DBE
+        before = img.copy()
+        kw = dict(stretch='ghs', nebula_auto=False, black_sigma=-3.0)   # sky noise visible
+        base = render_preview_rgb_float(img, **kw)
+        warm = render_preview_rgb_float(img, temperature=60.0, **kw)
+        assert np.array_equal(img, before)
+        lum = img.mean(axis=2)
+        stars = lum > np.percentile(lum, 99.5)
+        sky = lum < np.percentile(lum, 50)
+        rb = lambda o, m: float(o[m][:, 0].mean() - o[m][:, 2].mean())   # noqa: E731
+        assert rb(warm, stars) > rb(base, stars) + 0.02
+        assert abs(rb(warm, sky) - rb(base, sky)) < 0.005
+
+    def test_the_editor_clamps_it_and_every_stretch_takes_it(self):
+        assert se.clamp_params({'temperature': 500})['temperature'] == 100.0
+        for stretch in ('ghs', 'arcsinh', 'noisefloor', 'seti', 'linear'):
+            assert 'temperature' in se.controls_for(stretch)
 
 
 class TestNebulaLift:

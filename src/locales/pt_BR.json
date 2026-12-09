@@ -839,5 +839,7 @@
  "known asteroid (predicted)": "asteroide conhecido (previsto)",
  "known transient": "transiente conhecido",
  "moving object": "objeto em movimento",
- "possible new source": "possível fonte nova"
+ "possible new source": "possível fonte nova",
+ "Temperature": "Temperatura",
+ "Warmer (right) or cooler (left) than the calibrated colour, in mireds. Only the picture changes: the sky stays neutral and the linear stack is kept.": "Mais quente (direita) ou mais fria (esquerda) que a cor calibrada, em mireds. Só a imagem muda: o céu continua neutro e o empilhamento linear é mantido."
 }

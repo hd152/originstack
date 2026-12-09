@@ -839,5 +839,7 @@
  "known asteroid (predicted)": "既知の小惑星（予測位置）",
  "known transient": "既知の突発天体",
  "moving object": "移動天体",
- "possible new source": "新天体の可能性"
+ "possible new source": "新天体の可能性",
+ "Temperature": "色温度",
+ "Warmer (right) or cooler (left) than the calibrated colour, in mireds. Only the picture changes: the sky stays neutral and the linear stack is kept.": "校正済みの色より暖かく（右）または冷たく（左）します（単位：ミレッド）。変わるのは画像だけで、空はニュートラルのまま、リニアスタックは保持されます。"
 }

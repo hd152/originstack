@@ -547,11 +547,11 @@ class TestStretchEditor:
     def test_controls_follow_the_stretch(self, editor):
         editor.stretch_combo.setCurrentText('arcsinh')
         editor.stretch_combo.activated.emit(editor.stretch_combo.currentIndex())
-        assert [k for k, r in editor.rows.items() if r.slider.isEnabled()] == ['black_sigma', 'white_pct']
+        assert [k for k, r in editor.rows.items() if r.slider.isEnabled()] ==             ['black_sigma', 'white_pct', 'temperature']
         assert not editor.auto_box.isEnabled()
         editor.stretch_combo.setCurrentText('linear')
         editor.stretch_combo.activated.emit(editor.stretch_combo.currentIndex())
-        assert not any(r.slider.isEnabled() for r in editor.rows.values())
+        assert [k for k, r in editor.rows.items() if r.slider.isEnabled()] == ['temperature']
         editor.stretch_combo.setCurrentText('ghs')
         editor.stretch_combo.activated.emit(editor.stretch_combo.currentIndex())
         assert all(r.slider.isEnabled() for r in editor.rows.values())

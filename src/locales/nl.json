@@ -839,5 +839,7 @@
  "known asteroid (predicted)": "bekende planetoïde (voorspeld)",
  "known transient": "bekend transiënt object",
  "moving object": "bewegend object",
- "possible new source": "mogelijke nieuwe bron"
+ "possible new source": "mogelijke nieuwe bron",
+ "Temperature": "Kleurtemperatuur",
+ "Warmer (right) or cooler (left) than the calibrated colour, in mireds. Only the picture changes: the sky stays neutral and the linear stack is kept.": "Warmer (rechts) of koeler (links) dan de gekalibreerde kleur, in mired. Alleen het beeld verandert: de hemel blijft neutraal en de lineaire stack blijft behouden."
 }
