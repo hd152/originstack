@@ -6,7 +6,22 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Changed
+- **Desktop runs happen in a process of their own.** A crash or an out-of-memory kill in a run is
+  now reported as an error and the window stays open (before, it took the window with it). Switching
+  the Phase 4 steps afterwards works as before. `ORIGINSTACK_RUN_IN_PROCESS=1` brings back the old
+  in-window run.
+- **Closing the window during a run cancels it and waits for the clean-up** (at most 15 seconds;
+  closing again quits at once) instead of asking for confirmation.
+- **The comparison with the Origin's own stack is faster**, about 15 s to 10 s on a 6 MP stack, with the
+  same results.
+
 ### Fixed
+- **A window that could not be used after a bad saved layout.** A saved Setup pane of width 0 or a
+  window position past the screen edge is reset to the defaults when the window is restored, and the
+  preflight and status labels wrap so they no longer widen the left pane.
+- **A run that did not stop.** Cancelling now reaches registration, stacking and Phase 4 (not only
+  Phase 1), and a cancelled Phase 1 no longer holds every raw frame in memory.
 - **Ripples and dark rings around bright stars in a proper-coadded stack.** The proper coadd's
   matched filter passes, at the frequencies where its fitted Moffat has no power, whatever a very
   bright star holds there (a clipped core's edges, the wings of a wide PSF), so every star above
