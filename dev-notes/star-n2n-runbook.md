@@ -400,3 +400,13 @@ saw. The sample of "saturated" stars also holds some faint stars inside bright h
 medians are rough; the direction is not in doubt. A retry would need much heavier and soft clipping
 modelled from real saturated stars, and the information is in the wings that the classical fit already
 uses. Do not retry with hard clips of a few times the peak.
+
+Also tried, without a network (same Gaia check, Pleiades, the 17 clipped stars brighter than G 11; median G-band
+flux error in magnitudes, too faint; `SAT_FRAC` / `CORE_FRAC` in `tools/eval_sat_core_gaia.py`): the classical
+repair with a lower saturation threshold (`sat_frac` 0.92 / 0.8 / 0.6 / 0.4 against a stack error of 2.13 at
+mask 0.9): 2.08 / 2.04 / 1.93 / 1.84, with the colour spread getting worse (B-R MAD 0.18 -> 0.25); at mask 0.6
+(28 stars, stack 1.29): 1.25 / 1.22 / 1.14 / 1.01. An outer-wing-only Moffat fit (soft-saturated pixels
+excluded from the fit, everything inside the soft-saturated radius replaced), wing limit 0.1 / 0.2 / 0.3 / 0.45
+/ 0.6 x the channel maximum: 1.96 / 1.08 / 1.10 / 1.70 / 1.91, colour not fixed (B-R MAD 0.23-0.69). Nothing
+recovers more than about half the lost flux, so a wider mask or a different wing fit is not the missing piece
+for stars brighter than G ~8 on the Pleiades; `--repair-stars` stays a cosmetic core fill, not photometry.

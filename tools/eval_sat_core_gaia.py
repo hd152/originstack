@@ -21,6 +21,8 @@ from scipy import stats  # noqa: E402
 
 R, AP = 24, 6
 CORE_FRAC = float(os.environ.get("CORE_FRAC", "0.9"))
+SAT_FRAC = float(os.environ.get("SAT_FRAC", "0.92"))   # the classical repair's own threshold
+GMAX = float(os.environ.get("GMAX", "99"))
 
 
 def main():
@@ -65,7 +67,7 @@ def main():
     m = lambda f: -2.5 * np.log10(np.maximum(f, 1e-9))
     uns = [r for r in rows if r['ncore'] == 0 and r['pk'] < 0.6 and np.all(fl(r['q']) > 0)
            and np.isfinite(r['c']) and -0.3 < r['c'] < 2.5]
-    sat = [r for r in rows if r['ncore'] >= 3 and np.isfinite(r['c']) and -0.3 < r['c'] < 2.5]
+    sat = [r for r in rows if r['ncore'] >= 3 and r['g'] < GMAX and np.isfinite(r['c']) and -0.3 < r['c'] < 2.5]
     print(f'{os.path.basename(path)}: unsaturated {len(uns)}  saturated {len(sat)}  '
           f'(Gaia G {min(r["g"] for r in sat):.1f}-{max(r["g"] for r in sat):.1f} sat; '
           f'{min(r["g"] for r in uns):.1f}-{max(r["g"] for r in uns):.1f} unsat)' if sat and uns else 'too few')
@@ -92,7 +94,7 @@ def main():
         y = y[0].numpy().transpose(1, 2, 0) * s
         net_q = np.where(core > 0, np.maximum(y, q), q)
         cls = repair_saturated_stars(np.pad(p.astype(np.float32), ((R, R), (R, R), (0, 0)), mode='edge'),
-                                     wing_radius=R - 2)[R:-R, R:-R] - bg
+                                     wing_radius=R - 2, sat_frac=SAT_FRAC)[R:-R, R:-R] - bg
         for k, qq in (('stack', q), ('classical', cls), ('network', net_q)):
             f = fl(qq)
             mm = m(f)
