@@ -56,6 +56,9 @@ _PARAM_TEXT = {
     'white_pct': (N_('White point'),
                   N_('The brightness percentile that becomes white. Lower brightens the picture and '
                      'clips more stars. It never sits closer than 50σ to the sky.')),
+    'temperature': (N_('Temperature'),
+                    N_('Warmer (right) or cooler (left) than the calibrated colour, in mireds. Only '
+                       'the picture changes: the sky stays neutral and the linear stack is kept.')),
 }
 
 

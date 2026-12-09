@@ -17,7 +17,7 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 
 # Settings the editor changes, in the order the panel lists them.
-PARAM_KEYS = ('ghs_b', 'ghs_sp', 'ghs_hp', 'black_sigma', 'white_pct')
+PARAM_KEYS = ('ghs_b', 'ghs_sp', 'ghs_hp', 'black_sigma', 'white_pct', 'temperature')
 # Keys of the stretch kwargs the user can change (the editor's, plus which stretch and colour mode).
 STRETCH_KEYS = ('stretch', 'color', 'nebula_auto') + PARAM_KEYS
 
@@ -28,19 +28,21 @@ PARAM_RANGES: Dict[str, Tuple[float, float, float, int]] = {
     'ghs_hp': (0.5, 1.0, 0.005, 3),
     'black_sigma': (-5.0, 10.0, 0.1, 1),
     'white_pct': (95.0, 99.99, 0.01, 2),
+    'temperature': (-100.0, 100.0, 1.0, 0),     # mireds from the calibrated white, + warmer
 }
 PARAM_DEFAULTS = {'ghs_b': 8.0, 'ghs_sp': 0.15, 'ghs_hp': 0.95, 'black_sigma': 0.0, 'white_pct': 99.5,
-                  'nebula_auto': True}
+                  'temperature': 0.0, 'nebula_auto': True}
 
 GHS_FAMILY = ('ghs', 'masked', 'multiscale', 'oklab', 'clahe', 'object')
 
 # Which settings each stretch reads (io_fits.render_preview_float). 'noisefloor' solves its
-# own strength and black point; 'seti' and 'linear' have no strength either.
+# own strength and black point; 'seti' and 'linear' have no strength either. Every stretch
+# takes the temperature (it changes the colour before the stretch).
 _CONTROLS = {
-    'arcsinh': ('black_sigma', 'white_pct'),
-    'noisefloor': ('ghs_hp', 'white_pct'),
-    'seti': ('white_pct',),
-    'linear': (),
+    'arcsinh': ('black_sigma', 'white_pct', 'temperature'),
+    'noisefloor': ('ghs_hp', 'white_pct', 'temperature'),
+    'seti': ('white_pct', 'temperature'),
+    'linear': ('temperature',),
 }
 
 

@@ -1405,6 +1405,42 @@ def render_preview_float(rgb: np.ndarray, *args, pixel_scale: float = 1.0, **kwa
         return _render_preview_float(rgb, *args, **kwargs)
 
 
+# The display temperature control (stretch editor): a shift in mireds from the colour
+# calibration's white, read as a 6500 K blackbody, with each channel at a representative
+# wavelength of its sRGB band.
+_TEMPERATURE_REF_K = 6500.0
+_TEMPERATURE_WAVELENGTH_NM = (610.0, 545.0, 465.0)
+
+
+def temperature_gains(temperature: float) -> np.ndarray:
+    """Per-channel (R, G, B) gains for a display temperature shift of ``temperature`` mireds
+    (positive is warmer, as a photo editor's slider): the colour of a blackbody at
+    1e6 / (1e6 / 6500 + temperature) K relative to one at 6500 K, scaled so a neutral
+    pixel keeps its luminance (``luminance()``'s weights), so the stretch's black and white
+    points do not move with it. 0 gives ones."""
+    t = float(temperature or 0.0)
+    if t == 0.0:
+        return np.ones(3, np.float32)
+    kelvin = 1e6 / (1e6 / _TEMPERATURE_REF_K + t)
+    lam = np.asarray(_TEMPERATURE_WAVELENGTH_NM, np.float64) * 1e-9
+
+    def planck(k):
+        return 1.0 / (lam ** 5 * np.expm1(1.4388e-2 / (lam * k)))
+
+    g = planck(kelvin) / planck(_TEMPERATURE_REF_K)
+    g /= float(np.dot((0.299, 0.587, 0.114), g))
+    return g.astype(np.float32)
+
+
+def apply_temperature(rgb: Optional[np.ndarray], temperature: float) -> Optional[np.ndarray]:
+    """``rgb`` (linear, HWC) with ``temperature_gains`` applied, as a new array; ``rgb``
+    itself at 0. Sky-centred data stays centred: the sky (~0) keeps its colour and only the
+    signal shifts."""
+    if rgb is None or not temperature:
+        return rgb
+    return np.asarray(rgb, np.float32) * temperature_gains(temperature)
+
+
 def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
                              ghs_b: float = 8.0, ghs_sp: float = 0.15,
                              ghs_hp: float = 0.95, black_sigma: float = 0.0,
@@ -1415,10 +1451,16 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
                              white_pct: float = 99.5,
                              nebula_auto: bool = True,
                              info: Optional[dict] = None,
-                             pixel_scale: float = 1.0) -> Optional[np.ndarray]:
+                             pixel_scale: float = 1.0,
+                             temperature: float = 0.0) -> Optional[np.ndarray]:
     """The final display image in [0, 1], before any quantisation: the layered stretch
     when ``starless`` is given with ``stretch='ghs'``, else ``render_preview_float``.
-    The JPEG and the ``--export png`` / ``png16`` files are all made from it."""
+    The JPEG and the ``--export png`` / ``png16`` files are all made from it.
+    ``temperature`` (mireds, positive warmer) shifts the linear colour before the stretch
+    (``apply_temperature``); display only, the linear stack is not touched."""
+    if temperature:
+        rgb = apply_temperature(rgb, temperature)
+        starless = apply_temperature(starless, temperature)
     with _pixel_scale(pixel_scale):
         if starless is not None and stretch == 'ghs' and starless.shape == rgb.shape:
             return render_preview_layered_float(rgb, starless, ghs_b=ghs_b, ghs_sp=ghs_sp,

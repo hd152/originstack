@@ -839,5 +839,7 @@
  "known asteroid (predicted)": "已知小行星（预测位置）",
  "known transient": "已知暂现源",
  "moving object": "移动天体",
- "possible new source": "可能的新天体"
+ "possible new source": "可能的新天体",
+ "Temperature": "色温",
+ "Warmer (right) or cooler (left) than the calibrated colour, in mireds. Only the picture changes: the sky stays neutral and the linear stack is kept.": "比校准后的颜色更暖（向右）或更冷（向左），单位为迈尔德。只改变画面：天空保持中性，线性叠加图像保持不变。"
 }
