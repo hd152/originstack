@@ -47,7 +47,7 @@
    "@type": "Dataset",
    "@id": "https://originstack.site/sample-sessions.html#collection",
    "name": "OriginStack sample sessions: fourteen raw Celestron Origin sessions",
-   "description": "Fourteen real sessions from a Celestron Origin smart telescope, one of each kind of target (galaxies, nebulae including a dark nebula, two comets including the interstellar comet 3I/ATLAS, clusters, a narrowband OIII session), 42 to 45 raw light frames each with their dark, flat and bias frames, as Bayer FITS. Free to download and stack, with the picture OriginStack produces from each.",
+   "description": "Fourteen real sessions from a Celestron Origin smart telescope, one of each kind of target (galaxies, nebulae including a dark nebula, two comets including the interstellar comet 3I/ATLAS, clusters, a narrowband OIII session), 42 to 45 raw light frames each with their dark, flat and bias frames, as Bayer FITS. Free to download and stack, with the picture OriginStack produces from each. A fifteenth session, 130 frames of the Orion Nebula, is longer.",
    "url": "https://originstack.site/sample-sessions.html",
    "keywords": [
     "astrophotography",
@@ -848,6 +848,24 @@
        "contentSize": "503 MB"
       }
      ]
+    },
+    {
+     "@type": "Dataset",
+     "name": "OriginStack sample session: Orion Nebula (M42), emission nebula - 130 raw Celestron Origin frames",
+     "description": "130 raw Celestron Origin light frames of Orion Nebula (M42) (emission nebula), 30 s each, captured 2025-12-11, with the session's own dark, flat and bias frames. The longest session in the series. Bayer FITS from the Origin178 colour sensor (6-inch f/2.2 RASA), location and camera serial removed. Includes a preview of the stack OriginStack produces from it.",
+     "url": "https://zenodo.org/records/25019600",
+     "sameAs": "https://doi.org/10.5281/zenodo.25019600",
+     "identifier": "https://doi.org/10.5281/zenodo.25019600",
+     "keywords": ["astrophotography", "Celestron Origin", "smart telescope", "raw FITS", "FITS", "Bayer", "light frames", "dark flat bias", "calibration frames", "sample data", "sample dataset", "deep-sky", "OriginStack", "image stacking", "Origin178", "RASA", "emission nebula", "Orion Nebula", "Messier 42", "M42", "Orion", "long session"],
+     "license": "https://creativecommons.org/licenses/by/4.0/",
+     "isAccessibleForFree": true,
+     "creator": {"@type": "Organization", "name": "OriginStack", "url": "https://originstack.site/"},
+     "temporalCoverage": "2025-12-11",
+     "inLanguage": "en",
+     "image": "https://originstack.site/img/samples/emission-nebula-orion-m42-130-frames.jpg",
+     "measurementTechnique": "Astrophotography with a Celestron Origin smart telescope (6-inch f/2.2 RASA, Origin178 colour sensor)",
+     "includedInDataCatalog": {"@type": "DataCatalog", "name": "Zenodo", "url": "https://zenodo.org/"},
+     "distribution": [{"@type": "DataDownload", "encodingFormat": "application/zip", "contentUrl": "https://zenodo.org/records/25019600/files/15_emission_nebula_Orion.zip?download=1", "contentSize": "1.8 GB"}]
     }
    ]
   }
@@ -870,9 +888,10 @@
       </nav>
     </div>
     <h1>Sample sessions</h1>
-    <p class="lede">Fourteen real sessions from a Celestron Origin, one of each kind of target: galaxies, nebulae, two comets (one of them interstellar), clusters and a narrowband session. Each is 42 to 45 of the night&rsquo;s best frames with the flats, darks and bias that went with them, free to download, stack and share.</p>
+    <p class="lede">Fourteen real sessions from a Celestron Origin, one of each kind of target: galaxies, nebulae, two comets (one of them interstellar), clusters and a narrowband session. Each is 42 to 45 of the night&rsquo;s best frames with the flats, darks and bias that went with them, free to download, stack and share. A fifteenth, longer session (130 frames of the Orion Nebula) is listed after them.</p>
     <p class="toc">
       <a href="#sessions">The fourteen sessions</a>
+      <a href="#longer">A longer session</a>
       <a href="#use">Using one</a>
       <a href="#why">Why these fourteen</a>
       <a href="#licence">Licence and credit</a>
@@ -1045,6 +1064,25 @@
   </div>
 </section>
 
+<section id="longer">
+  <div class="wrap">
+    <h2>A longer session</h2>
+    <p class="intro measure">The fourteen above are short sessions. This one keeps every light of a 130-frame night, so you can see what a longer integration gives and how the stacker behaves on a bigger set. It is 1.8&nbsp;GB, stored on Zenodo like the others. The picture is what OriginStack produced from it with the default settings.</p>
+    <div class="gallery-grid">
+      <figure id="emission-nebula-orion-m42-130-frames">
+        <a href="img/samples/emission-nebula-orion-m42-130-frames.jpg"><picture><source type="image/webp" srcset="img/samples/emission-nebula-orion-m42-130-frames-800.webp 800w, img/samples/emission-nebula-orion-m42-130-frames-1200.webp 1200w" sizes="(min-width: 900px) 420px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/samples/emission-nebula-orion-m42-130-frames.jpg" width="1200" height="815" loading="lazy" alt="Orion Nebula (M42) as OriginStack stacks this session"></picture></a>
+        <figcaption><h3>Orion Nebula (M42)</h3>
+          <p class="data">Emission nebula &middot; 130 &times; 30 s, 65 minutes &middot; captured 2025-12-11 &middot; every light of the session, not a selection</p>
+          <p>A bright nebula with a very wide brightness range: the core of M42 is far brighter than the faint outer nebulosity, and the Trapezium stars clip.</p>
+          <p><a data-goatcounter-click="sample-session-15" class="btn primary" href="https://doi.org/10.5281/zenodo.25019600">Download from Zenodo (1.8 GB)</a></p>
+          <details><summary>Checksum and command</summary>
+            <p class="data">130 frames; 130 of 130 are accepted, median star width about 6.7 px. The picture above is what that run produced.</p>
+            <p class="data">SHA-256 of the zip: <code>358280d1a41b03e6474b4dd76b56f02d780ba01766e7519aea1ec555833c5df7</code></p>
+            <p class="data"><code>python originstack.py -d &quot;15_emission_nebula_Orion&quot; -o stack.fits</code></p></details></figcaption></figure>
+    </div>
+  </div>
+</section>
+
 <section id="use">
   <div class="wrap">
     <h2>Using one</h2>
@@ -1069,7 +1107,7 @@
       <div><dt>What was removed</dt>
         <dd><p>The observer&rsquo;s location (latitude, longitude, altitude, GPS and airmass), the capture app&rsquo;s session id and the camera&rsquo;s serial number were removed from the FITS headers and the json files. The pixel data is untouched. The capture date and time and the target&rsquo;s coordinates stay, since they say when and where in the sky the telescope pointed.</p></dd></div>
       <div><dt>Not a full night</dt>
-        <dd><p>42 to 45 frames is a short session, so a stack is noisier than one of a few hundred frames. It is enough to show every step working. The <a href="gallery.html">gallery</a> shows what longer sessions give.</p></dd></div>
+        <dd><p>42 to 45 frames is a short session, so a stack is noisier than one of a few hundred frames. It is enough to show every step working. The longer Orion session above has 130. The <a href="gallery.html">gallery</a> shows what longer sessions give.</p></dd></div>
     </dl>
   </div>
 </section>
