@@ -1151,3 +1151,23 @@ Fireworks, Helix, Iris, M15, NGC 6514, Perseus A, Rosette) that no network has t
 2026-12-05 from targets outside every training and benchmark set, north of Dec -30 so survey truth
 exists. Keep them out of every future bank; they are the clean set for the next recalibration of
 `nn_uncertainty.CALIBRATION` (which v4.1 could only re-check, not refit).
+
+## Test-time augmentation of the deconvolver (2026-12-09) -- no gain, not shipped
+
+Average the network's residual over the 8 flips/rotations (the forward pass patched in
+`nn_denoise.forward`; a scratch script, not in the repo) and score the v4 row of
+`eval_survey_prior.py eval` (restore sigma 4, shipped `nn_deconv.npz`) on 27 held-out crops
+(Pleiades, Sculptor, Sunflower; Legacy/SDSS truth), medians, normal -> 8x TTA: error 1.018 -> 1.062,
+signal error 1.201 -> 1.185, width / truth 1.045 -> 1.049, sky noise 0.150 -> 0.149, invented peaks
+394 -> 365 per Mpx, 8-sigma recovery 0.934 -> 0.932, erased star 0.995 -> 0.991. Per crop the error
+is lower on 16 of 27 (median change -1.0%, inside the ~1.5% run-to-run spread), invented peaks lower
+on 22 of 27. Costs 8x the network time (about 5 s -> 40 s on a 6 Mpx stack; the nn step is under
+10% of a full run). Same conclusion as the capacity and data sweeps: inference tricks do not move
+the width-noise curve; the target sets the limit.
+
+Also not worth building (2026-12-08/09): distilling the deconvolver into a smaller network (it is
+5 s of a 157 s run, 0.27 M parameters already), and a galaxy-only fine-tune (the v5 sky-weight
+variants above are that experiment: same width-for-noise line). Note: Helix is on the reserved
+list above; its crops went into the survey-fusion v3 bank (`dev-notes/survey-fusion-runbook.md`,
+not adopted, no deconvolver or uncertainty calibration touched), so do not reuse that bank for a
+deconvolver or `nn_uncertainty` refit.
