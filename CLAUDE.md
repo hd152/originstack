@@ -125,7 +125,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 
 ### Pipeline
 1. **Phase 1** (`frame_processor.py`): load, calibrate, hot pixels, debayer, white balance, quality metrics, gates; parallel.
-2. **Phase 2** (`registration.py`): pyramid + FFT subpixel shift, optional affine (shift < 10% of frame, rotation < 5 deg), blind-match rescue, residual gate (relative fallback), optional elastic field.
+2. **Phase 2** (`registration.py`): pyramid + FFT subpixel shift, optional affine (shift < 10% of frame, rotation < 5 deg), blind-match rescue, residual gate (relative fallback; with `--elastic-registration` a failing frame is re-scored after its field on held-out stars, `elastic_residual`), optional elastic field.
 3. **Phase 3** (`stacking.py`): warp into the common crop and combine; proper coadd by default.
 4. **Phase 4** (`postprocess.py`): hot pixels, star mask, DBE/mesh, chroma NR, sky floor, sky residual, pedestal, denoiser (wavelet default), `--deconvolve`, star reduction, local contrast, edge bands, final flatten + neutralise. `--skip-step NAME`. Preview stretch default `--stretch-color preserve` (curve on luminance; `channel` whitens cores).
 
@@ -214,7 +214,8 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Cancel is cooperative (`args._cancel_event`, checked at frame and phase boundaries through registration, stacking and Phase 4, and between targets; a running native/numerical operation is not preempted). Desktop close cancels and waits up to `MainWindow.CLOSE_GRACE_MS` (15 s; a second close quits at once), then leaves through `_shutdown_and_exit`. An `except Exception` around a cancellable loop (uncertainty realizations) re-raises `RunCancelled`.
 
 ### Tried and reverted: don't retry blind
-Full entries: [module-notes](dev-notes/module-notes.md) (end of file) and the linked notes.
+Full entries: [module-notes](dev-notes/module-notes.md) (end of file) and the linked notes. Unmerged experiment
+branches are kept as `archive/*` tags (`git tag -l 'archive/*'`), not branches.
 - **Native/speed:** fused one-sort quality stats; sort-based MAD clip / u32 keys; neighbour-predicted selection, radix median; rustfft `rfft2_batch`, Moffat closed-form spectrum, batched/AVX2 coadd accumulate; `FILE_ATTRIBUTE_TEMPORARY`; Phase 1 arrays in RAM, write-behind, reused slots, faster compressed writes (memory-bandwidth bound); pre-touching frame-store pages; PSFs inside the alignment loop; AVX2 / two-pixel Lanczos warp; RCD per-site stages or without a buffer pool; subsampled medians for CFA equalisation; CPU/GPU split of the proper coadd; NN forward pass on wgpu; widening `--use-gpu`; `--stream` as the low-memory path.
 - **Calibration/optics:** `--cfa-drizzle` default, kernel-regression Bayer merge, demosaic-free luminance, ubercal flat; PSF-matched demosaic; more of the master dark's pattern; camera-wide CFA prior; per-unit bad-pixel/vignetting library; radial lateral-CA model; tile-aware proper coadd; per-tile transparency weights; flickering-pixel weights; `--flat-from-lights` under `--auto`; variance-vs-signal slope for raw gain (use `camera_profile.raw_pair_gain`).
 - **Colour/background:** SPCC-style or reddening-aware colour calibration; DSS2 Red as a gradient reference; H-alpha/OIII unmixing (the 'Nebula' filter passes OIII only); physical sky model on ~1 deg fields.

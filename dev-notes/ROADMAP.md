@@ -5,7 +5,12 @@ Working list of what could make OriginStack better. Not a promise. Each item say
 **code** = can start now) and a rough size (S: a day or less, M: a few days, L: a week or more).
 "Tried and reverted" in CLAUDE.md lists what not to retry blind.
 
-Last reviewed 2026-11-10. Done items are listed at the bottom so they are not proposed again.
+Last reviewed 2026-12-10. Done items are listed at the bottom so they are not proposed again.
+
+**Status 2026-12-10: paused.** On Origin data the pipeline is at a plateau: the 2026-11 and 2026-12
+research rounds measured most remaining ideas and dropped them. What is open below is mostly blocked
+on data from other cameras (section 1), on users (section 7), or is M/L-sized for a modest gain.
+Unmerged experiments are kept as `archive/*` tags (no branches).
 
 ## 1. Other cameras
 
@@ -73,7 +78,7 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   Measured 2026-12-04 on eight nebula stacks (Eagle, Horsehead, NGC 2244, Flaming Star, Rosette, Lagoon,
   Orion, Omega; `tools/bench_phase4.py`, each with its own settings and with `dbe_halpha_mask` on): a
   sky floor that leaves out the H-alpha excess mask, and a final neutralise that uses the same mask and
-  DBE's diffuse threshold (commit 12608dd, not merged), did not help: Lagoon, Eagle, Rosette and Orion
+  DBE's diffuse threshold (commit 12608dd, tag `archive/cursor-preview-hdr-and-halpha-sky`, not merged), did not help: Lagoon, Eagle, Rosette and Orion
   look the same or a little dimmer, Horsehead lost much of IC 434's red, and sky flatness / blotch got
   worse on Rosette (+16% / +38%) and NGC 2244. Only the mask path was measured; the survey reference
   path (`dbe_halpha_reference`) was not.
@@ -98,10 +103,6 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   at 4 / 8 px); Ring 2025 is not OIII-only (R/G 0.138) and gains nothing, a sky R/G < 0.06 gate leaves
   it alone. Not started: the weights live in ~20 modules plus the denoisers' YCbCr and the native
   kernel ([research-2026-12](research-2026-12.md) section 7). **code**, M.
-- Calibrated per-pixel uncertainty for the learned steps (conformal intervals, Angelopoulos et al., ICML
-  2022): calibrate on the survey-fusion held-out crops (SDSS/Legacy truth) and ship a "where to trust it"
-  map with `--deconvolve nn` and the fusion. First of the 2026-12 candidates; started after fusion v2.
-  **code**, M.
 - ~~Spatially varying deconvolution (MultiWienerNet, Yanny et al., Optica 2022)~~: not worth building. The
   width-conditioned deconvolver (2026-12-05) gave the network the measured local star width and did not
   flatten the left-right gradient any more than its control; MultiWienerNet would get the same
@@ -128,7 +129,9 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   **data**, M.
 - Transient detection against a catalogue (Gaia / Minor Planet Center) to cut false positives before the
   CNN triage. **code**, M.
-- Astrometric report for asteroid / comet sessions (MPC 80-column). **code**, M.
+- Astrometric report for asteroid / comet sessions: `--field-check` writes a draft MPC ADES (PSV) file of
+  every mover track, with observer, telescope and observatory code as placeholders. Open: per-position
+  astrometric uncertainties and a comet (`--comet-mode`) report. **code**, M.
 
 ## 7. Project and community
 
@@ -146,7 +149,12 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 
 ## Done (do not propose again)
 
-- Release 2.20 and later (VERSION is 2.23.0); the changelog entry is kept per release.
+- Release 2.20 and later (VERSION is 2.29.0); the changelog entry is kept per release.
+- Calibrated per-pixel uncertainty of the learned deconvolution (`--nn-uncertainty`, PR #350, conformal
+  intervals calibrated on SDSS / Legacy Surveys truth).
+- Narrowband SHO/HOO end to end, the SHO green cast and the dim frame-filling Ha (2026-12-05/06).
+- `--elastic-registration` judges the residual gate after the displacement field (2026-12-10).
+- Stretch editor temperature slider (2026-12-09, PR #380).
 - Desktop app: copy diagnostics (Help > Report a problem), drag-and-drop a folder, recent folders, a camera
   note for unprofiled cameras, per-frame rejection reasons in the frame graph (`--frame-report`),
   before/after of one Phase 4 step, the learned-sharpening strength field (`--nn-deconv-blend`), a one-click
