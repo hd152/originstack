@@ -209,6 +209,22 @@ for FILTER = 'Nebula' with a sky R/G under ~0.06, use G + 0.3 B as the luminance
 guidance, stretch, star detection) and render the picture as OIII teal or mono. One session
 measured; check on Eagle and Ring before building.
 
+**Checked 2026-12-10** (same tool, `--white-balance none --no-color-calibrate --offline`):
+
+| Session | Bright nebula R/G, B/G | G + 0.3 B at 1 / 4 / 8 px |
+|---|---|---|
+| Lagoon 2026-08-25, 71 frames (above) | 0.038, 0.541 | +21% / +8% / +5% |
+| Eagle 2026-08-25_21-02-36, 37 frames | 0.032, 0.517 | +16% / +8% / +4% |
+| Ring 2025-09-15_20-42-56, 10 frames | 0.138, 1.109 | +8% / +1% / -1% |
+
+Eagle repeats Lagoon. Ring does not: R/G 0.138 is four times the OIII line's, the flat's colour
+differs (R 0.917, B 1.239 against 0.660 / 0.960 on both 2026 sessions), so the 2025 'Nebula'
+filter (or its flat) is not the OIII-only one; a sky R/G < 0.06 gate would leave it alone. The
+gain where it applies is 4-8% at nebula scales (8-17% less integration time for the same SNR).
+**Not built:** the weights are spread over ~20 modules (`luminance()`, the denoisers' own YCbCr
+at 0.299/0.587/0.114, the native luminance kernel, Phase 1 star detection in worker processes),
+so it is an M-sized change for a modest gain on the OIII sessions only.
+
 ## 8. Survey-anchored restoration (the field's own Pan-STARRS image as a prior) -- promising, not built
 
 **Idea.** v4 learned from Pan-STARRS generically. Here the PS1 image of the *same field* is the

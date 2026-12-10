@@ -94,8 +94,10 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   measure of that quality found yet ([survey-fusion-runbook](survey-fusion-runbook.md), 2026-12-04).
   Blocked on that measure, then an opt-in / disclosure decision. **train**, L.
 - OIII-aware luminance for FILTER = 'Nebula' sessions (the filter passes OIII only): G + 0.3 B instead of
-  0.299/0.587/0.114, +5-8% SNR at 4-8 px on Lagoon; confirm on Eagle / Ring first
-  ([research-2026-12](research-2026-12.md)). **code**, S.
+  0.299/0.587/0.114, +5-8% SNR at 4-8 px on Lagoon. Checked 2026-12-10: Eagle repeats it (+8% / +4%
+  at 4 / 8 px); Ring 2025 is not OIII-only (R/G 0.138) and gains nothing, a sky R/G < 0.06 gate leaves
+  it alone. Not started: the weights live in ~20 modules plus the denoisers' YCbCr and the native
+  kernel ([research-2026-12](research-2026-12.md) section 7). **code**, M.
 - Calibrated per-pixel uncertainty for the learned steps (conformal intervals, Angelopoulos et al., ICML
   2022): calibrate on the survey-fusion held-out crops (SDSS/Legacy truth) and ship a "where to trust it"
   map with `--deconvolve nn` and the fusion. First of the 2026-12 candidates; started after fusion v2.
