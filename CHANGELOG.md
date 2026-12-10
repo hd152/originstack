@@ -6,6 +6,12 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.30.0] - 2026-12-10
+
+A colour temperature slider in the stretch editor, `--elastic-registration` keeping the frames its
+displacement field aligns, desktop runs in a process of their own, cancel that reaches every phase,
+and no more ripples around bright stars in a proper-coadded stack.
+
 ### Added
 - **A temperature slider in the stretch editor.** Makes the finished picture warmer or cooler
   than the calibrated colour (-100 to +100 mireds). The sky stays neutral and the linear stack is

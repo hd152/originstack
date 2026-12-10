@@ -40,6 +40,23 @@
 </header>
 
 <main>
+<section id="v2-30">
+  <div class="wrap">
+    <h2>2.30 <small class="when">10 December 2026</small></h2>
+    <div class="releases">
+      <article id="v2-30-0"><h3>2.30.0 <span>10 Dec</span></h3>
+        <ul>
+          <li><strong>Make the picture warmer or cooler.</strong> The stretch editor has a new <em>Temperature</em> slider: right for warmer, left for cooler than the calibrated colour. Stars and nebulae change colour while the sky stays neutral, and the stacked FITS file is not touched. Saved stretches and undo include it.</li>
+          <li><strong>No more ripples around bright stars.</strong> Very bright stars in a stack could draw faint streaks and dark rings around themselves, which the learned sharpening then turned into black rims on nearby stars. Around those bright cores the picture now uses the ordinary stack, so the rings are gone and the other stars are as sharp as before. Stacks made with earlier versions keep the ripples: stack those nights again.</li>
+          <li><strong>A crash no longer closes the app.</strong> Each run now happens in a process of its own, so if a run crashes or runs out of memory you see an error and the window stays open.</li>
+          <li><strong>Cancel stops the whole run.</strong> Cancelling used to stop only the first phase; now it also stops alignment, stacking and finishing. Closing the window during a run cancels it and waits up to 15 seconds for the clean-up.</li>
+          <li><strong>Fewer frames thrown away with elastic registration.</strong> With <code>--elastic-registration</code>, frames whose stars drift slowly across the field during the night are now judged after that drift is corrected. On a 15-frame ZWO session, the two last frames were kept instead of dropped: 5% less noise, stars 1% wider.</li>
+          <li><strong>Smaller fixes.</strong> A window left unusable by a bad saved layout now resets itself, and the comparison with the Origin's own stack runs about a third faster.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
 <section id="v2-29">
   <div class="wrap">
     <h2>2.29 <small class="when">6 December 2026</small></h2>
