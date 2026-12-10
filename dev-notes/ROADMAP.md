@@ -5,7 +5,12 @@ Working list of what could make OriginStack better. Not a promise. Each item say
 **code** = can start now) and a rough size (S: a day or less, M: a few days, L: a week or more).
 "Tried and reverted" in CLAUDE.md lists what not to retry blind.
 
-Last reviewed 2026-11-10. Done items are listed at the bottom so they are not proposed again.
+Last reviewed 2026-12-10. Done items are listed at the bottom so they are not proposed again.
+
+**Status 2026-12-10: paused.** On Origin data the pipeline is at a plateau: the 2026-11 and 2026-12
+research rounds measured most remaining ideas and dropped them. What is open below is mostly blocked
+on data from other cameras (section 1), on users (section 7), or is M/L-sized for a modest gain.
+Unmerged experiments are kept as `archive/*` tags (no branches).
 
 ## 1. Other cameras
 
@@ -15,11 +20,11 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 | Item | Needs | Size |
 |---|---|---|
 | Test on a DSLR/mirrorless stack (1-2"/px, different PSF), a ZWO/QHY mono set, narrowband Ha/OIII/SII | data | S each |
-| ~~ZWO colour camera~~: done 2026-12-04 on 15 x 180 s of M8/M20 from an ASI2600MC Pro (26 MP, 2.0"/px, no calibration frames; not redistributable). Default run 4.5 min: solved from the header pointing, Gaia colour calibration (374 stars), `--deconvolve nn` ran (stack PSF 2.7 px). The residual gate dropped the last 2 frames (1.61 / 1.68 px against a 1.5 px floor, residuals rising steadily from 1.1 px through the night); stacking all 15 widened stars 2-4.6% (most at the bottom of the field), so the gate was right. `--elastic-registration` made the 13-frame stack 0.5% narrower (2.7% in the bottom corner) but the gate still scores frames before the elastic field; scoring after it could keep such frames | code | S |
+| ~~ZWO colour camera~~: done 2026-12-04 on 15 x 180 s of M8/M20 from an ASI2600MC Pro (26 MP, 2.0"/px, no calibration frames; not redistributable). Default run 4.5 min: solved from the header pointing, Gaia colour calibration (374 stars), `--deconvolve nn` ran (stack PSF 2.7 px). The residual gate dropped the last 2 frames (1.61 / 1.68 px against a 1.5 px floor, residuals rising steadily from 1.1 px through the night); stacking all 15 widened stars 2-4.6% (most at the bottom of the field), so the gate was right. `--elastic-registration` made the 13-frame stack 0.5% narrower (2.7% in the bottom corner). Since 2026-12-10, with `--elastic-registration` a frame failing the gate is re-scored after its displacement field on held-out stars (`registration.elastic_residual`): both frames are kept, stars 0.9-1.0% wider than the 13-frame elastic stack (uniform across the field; the two frames' own FWHM is the session median) and sky noise 4.9% lower | code | S |
 | Star removal on other cameras (same rescale idea; in progress) | code | M |
 | Ellipticity guard (0.35) against a real trailed-star session | data | S |
 | Faint-source flux vs Pan-STARRS truth on S50 data (only Origin has it) | code | S |
-| ~~Narrowband workflow end to end~~: done 2026-12-05 on Soul Nebula Ha / OIII / SII (3 x 120 x 300 s, ZWO ASI294MM Pro, 416 mm, 1.15"/px; Siril stacks, not redistributable): `--from-stack FILTER --export tiff` per filter (solved, learned deconvolver ran, ~3 min Phase 4 each at 44 MP), then `combine --mode sho --scnr 1` / `--mode hoo`. Open: SHO without `--scnr` is all green (the raw Hubble palette); the per-filter automatic stretch leaves a frame-filling Ha nebula dim | data | M |
+| ~~Narrowband workflow end to end~~: done 2026-12-05 on Soul Nebula Ha / OIII / SII (3 x 120 x 300 s, ZWO ASI294MM Pro, 416 mm, 1.15"/px; Siril stacks, not redistributable): `--from-stack FILTER --export tiff` per filter (solved, learned deconvolver ran, ~3 min Phase 4 each at 44 MP), then `combine --mode sho --scnr 1` / `--mode hoo`. Both follow-ups done: `combine --mode sho` applies SCNR by default (a4f3b74, 2026-12-05); the stretch lifts a frame-filling diffuse nebula under a nebula preset (b0e2592, 2026-12-06: Soul faint L* 7.3 -> 10.6) | data | M |
 | Camera profiles for S50 / S30 / common DSLRs (gain per ISO, colour slopes) like Origin178 (`src/data/camera_profiles/`) | data | M |
 | Wider-PSF fine-tuning of the network (decided not warranted; revisit only if a camera shows the rescale failing) | train | L |
 
@@ -73,7 +78,7 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   Measured 2026-12-04 on eight nebula stacks (Eagle, Horsehead, NGC 2244, Flaming Star, Rosette, Lagoon,
   Orion, Omega; `tools/bench_phase4.py`, each with its own settings and with `dbe_halpha_mask` on): a
   sky floor that leaves out the H-alpha excess mask, and a final neutralise that uses the same mask and
-  DBE's diffuse threshold (commit 12608dd, not merged), did not help: Lagoon, Eagle, Rosette and Orion
+  DBE's diffuse threshold (commit 12608dd, tag `archive/cursor-preview-hdr-and-halpha-sky`, not merged), did not help: Lagoon, Eagle, Rosette and Orion
   look the same or a little dimmer, Horsehead lost much of IC 434's red, and sky flatness / blotch got
   worse on Rosette (+16% / +38%) and NGC 2244. Only the mask path was measured; the survey reference
   path (`dbe_halpha_reference`) was not.
@@ -94,12 +99,10 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   measure of that quality found yet ([survey-fusion-runbook](survey-fusion-runbook.md), 2026-12-04).
   Blocked on that measure, then an opt-in / disclosure decision. **train**, L.
 - OIII-aware luminance for FILTER = 'Nebula' sessions (the filter passes OIII only): G + 0.3 B instead of
-  0.299/0.587/0.114, +5-8% SNR at 4-8 px on Lagoon; confirm on Eagle / Ring first
-  ([research-2026-12](research-2026-12.md)). **code**, S.
-- Calibrated per-pixel uncertainty for the learned steps (conformal intervals, Angelopoulos et al., ICML
-  2022): calibrate on the survey-fusion held-out crops (SDSS/Legacy truth) and ship a "where to trust it"
-  map with `--deconvolve nn` and the fusion. First of the 2026-12 candidates; started after fusion v2.
-  **code**, M.
+  0.299/0.587/0.114, +5-8% SNR at 4-8 px on Lagoon. Checked 2026-12-10: Eagle repeats it (+8% / +4%
+  at 4 / 8 px); Ring 2025 is not OIII-only (R/G 0.138) and gains nothing, a sky R/G < 0.06 gate leaves
+  it alone. Not started: the weights live in ~20 modules plus the denoisers' YCbCr and the native
+  kernel ([research-2026-12](research-2026-12.md) section 7). **code**, M.
 - ~~Spatially varying deconvolution (MultiWienerNet, Yanny et al., Optica 2022)~~: not worth building. The
   width-conditioned deconvolver (2026-12-05) gave the network the measured local star width and did not
   flatten the left-right gradient any more than its control; MultiWienerNet would get the same
@@ -126,7 +129,9 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   **data**, M.
 - Transient detection against a catalogue (Gaia / Minor Planet Center) to cut false positives before the
   CNN triage. **code**, M.
-- Astrometric report for asteroid / comet sessions (MPC 80-column). **code**, M.
+- Astrometric report for asteroid / comet sessions: `--field-check` writes a draft MPC ADES (PSV) file of
+  every mover track, with observer, telescope and observatory code as placeholders. Open: per-position
+  astrometric uncertainties and a comet (`--comet-mode`) report. **code**, M.
 
 ## 7. Project and community
 
@@ -144,7 +149,12 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 
 ## Done (do not propose again)
 
-- Release 2.20 and later (VERSION is 2.23.0); the changelog entry is kept per release.
+- Release 2.20 and later (VERSION is 2.29.0); the changelog entry is kept per release.
+- Calibrated per-pixel uncertainty of the learned deconvolution (`--nn-uncertainty`, PR #350, conformal
+  intervals calibrated on SDSS / Legacy Surveys truth).
+- Narrowband SHO/HOO end to end, the SHO green cast and the dim frame-filling Ha (2026-12-05/06).
+- `--elastic-registration` judges the residual gate after the displacement field (2026-12-10).
+- Stretch editor temperature slider (2026-12-09, PR #380).
 - Desktop app: copy diagnostics (Help > Report a problem), drag-and-drop a folder, recent folders, a camera
   note for unprofiled cameras, per-frame rejection reasons in the frame graph (`--frame-report`),
   before/after of one Phase 4 step, the learned-sharpening strength field (`--nn-deconv-blend`), a one-click
