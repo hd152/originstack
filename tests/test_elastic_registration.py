@@ -18,6 +18,7 @@ from src.models import Config
 from src.registration import (
     apply_transform,
     calc_common_crop,
+    elastic_residual,
     fit_displacement_field,
     sample_displacement_field,
 )
@@ -73,6 +74,51 @@ class TestFitDisplacementField(unittest.TestCase):
         mag = np.hypot(field[..., 0], field[..., 1])
         self.assertLessEqual(float(mag.max()),
                              Config.LOCAL_WARP_MAX_DISPLACEMENT_PX + 1e-6)
+
+
+class TestElasticResidual(unittest.TestCase):
+    """elastic_residual: the residual-gate score of a frame after its displacement field,
+    on stars the field was not fit to."""
+
+    H = W = 1024
+
+    def _pairs(self, n=80, seed=0):
+        rng = np.random.default_rng(seed)
+        ref = np.column_stack([rng.uniform(30, self.W - 30, n), rng.uniform(30, self.H - 30, n)])
+        return ref, rng
+
+    @staticmethod
+    def _rms(ref, frame):
+        return float(np.sqrt(np.mean(np.sum((ref - frame) ** 2, axis=1))))
+
+    def test_a_smooth_distortion_is_corrected(self):
+        ref, rng = self._pairs()
+        # a field-varying offset, up to ~2.5 px at the bottom: fails a 1.5 px rigid gate
+        dy = 2.5 * (ref[:, 1] / self.H) ** 2
+        dx = 1.2 * (ref[:, 0] / self.W - 0.5)
+        frame = ref - np.column_stack([dx, dy]) + rng.normal(0, 0.15, ref.shape)
+        self.assertGreater(self._rms(ref, frame), 1.0)
+        el = elastic_residual(ref, frame, self.H, self.W)
+        self.assertIsNotNone(el)
+        self.assertLess(el, 0.4)
+
+    def test_pure_centroid_noise_is_not_flattered(self):
+        ref, rng = self._pairs(seed=1)
+        frame = ref + rng.normal(0, 1.2, ref.shape)      # no smooth structure to fit
+        el = elastic_residual(ref, frame, self.H, self.W)
+        self.assertIsNotNone(el)
+        self.assertGreater(el, 0.9 * self._rms(ref, frame))
+
+    def test_a_misregistered_frame_still_fails(self):
+        ref, rng = self._pairs(seed=2)
+        frame = ref.copy()
+        frame[:, 0] -= 20.0                               # beyond the field's clamp
+        el = elastic_residual(ref, frame, self.H, self.W)
+        self.assertGreater(el, 20.0 - Config.LOCAL_WARP_MAX_DISPLACEMENT_PX - 0.5)
+
+    def test_too_few_stars_gives_none(self):
+        ref, _ = self._pairs(n=Config.LOCAL_WARP_MIN_STARS)
+        self.assertIsNone(elastic_residual(ref, ref + 1.0, self.H, self.W))
 
 
 class TestApplyTransformLocalField(unittest.TestCase):

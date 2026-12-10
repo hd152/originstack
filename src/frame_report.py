@@ -93,6 +93,10 @@ def build_frame_report(lights, rejected_reasons: Dict[str, str], final,
         ell = _num(m.get('ellipticity'))
         if max_ellipticity and ell is not None and ell > max_ellipticity:
             notes.append(f"ellipticity {ell:.2f} > {max_ellipticity:g}")
+        el = _num(m.get('reg_residual_elastic_px'))
+        if el is not None:
+            notes.append(f"registration residual {el:.2f} px after the elastic displacement field "
+                         f"(held-out stars)")
         sh = f.shift or (0.0, 0.0)
         rows.append({
             'filename': os.path.basename(f.path), 'verdict': verdict, 'stage': stage,

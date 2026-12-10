@@ -6,7 +6,17 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- **A temperature slider in the stretch editor.** Makes the finished picture warmer or cooler
+  than the calibrated colour (-100 to +100 mireds). The sky stays neutral and the linear stack is
+  not changed; saved stretches and undo include it.
+
 ### Changed
+- **`--elastic-registration` keeps frames its displacement field aligns.** The registration
+  residual gate judged frames by their rigid alignment, before the elastic field that corrects
+  them. A frame that fails is now scored again after its field, on stars the field was not fit
+  to, and kept if it passes. On a 15-frame ZWO session the two frames dropped at the end of the
+  night are kept: stars 1% wider, sky noise 5% lower. The frame report notes the residual.
 - **Desktop runs happen in a process of their own.** A crash or an out-of-memory kill in a run is
   now reported as an error and the window stays open (before, it took the window with it). Switching
   the Phase 4 steps afterwards works as before. `ORIGINSTACK_RUN_IN_PROCESS=1` brings back the old

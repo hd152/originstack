@@ -1515,6 +1515,33 @@ def fit_displacement_field(ref_xy: np.ndarray, frame_xy: np.ndarray,
     return field
 
 
+def elastic_residual(ref_xy: np.ndarray, frame_xy: np.ndarray, H: int, W: int,
+                     folds: int = 4) -> Optional[float]:
+    """RMS star residual (px) a frame would have after its elastic displacement field,
+    scored on stars the field was not fit to: the matched pairs are split into ``folds``
+    interleaved groups, the field is fit on the others and sampled at each group's
+    reference positions. In-sample the field would partly fit the centroid noise and
+    flatter the frame. None when a fit would have too few stars (the frame then keeps its
+    rigid residual). Same coordinates and pairs as ``fit_displacement_field``."""
+    n = len(ref_xy)
+    if n < folds or n - (n + folds - 1) // folds < Config.LOCAL_WARP_MIN_STARS:
+        return None
+    ref_xy = np.asarray(ref_xy, np.float64)
+    frame_xy = np.asarray(frame_xy, np.float64)
+    group = np.arange(n) % folds
+    sq = np.empty(n, np.float64)
+    for g in range(folds):
+        test = group == g
+        field = fit_displacement_field(ref_xy[~test], frame_xy[~test], H, W)
+        if field is None:
+            return None
+        fy, fx = sample_displacement_field(field, H, W, ref_xy[test, 1], ref_xy[test, 0])
+        ry = ref_xy[test, 1] - frame_xy[test, 1] - fy
+        rx = ref_xy[test, 0] - frame_xy[test, 0] - fx
+        sq[test] = ry * ry + rx * rx
+    return float(np.sqrt(np.mean(sq)))
+
+
 def sample_displacement_field(field: np.ndarray, H: int, W: int,
                               y: np.ndarray, x: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """Bilinearly sample a coarse (Gc, Gc, 2) displacement field at full-res
@@ -2029,6 +2056,30 @@ def run_registration_phase(
                 f"this session (median residual {_med:.2f}px), so it is not "
                 f"discriminating; judging against the session's own spread: "
                 f"threshold {_thr:.2f}px -> {len(final) - n_res_failed}/{len(final)} pass")
+        # With --elastic-registration the frame is warped by its displacement field too, so
+        # judge a failing frame by what is left after that field (scored on held-out stars).
+        # Residuals that grow smoothly across the field through a night (a ZWO M8/M20 session:
+        # 1.1 -> 1.7 px against a 1.5 px floor, stars widest at the bottom of the frame) are what
+        # the field corrects; a frame misregistered beyond the field's clamp still fails.
+        _gate_px = _rel[0] if _rel is not None else max_residual_px
+        if elastic_on and correspondences is not None and n_res_failed:
+            _rescued = []
+            for j, ok in enumerate(res_passed):
+                if ok or correspondences[j] is None:
+                    continue
+                _el = elastic_residual(correspondences[j][0], correspondences[j][1], H, W)
+                if _el is None:
+                    continue
+                if final[j].metrics is not None:
+                    final[j].metrics['reg_residual_elastic_px'] = round(_el, 3)
+                if _el <= _gate_px:
+                    res_passed[j] = True
+                    _rescued.append(f"{residuals[j]:.2f} -> {_el:.2f}")
+            if _rescued:
+                n_res_failed -= len(_rescued)
+                safe_print(f"  Residual check: {len(_rescued)} frame(s) within {_gate_px:.2f}px after "
+                           f"their elastic displacement field (held-out stars; "
+                           f"{', '.join(_rescued)} px) -- kept")
         for j, (f, passed, rms) in enumerate(zip(final, res_passed, residuals)):
             if f.metrics is not None:
                 f.metrics['reg_residual_px'] = round(rms, 3)
@@ -2042,8 +2093,7 @@ def run_registration_phase(
             for f, k, rms in zip(final, keep_mask, residuals):   # for --frame-report
                 if not k and f.metrics is not None:
                     f.metrics['phase2_drop'] = (
-                        f"registration residual {rms:.2f} px RMS > "
-                        f"{(_rel[0] if _rel is not None else max_residual_px):.2f} px")
+                        f"registration residual {rms:.2f} px RMS > {_gate_px:.2f} px")
             final = [f for f, k in zip(final, keep_mask) if k]
             final_indices = [i for i, k in zip(final_indices, keep_mask) if k]
             shifts = [s for s, k in zip(shifts, keep_mask) if k]
