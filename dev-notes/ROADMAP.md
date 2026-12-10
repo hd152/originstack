@@ -149,7 +149,7 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 
 ## Done (do not propose again)
 
-- Release 2.20 and later (VERSION is 2.29.0); the changelog entry is kept per release.
+- Release 2.20 and later (VERSION is 2.30.0); the changelog entry is kept per release.
 - Calibrated per-pixel uncertainty of the learned deconvolution (`--nn-uncertainty`, PR #350, conformal
   intervals calibrated on SDSS / Legacy Surveys truth).
 - Narrowband SHO/HOO end to end, the SHO green cast and the dim frame-filling Ha (2026-12-05/06).
