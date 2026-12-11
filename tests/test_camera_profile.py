@@ -136,7 +136,8 @@ def test_dwarf_profile_modes_and_settings():
     assert cp.profile_for(cam, (540, 960)) is None          # binned: another gain
     prof = cp.profile_for(cam, (1080, 1920))
     assert cp.table_gain(prof, 0) == pytest.approx(9.6)
-    assert cp.table_gain(prof, 60) is None                  # not measured: no guess
+    assert cp.table_gain(prof, 60) == pytest.approx(1.15)   # dawn series, astro mode
+    assert cp.table_gain(prof, 30) is None                  # not measured: no guess
     assert cp.table_pedestal(prof, 0) == pytest.approx(200.0)
     assert cp.table_min_signal(prof) == pytest.approx(150.0)
     assert cp.table_min_signal(cp.load_profile('Origin178')) == pytest.approx(1500.0)
@@ -164,7 +165,11 @@ def test_resolve_dwarf_camera_names_the_gain_setting(monkeypatch, capsys):
     info = cp.resolve_camera([_F(_dwarf_hdr())], args)
     assert info['profiled'] and info['gain'] is None
     assert 'another read-out mode' in capsys.readouterr().out
-    cp.resolve_camera([_F(_dwarf_hdr(GAIN=60))], args)
+    # GAIN 60 was measured in astro mode itself: used without a check
+    info = cp.resolve_camera([_F(_dwarf_hdr(GAIN=60))], args)
+    assert info['gain'] == pytest.approx(1.15)
+    assert 'gain 1.1500 e-/ADU (profile)' in capsys.readouterr().out
+    cp.resolve_camera([_F(_dwarf_hdr(GAIN=30))], args)
     assert args._camera['gain'] is None
     assert 'no profiled gain at this gain' in capsys.readouterr().out
     # verify_gain hands the profile's threshold to the measurement

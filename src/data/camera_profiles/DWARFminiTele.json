@@ -21,20 +21,23 @@
   "bayer": "RGGB",
   "min_signal_adu": 150,
   "measured": {
-    "tool": "variance-vs-signal fit of consecutive raw pairs (camera_profile.raw_pair_gain's binning and clipped variance), all 13 folders together",
+    "tool": "GAIN 0: variance-vs-signal fit of consecutive raw pairs (camera_profile.raw_pair_gain's binning and clipped variance), all 13 folders together. GAIN 60: star-masked sky of consecutive pairs, smooth background removed from each difference",
     "units": 1,
     "sessions": {
-      "0": 1
+      "0": 1,
+      "60": 1
     },
     "firmware": [
-      "DWARF 1.1.4.19"
+      "DWARF 1.1.4.19",
+      "DWARF 1.1.4.7"
     ],
     "sensor_temp_c": [
       22,
       26
     ],
-    "data": "evening twilight 2026-10-26, blank sky, 725 x 0.25 s RAW frames at GAIN 0 in 1280x720 (planetary RAW mode), sky 3200 down to ~15 ADU above the pedestal; contributed by an AAVSO observer",
-    "method": "slope of var(F1-F2)/2 against signal over 13 folders gives 1/gain without a pedestal: R 9.51, G 9.70, B 9.58 e-/ADU (one gain shipped, channels within 2%). The observer's own photon transfer (MAD on 25x25 tiles, below 1500 ADU) gave R 9.8, G 10.05, B 9.7. Noise floor = fitted intercept + pedestal/gain (read noise ~1.0-1.2 ADU rms). No bias frames: the pedestal is 200 +- ~10 ADU (the darkest frames' lower tail and the intercept agree with 200-210), hence min_signal_adu 150. Astro-mode lights are 1920x1080 (a PixInsight master of a DWARF mini session); its gain is used only after a run's own check agrees (unverified_shapes); its pedestal (199-200) and 12-bit range were confirmed on an NGC 869 session's bias, 2026-09-03"
+    "data": "GAIN 0: evening twilight 2026-10-26, blank sky, 725 x 0.25 s RAW frames in 1280x720 (planetary RAW mode), sky 3200 down to ~15 ADU above the pedestal. GAIN 60: dawn 2026-10-07, 101 Astro-mode 1920x1080 lights (5 and 10 s, Astro filter, 22 C) on five bright-star fields, sky 20-1550 ADU above the pedestal",
+    "method": "slope of var(F1-F2)/2 against signal over 13 folders gives 1/gain without a pedestal: R 9.51, G 9.70, B 9.58 e-/ADU (one gain shipped, channels within 2%). The dataset's own photon transfer (MAD on 25x25 tiles, below 1500 ADU) gave R 9.8, G 10.05, B 9.7. Noise floor = fitted intercept + pedestal/gain (read noise ~1.0-1.2 ADU rms). No bias frames: the pedestal is 200 +- ~10 ADU (the darkest frames' lower tail and the intercept agree with 200-210), hence min_signal_adu 150. Astro-mode lights are 1920x1080 (a PixInsight master of a DWARF mini session); its gain is used only after a run's own check agrees (unverified_shapes); its pedestal (199-200) and 12-bit range were confirmed on an NGC 869 session's bias, 2026-09-03. GAIN 60: sky variance of 96 star-masked consecutive pairs; the two brighter pointings (sky 290-1550 ADU above the pedestal, where the read floor is < 2% of the variance) give R 1.13, G 1.15, B 1.15 e-/ADU (read floor from the dataset's own fit); the dataset's photon transfer gave R 1.147, G 1.18, B 1.187 and read noise 2.5 / 2.5 / 3.06 ADU; an NGC 869 session (2026-09-03, sky 36-64 ADU above the pedestal) gave 1.24-1.29 +- 15%; and 0.3 dB per GAIN step from GAIN 0 predicts 1.21. Shipped 1.15. Measured in Astro mode itself (measured_shapes), so it is used without the run's own check",
+    "source": "GitHub tepliyk/dwarf-mini-aavso (CC BY 4.0): GAIN 0 from its evening-twilight RAW series, GAIN 60 from its release v2026.10.26 dawn series (DWARFmini_dawn_2026-10-07_gain60_raw)"
   },
   "iso": {
     "0": {
@@ -45,6 +48,21 @@
         1.2
       ],
       "pedestal_adu": 200
+    },
+    "60": {
+      "gain_e_per_adu": 1.15,
+      "noise_floor_var_adu2": [
+        6.5,
+        6.3,
+        9.4
+      ],
+      "pedestal_adu": 200,
+      "measured_shapes": [
+        [
+          1080,
+          1920
+        ]
+      ]
     }
   }
 }

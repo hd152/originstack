@@ -683,7 +683,7 @@ NGC869_2026-09-03/
     └── flat/   flat_gain_2_bin_1_ir_1.fits ...
 ```
 
-The DWARF calibration headers are nearly empty, so exposure, gain, temperature, filter position and the number of frames each master averages are read from the file names. See [Other cameras](https://originstack.site/other-cameras.html#dwarf).
+The scope's own library layout, `CALI_FRAME/{Bias,Dark,Flat}/cam_0` (with `cam_1` for the wide camera, left out) and `DWARF_DARK/`, is found the same way. The DWARF calibration headers are nearly empty, so exposure, gain, temperature, filter position and the number of frames each master averages are read from the file names. See [Other cameras](https://originstack.site/other-cameras.html#dwarf).
 
 **`info.json` support:** If a subfolder contains an `info.json` from the Celestron Origin app, OriginStack reads the target name, Bayer pattern, GPS position and WCS (RA/Dec/FOV/orientation) from it automatically. If the sessions report different Bayer patterns (e.g. mixing cameras), a warning is printed before stacking; per-frame FITS headers always take priority over `info.json` defaults.
 
