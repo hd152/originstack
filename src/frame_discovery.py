@@ -128,10 +128,9 @@ def _merge_json_sidecar(fits_path: str, hdr: dict) -> None:
 _DWARF_CAL_NAME = re.compile(
     r'^(bias|dark|flat)_(?:exp_(\d+(?:\.\d+)?)_)?gain_(\d+)_bin_(\d+)(?:_(-?\d+)C)?'
     r'(?:_ir_(\d+))?(?:_stack_(\d+))?\.fits?$', re.IGNORECASE)
-# The DWARF filter positions, in the scope's own order (VIS, Astro, Duo-Band). Inferred,
-# not documented: on the NGC 869 library (2026-09-03) the ir_2 flat is the narrowband
-# one (B/R 1.31, G/R 1.78 above the pedestal; ir_1: 0.91, 1.63), and FILTER values of
-# lights are 'Astro' / 'Duo-Band'. A position not listed keeps FILTER unset.
+# The DWARF filter positions: DWARFLAB's help documents (https://help.dwarflab.com/en/docs/help-doc)
+# name the flat files' 'ir_1' Astro and 'ir_2' Duo-Band, and 0 the standard (VIS) filter. A
+# position not listed keeps FILTER unset.
 _DWARF_IR_FILTER = {0: 'VIS', 1: 'Astro', 2: 'Duo-Band'}
 
 
@@ -170,7 +169,25 @@ def _backfill_temperature(hdr) -> None:
 CALIBRATION_DIR_NAMES = frozenset({'calibration', 'calibrations', 'calib', 'cali_frame',
                                    'cali_frames', 'calibration_frames'})
 _CAL_TYPE_DIRS = {'bias': 'bias', 'biases': 'bias', 'offset': 'bias', 'offsets': 'bias',
-                  'dark': 'dark', 'darks': 'dark', 'flat': 'flat', 'flats': 'flat'}
+                  'dark': 'dark', 'darks': 'dark', 'flat': 'flat', 'flats': 'flat',
+                  'dwarf_dark': 'dark'}
+# A DWARF scope's own library splits each type folder by camera: CALI_FRAME/Dark/cam_0 is
+# the telephoto camera, cam_1 the wide-angle one (DWARFLAB help documents). Only the
+# telephoto camera is profiled, so a type folder with these subfolders gives cam_0 only.
+_DWARF_TELE_DIR = 'cam_0'
+_DWARF_CAM_DIRS = frozenset({'cam_0', 'cam_1'})
+
+
+def _camera_subfolders(path: str) -> List[str]:
+    """The folders of a type folder to read: itself, plus ``cam_0`` when it holds the
+    DWARF camera split (``cam_1``, the wide-angle camera, is left out)."""
+    try:
+        subs = {s.lower(): s for s in os.listdir(path) if os.path.isdir(os.path.join(path, s))}
+    except OSError:
+        return [path]
+    if _DWARF_TELE_DIR in subs:
+        return [path, os.path.join(path, subs[_DWARF_TELE_DIR])]
+    return [path]
 
 
 def discover_calibration_tree(directory: str) -> Dict[str, List[FrameInfo]]:
@@ -190,12 +207,15 @@ def discover_calibration_tree(directory: str) -> Dict[str, List[FrameInfo]]:
             out[kind].extend(FrameInfo(path=f.path, type=kind, header=f.header)
                              for f in found.get('light', []))
 
-    _take(directory, _CAL_TYPE_DIRS.get(os.path.basename(os.path.normpath(directory)).lower()))
+    own = _CAL_TYPE_DIRS.get(os.path.basename(os.path.normpath(directory)).lower())
+    for path in (_camera_subfolders(directory) if own else [directory]):
+        _take(path, own)
     for sub in sorted(os.listdir(directory)):
         kind = _CAL_TYPE_DIRS.get(sub.lower())
         path = os.path.join(directory, sub)
         if kind is not None and os.path.isdir(path):
-            _take(path, kind)
+            for p in _camera_subfolders(path):
+                _take(p, kind)
     return out
 
 
@@ -211,6 +231,9 @@ def is_calibration_dir(directory: str, discover=None) -> bool:
         except OSError:
             return False
         looks = bool(subs) and all(s.lower() in _CAL_TYPE_DIRS for s in subs)
+        if not looks and name in _CAL_TYPE_DIRS:
+            # a type folder split by camera (CALI_FRAME/Dark with cam_0/ and cam_1/)
+            looks = bool(subs) and all(s.lower() in _DWARF_CAM_DIRS for s in subs)
     return looks and not (discover or discover_frames)(directory)['light']
 
 

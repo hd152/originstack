@@ -419,3 +419,46 @@ def test_a_library_fills_only_what_a_session_lacks(tmp_path, capsys):
     frames = {'light': [], 'dark': [], 'flat': [own_flat], 'bias': []}
     cli._add_calibration(frames, argparse.Namespace(cal_dir=str(tmp_path / 'cal'), _auto_cal_dirs=[]))
     assert sorted(os.path.basename(f.path) for f in frames['flat']) == ['Flat_cal.fits', 'Flat_own.fits']
+
+
+# ── The scope's own layout: CALI_FRAME/<Type>/cam_0 (tele) and cam_1 (wide) ─
+
+def _scope_layout(root):
+    cal = root / 'CALI_FRAME'
+    for cam, temp in (('cam_0', 31), ('cam_1', 40)):
+        _write(cal / 'Bias' / cam / 'bias_gain_2_bin_1.fits', BAYERPAT='RGGB')
+        _write(cal / 'Dark' / cam / f'dark_exp_30.000000_gain_60_bin_1_{temp}C_stack_20.fits',
+               BAYERPAT='RGGB')
+        _write(cal / 'Flat' / cam / 'flat_gain_2_bin_1_ir_1.fits', BAYERPAT='RGGB')
+    _write(root / 'DWARF_DARK' / 'dark_exp_30.000000_gain_60_bin_1_29C_stack_1.fits',
+           BAYERPAT='RGGB')
+    for i in range(3):
+        _write(root / 'DWARF_RAW_TELE_NGC 869_EXP_30_GAIN_60_2026-09-03-01-39-00'
+               / f'NGC 869_30s60_Astro_{i}.fits', **_dwarf())
+    return cal
+
+
+def test_scope_library_takes_the_tele_camera_only(tmp_path):
+    cal = _scope_layout(tmp_path)
+    got = fd.discover_calibration_tree(str(cal))
+    assert (len(got['dark']), len(got['flat']), len(got['bias'])) == (1, 1, 1)
+    assert all(os.sep + 'cam_0' + os.sep in f.path for t in got for f in got[t])
+    assert got['dark'][0].header['CCD-TEMP'] == 31.0
+    assert got['flat'][0].header['FILTER'] == 'Astro'
+    # pointed at one type folder, or straight at cam_0, the same
+    assert len(fd.discover_calibration_tree(str(cal / 'Dark'))['dark']) == 1
+    assert len(fd.discover_calibration_tree(str(cal / 'Dark' / 'cam_0'))['dark']) == 1
+    assert fd.is_calibration_dir(str(cal)) and fd.is_calibration_dir(str(cal / 'Dark'))
+
+
+def test_scope_folder_is_one_session_with_both_libraries(tmp_path):
+    cal = _scope_layout(tmp_path)
+    args = argparse.Namespace(cal_dir=None)
+    subdirs = [str(p) for p in tmp_path.iterdir()]
+    sessions = _split_off_calibration_dirs(subdirs, args, root_has_lights=False)
+    assert [os.path.basename(s) for s in sessions] == [
+        'DWARF_RAW_TELE_NGC 869_EXP_30_GAIN_60_2026-09-03-01-39-00']
+    assert sorted(args._auto_cal_dirs) == sorted([str(cal), str(tmp_path / 'DWARF_DARK')])
+    extra = _load_calibration_dir(args)
+    assert (len(extra['dark']), len(extra['flat']), len(extra['bias'])) == (2, 1, 1)
+    assert not any('cam_1' in f.path for t in extra for f in extra[t])

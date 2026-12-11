@@ -373,10 +373,12 @@ def resolve_camera(lights, args, verify: bool = False) -> Optional[dict]:
             'setting': cam.setting}
     g_tab = table_gain(prof, cam.iso)
     msg = f"  Camera: {cam.label}, {cam.setting} {cam.iso}"
-    # a read-out mode the gain was not measured in (DWARF mini astro mode; the table
-    # comes from planetary RAW frames): the gain counts only once this session agrees
+    # a read-out mode the gain was not measured in (DWARF mini astro mode; GAIN 0 comes
+    # from planetary RAW frames): the gain counts only once this session agrees, unless
+    # the setting's own entry was measured at this frame size (``measured_shapes``)
+    measured_here = {tuple(v) for v in (_iso_entry(prof, cam.iso) or {}).get('measured_shapes') or []}
     unverified = shape is not None and tuple(shape[:2]) in {
-        tuple(v) for v in prof.get('unverified_shapes') or []}
+        tuple(v) for v in prof.get('unverified_shapes') or []} - measured_here
     if g_tab is None:
         msg += f" -- no profiled gain at this {cam.setting}"
     elif unverified and not verify:

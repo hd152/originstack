@@ -73,13 +73,13 @@
     <p class="intro measure">The DWARF mini saves the raw frames of each session in a folder whose name starts with <code>DWARF_RAW_TELE</code>. Copy that folder and choose it in OriginStack. The scope's own stacked file in the same folder (<code>stacked-&hellip;.fits</code>) is recognised and left out.</p>
     <dl class="feat">
       <div><dt>The scope's calibration frames</dt>
-        <dd><p>To use the darks, flats and bias the scope keeps, put them in a folder named <code>calibration</code>, with <code>bias</code>, <code>dark</code> and <code>flat</code> folders inside, next to the session folder, and choose the folder that holds both. Their headers are almost empty, so exposure, gain, temperature and the number of frames each one averages are read from the file names. Darks are taken at the lights' gain and weighted by the frames they average; flats are matched to the lights' filter (Astro, Duo-Band or VIS), and flats of two filters are never averaged together. A session folder with calibration frames of its own keeps those.</p></dd></div>
+        <dd><p>To use the darks, flats and bias the scope keeps, put them in a folder named <code>calibration</code>, with <code>bias</code>, <code>dark</code> and <code>flat</code> folders inside, next to the session folder, and choose the folder that holds both. The scope's own <code>CALI_FRAME</code> folder (with <code>Bias</code>, <code>Dark</code> and <code>Flat</code> inside, each split into <code>cam_0</code> and <code>cam_1</code>) and its <code>DWARF_DARK</code> folder work as they are; only <code>cam_0</code>, the tele camera, is used. Their headers are almost empty, so exposure, gain, temperature and the number of frames each one averages are read from the file names. Darks are taken at the lights' gain and weighted by the frames they average; flats are matched to the lights' filter (Astro, Duo-Band or VIS), and flats of two filters are never averaged together. A session folder with calibration frames of its own keeps those.</p></dd></div>
       <div><dt>Camera gain</dt>
-        <dd><p>The tele camera's gain at GAIN 0 is measured and built in (9.6 electrons per count, from 725 twilight frames). At other gain settings it is measured from the session's own frames when their sky is bright enough (on short, dark-sky frames it may not be). The DWARF's <code>GAIN</code> header is the scope's setting, not electrons per count, and is never used as one.</p></dd></div>
+        <dd><p>The tele camera's gain is measured and built in at GAIN 0 (9.6 electrons per count, from 725 twilight frames) and GAIN 60 (1.15, from 101 dawn frames), both from the public <a href="https://github.com/tepliyk/dwarf-mini-aavso">tepliyk/dwarf-mini-aavso</a> dataset. At other gain settings it is measured from the session's own frames when their sky is bright enough (on short, dark-sky frames it may not be). The DWARF's <code>GAIN</code> header is the scope's setting, not electrons per count, and is never used as one.</p></dd></div>
       <div><dt>Sky position and colour</dt>
         <dd><p>The frames record where the scope pointed, the focal length and the pixel size, so the first frame is plate-solved against Gaia and the colours are set from Gaia stars.</p></dd></div>
       <div><dt>Tested on</dt>
-        <dd><p>NGC 869 (45 frames of 30 s at GAIN 60, equatorial mode, with the scope's calibration library), and a twilight series for the gain. Less tested than the Seestar; see <a href="#limits">Limits</a>.</p></dd></div>
+        <dd><p>NGC 869 (45 frames of 30 s at GAIN 60, equatorial mode, with the scope's calibration library), and twilight and dawn series for the gain. Less tested than the Seestar; see <a href="#limits">Limits</a>.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -155,7 +155,7 @@
       <div><dt>The session file<code>info.json</code></dt>
         <dd><p>The Origin writes the target, the site location and a first sky solution into each session folder. Other cameras get these from the headers above instead, so a capture program that writes a good header gives the same results.</p></dd></div>
       <div><dt>The camera profile</dt>
-        <dd><p>The Origin's camera gain is measured and built in, and so is the DWARF mini tele camera's at GAIN 0. For other cameras, photometry measures the gain from pairs of bias and flat frames when the folder has them, and otherwise falls back to the header's <code>GAIN</code>/<code>EGAIN</code> (never a DWARF's <code>GAIN</code>, which is a setting).</p></dd></div>
+        <dd><p>The Origin's camera gain is measured and built in, and so is the DWARF mini tele camera's at GAIN 0 and 60. For other cameras, photometry measures the gain from pairs of bias and flat frames when the folder has them, and otherwise falls back to the header's <code>GAIN</code>/<code>EGAIN</code> (never a DWARF's <code>GAIN</code>, which is a setting).</p></dd></div>
       <div><dt>Tuned defaults</dt>
         <dd><p>The automatic settings were tuned on Origin data: 10 to 30 second subs at about 1.5 arcseconds per pixel. They adapt to the frames, but very different data, such as long DSLR exposures at a wide field, may be better served by choosing the target type yourself.</p></dd></div>
     </dl>
@@ -171,7 +171,7 @@
       <div><h3>Planetary imaging</h3>
         <p>SER files are stacked with the deep-sky pipeline and the <code>planetary</code> preset: whole-frame alignment and quality selection, no multi-point alignment. For the Moon and planets at high magnification, a dedicated lucky-imaging stacker will do better.</p></div>
       <div><h3>Less testing</h3>
-        <p>Nearly all of the measurements on this site are on Origin data. Other cameras are expected to work, but have had far less use. On the DWARF mini: only the tele camera has a gain profile, the filter of each DWARF flat (<code>ir_1</code>, <code>ir_2</code>) is inferred from its colour rather than documented, and the frame times are the end of each exposure in the phone's local time, so anything that needs exact UTC times (AAVSO reports, asteroid positions) is off by the time zone. If something goes wrong, <a href="https://github.com/hd152/originstack/issues">open an issue</a> with the log and, if you can, a few sample frames.</p></div>
+        <p>Nearly all of the measurements on this site are on Origin data. Other cameras are expected to work, but have had far less use. On the DWARF mini: only the tele camera has a gain profile (in the scope's <code>CALI_FRAME</code> library only the tele camera's <code>cam_0</code> folders are read), and the frame times are the end of each exposure in the phone's local time, so anything that needs exact UTC times (AAVSO reports, asteroid positions) is off by the time zone. If something goes wrong, <a href="https://github.com/hd152/originstack/issues">open an issue</a> with the log and, if you can, a few sample frames.</p></div>
     </div>
   </div>
 </section>
