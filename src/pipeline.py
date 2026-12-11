@@ -644,14 +644,20 @@ def _raw_gain_for_noise_model(args, lights, masters):
     bias = masters.get('bias') if masters else None
     if bias is not None:
         ped = float(np.median(np.asarray(bias)[::8, ::8]))
-    elif cam:
-        ped = cp.table_pedestal(cp.load_profile(cam['model']), cam.get('iso'))
+    # a profile that matched this session (resolve_camera: model and frame size), or a
+    # crop of its sensor (unbinned, same pedestal); a binned mode may have another
+    # pedestal and gain. The table gain is used only through cam['gain'] (matched).
+    prof = (cp.load_profile(cam['model'])
+            if cam and (cam.get('profiled') or cam.get('crop_mode')) else None)
+    if ped is None and prof is not None:
+        ped = cp.table_pedestal(prof, cam.get('iso'))
     if ped is None:
         return None, None, None
     if cam and cam.get('gain'):
         return float(cam['gain']), f"camera profile {cam['label']}", ped
     pattern = getattr(args, '_session_bayer', None) or 'RGGB'
-    g = cp.measure_raw_gain([f.path for f in lights], pattern, ped)
+    g = cp.measure_raw_gain([f.path for f in lights], pattern, ped,
+                            min_signal=cp.table_min_signal(prof))
     if g is None or not np.isfinite(g).any():
         return None, None, None
     return float(np.nanmedian(g)), "measured on this session's raw lights", ped

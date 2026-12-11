@@ -109,6 +109,72 @@ def test_other_origin_platform_cameras_are_named(capsys):
     assert 'Origin platform supports' in out and 'no measured profile yet' in out
 
 
+def _dwarf_hdr(**kw):
+    """A DWARF mini tele RAW FITS header as the scope writes it (firmware 1.1.4.19)."""
+    h = {'ORIGIN': 'DWARFLAB', 'TELESCOP': 'DWARF mini', 'INSTRUME': 'DWARF mini',
+         'CAMERA': 'TELE    ', 'GAIN': 0, 'FIRMWARE': '1.1.4.19', 'BAYERPAT': 'RGGB',
+         'NAXIS1': 1920, 'NAXIS2': 1080}
+    h.update(kw)
+    return h
+
+
+def test_identify_dwarf_mini():
+    cam = cp.identify(_dwarf_hdr())
+    assert cam.model == 'DWARFminiTele' and cam.unit is None
+    assert cam.iso == 0 and cam.setting == 'gain' and cam.firmware == 'DWARF 1.1.4.19'
+    # the wide lens is another sensor: named, not given the tele's profile
+    wide = cp.identify(_dwarf_hdr(CAMERA='WIDE'))
+    assert wide.model == 'DWARFminiWide' and cp.profile_for(wide) is None
+    # an Origin header keeps its ISO
+    assert cp.identify(_hdr()).setting == 'ISO'
+
+
+def test_dwarf_profile_modes_and_settings():
+    cam = cp.identify(_dwarf_hdr())
+    for shape in ((1080, 1920), (720, 1280)):            # astro mode, planetary RAW crop
+        assert cp.profile_for(cam, shape) is not None
+    assert cp.profile_for(cam, (540, 960)) is None          # binned: another gain
+    prof = cp.profile_for(cam, (1080, 1920))
+    assert cp.table_gain(prof, 0) == pytest.approx(9.6)
+    assert cp.table_gain(prof, 60) is None                  # not measured: no guess
+    assert cp.table_pedestal(prof, 0) == pytest.approx(200.0)
+    assert cp.table_min_signal(prof) == pytest.approx(150.0)
+    assert cp.table_min_signal(cp.load_profile('Origin178')) == pytest.approx(1500.0)
+    assert cp.table_min_signal(None) == pytest.approx(1500.0)
+
+
+def test_twelve_bit_sky_needs_the_profile_min_signal():
+    # a 12-bit night sky (~300 ADU over a 200 ADU pedestal, 1 ADU steps) never reaches
+    # the Origin's 1500 ADU threshold; the profile's 150 ADU measures it
+    a, b = _poisson_pair(9.6, sky_e=2900.0, pedestal=200.0, step=1.0, floor_sd=1.2, seed=5)
+    assert cp.raw_pair_gain(a, b, 'RGGB', 200.0) is None
+    prof = cp.load_profile('DWARFminiTele')
+    g = cp.raw_pair_gain(a, b, 'RGGB', 200.0, floor_var=cp.table_floor(prof, 0),
+                         min_signal=cp.table_min_signal(prof))
+    assert np.allclose(g, 9.6, rtol=0.05), g
+
+
+def test_resolve_dwarf_camera_names_the_gain_setting(monkeypatch, capsys):
+    args = argparse.Namespace()
+    # the planetary RAW mode the gain was measured in: used as is
+    info = cp.resolve_camera([_F(_dwarf_hdr(NAXIS1=1280, NAXIS2=720))], args)
+    assert info['profiled'] and info['gain'] == pytest.approx(9.6) and info['setting'] == 'gain'
+    assert 'DWARFminiTele, gain 0' in capsys.readouterr().out
+    # astro mode (1920x1080) was not measured: no gain until a session agrees
+    info = cp.resolve_camera([_F(_dwarf_hdr())], args)
+    assert info['profiled'] and info['gain'] is None
+    assert 'another read-out mode' in capsys.readouterr().out
+    cp.resolve_camera([_F(_dwarf_hdr(GAIN=60))], args)
+    assert args._camera['gain'] is None
+    assert 'no profiled gain at this gain' in capsys.readouterr().out
+    # verify_gain hands the profile's threshold to the measurement
+    seen = {}
+    monkeypatch.setattr(cp, 'measure_raw_gain',
+                        lambda *a, **k: seen.update(k) or np.array([9.5, 9.7, 9.6]))
+    info = cp.resolve_camera([_F(_dwarf_hdr()), _F(_dwarf_hdr())], args, verify=True)
+    assert info['gain'] == pytest.approx(9.6) and seen['min_signal'] == pytest.approx(150.0)
+
+
 def test_read_gain_order():
     hdr = _hdr()
     args = argparse.Namespace(photometry_gain=None, _ptc_gain_e_per_adu=0.5,

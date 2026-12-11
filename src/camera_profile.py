@@ -15,6 +15,11 @@ from a header that is wrong, are properties of that model or of that one unit:
 * **Bad pixels and vignetting** (unit) -- ``CameraLibrary``, learned from the
   unit's own sessions under ``camera_library_dir()``.
 
+Other makers: a DWARFLAB header names the instrument in ``INSTRUME`` ('DWARF mini')
+and the lens in ``CAMERA`` ('TELE'/'WIDE'), and its camera setting is ``GAIN``, not
+an ISO; the model is the two joined (``DWARFminiTele``) and ``GAIN`` takes the ISO's
+place (``CameraId.setting``).
+
 Everything here is a *prior*: a profile that does not match the data is reported
 and ignored, never forced. A header without a recognised camera changes nothing.
 """
@@ -39,8 +44,9 @@ _CAMERA_RE = re.compile(r'^\s*([A-Za-z][A-Za-z0-9_]*?)-([0-9a-fA-F]{8,})\s*$')
 class CameraId:
     model: str                    # 'Origin178'
     unit: Optional[str]           # '932f562381e97ce70', or None when only the model is known
-    iso: Optional[int]
+    iso: Optional[int]            # the camera setting the profile is keyed by (see ``setting``)
     firmware: Optional[str]       # 'Origin 1.4.6084'
+    setting: str = 'ISO'          # its name: 'ISO' (Origin) or 'gain' (DWARFLAB's GAIN setting)
 
     @property
     def label(self) -> str:
@@ -53,6 +59,33 @@ class CameraId:
 ORIGIN_PLATFORM_CAMERAS = ('Origin178', 'Origin678C', 'QHY183C', 'ASI183MC', 'ASI294MC')
 
 
+def _int_setting(v) -> Optional[int]:
+    try:
+        return int(round(float(v))) if v is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+# 'DWARF mini', 'DWARF3', 'DWARF II' -- not every telescope name that starts with
+# "Dwarf" ('Dwarfstar 80')
+_DWARF_NAME = re.compile(r'^DWARF(?:\s|\d|II\b|MINI\b|$)')
+
+
+def _is_dwarflab(header) -> bool:
+    """A DWARFLAB scope's header (``ORIGIN = 'DWARFLAB'``, or its instrument names)."""
+    if header is None or not hasattr(header, 'get'):
+        return False
+    if str(header.get('ORIGIN') or '').strip().upper() == 'DWARFLAB':
+        return True
+    return any(_DWARF_NAME.match(str(header.get(k) or '').strip().upper())
+               for k in ('INSTRUME', 'TELESCOP'))
+
+
+def setting_is_not_gain(header, camera: Optional[dict] = None) -> bool:
+    """True when the header's ``GAIN`` is the camera's setting, not e-/ADU (DWARFLAB)."""
+    return (camera or {}).get('setting') == 'gain' or _is_dwarflab(header)
+
+
 def identify(header) -> Optional[CameraId]:
     """The camera behind a light frame's header, or None for an unknown one."""
     if header is None:
@@ -63,13 +96,17 @@ def identify(header) -> Optional[CameraId]:
         return None
     if not cam:
         return None
+    if _is_dwarflab(header):
+        # CAMERA is only the lens ('TELE', 'WIDE'): the two of one scope are different
+        # sensors, so the model is instrument + lens. GAIN is the scope's setting.
+        inst = re.sub(r'[^A-Za-z0-9]', '', str(header.get('INSTRUME') or header.get('TELESCOP') or 'DWARF'))
+        lens = re.sub(r'[^A-Za-z0-9]', '', str(cam)).title()
+        fw = header.get('FIRMWARE')
+        return CameraId(model=inst + lens, unit=None, iso=_int_setting(header.get('GAIN')),
+                        firmware=f"DWARF {str(fw).strip()}" if fw else None, setting='gain')
     m = _CAMERA_RE.match(str(cam))
     model, unit = (m.group(1), m.group(2).lower()) if m else (str(cam).strip(), None)
-    iso = header.get('ISOSPEED')
-    try:
-        iso = int(round(float(iso))) if iso is not None else None
-    except (TypeError, ValueError):
-        iso = None
+    iso = _int_setting(header.get('ISOSPEED'))
     fw = header.get('CREATOR')
     return CameraId(model=model, unit=unit, iso=iso, firmware=str(fw).strip() if fw else None)
 
@@ -94,13 +131,16 @@ def load_profile(model: str) -> Optional[dict]:
 
 
 def profile_for(cam: Optional[CameraId], shape=None) -> Optional[dict]:
-    """The profile for ``cam`` when it exists and the frame geometry matches it."""
+    """The profile for ``cam`` when it exists and the frame geometry matches it
+    (``shape``, or any of ``shapes`` for a camera whose read-out modes crop the
+    sensor without changing its gain)."""
     if cam is None:
         return None
     prof = load_profile(cam.model)
     if prof is None:
         return None
-    if shape is not None and tuple(prof.get('shape', ())) and tuple(shape[:2]) != tuple(prof['shape']):
+    shapes = [tuple(v) for v in prof.get('shapes') or ([prof['shape']] if prof.get('shape') else [])]
+    if shape is not None and shapes and tuple(shape[:2]) not in shapes:
         return None
     return prof
 
@@ -197,7 +237,8 @@ def raw_pair_gain(a: np.ndarray, b: np.ndarray, pattern: str, pedestal: float,
 
 
 def measure_raw_gain(light_paths: Sequence[str], pattern: str, pedestal: float,
-                     n_pairs: int = 6, floor_var=None) -> Optional[np.ndarray]:
+                     n_pairs: int = 6, floor_var=None,
+                     min_signal: float = 1500.0) -> Optional[np.ndarray]:
     """Median per-channel gain over up to ``n_pairs`` consecutive light pairs spread
     through ``light_paths`` (time order). None when nothing could be measured."""
     from src.io_fits import load_frame
@@ -212,7 +253,7 @@ def measure_raw_gain(light_paths: Sequence[str], pattern: str, pedestal: float,
             b = load_frame(light_paths[i + 1])[0]
         except Exception:
             continue
-        g = raw_pair_gain(a, b, pattern, pedestal, floor_var=floor_var)
+        g = raw_pair_gain(a, b, pattern, pedestal, floor_var=floor_var, min_signal=min_signal)
         if g is not None:
             gs.append(g)
     if not gs:
@@ -247,6 +288,17 @@ def table_pedestal(prof: Optional[dict], iso: Optional[int]) -> Optional[float]:
         return None
 
 
+def table_min_signal(prof: Optional[dict]) -> float:
+    """Least sky above the pedestal (ADU) a gain measurement uses for this camera:
+    the profile's ``min_signal_adu``, else 1500 (the Origin's 16-bit-scaled ADU; a
+    12-bit camera's whole night sky is below that)."""
+    try:
+        v = float((prof or {}).get('min_signal_adu', 1500.0))
+    except (TypeError, ValueError):
+        return 1500.0
+    return v if v > 0 else 1500.0
+
+
 GAIN_TOLERANCE = 0.15     # a session gain further than this from the table is not trusted
 
 
@@ -265,11 +317,19 @@ def verify_gain(prof: dict, iso: int, light_paths: Sequence[str], pattern: str,
         return g_tab, None, True
     m = len(light_paths) // 2
     meas = measure_raw_gain(list(light_paths)[m - 1:m + 1], pattern, ped, n_pairs=1,
-                            floor_var=table_floor(prof, iso))
+                            floor_var=table_floor(prof, iso),
+                            min_signal=table_min_signal(prof))
     if meas is None or not np.isfinite(meas).any():
         return g_tab, None, True
     g_meas = float(np.nanmedian(meas))
     return g_tab, g_meas, abs(g_meas / g_tab - 1.0) <= GAIN_TOLERANCE
+
+
+def _unbinned(header) -> bool:
+    try:
+        return all(int(header.get(k) or 1) == 1 for k in ('XBINNING', 'YBINNING'))
+    except (TypeError, ValueError, AttributeError):
+        return False
 
 
 def resolve_camera(lights, args, verify: bool = False) -> Optional[dict]:
@@ -296,20 +356,32 @@ def resolve_camera(lights, args, verify: bool = False) -> Optional[dict]:
         # profiled camera (the learned deconvolution, the colour-slope prior, the
         # profile gain) then know this is another camera and stay off
         info = {'model': cam.model, 'unit': cam.unit, 'iso': cam.iso, 'gain': None,
-                'gain_measured': None, 'label': cam.label, 'profiled': False}
+                'gain_measured': None, 'label': cam.label, 'profiled': False,
+                'setting': cam.setting,
+                # a profiled model at another, unbinned frame size: a crop of the sensor,
+                # whose pedestal is the profile's (its gain is not taken)
+                'crop_mode': load_profile(cam.model) is not None and _unbinned(hdr)}
         why = ("no measured profile yet" if load_profile(cam.model) is None
                else f"frame size {shape} differs from its profile")
         known = " (a camera the Origin platform supports)" if cam.model in ORIGIN_PLATFORM_CAMERAS else ""
-        safe_print(f"  Camera: {cam.label}{known}, ISO {cam.iso} -- {why}; gain from this "
+        safe_print(f"  Camera: {cam.label}{known}, {cam.setting} {cam.iso} -- {why}; gain from this "
                    f"session's own noise, Origin178-trained steps not applied automatically")
         args._camera = info
         return info
     info = {'model': cam.model, 'unit': cam.unit, 'iso': cam.iso, 'gain': None,
-            'gain_measured': None, 'label': cam.label, 'profiled': True}
+            'gain_measured': None, 'label': cam.label, 'profiled': True,
+            'setting': cam.setting}
     g_tab = table_gain(prof, cam.iso)
-    msg = f"  Camera: {cam.label}, ISO {cam.iso}"
+    msg = f"  Camera: {cam.label}, {cam.setting} {cam.iso}"
+    # a read-out mode the gain was not measured in (DWARF mini astro mode; the table
+    # comes from planetary RAW frames): the gain counts only once this session agrees
+    unverified = shape is not None and tuple(shape[:2]) in {
+        tuple(v) for v in prof.get('unverified_shapes') or []}
     if g_tab is None:
-        msg += " -- no profiled gain at this ISO"
+        msg += f" -- no profiled gain at this {cam.setting}"
+    elif unverified and not verify:
+        msg += (f" -- profile gain {g_tab:.4g} e-/ADU not used: measured in another read-out "
+                f"mode, checked on photometry runs only")
     elif not verify:
         info['gain'] = g_tab
         msg += f", gain {g_tab:.4f} e-/ADU (profile)"
@@ -317,7 +389,10 @@ def resolve_camera(lights, args, verify: bool = False) -> Optional[dict]:
         pattern = str(hdr.get('BAYERPAT') or prof.get('bayer') or 'RGGB').strip().upper()
         _, g_meas, ok = verify_gain(prof, cam.iso, [f.path for f in lights], pattern)
         info['gain_measured'] = g_meas
-        if ok:
+        if ok and unverified and g_meas is None:
+            msg += (f" -- profile gain {g_tab:.4g} e-/ADU not used: measured in another "
+                    f"read-out mode, and this session's sky is too faint to check it")
+        elif ok:
             info['gain'] = g_tab
             msg += f", gain {g_tab:.4f} e-/ADU (profile" + (
                 f"; this session {g_meas:.4f})" if g_meas is not None else ", unchecked)")

@@ -48,7 +48,9 @@ from src.quality import (
 )
 from src.stacking import lacosmic_reject
 from src.utils import (
+    CAMERA_SETTING_KEYS,
     format_time,
+    header_get_first,
     mp_context,
     print_quality_table,
     progress_disabled,
@@ -690,7 +692,12 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
     if metrics:
         try:
             _exptime = float(header.get('EXPTIME', 0) or 0)
-            _gain = float(header.get('ISOSPEED') or header.get('ISO') or header.get('GAIN') or 100.0)
+            # the estimate's scale is ISO; a DWARF GAIN (0, 60, ...) is not on it: the
+            # default, as for a header without a setting
+            from src.camera_profile import setting_is_not_gain
+            _setting = (None if setting_is_not_gain(header)
+                        else header_get_first(header, CAMERA_SETTING_KEYS, cast=float))
+            _gain = _setting if _setting and _setting > 0 else 100.0
             metrics['bortle_estimate'] = estimate_bortle(metrics.get('background', 0.0), _exptime, _gain)
         except (ValueError, TypeError):
             metrics['bortle_estimate'] = None

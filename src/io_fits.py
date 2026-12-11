@@ -290,6 +290,32 @@ def make_master(frames: List[FrameInfo], method: str = 'median',
     except Exception:
         return None
 
+    # Pre-averaged library masters of different depth (DWARF 'dark_..._stack_20' beside
+    # '..._stack_1'): a median or plain mean gives the one-frame master the weight of
+    # the twenty-frame one. Weight each by the frames it averages. Equal or absent
+    # NCOMBINE leaves the methods below as they were, and so does any raw frame among
+    # them (no NCOMBINE, count 0): a plain mean would drop the median's rejection of its
+    # cosmic rays. A DWARF '..._stack_1' file is a master of one frame (NCOMBINE 1).
+    from src.frame_discovery import _combined_count
+    _ncomb = [_combined_count(getattr(f, 'header', None) or {}) for f in frames]
+    if min(_ncomb) >= 1 and len(set(_ncomb)) > 1:
+        acc = np.zeros(shape, dtype=np.float64)
+        wsum = 0.0
+        for f, w in zip(frames, _ncomb):
+            try:
+                data, _ = load_frame(f.path, replicate_mono=False)
+            except Exception:
+                continue
+            if data.shape != shape:
+                continue
+            acc += w * data.astype(np.float64)
+            wsum += w
+        if wsum == 0:
+            return None
+        _log.info("make_master: %d pre-averaged masters weighted by NCOMBINE %s",
+                  len(frames), sorted(set(_ncomb)))
+        return (acc / wsum).astype(np.float32)
+
     if method == 'robust_pca':
         from src.robust_pca import robust_pca_master
         master = robust_pca_master(frames, shape, downsample=downsample)
@@ -1795,7 +1821,8 @@ def populate_fits_header(header: fits.Header, frames: List[FrameInfo],
                     total_integration += float(f.header['EXPTIME'])
                 except (ValueError, TypeError):
                     pass
-            iso = f.header.get('ISOSPEED') or f.header.get('ISO') or f.header.get('GAIN')
+            from src.utils import CAMERA_SETTING_KEYS, header_get_first
+            iso = header_get_first(f.header, CAMERA_SETTING_KEYS)
             if iso is not None:
                 iso_values.add(str(iso))
 

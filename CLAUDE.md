@@ -61,7 +61,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `utils.py` | `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `disable_astropy_network`, `embed_to_shape`, `native_status`, `read_version`, `tqdm` (the one guarded import) |
 | `io_fits.py` | FITS I/O, `load_frame` (the format dispatcher), `make_master`, `populate_fits_header`, preview rendering (`render_preview_float`; stretches linear/arcsinh/ghs/masked/multiscale/seti/noisefloor/oklab/clahe), `preview_stretch_kw(args)` |
 | `io_raw.py` / `io_tiff.py` / `io_xisf.py` / `io_ser.py` / `xisf_writer.py` | RAW (rawpy), TIFF, XISF read/write, SER video (virtual frames `path::index`) |
-| `frame_discovery.py` | `discover_frames`, `classify_frame`, `select_matching_darks` |
+| `frame_discovery.py` | `discover_frames`, `classify_frame`, `select_matching_darks`; calibration libraries beside the sessions (`discover_calibration_tree`, `cli._split_off_calibration_dirs`); DWARF calibration names |
 | `robust_pca.py` | `--master-method robust_pca`, `--flat-from-lights` |
 | `dark_scale.py` | Per-session dark glow scale (`--config session_dark_scale`) |
 | `dark_temp_model.py` | Per-pixel dark-vs-temperature polynomial (`--dark-temp-model`) |
@@ -106,7 +106,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `channel_combine.py` | `combine` subcommand: LRGB/SHO/HOO, SCNR, `--continuum` |
 | `difference_imaging.py` / `transient_triage.py` | ZOGY (`--transient-detect`); CNN triage (numpy ONNX reader; native kernel behind the `triage` feature) |
 | `photometry_core.py` | `aperture_photometry_batch`, shared WCS helpers |
-| `camera_profile.py` | Camera from `CAMERA`; `src/data/camera_profiles/<model>.json`; `resolve_camera`, `verify_gain` ([camera-profile](dev-notes/camera-profile.md)) |
+| `camera_profile.py` | Camera from `CAMERA` (DWARFLAB: `INSTRUME` + lens, keyed by `GAIN`); `src/data/camera_profiles/<model>.json` (Origin178, DWARFminiTele; `min_signal_adu` for 12-bit data); `resolve_camera`, `verify_gain` ([camera-profile](dev-notes/camera-profile.md)) |
 | `halo_model.py` | Gaia-anchored halo subtraction ([halo-model](dev-notes/halo-model.md)) |
 | `photometry.py` / `photometry_timeseries.py` / `lightcurve_analysis.py` / `gain_ptc.py` | Photometry, time series, light curves, PTC gain |
 | `observing_geometry.py` | Alt/az, airmass, parallactic angle (closed forms, no IERS) |

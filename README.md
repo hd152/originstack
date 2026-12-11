@@ -60,7 +60,7 @@ runs or CI.
 
 ## About
 
-OriginStack is a full-featured Python pipeline for stacking and processing astronomical images, built from scratch: no OpenCV, scikit-image, PyWavelets, astroalign, astroquery or ONNX runtime — just NumPy, SciPy, Astropy and Pillow. The hot paths run in **Rust**: 80+ multi-threaded native kernels, ~5–150× faster than NumPy/SciPy, about 1.5–1.8× faster end to end on real sessions (see [Performance](#performance)), with a pure-NumPy fallback wherever the module isn't built. It was designed for the Celestron Origin smart telescope, is tested on the ZWO Seestar S50 and S50 Pro, and works with any OSC/DSLR/mirrorless camera. Reads FITS, camera RAW (CR2/CR3/NEF/ARW/DNG/ORF/RW2/RAF/PEF/3FR/MRW/X3F/IIQ — needs `rawpy`), TIFF (needs `tifffile`), XISF, and SER (planetary/lucky-imaging video) — mix and match formats freely within one input directory. The core design principle is a **streaming architecture**: frames are loaded, processed, and freed one at a time, so memory usage stays constant regardless of how many frames you have.
+OriginStack is a full-featured Python pipeline for stacking and processing astronomical images, built from scratch: no OpenCV, scikit-image, PyWavelets, astroalign, astroquery or ONNX runtime — just NumPy, SciPy, Astropy and Pillow. The hot paths run in **Rust**: 80+ multi-threaded native kernels, ~5–150× faster than NumPy/SciPy, about 1.5–1.8× faster end to end on real sessions (see [Performance](#performance)), with a pure-NumPy fallback wherever the module isn't built. It was designed for the Celestron Origin smart telescope, is tested on the ZWO Seestar S50 and S50 Pro, reads DWARF mini sessions as the scope saves them, and works with any OSC/DSLR/mirrorless camera. Reads FITS, camera RAW (CR2/CR3/NEF/ARW/DNG/ORF/RW2/RAF/PEF/3FR/MRW/X3F/IIQ — needs `rawpy`), TIFF (needs `tifffile`), XISF, and SER (planetary/lucky-imaging video) — mix and match formats freely within one input directory. The core design principle is a **streaming architecture**: frames are loaded, processed, and freed one at a time, so memory usage stays constant regardless of how many frames you have.
 
 ---
 
@@ -670,6 +670,21 @@ OriginStack predicts from each session's metadata how far the field rotates betw
 
 If the metadata can't be read, the sessions are pooled and the log says so.
 
+**Calibration library beside the sessions:** a subfolder named `calibration` (or holding only `bias/`, `dark(s)/` and `flat(s)/` folders) is not a session. Its frames are used for every session, for the kinds of calibration frame a session has none of; a session's own darks or flats are not mixed with another night's. When only one session sits beside it, that session is stacked as a single folder. This is how a DWARF mini session works:
+
+```
+NGC869_2026-09-03/
+├── raw/                      (the scope's DWARF_RAW_TELE_... folder)
+│   └── NGC 869_30s60_Astro_....fits ...
+├── onboard_stack/            (the scope's own stack: left out)
+└── calibration/
+    ├── bias/   bias_gain_2_bin_1.fits
+    ├── dark/   dark_exp_30.000000_gain_60_bin_1_31C_stack_20.fits ...
+    └── flat/   flat_gain_2_bin_1_ir_1.fits ...
+```
+
+The DWARF calibration headers are nearly empty, so exposure, gain, temperature, filter position and the number of frames each master averages are read from the file names. See [Other cameras](https://originstack.site/other-cameras.html#dwarf).
+
 **`info.json` support:** If a subfolder contains an `info.json` from the Celestron Origin app, OriginStack reads the target name, Bayer pattern, GPS position and WCS (RA/Dec/FOV/orientation) from it automatically. If the sessions report different Bayer patterns (e.g. mixing cameras), a warning is printed before stacking; per-frame FITS headers always take priority over `info.json` defaults.
 
 ---
@@ -709,6 +724,7 @@ Each subfolder is stacked on its own (Phases 1–3), then the panels are resampl
 |---|---|
 | FITS files directly in the directory | **Single folder** |
 | Subdirectories containing FITS files | **Several sessions**: pooled, or stacked separately and merged when field rotation would crop the corners |
+| One session subdirectory + a `calibration/` library (the DWARF mini layout) | **Single folder** on the session, calibrated from the library |
 | Subdirectories pointed at overlapping but different sky (mosaic tiles) | **Mosaic**: each panel stacked, then stitched |
 | Subdirectories + `--combine-sessions` / `--hierarchical` | **Several sessions**, forced pooled / forced separate-then-merge |
 | Subdirectories + `--mosaic` | **Mosaic** |

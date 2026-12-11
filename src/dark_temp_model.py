@@ -89,6 +89,8 @@ def build_dark_temperature_model(frames: List[FrameInfo], degree: int = 2,
     temps: List[float] = []
     imgs: List[np.ndarray] = []
     exps: List[Optional[float]] = []
+    weights: List[float] = []
+    from src.frame_discovery import _combined_count
     for f in frames:
         t = _frame_temp(f)
         if t is None:
@@ -100,6 +102,7 @@ def build_dark_temperature_model(frames: List[FrameInfo], degree: int = 2,
         temps.append(t)
         imgs.append(data.astype(np.float64))
         exps.append(_frame_exposure(f))
+        weights.append(float(max(1, _combined_count(getattr(f, 'header', None) or {}))))
 
     # one exposure only
     groups = _exposure_groups(exps)
@@ -130,6 +133,7 @@ def build_dark_temperature_model(frames: List[FrameInfo], degree: int = 2,
         imgs = [imgs[i] for i in best]
         temps = [temps[i] for i in best]
         exps = [exps[i] for i in best]
+        weights = [weights[i] for i in best]
     else:
         _log.warning("build_dark_temperature_model: no single exposure has >= %d frames at >= %d "
                      "distinct temperatures (exposures present: %s s)", degree + 2, degree + 1,
@@ -149,6 +153,7 @@ def build_dark_temperature_model(frames: List[FrameInfo], degree: int = 2,
         keep = [i for i, im in enumerate(imgs) if im.shape == shape]
         imgs = [imgs[i] for i in keep]
         temps = [temps[i] for i in keep]
+        weights = [weights[i] for i in keep]
         n_distinct = len(set(round(t, 1) for t in temps))
         if len(imgs) < degree + 2 or n_distinct < degree + 1:
             return None
@@ -159,6 +164,12 @@ def build_dark_temperature_model(frames: List[FrameInfo], degree: int = 2,
     data = stack.reshape(n, -1)
 
     vander = np.vander(temps_arr, degree + 1, increasing=True)
+    if len(set(weights)) > 1:
+        # pre-averaged library masters of different depth (NCOMBINE): weighted least
+        # squares, a master's variance being 1/NCOMBINE of one frame's
+        sw = np.sqrt(np.asarray(weights, dtype=np.float64))[:, None]
+        vander = vander * sw
+        data = data * sw
     coeffs, _residuals, _rank, _sv = np.linalg.lstsq(vander, data, rcond=None)
     coeffs = coeffs.reshape((degree + 1,) + shape)
 

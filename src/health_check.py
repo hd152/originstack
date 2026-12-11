@@ -6,7 +6,7 @@ from collections import Counter
 import numpy as np
 
 from src.models import Config
-from src.utils import print_header, safe_print
+from src.utils import CAMERA_SETTING_KEYS, header_get_first, print_header, safe_print
 
 
 def run_health_check(frames: dict, masters: dict, directory: str) -> None:
@@ -53,7 +53,7 @@ def run_health_check(frames: dict, masters: dict, directory: str) -> None:
     light_et = Counter(round(e, 1) for e in exptimes).most_common(1)[0][0] if exptimes else None
 
     # ISO / gain
-    isos = [f.header.get('ISOSPEED') or f.header.get('ISO') or f.header.get('GAIN')
+    isos = [header_get_first(f.header, CAMERA_SETTING_KEYS)
             for f in lights]
     isos = [i for i in isos if i is not None]
     if isos:
@@ -117,7 +117,7 @@ def run_health_check(frames: dict, masters: dict, directory: str) -> None:
     if darks:
         dark_hdr    = darks[0].header
         dark_et_val = masters.get('dark_exptime')
-        dark_iso_v  = dark_hdr.get('ISOSPEED') or dark_hdr.get('ISO') or dark_hdr.get('GAIN')
+        dark_iso_v  = header_get_first(dark_hdr, CAMERA_SETTING_KEYS)
         dark_temp_c = dark_hdr.get('CCD-TEMP')
         dark_dims   = (dark_hdr.get('NAXIS2'), dark_hdr.get('NAXIS1'))
         issues = []

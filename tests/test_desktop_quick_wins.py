@@ -45,6 +45,13 @@ def test_unprofiled_camera_skips_profiled_origin():
     assert dc.unprofiled_camera(_lights(**hdr)) == expected
 
 
+def test_unprofiled_camera_names_a_profiled_camera_the_nn_was_not_trained_on():
+    # the DWARF mini has a gain profile, but the learned steps were trained on Origin data
+    hdr = _Hdr(ORIGIN='DWARFLAB', INSTRUME='DWARF mini', CAMERA='TELE', GAIN=0,
+               NAXIS1=1920, NAXIS2=1080)
+    assert dc.unprofiled_camera(_lights(**hdr)) == 'DWARFminiTele'
+
+
 def test_app_setting_roundtrip_for_folders(tmp_path, monkeypatch):
     import src.i18n as i18n
     monkeypatch.setattr(i18n, '_settings_path', lambda: tmp_path / 'settings.json')
