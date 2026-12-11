@@ -317,7 +317,10 @@ def _read_gain(header, args=None):
                 return float(ptc)
         except (TypeError, ValueError):
             pass
-    hdr_gain = header_get_first(header, ("EGAIN", "GAIN"), cast=float)
+    # a DWARFLAB GAIN is the scope's setting (60), not e-/ADU (~1.25 there)
+    from src.camera_profile import setting_is_not_gain
+    keys = ("EGAIN",) if setting_is_not_gain(header, cam) else ("EGAIN", "GAIN")
+    hdr_gain = header_get_first(header, keys, cast=float)
     return hdr_gain if (hdr_gain is not None and hdr_gain > 0) else None
 
 
@@ -351,7 +354,7 @@ def poisson_coefficients(header, args=None, stacked: bool = True):
         if g:
             c = np.full(3, 1.0 / g)
             cam = getattr(args, "_camera", None)
-            src = (f"camera profile ({cam['label']}, ISO {cam['iso']})" if cam and cam.get("gain")
+            src = (f"camera profile ({cam['label']}, {cam.get('setting', 'ISO')} {cam['iso']})" if cam and cam.get("gain")
                    else "PTC (bias+flat pairs)" if getattr(args, "_ptc_gain_e_per_adu", None)
                    else "FITS gain")
     if c is None:

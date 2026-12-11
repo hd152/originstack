@@ -21,12 +21,16 @@ from src.cleanup import deregister as _cleanup_deregister
 from src.cleanup import register as _cleanup_register
 from src.debayer import build_hot_pixel_map
 from src.frame_discovery import (
+    _combined_count,
     differing_settings,
     discover_frames,
     group_lights_by_filter,
     is_os_metadata,
+    select_by_setting,
+    select_matching_bias,
     select_matching_darks,
     select_matching_flats,
+    unique_frames,
 )
 from src.frame_processor import apply_frame_exclusions
 from src.gpu_context import get_gpu, reset_gpu
@@ -35,9 +39,11 @@ from src.io_fits import make_master, mono_reason
 from src.models import Config, ProcessingStats
 from src.pipeline import save_final_preview, stack_target
 from src.utils import (
+    CAMERA_SETTING_KEYS,
     TZ_OFFSET_RE,
     disable_astropy_network,
     format_time,
+    header_get_first,
     print_header,
     read_version,
     safe_print,
@@ -566,25 +572,77 @@ def _unit_interval(text: str) -> float:
     return v
 
 
-def _load_calibration_dir(args: argparse.Namespace) -> dict:
-    """Discover calibration frames from --cal-dir.
+# Per-run cache of frame discovery (process_directory sets it): the session scan, the
+# rotation prediction, the pooling and each target used to read every folder's headers
+# again, and the calibration library was re-read once per target.
+_DISCOVERY_CACHE: Optional[dict] = None
+
+
+def _discover(d: str) -> dict:
+    """``discover_frames(d)``, once per folder per run; a fresh copy of the lists each
+    call (callers extend and filter them)."""
+    if _DISCOVERY_CACHE is None:
+        return discover_frames(d)
+    key = os.path.normcase(os.path.abspath(d))
+    if key not in _DISCOVERY_CACHE:
+        _DISCOVERY_CACHE[key] = discover_frames(d)
+    return {k: list(v) for k, v in _DISCOVERY_CACHE[key].items()}
+
+
+def _load_calibration_dir(args: argparse.Namespace, explicit: bool = True,
+                          auto: bool = True) -> dict:
+    """Discover calibration frames from --cal-dir (``explicit``) and from the calibration
+    folders ``process_directory`` found beside the sessions (``auto``,
+    ``args._auto_cal_dirs``), each with its type subfolders (``bias/``, ``dark/``, ``flat/``).
 
     Returns a dict with keys 'dark', 'flat', 'bias' containing FrameInfo lists.
     """
+    from src.frame_discovery import discover_calibration_tree, unique_frames
     extra: dict = {'dark': [], 'flat': [], 'bias': []}
-    cal_dir = getattr(args, 'cal_dir', None)
-    if not cal_dir:
-        return extra
-    if not os.path.isdir(cal_dir):
-        safe_print(f'  WARNING: --cal-dir path does not exist: {cal_dir}')
-        return extra
-    discovered = discover_frames(cal_dir)
-    for ftype in ('dark', 'flat', 'bias'):
-        found = discovered.get(ftype, [])
-        extra[ftype].extend(found)
-        if found:
-            safe_print(f"  Calibration library: {len(found)} {ftype} frames from {cal_dir}")
+    dirs = []
+    cal_dir = getattr(args, 'cal_dir', None) if explicit else None
+    if cal_dir:
+        if os.path.isdir(cal_dir):
+            dirs.append(cal_dir)
+        else:
+            safe_print(f'  WARNING: --cal-dir path does not exist: {cal_dir}')
+    if auto:
+        dirs += [d for d in (getattr(args, '_auto_cal_dirs', None) or []) if d not in dirs]
+    key = ('calibration',) + tuple(os.path.normcase(os.path.abspath(d)) for d in dirs)
+    if _DISCOVERY_CACHE is not None and key in _DISCOVERY_CACHE:
+        return {k: list(v) for k, v in _DISCOVERY_CACHE[key].items()}
+    for d in dirs:
+        discovered = discover_calibration_tree(d)
+        for ftype in ('dark', 'flat', 'bias'):
+            found = discovered.get(ftype, [])
+            extra[ftype].extend(found)
+            if found:
+                safe_print(f"  Calibration library: {len(found)} {ftype} frames from {d}")
+    extra = {k: unique_frames(v) for k, v in extra.items()}
+    if _DISCOVERY_CACHE is not None:
+        _DISCOVERY_CACHE[key] = extra
+        return {k: list(v) for k, v in extra.items()}
     return extra
+
+
+def _effective_count(frames) -> int:
+    """Frames a set of calibration files stands for: a pre-averaged library master
+    (DWARF ``..._stack_20``, any ``NCOMBINE``) counts as its NCOMBINE frames."""
+    return sum(max(1, _combined_count(getattr(f, 'header', None) or {})) for f in frames)
+
+
+def _add_calibration(frames: dict, args: argparse.Namespace) -> None:
+    """Add --cal-dir's frames to ``frames`` (a supplement, as its help says), and a
+    calibration library found beside the sessions only for a type the session has none
+    of: a night's own flats are not averaged with another night's."""
+    explicit = _load_calibration_dir(args, auto=False)
+    library = _load_calibration_dir(args, explicit=False)
+    for ftype in ('dark', 'flat', 'bias'):
+        own = frames.get(ftype, []) + explicit[ftype]
+        if own and library[ftype]:
+            safe_print(f"  Calibration library: its {len(library[ftype])} {ftype} frame(s) not "
+                       f"used -- this session has its own")
+        frames[ftype] = unique_frames(own or library[ftype])
 
 
 def _flat_smooth_sigma(n_flat: int) -> float:
@@ -654,6 +712,8 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
         return f" ({method})" if method != 'median' else ""
 
     if frames.get('bias'):
+        frames['bias'] = select_matching_bias(lights, frames['bias'])
+    if frames.get('bias'):
         _bias_method = _method_for(len(frames['bias']))
         masters['bias'] = make_master(frames['bias'], method=_bias_method)
         if masters['bias'] is not None:
@@ -666,6 +726,11 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
     _dark_from_model = False
     _dark_model_exposure = None
     if frames.get('dark'):
+        # the temperature model groups darks by exposure only, and select_matching_darks
+        # (the setting check) runs only without it: a library with darks at several gains
+        # (DWARF) was fitted across them
+        # (prefer_common: with the lights' setting absent, still one setting, not all)
+        frames['dark'] = select_by_setting(lights, frames['dark'], prefer_common=True)
         _use_dark_model = getattr(args, 'dark_temp_model', False)
         if not _use_dark_model and getattr(args, 'auto', False) and \
                 'dark_temp_model' not in getattr(args, '_explicit_cli_dests', set()):
@@ -786,16 +851,17 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
             safe_print(f"  ✓ Hot pixel map: {n_hot} pixels from dark frame")
 
     if masters.get('bias') is not None:
-        n_bias = len(frames['bias'])
+        n_bias = _effective_count(frames['bias'])
         sigma_b = max(1, 30 // max(1, int(np.sqrt(n_bias))))
         masters['bias'] = _gaussian_blur(masters['bias'].astype(np.float32), sigma_b)
     if masters.get('dark') is not None:
-        n_dark = len(frames['dark'])
+        n_dark = _effective_count(frames['dark'])
         sigma_d = max(1, 20 // max(1, int(np.sqrt(n_dark))))
         masters['dark'] = _gaussian_blur(masters['dark'].astype(np.float32), sigma_d)
     if masters.get('flat') is not None:
+        # a single file keeps the pre-averaged-master rule; several count their NCOMBINE
         n_flat = len(frames['flat'])
-        sigma_f = _flat_smooth_sigma(n_flat)
+        sigma_f = _flat_smooth_sigma(n_flat if n_flat <= 1 else _effective_count(frames['flat']))
         flat_raw = masters['flat'].astype(np.float32)
         _hdrs = [f.header for k in ('light', 'flat') for f in (frames.get(k) or [])[:1]]
         if flat_raw.ndim == 2 and any(mono_reason(h) for h in _hdrs):
@@ -994,7 +1060,7 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
     combined: dict = {'light': [], 'dark': [], 'flat': [], 'bias': [], 'skip': []}
     _session_bayers: dict = {}  # subfolder -> bayer pattern used by its lights
     for d in sorted(subdirs):
-        sub = discover_frames(d)
+        sub = _discover(d)
         for ftype in combined:
             combined[ftype].extend(sub.get(ftype, []))
         # Determine bayer pattern for this subfolder's lights
@@ -1026,9 +1092,7 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
             "will produce incorrect colours in frames that lack a BAYERPAT header."
         )
 
-    extra_cal = _load_calibration_dir(args)
-    for ftype in ('dark', 'flat', 'bias'):
-        combined[ftype].extend(extra_cal[ftype])
+    _add_calibration(combined, args)
 
     n_lights = len(combined['light'])
     n_sessions = len(subdirs)
@@ -1103,7 +1167,7 @@ def _measured_rotation_spread(subdirs: List[str]) -> Optional[float]:
     ref: Optional[float] = None
     for d in subdirs:
         try:
-            lights = sorted(discover_frames(d).get('light', []), key=lambda f: f.path)
+            lights = sorted(_discover(d).get('light', []), key=lambda f: f.path)
         except Exception:
             return None
         if not lights:
@@ -1170,7 +1234,7 @@ def _predict_rotation_spread(subdirs: List[str]) -> Optional[float]:
         # holds bias/dark/flat beside the lights, and a flat carries
         # DATE-OBS = '0-00-00T00:00:00', which would poison the time span.
         try:
-            found = discover_frames(d)
+            found = _discover(d)
         except Exception as exc:
             return _give_up(d, f"frame discovery failed ({exc})")
         lights = sorted(found.get('light', []), key=lambda f: f.path)
@@ -1363,7 +1427,41 @@ def _root_has_input_fits(directory: str) -> bool:
     return False
 
 
+def _split_off_calibration_dirs(subdirs, args, root_has_lights: bool):
+    """Session subfolders only (``frame_discovery.scan_session_tree``): a calibration
+    library beside the sessions (``calibration/{bias,dark,flat}``, the DWARF layout)
+    goes to every target through ``_load_calibration_dir`` (``args._auto_cal_dirs``);
+    a subfolder with nothing to stack is left out. Cancellable per subfolder."""
+    from src.frame_discovery import scan_session_tree
+    from src.ui_events import get_ui_events
+    ui = get_ui_events()
+
+    def _progress(done, total):
+        if ui.active and total > 1:
+            ui.progress('Discovering frames', done, total)
+
+    sessions, cal, skipped = scan_session_tree(
+        subdirs, root_has_lights, discover=_discover,
+        cancel_event=getattr(args, '_cancel_event', None), progress=_progress)
+    args._auto_cal_dirs = cal
+    if cal:
+        safe_print(f"  Calibration folder(s): {', '.join(os.path.basename(d) for d in cal)} "
+                   f"-- used for every target")
+    if skipped:
+        safe_print(f"  Not a session (no light frames): {', '.join(os.path.basename(d) for d in skipped)}")
+    return sessions
+
+
 def process_directory(directory: str, output: str, args: argparse.Namespace):
+    global _DISCOVERY_CACHE
+    _DISCOVERY_CACHE = {}
+    try:
+        return _process_directory(directory, output, args)
+    finally:
+        _DISCOVERY_CACHE = None
+
+
+def _process_directory(directory: str, output: str, args: argparse.Namespace):
     apply_network_policy(args, announce=True)
     # Print banner
     print_header("Astrophotography FITS Stacker", "=")
@@ -1389,10 +1487,17 @@ def process_directory(directory: str, output: str, args: argparse.Namespace):
     defer_phase4 = False
 
     safe_print("\nDiscovering frames...")
-    if _root_has_input_fits(directory):
+    root_has_lights = _root_has_input_fits(directory)
+    n_subdirs = len(subdirs)
+    subdirs = _split_off_calibration_dirs(subdirs, args, root_has_lights=root_has_lights)
+    if root_has_lights:
         # single folder
         targets = [(directory, output)]
         safe_print("  Mode: Single folder")
+    elif len(subdirs) == 1 and n_subdirs > 1:
+        # one session beside a calibration library or a capture app's own folders
+        targets = [(subdirs[0], output)]
+        safe_print(f"  Mode: Single folder ({os.path.basename(subdirs[0])})")
     elif subdirs and _want_combine_sessions(args, subdirs):
         # Combined-sessions mode: pool all lights from all subfolders into one stack
         safe_print(f"  Mode: Combined sessions ({len(subdirs)} subfolders -> single unified stack)")
@@ -1450,11 +1555,9 @@ def process_directory(directory: str, output: str, args: argparse.Namespace):
         # Create stats object for this target
         stats = ProcessingStats()
 
-        frames = discover_frames(d)
+        frames = _discover(d)
         frames['light'] = apply_frame_exclusions(frames['light'], getattr(args, 'exclude_frames', ''))
-        extra_cal = _load_calibration_dir(args)
-        for ftype in ('dark', 'flat', 'bias'):
-            frames[ftype].extend(extra_cal[ftype])
+        _add_calibration(frames, args)
         nfiles = sum(len(v) for v in frames.values())
         safe_print(f'  Found {nfiles} FITS files: {len(frames["light"])} lights, {len(frames["dark"])} darks, {len(frames["flat"])} flats, {len(frames["bias"])} bias')
 
@@ -1545,7 +1648,7 @@ def process_directory(directory: str, output: str, args: argparse.Namespace):
                     dark_et = masters.get('dark_exptime')
                     dark_hdr = frames['dark'][0].header if frames.get('dark') else {}
                     dark_temp_c = dark_hdr.get('CCD-TEMP')
-                    dark_iso = dark_hdr.get('ISOSPEED') or dark_hdr.get('ISO') or dark_hdr.get('GAIN')
+                    dark_iso = header_get_first(dark_hdr, CAMERA_SETTING_KEYS)
                     if dark_et and dark_et > 0:
                         rate = dark_med / dark_et
                         if rate < 0.02:
@@ -1570,7 +1673,7 @@ def process_directory(directory: str, output: str, args: argparse.Namespace):
                     if dark_iso is not None and frames.get('light'):
                         light_isos = []
                         for lf in frames['light']:
-                            liso = lf.header.get('ISOSPEED') or lf.header.get('ISO') or lf.header.get('GAIN')
+                            liso = header_get_first(lf.header, CAMERA_SETTING_KEYS)
                             if liso is not None:
                                 light_isos.append(liso)
                         if light_isos:

@@ -1,0 +1,50 @@
+{
+  "model": "DWARFminiTele",
+  "description": "DWARF mini tele camera (Sony IMX662 OSC, 30/150 mm). FITS ORIGIN = 'DWARFLAB', INSTRUME = 'DWARF mini', CAMERA = 'TELE'; the profile is keyed by the scope's GAIN setting, not an ISO",
+  "shapes": [
+    [
+      1080,
+      1920
+    ],
+    [
+      720,
+      1280
+    ]
+  ],
+  "unverified_shapes": [
+    [
+      1080,
+      1920
+    ]
+  ],
+  "pixel_size_um": 2.9,
+  "bayer": "RGGB",
+  "min_signal_adu": 150,
+  "measured": {
+    "tool": "variance-vs-signal fit of consecutive raw pairs (camera_profile.raw_pair_gain's binning and clipped variance), all 13 folders together",
+    "units": 1,
+    "sessions": {
+      "0": 1
+    },
+    "firmware": [
+      "DWARF 1.1.4.19"
+    ],
+    "sensor_temp_c": [
+      22,
+      26
+    ],
+    "data": "evening twilight 2026-10-26, blank sky, 725 x 0.25 s RAW frames at GAIN 0 in 1280x720 (planetary RAW mode), sky 3200 down to ~15 ADU above the pedestal; contributed by an AAVSO observer",
+    "method": "slope of var(F1-F2)/2 against signal over 13 folders gives 1/gain without a pedestal: R 9.51, G 9.70, B 9.58 e-/ADU (one gain shipped, channels within 2%). The observer's own photon transfer (MAD on 25x25 tiles, below 1500 ADU) gave R 9.8, G 10.05, B 9.7. Noise floor = fitted intercept + pedestal/gain (read noise ~1.0-1.2 ADU rms). No bias frames: the pedestal is 200 +- ~10 ADU (the darkest frames' lower tail and the intercept agree with 200-210), hence min_signal_adu 150. Astro-mode lights are 1920x1080 (a PixInsight master of a DWARF mini session); its gain is used only after a run's own check agrees (unverified_shapes); its pedestal (199-200) and 12-bit range were confirmed on an NGC 869 session's bias, 2026-09-03"
+  },
+  "iso": {
+    "0": {
+      "gain_e_per_adu": 9.6,
+      "noise_floor_var_adu2": [
+        1.0,
+        1.5,
+        1.2
+      ],
+      "pedestal_adu": 200
+    }
+  }
+}

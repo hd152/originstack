@@ -397,6 +397,12 @@ def diff_mad_sigma(d) -> float:
     return float(1.4826 * np.median(np.abs(d - np.median(d))) / np.sqrt(2.0))
 
 
+# The camera setting a frame was taken at (ISO for DSLRs and the Origin, GAIN for
+# most astro cameras). Read with ``header_get_first``: ``a or b or c`` took GAIN 0 --
+# a real setting (DWARF mini) -- for "no setting".
+CAMERA_SETTING_KEYS = ('ISOSPEED', 'ISO', 'GAIN')
+
+
 def header_get_first(header, keys, cast=None, default=None):
     """First present, non-None value among ``keys`` in a FITS-header-like
     mapping (anything with ``.get``). With ``cast`` given, the value is run

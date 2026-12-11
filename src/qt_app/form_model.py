@@ -180,16 +180,39 @@ class FormModel(QObject):
         self.scanned.emit()
 
     def _scan(self, directory: str) -> None:
-        from src.frame_discovery import discover_frames
+        from src.frame_discovery import discover_calibration_tree, discover_frames, scan_session_tree
         found = discover_frames(directory)
         counts = {k: len(v) for k, v in found.items()}
         lights = list(found.get('light', []))
+        lookup_dir = directory
         if sum(counts.values()) == 0:
-            for d in os.listdir(directory):
-                sub = os.path.join(directory, d)
-                if os.path.isdir(sub):
-                    for k, v in discover_frames(sub).items():
-                        counts[k] = counts.get(k, 0) + len(v)
+            cache: dict = {}
+
+            def _disc(d):
+                # each folder's headers read once (the scan, then the counts)
+                if d not in cache:
+                    cache[d] = discover_frames(d)
+                return cache[d]
+            # the run's own split (cli._split_off_calibration_dirs): sessions, and a
+            # calibration library beside them (the DWARF layout) counted with its subfolders
+            subs = [os.path.join(directory, d) for d in os.listdir(directory)
+                    if os.path.isdir(os.path.join(directory, d))]
+            sessions, cal_dirs, _skipped = scan_session_tree(subs, root_has_lights=False,
+                                                             discover=_disc)
+            session_lights = []
+            for d in sessions:
+                for k, v in _disc(d).items():
+                    counts[k] = counts.get(k, 0) + len(v)
+                    if k == 'light':
+                        session_lights.append(v)
+            for d in cal_dirs:
+                for k, v in discover_calibration_tree(d).items():
+                    counts[k] = counts.get(k, 0) + len(v)
+            if len(session_lights) == 1:
+                # one session: the run stacks it as a single folder; look it up the same
+                # way (its info.json, its folder name)
+                lights = list(session_lights[0])
+                lookup_dir = sessions[0]
         parts = ', '.join(_frame_count(k, v) for k, v in counts.items() if v)
         self.data_summary = parts
         self.frame_counts = counts
@@ -200,9 +223,9 @@ class FormModel(QObject):
             from src.desktop_control import unprofiled_camera
             from src.session_info import load_session_info
             from src.target_inference import infer_target_from_metadata
-            si = load_session_info(directory)
+            si = load_session_info(lookup_dir)
             name, ttype, _conf, src = infer_target_from_metadata(
-                directory, lights, use_simbad=False,
+                lookup_dir, lights, use_simbad=False,
                 session_name=si.object_name if si else None)
             if ttype == 'unknown':
                 ttype = None

@@ -671,8 +671,12 @@ def diagnostics_text(settings: Optional[Dict[str, Any]] = None, log_text: str = 
 
 
 def unprofiled_camera(lights) -> Optional[str]:
-    """Name of the camera of a folder whose lights come from a camera other than a
-    profiled one (the Origin178); None for a profiled camera or no readable header."""
+    """Name of the camera of a folder whose lights come from a camera the learned
+    steps were not trained on (``auto_settings.NN_TRAINED_CAMERAS``, the Origin178);
+    None for such a camera in its profiled mode, or no readable header. A camera can
+    have a measured profile (gain) and still be named here: the profile is no
+    training data."""
+    from src.auto_settings import NN_TRAINED_CAMERAS
     from src.camera_profile import identify, profile_for
     if not lights:
         return None
@@ -685,7 +689,7 @@ def unprofiled_camera(lights) -> Optional[str]:
             shape = (int(hdr.get('NAXIS2')), int(hdr.get('NAXIS1')))
         except Exception:
             shape = None
-        if profile_for(cam, shape) is not None:
+        if cam.model in NN_TRAINED_CAMERAS and profile_for(cam, shape) is not None:
             return None
         name = cam.label
     else:

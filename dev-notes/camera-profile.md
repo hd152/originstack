@@ -126,3 +126,121 @@ stars, scales R 0.715 B 1.042 (other nights R 0.71-0.76, B 1.05-1.13), B-R slope
 - *x2.58 (the ISO gain ratio, 0.0165/0.0064 e-/ADU) on top of the exposure ratio:* edge glow fell in R and G on Messier 37 and Eyes (R +17.8 -> +0.5, +14.6 -> +2.5 ADU) but overshot in B (-7.9, -6.5); whole-frame residual 0-10% worse; on Pinwheel R residual 276 -> 440 ADU and pixel noise +57% (G/B 13-16% better). The ratio multiplies the dark/bias offset error too.
 - *No dark:* worse than either on Messier 37 and Eyes (outliers 2-4x on Messier 37); on Pinwheel R better than the scaled dark, G/B worse.
 Not changed: the dark is used as before, scaled by exposure, and the run now says when its ISO differs from the lights' (`cli._warn_dark_iso_mismatch`).
+
+## 7. DWARF mini tele (2026-12-11)
+
+**Data.** One evening-twilight series contributed by an AAVSO observer: DWARF mini
+firmware 1.1.4.19, tele camera (IMX662 OSC, RGGB, 2.9 um, 150 mm), GAIN 0, 725 x 0.25 s
+RAW FITS in 13 folders over 32 min, blank static sky, 1280x720 (planetary RAW mode),
+12-bit values in a 16-bit container, sky from ~3200 ADU down to ~15 ADU above a
+pedestal of ~200. Kept outside the repo (USB drive `astro/OtherCameras`). No bias,
+dark or flat. No hot pixels at all in the darkest frames (203-226 ADU): the firmware
+seems to correct them.
+
+**Header.** `ORIGIN = 'DWARFLAB'`, `INSTRUME = TELESCOP = 'DWARF mini'`, `CAMERA =
+'TELE'` (the lens, not the model), `GAIN` = the scope's gain setting (not e-/ADU),
+`FIRMWARE`, `DET-TEMP`. `camera_profile.identify` names the model `DWARFminiTele`
+(instrument + lens; `WIDE` is another sensor) and keys the profile by `GAIN`
+(`CameraId.setting = 'gain'`). `DATE-OBS` is the **end** of the exposure in the phone's
+local time (UTC+2 here) with no `TIMEZONE` keyword -- not handled: times from these
+headers are off by the zone offset plus half an exposure.
+
+**Gain.** Slope of var(F1 - F2)/2 against signal over all folders (`raw_pair_gain`'s
+binning and clipped variance; the slope does not depend on the pedestal): R 9.51,
+G 9.70, B 9.58 e-/ADU; fitted below 1500 ADU 9.39-9.44, above 400 ADU 9.58-9.78
+(a small curvature, not chased). The observer's own photon transfer (MAD on 25x25
+tiles, below 1500 ADU) gave 9.8 / 10.05 / 9.7 -- 3-5% higher; the observer's GAIN 60
+series (1.16-1.23 e-/ADU) is not on disk and not shipped. Shipped **9.6 e-/ADU at
+GAIN 0**, floor 1.0 / 1.5 / 1.2 ADU^2 (intercept + 200/g), pedestal 200.
+
+**Pedestal and `min_signal_adu`.** Without bias frames the pedestal is 200 +- ~10 ADU
+(the intercept gives 200-210 for a read noise of 1-1.5 ADU, the darkest frames'
+lower tail fits both). A 10 ADU pedestal error moves a two-point gain by 7% at 150
+ADU of sky, so the profile sets `min_signal_adu: 150` (the Origin's default of 1500
+would reject every 12-bit night sky). `verify_gain` on the real folders: 9.38-9.72
+where the sky is >= 150 ADU, unchecked below.
+
+**Frame size.** Astro-mode lights are 1920x1080 (a PixInsight master of a DWARF mini
+NGC 7380 session in the same folder). The profile accepts both shapes (`shapes`);
+that the gain is the same in astro mode is an assumption, checked per run only by
+`verify_gain` (photometry runs).
+
+**Not changed.** The learned steps stay Origin-only (`NN_TRAINED_CAMERAS`), and the
+desktop's "trained on Origin data" note now names any camera outside that list,
+profiled or not (`desktop_control.unprofiled_camera`).
+
+### DWARF mini astro session: NGC 869, 2026-09-03 (layout and GAIN 60)
+
+**Layout** (as the files came): `raw/` (45 x 30 s, GAIN 60, 1920x1080, `DET-TEMP` 31),
+`onboard_stack/` (the scope's `stacked-16_*.fits`: an RGB cube, 1350 s, with a solved
+TAN-SIP WCS, no `NCOMBINE`; plus `shotsInfo.json`), `calibration/{bias,dark,flat}/`.
+The calibration headers hold only the frame size and `BAYERPAT`; exposure, gain,
+temperature and the scope's stack count are in the names
+(`dark_exp_30.000000_gain_60_bin_1_31C_stack_20.fits`, `bias_gain_2_bin_1.fits`,
+`flat_gain_2_bin_1_ir_1.fits`). Before: the run found no calibration (discovery is not
+recursive), pooled `raw`/`onboard_stack`/`calibration` as three sessions, and took the
+onboard stack as a 46th light (rejected only as a statistical outlier). Now:
+`classify_frame` skips a DWARFLAB `stacked*` file or cube; `process_directory` takes a
+calibration folder (`frame_discovery.is_calibration_dir`) or a light-less subfolder
+with calibration frames as a library for every target (`args._auto_cal_dirs`, in the
+fingerprint), leaves a folder with nothing to stack out, and runs a lone remaining
+session as a single folder; `_merge_dwarf_calibration_name` backfills `EXPTIME`, `GAIN`,
+`CCD-TEMP`, `NCOMBINE` from the names; `CCD-TEMP` is backfilled from `DET-TEMP`.
+Result: bias pedestal 199.5, dark from the temperature model (14 darks, 30-32 C, at
+31 C), flat from 2; sky sigma 1.58 -> 1.31, colour scales R x1.04 B x1.54 -> R x0.89
+B x1.10 (the flat now carries the channel response). The merged core of NGC 884 in
+the preview is there with and without calibration (not investigated).
+
+**Flats of two filters.** `flat_..._ir_1` and `..._ir_2` differ in colour (B/R 0.91 and
+1.31, G/R 1.63 and 1.78 above the pedestal). The position is kept as `DWARFIR`, and
+`FILTER` is set from `frame_discovery._DWARF_IR_FILTER` (0 VIS, 1 Astro, 2 Duo-Band:
+the scope's filter order, inferred -- not documented anywhere found -- and consistent
+with ir_2 being the narrowband one). Flats of several filters none of which matches
+the lights are never averaged (`select_matching_flats` uses none and says so). On
+NGC 869 the Astro flat alone: sky sigma 1.31 -> 1.27, Gaia stars 105 -> 128, B-R
+scatter 0.060 -> 0.056.
+
+**Library masters and the rest of the second review.** `NCOMBINE` from the names now
+weights the masters (`make_master`: weighted mean when the counts differ; the dark
+temperature model: weighted least squares) and sets the master blur from the frames
+they stand for (`cli._effective_count`; Origin calibration headers carry no NCOMBINE,
+checked on 944 files: unchanged). `select_matching_bias` keeps the lights' frame size,
+binning and one camera setting. Calibration lists are deduplicated by real path
+(`unique_frames`). A folder with lights of its own is never a library. The session
+scan is shared with the desktop folder summary (`scan_session_tree`), cancellable and
+reported per subfolder. 1920x1080 is an `unverified_shapes` entry of the profile: its
+GAIN 0 gain is used only when the run's own check agrees. Checkpoints written before
+`_auto_cal_dirs` joined the fingerprint still match (`checkpoint._ADDED_KEYS`).
+
+**Third review.** Darks are cut to the lights' camera setting before the temperature
+model sees them (`select_by_setting`; the model groups by exposure only, and
+`select_matching_darks` runs only without it). Settings compare as numbers, and a
+frame with none recorded is kept. `make_master` weights by NCOMBINE only when every
+file is a master (a raw frame among them keeps the median's rejection). In a type
+folder a neutral-named master with NCOMBINE is that type (`discover_frames(masters_ok=)`),
+and `darks/`/`flats/` beside lights in the root are calibration. Only the scope's own
+cube (`ORIGIN = 'DWARFLAB'`) or a `stacked*` file is skipped. A profiled model at another
+unbinned frame size is a crop (`crop_mode`): the noise model takes the profile's
+pedestal, not its gain. The Bortle estimate ignores a DWARF GAIN (not on its ISO
+scale). Discovery runs once per folder per run (`cli._discover`, `_DISCOVERY_CACHE`;
+the calibration library once per run), and once per folder in the desktop scan, which
+looks up info.json and the target in a lone session's own folder.
+
+**Fourth review.** A library found beside the sessions fills only the calibration types
+a session has none of (`cli._add_calibration`; `--cal-dir` still supplements). Darks
+keep one setting even when the lights' is not in the library (the commonest). Masters
+are weighted when every file has NCOMBINE >= 1 (a DWARF `_stack_1` is a one-frame
+master; raw frames have none). Left open: a `flats/` folder of unnamed files beside
+session folders is still taken as a session, a root with only calibration files is
+still a single folder, an unmapped `ir_N` flat outscores a known mismatched one, the
+desktop summary does not count libraries beside root lights, and the library log lines
+print for the first target only.
+
+**GAIN 60 not shipped.** Two-point gain on consecutive lights with the read + dark
+floor from same-stack-count dark pairs (~30 ADU^2 per frame, 29-39 between pairs):
+1.24 / 1.25 / 1.29 e-/ADU (without the floor 0.60-0.78, channels apart). Agrees with
+the observer's GAIN 60 twilight value (1.16-1.23) and with 0.3 dB per GAIN step from
+GAIN 0 (9.6 / 10^0.9 = 1.21). The sky is only 36-64 ADU above the pedestal, so the
+floor dominates the error (+-15%), and a run could not check it (`min_signal_adu`
+150): needs a brighter GAIN 60 sky. Photometry no longer reads a DWARFLAB `GAIN` as
+e-/ADU (`camera_profile.setting_is_not_gain`).

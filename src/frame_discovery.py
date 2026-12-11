@@ -11,15 +11,17 @@ from typing import Dict, List, Optional
 
 from src.io_fits import _read_fits_header
 from src.models import FrameInfo
-from src.utils import safe_print
+from src.utils import CAMERA_SETTING_KEYS, header_get_first, safe_print
 
 _log = logging.getLogger("originstack")
 
 
-def discover_frames(directory: str) -> Dict[str, List[FrameInfo]]:
+def discover_frames(directory: str, masters_ok: bool = False) -> Dict[str, List[FrameInfo]]:
     """Discover FITS, RAW, TIFF, XISF, and SER files and classify them by
     heuristics and headers. A .ser file is expanded into one virtual
-    ``path::frame_index`` entry per frame it contains (see src/io_ser.py)."""
+    ``path::frame_index`` entry per frame it contains (see src/io_ser.py).
+    ``masters_ok``: a file with NCOMBINE > 1 is a frame, not another program's
+    stack (inside a calibration type folder it is a library master)."""
     try:
         from src.io_raw import HAS_RAWPY, RAW_EXTENSIONS, read_raw_header
         _raw_exts: tuple = RAW_EXTENSIONS if HAS_RAWPY else ()
@@ -69,7 +71,9 @@ def discover_frames(directory: str) -> Dict[str, List[FrameInfo]]:
     n_dark_flats = 0
     for p, hdr in zip(files, headers):
         _merge_json_sidecar(p, hdr)
-        ftype = classify_frame(p, hdr)
+        _merge_dwarf_calibration_name(p, hdr)
+        _backfill_temperature(hdr)
+        ftype = classify_frame(p, hdr, masters_ok=masters_ok)
         if ftype == 'skip':
             continue
         if ftype == 'darkflat':
@@ -116,6 +120,150 @@ def _merge_json_sidecar(fits_path: str, hdr: dict) -> None:
                 _log.debug("_merge_json_sidecar: ignored error", exc_info=True)
 
 
+# DWARF calibration library names: 'dark_exp_30.000000_gain_60_bin_1_31C_stack_20.fits',
+# 'bias_gain_2_bin_1.fits', 'flat_gain_2_bin_1_ir_1.fits'. Their headers hold only the
+# frame size and Bayer pattern, so the exposure, gain, temperature and the number of
+# frames the scope averaged come from the name. 'ir_N' is the filter position, kept as
+# DWARFIR; FILTER is set from it only where the position's filter is known.
+_DWARF_CAL_NAME = re.compile(
+    r'^(bias|dark|flat)_(?:exp_(\d+(?:\.\d+)?)_)?gain_(\d+)_bin_(\d+)(?:_(-?\d+)C)?'
+    r'(?:_ir_(\d+))?(?:_stack_(\d+))?\.fits?$', re.IGNORECASE)
+# The DWARF filter positions, in the scope's own order (VIS, Astro, Duo-Band). Inferred,
+# not documented: on the NGC 869 library (2026-09-03) the ir_2 flat is the narrowband
+# one (B/R 1.31, G/R 1.78 above the pedestal; ir_1: 0.91, 1.63), and FILTER values of
+# lights are 'Astro' / 'Duo-Band'. A position not listed keeps FILTER unset.
+_DWARF_IR_FILTER = {0: 'VIS', 1: 'Astro', 2: 'Duo-Band'}
+
+
+def _merge_dwarf_calibration_name(path: str, hdr) -> None:
+    """Backfill a DWARF calibration frame's header from its file name (absent keys only)."""
+    m = _DWARF_CAL_NAME.match(os.path.basename(path))
+    if not m:
+        return
+    kind, exp, gain, binning, temp, ir, stack = m.groups()
+    vals = {
+        'EXPTIME': 0.0 if kind.lower() == 'bias' else (float(exp) if exp else None),
+        'GAIN': int(gain), 'XBINNING': int(binning), 'YBINNING': int(binning),
+        'CCD-TEMP': float(temp) if temp is not None else None,
+        'NCOMBINE': int(stack) if stack else None,
+        'DWARFIR': int(ir) if ir is not None else None,
+        'FILTER': _DWARF_IR_FILTER.get(int(ir)) if ir is not None else None,
+    }
+    for k, v in vals.items():
+        if v is not None and k not in hdr:
+            hdr[k] = v
+
+
+def _backfill_temperature(hdr) -> None:
+    """``CCD-TEMP`` from ``DET-TEMP`` (DWARF) when absent: dark matching, the health
+    check and the session report read the CCD-TEMP family."""
+    try:
+        if 'CCD-TEMP' not in hdr and hdr.get('DET-TEMP') is not None:
+            hdr['CCD-TEMP'] = float(hdr['DET-TEMP'])
+    except (TypeError, ValueError, KeyError):
+        pass
+
+
+# A calibration library folder beside the session folders ('calibration/{bias,dark,flat}'),
+# and the type folders inside one. A file's type comes from its own name or header first;
+# the folder types a file that names none.
+CALIBRATION_DIR_NAMES = frozenset({'calibration', 'calibrations', 'calib', 'cali_frame',
+                                   'cali_frames', 'calibration_frames'})
+_CAL_TYPE_DIRS = {'bias': 'bias', 'biases': 'bias', 'offset': 'bias', 'offsets': 'bias',
+                  'dark': 'dark', 'darks': 'dark', 'flat': 'flat', 'flats': 'flat'}
+
+
+def discover_calibration_tree(directory: str) -> Dict[str, List[FrameInfo]]:
+    """Darks, flats and bias in ``directory`` and in its type subfolders (``bias/``,
+    ``darks/``, ``flat/``...). Lights found there are not returned."""
+    out: Dict[str, List[FrameInfo]] = {'dark': [], 'flat': [], 'bias': []}
+    if not os.path.isdir(directory):
+        return out
+
+    def _take(path, kind):
+        # in a type folder a file that names no type of its own -- or a master with
+        # NCOMBINE, which elsewhere would be another program's stack -- is the folder's type
+        found = discover_frames(path, masters_ok=kind is not None)
+        for t in out:
+            out[t].extend(found.get(t, []))
+        if kind is not None:
+            out[kind].extend(FrameInfo(path=f.path, type=kind, header=f.header)
+                             for f in found.get('light', []))
+
+    _take(directory, _CAL_TYPE_DIRS.get(os.path.basename(os.path.normpath(directory)).lower()))
+    for sub in sorted(os.listdir(directory)):
+        kind = _CAL_TYPE_DIRS.get(sub.lower())
+        path = os.path.join(directory, sub)
+        if kind is not None and os.path.isdir(path):
+            _take(path, kind)
+    return out
+
+
+def is_calibration_dir(directory: str, discover=None) -> bool:
+    """A calibration library folder: named like one, or holding only type subfolders --
+    and no lights of its own (``session/`` with its lights beside ``darks/`` and
+    ``flats/`` is a session)."""
+    name = os.path.basename(os.path.normpath(directory)).lower()
+    looks = name in CALIBRATION_DIR_NAMES
+    if not looks:
+        try:
+            subs = [s for s in os.listdir(directory) if os.path.isdir(os.path.join(directory, s))]
+        except OSError:
+            return False
+        looks = bool(subs) and all(s.lower() in _CAL_TYPE_DIRS for s in subs)
+    return looks and not (discover or discover_frames)(directory)['light']
+
+
+def scan_session_tree(subdirs, root_has_lights: bool, discover=None, cancel_event=None,
+                      progress=None):
+    """``(sessions, calibration_dirs, skipped)`` for the subfolders of an input folder.
+    A calibration library (``is_calibration_dir``) is not a session. When the folder
+    itself holds no lights, a subfolder with no lights is not one either: with
+    calibration frames it joins the library, with nothing to stack (a capture app's
+    own stack folder) it is skipped. ``discover`` replaces ``discover_frames``;
+    ``cancel_event`` is checked per subfolder (raises ``RunCancelled``); ``progress``
+    is called as ``progress(done, total)``."""
+    from src.models import RunCancelled
+    discover = discover or discover_frames
+    subdirs = sorted(subdirs)
+    cal, sessions, skipped = [], [], []
+    for i, d in enumerate(subdirs):
+        if cancel_event is not None and cancel_event.is_set():
+            raise RunCancelled("cancelled during frame discovery")
+        if progress is not None:
+            progress(i, len(subdirs))
+        if is_calibration_dir(d, discover) or (
+                root_has_lights and os.path.basename(os.path.normpath(d)).lower() in _CAL_TYPE_DIRS):
+            # beside lights in the folder itself, a darks/ or flats/ folder is calibration too
+            cal.append(d)
+        elif root_has_lights or discover(d)['light']:
+            sessions.append(d)
+        elif any(discover_calibration_tree(d).values()):
+            cal.append(d)
+        else:
+            skipped.append(d)
+    if progress is not None:
+        progress(len(subdirs), len(subdirs))
+    return sessions, sorted(cal), skipped
+
+
+def unique_frames(frames: List[FrameInfo]) -> List[FrameInfo]:
+    """``frames`` without repeats of one file (the same folder reached through
+    ``--cal-dir`` and as a calibration library, or a relative and an absolute path)."""
+    seen, out = set(), []
+    for f in frames:
+        path = getattr(f, 'path', None)
+        if not isinstance(path, str):
+            out.append(f)
+            continue
+        base, sep, rest = path.partition('::')
+        key = os.path.normcase(os.path.realpath(base)) + sep + rest
+        if key not in seen:
+            seen.add(key)
+            out.append(f)
+    return out
+
+
 def is_os_metadata(name: str) -> bool:
     """A file or folder the OS writes beside the data, never a frame: macOS
     AppleDouble files (``._Light_0001.fit``, 4 KB of resource fork with a frame's
@@ -123,7 +271,7 @@ def is_os_metadata(name: str) -> bool:
     return name.startswith('._') or name == '__MACOSX'
 
 
-def classify_frame(path: str, header: dict) -> str:
+def classify_frame(path: str, header: dict, masters_ok: bool = False) -> str:
     name = os.path.basename(path).lower()
     # Skip files produced by this pipeline (stacked outputs). Matches both
     # the current CREATOR prefix and the pre-rename one (astro_stack.py ->
@@ -138,6 +286,10 @@ def classify_frame(path: str, header: dict) -> str:
     # (already stacked + stretched) that it writes into the session folder
     # alongside the raw subs -- must not be treated as another light frame.
     if name in ('finalstackedmaster.tif', 'finalstackedmaster.tiff'):
+        return 'skip'
+    # The DWARF scopes' onboard stack ('stacked-16_NGC 869_30s60_...fits'), an RGB
+    # cube written beside the raw subs: no NCOMBINE, so the check below misses it.
+    if _is_dwarf_onboard_stack(name, header):
         return 'skip'
     imagetyp = _imagetyp_kind(header.get('IMAGETYP'))
     # Dark flats (darks matched to the flats) have no step of their own: the flats are
@@ -156,9 +308,24 @@ def classify_frame(path: str, header: dict) -> str:
     # among the raw Bayer subs set the shape of the whole frame store when its name
     # sorted first, and every real sub then failed to fit. Only lights are checked:
     # master calibration frames carry NCOMBINE legitimately.
-    if _combined_count(header) > 1:
+    if _combined_count(header) > 1 and not masters_ok:
         return 'skip'
     return 'light'
+
+
+def _is_dwarf_onboard_stack(name: str, header) -> bool:
+    """The scope's own stack: a DWARF ``stacked*`` file, or a colour cube the scope itself
+    wrote (``ORIGIN = 'DWARFLAB'``). A cube from other capture software that only names
+    a DWARF telescope (debayered RGB lights) stays a light."""
+    from src.camera_profile import _is_dwarflab
+    try:
+        if not _is_dwarflab(header):
+            return False
+        by_scope = str(header.get('ORIGIN') or '').strip().upper() == 'DWARFLAB'
+        cube = int(header.get('NAXIS') or 0) == 3
+    except (TypeError, ValueError, AttributeError):
+        return False
+    return name.startswith('stacked') or (by_scope and cube)
 
 
 def _combined_count(header) -> int:
@@ -197,7 +364,7 @@ def _imagetyp_kind(value) -> Optional[str]:
 
 def _frame_iso(f: FrameInfo):
     """Extract ISO/gain value from a frame's header."""
-    return f.header.get('ISOSPEED') or f.header.get('ISO') or f.header.get('GAIN')
+    return header_get_first(f.header, CAMERA_SETTING_KEYS)
 
 
 def _frame_exptime(f: FrameInfo) -> Optional[float]:
@@ -215,7 +382,7 @@ def _frame_temp(f: FrameInfo) -> Optional[float]:
     """Extract CCD temperature (°C) from a frame's header."""
     from src.utils import header_get_first
     return header_get_first(
-        f.header, ('CCDTEMP', 'CCD-TEMP', 'TEMPERAT', 'CCD_TEMP', 'SET-TEMP'),
+        f.header, ('CCDTEMP', 'CCD-TEMP', 'TEMPERAT', 'CCD_TEMP', 'DET-TEMP', 'SET-TEMP'),
         cast=float)
 
 
@@ -415,6 +582,54 @@ def group_lights_by_filter(lights: List[FrameInfo]) -> Dict[str, List[FrameInfo]
     return groups
 
 
+def _setting(f: FrameInfo) -> Optional[float]:
+    return header_get_first(getattr(f, 'header', None), CAMERA_SETTING_KEYS, cast=float)
+
+
+def select_by_setting(lights: List[FrameInfo], frames: List[FrameInfo],
+                      prefer_common: bool = False) -> List[FrameInfo]:
+    """``frames`` at one camera setting (ISO/GAIN, compared as numbers): the lights'
+    when any frame has it, else -- with ``prefer_common`` -- the commonest, else all.
+    Frames with no recorded setting are kept: nothing says they differ."""
+    settings = Counter(v for v in (_setting(f) for f in frames) if v is not None)
+    if len(settings) <= 1:
+        return frames
+    light_settings = [v for v in (_setting(f) for f in lights) if v is not None]
+    want = Counter(light_settings).most_common(1)[0][0] if light_settings else None
+    if want not in settings:
+        if not prefer_common:
+            return frames
+        want = settings.most_common(1)[0][0]
+    return [f for f in frames if _setting(f) is None or _setting(f) == want]
+
+
+def select_matching_bias(lights: List[FrameInfo], bias: List[FrameInfo]) -> List[FrameInfo]:
+    """Bias frames that fit the lights: the lights' frame size and binning (a binned
+    bias cannot be subtracted, and a median of mixed sizes fails), then one camera
+    setting -- the lights' when present, else the commonest (a DWARF library keeps
+    a bias per gain; the pedestal can depend on it)."""
+    if not lights or not bias:
+        return bias
+
+    def _dims(f):
+        return (f.header.get('NAXIS2'), f.header.get('NAXIS1'))
+
+    def _bin(f):
+        return f.header.get('XBINNING')
+
+    light_dims = Counter(_dims(f) for f in lights).most_common(1)[0][0]
+    light_bins = [b for b in (_bin(f) for f in lights) if b is not None]
+    light_bin = Counter(light_bins).most_common(1)[0][0] if light_bins else None
+    kept = [b for b in bias
+            if (_dims(b) == (None, None) or light_dims == (None, None) or _dims(b) == light_dims)
+            and (light_bin is None or _bin(b) is None or _bin(b) == light_bin)]
+    kept = select_by_setting(lights, kept, prefer_common=True)
+    if len(kept) < len(bias):
+        safe_print(f"  Bias selection: kept {len(kept)}/{len(bias)} bias frames matching the "
+                   f"lights (frame size, binning, one camera setting)")
+    return kept
+
+
 def select_matching_flats(lights: List[FrameInfo], flats: List[FrameInfo]) -> List[FrameInfo]:
     """Select flat frames that best match the light frames.
 
@@ -456,6 +671,14 @@ def select_matching_flats(lights: List[FrameInfo], flats: List[FrameInfo]) -> Li
 
     best_score = max(s for s, _ in scored)
     selected = [f for s, f in scored if s == best_score]
+    sel_filters = set((f.header.get('FILTER') or '').strip().lower() for f in selected) - {''}
+    if len(sel_filters) > 1:
+        # none matches the lights' filter, and averaging flats of several filters
+        # divides the lights by a pattern no filter has
+        safe_print(f"  ⚠ Flats of {len(sel_filters)} filters "
+                   f"({', '.join(sorted(sel_filters))}) and none matches the lights' "
+                   f"filter ({majority_filter or 'not recorded'}): no flat used")
+        return []
 
     if len(selected) < len(flats):
         excluded = len(flats) - len(selected)
