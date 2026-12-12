@@ -6,6 +6,15 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- DWARF mini (telephoto camera) support: the camera is recognised from its headers (its `GAIN`
+  is the scope's setting, not e-/ADU), with a measured gain profile at GAIN 0 (9.6 e-/ADU) and
+  GAIN 60 (1.15). The scope's session folders work as saved: its own stacked file is left out, and
+  its calibration library (`calibration/{bias,dark,flat}`, or the scope's `CALI_FRAME/<type>/cam_0`
+  and `DWARF_DARK`) is found beside the session, with exposure, gain, temperature, filter and frame
+  count read from the file names. Flats of a filter other than the lights' are not averaged in.
+  Gain and test data: GitHub tepliyk/dwarf-mini-aavso (data CC BY 4.0).
+
 ## [2.30.0] - 2026-12-10
 
 A colour temperature slider in the stretch editor, `--elastic-registration` keeping the frames its

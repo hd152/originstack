@@ -128,8 +128,9 @@ def _merge_json_sidecar(fits_path: str, hdr: dict) -> None:
 _DWARF_CAL_NAME = re.compile(
     r'^(bias|dark|flat)_(?:exp_(\d+(?:\.\d+)?)_)?gain_(\d+)_bin_(\d+)(?:_(-?\d+)C)?'
     r'(?:_ir_(\d+))?(?:_stack_(\d+))?\.fits?$', re.IGNORECASE)
-# The DWARF filter positions: DWARFLAB's help documents (https://help.dwarflab.com/en/docs/help-doc)
-# name the flat files' 'ir_1' Astro and 'ir_2' Duo-Band, and 0 the standard (VIS) filter. A
+# The DWARF filter positions: DWARFLAB's help page for the DWARF mini
+# (https://help.dwarflab.com/en/docs/help-doc) names the flat files' 'ir_1' Astro and 'ir_2'
+# Duo-Band. 0 is not documented there; VIS (the standard filter) is our assumption for it. A
 # position not listed keeps FILTER unset.
 _DWARF_IR_FILTER = {0: 'VIS', 1: 'Astro', 2: 'Duo-Band'}
 

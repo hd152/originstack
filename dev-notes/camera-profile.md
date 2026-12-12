@@ -129,8 +129,8 @@ Not changed: the dark is used as before, scaled by exposure, and the run now say
 
 ## 7. DWARF mini tele (2026-12-11)
 
-**Data.** From the public dataset GitHub `tepliyk/dwarf-mini-aavso` (CC BY 4.0; GAIN 60
-below is its release v2026.10.26). One evening-twilight series: DWARF mini
+**Data.** From the public dataset GitHub `tepliyk/dwarf-mini-aavso` (data CC BY 4.0): the gain
+series are its release v2026.10.26, the NGC 869 session below its release v2026.10.27. One evening-twilight series: DWARF mini
 firmware 1.1.4.19, tele camera (IMX662 OSC, RGGB, 2.9 um, 150 mm), GAIN 0, 725 x 0.25 s
 RAW FITS in 13 folders over 32 min, blank static sky, 1280x720 (planetary RAW mode),
 12-bit values in a 16-bit container, sky from ~3200 ADU down to ~15 ADU above a
@@ -150,7 +150,7 @@ headers are off by the zone offset plus half an exposure.
 binning and clipped variance; the slope does not depend on the pedestal): R 9.51,
 G 9.70, B 9.58 e-/ADU; fitted below 1500 ADU 9.39-9.44, above 400 ADU 9.58-9.78
 (a small curvature, not chased). The dataset's own photon transfer (MAD on 25x25
-tiles, below 1500 ADU) gave 9.8 / 10.05 / 9.7 -- 3-5% higher. Shipped **9.6 e-/ADU at
+tiles, below 1500 ADU; `gain/ptc_gain_gain0_2026-10-26.json`) gave 9.79 / 10.05 / 9.67 -- 1-4% higher; its README table lists 9.50 / 10.05 / 9.41. Shipped **9.6 e-/ADU at
 GAIN 0**, floor 1.0 / 1.5 / 1.2 ADU^2 (intercept + 200/g), pedestal 200.
 
 **Pedestal and `min_signal_adu`.** Without bias frames the pedestal is 200 +- ~10 ADU
@@ -193,9 +193,9 @@ the preview is there with and without calibration (not investigated).
 
 **Flats of two filters.** `flat_..._ir_1` and `..._ir_2` differ in colour (B/R 0.91 and
 1.31, G/R 1.63 and 1.78 above the pedestal). The position is kept as `DWARFIR`, and
-`FILTER` is set from `frame_discovery._DWARF_IR_FILTER` (0 VIS, 1 Astro, 2 Duo-Band, as
-DWARFLAB's help documents name them, https://help.dwarflab.com/en/docs/help-doc;
-consistent with the colours: ir_2 is the narrowband one). Flats of several filters none of which matches
+`FILTER` is set from `frame_discovery._DWARF_IR_FILTER` (1 Astro, 2 Duo-Band, as
+DWARFLAB's help page for the DWARF mini names them, https://help.dwarflab.com/en/docs/help-doc,
+consistent with the colours: ir_2 is the narrowband one; 0 = VIS is an assumption, not documented there). Flats of several filters none of which matches
 the lights are never averaged (`select_matching_flats` uses none and says so). On
 NGC 869 the Astro flat alone: sky sigma 1.31 -> 1.27, Gaia stars 105 -> 128, B-R
 scatter 0.060 -> 0.056.
@@ -239,14 +239,14 @@ print for the first target only.
 **GAIN 60 first try (NGC 869, not shipped).** Two-point gain on consecutive lights with the read + dark
 floor from same-stack-count dark pairs (~30 ADU^2 per frame, 29-39 between pairs):
 1.24 / 1.25 / 1.29 e-/ADU (without the floor 0.60-0.78, channels apart). Agrees with
-the dataset's GAIN 60 value (1.16-1.23) and with 0.3 dB per GAIN step from
+the dataset's GAIN 60 values (README table 1.16-1.23; its PTC json 1.147-1.187) and with 0.3 dB per GAIN step from
 GAIN 0 (9.6 / 10^0.9 = 1.21). The sky is only 36-64 ADU above the pedestal, so the
 floor dominates the error (+-15%), and a run could not check it (`min_signal_adu`
 150): needs a brighter GAIN 60 sky. Photometry no longer reads a DWARFLAB `GAIN` as
 e-/ADU (`camera_profile.setting_is_not_gain`).
 
 **GAIN 60 shipped (dawn series).** `tepliyk/dwarf-mini-aavso` release v2026.10.26,
-`DWARFmini_dawn_2026-10-07_gain60_raw`: 101 Astro-mode lights (1920x1080, 5 and 10 s,
+`DWARFmini_dawn_2026-10-07_gain60_raw`: 101 of its 109 Astro-mode lights (the 8 `failed_*` frames, ordinary raws, were left out) (1920x1080, 5 and 10 s,
 firmware 1.1.4.7, 22 C) on five bright-star fields at dawn, sky 20-1550 ADU above the
 pedestal. Whole-frame signal bins are useless here (stars, drift and a brightening sky:
 residual rms in the hundreds), so per consecutive pair: star mask (5 sigma about a
