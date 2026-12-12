@@ -16,11 +16,13 @@ match the `VERSION` file and `v*` git tags.
   Gain and test data: GitHub tepliyk/dwarf-mini-aavso (data CC BY 4.0).
 
 ### Changed
-- **`--local-normalize` is about 4x faster.** Most of its time went into stretching each frame's
-  coarse background correction to full size; that is now two small matrix products. On a
-  128-frame session the step went from 1m50 to 25 s (the whole run from 4m39 to 3m10), with
-  the same correction to float rounding. On some frame sizes the old resize left the frame's last
-  row or column uncorrected; it no longer does.
+- **`--local-normalize` adds about 18 seconds to a run instead of about 2 minutes, and no longer
+  doubles the aligned stack's disk space.** Each frame's background is measured while it is
+  aligned, and the correction is applied as frames are read instead of rewriting them, so the
+  aligned frames stay in the default half-precision store (a 128-frame session: 4.5 GB instead
+  of 9.1 GB; the whole run 2m53 against 2m34 without local normalization, was 4m39). Stack
+  noise and star sizes are unchanged against the old full-precision path (within 0.2%). On some
+  frame sizes the old code left the frame's last row or column uncorrected; it no longer does.
 
 ## [2.30.0] - 2026-12-10
 

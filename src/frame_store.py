@@ -244,7 +244,12 @@ class HalfFloatStack:
     Supports what the combine, the proper coadd and the noise validation use: ``shape``,
     ``dtype`` (float32, what reads return), ``stack[j]``, ``stack[j, rows, cols]``,
     ``stack[a:b, ...]``, ``lazy_frame(j)`` (decode only what is indexed) and
-    ``read_band(r0, r1)``. Anything else gets a float32 copy from ``to_float32``."""
+    ``read_band(r0, r1)``. Anything else gets a float32 copy from ``to_float32``.
+
+    ``background`` (None, or a ``local_normalize.SmoothBackground``): a smooth per-frame
+    correction every read subtracts after decoding -- ``--local-normalize`` without
+    rewriting the frames. Its values do not depend on the region read, so the read paths
+    still agree bit for bit."""
 
     decodes = True          # a read is already a private copy (no need to copy it again)
 
@@ -257,6 +262,7 @@ class HalfFloatStack:
         self.dtype = np.dtype(np.float32)
         self.offset = np.zeros(raw.shape[0], np.float32)
         self.scale = np.ones(raw.shape[0], np.float32)
+        self.background = None
 
     def __len__(self) -> int:
         return self.shape[0]
@@ -298,20 +304,35 @@ class HalfFloatStack:
         np.add(out, self.offset[j], out=out)
         return out
 
+    def _read(self, j: int, rest: tuple) -> np.ndarray:
+        """Frame j indexed by ``rest`` (an index into the (H, W, C) frame), decoded."""
+        out = self._decode(self.raw[(j,) + rest], j)
+        if self.background is not None:
+            if rest:
+                np.subtract(out, self.background.region(j, rest), out=out)
+            else:
+                # a whole frame: in row chunks, not a frame-size temporary per reader thread
+                # (the proper coadd reads whole frames in several threads at once)
+                for r0 in range(0, out.shape[0], 128):
+                    r1 = min(r0 + 128, out.shape[0])
+                    np.subtract(out[r0:r1], self.background.rows(j, r0, r1), out=out[r0:r1])
+        return out
+
     def lazy_frame(self, j: int) -> "_LazyHalfFrame":
         return _LazyHalfFrame(self, int(j))
 
     def __getitem__(self, key):
         first, rest = (key[0], key[1:]) if isinstance(key, tuple) else (key, ())
+        rest = tuple(rest)
         if isinstance(first, (int, np.integer)):
             j = int(first)
             if j < 0:
                 j += self.shape[0]
-            return self._decode(self.raw[(j,) + tuple(rest)], j)
+            return self._read(j, rest)
         if isinstance(first, slice):
             idx = range(*first.indices(self.shape[0]))
-            return np.stack([self._decode(self.raw[(j,) + tuple(rest)], j) for j in idx]) if len(idx) else \
-                np.empty((0,) + np.asarray(self.raw[(slice(0, 0),) + tuple(rest)]).shape[1:], np.float32)
+            return np.stack([self._read(j, rest) for j in idx]) if len(idx) else \
+                np.empty((0,) + np.asarray(self.raw[(slice(0, 0),) + rest]).shape[1:], np.float32)
         raise TypeError("HalfFloatStack is indexed by frame (an integer or a slice) first; "
                         "use to_float32() for anything else")
 
@@ -326,6 +347,8 @@ class HalfFloatStack:
             if self.scale[j] != 1.0:
                 np.multiply(out[j], self.scale[j], out=out[j])
             np.add(out[j], self.offset[j], out=out[j])
+            if self.background is not None:
+                np.subtract(out[j], self.background.rows(j, r0, r1), out=out[j])
 
         n = max(1, min(int(workers), N, os.cpu_count() or 4))
         if n == 1:
@@ -358,7 +381,7 @@ class _LazyHalfFrame:
         self.dtype = stack.dtype
 
     def __getitem__(self, key):
-        return self._stack._decode(self._stack.raw[self._j][key], self._j)
+        return self._stack._read(self._j, key if isinstance(key, tuple) else (key,))
 
     def __array__(self, dtype=None, copy=None):
         a = self._stack[self._j]

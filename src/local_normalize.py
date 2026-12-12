@@ -27,6 +27,8 @@ never scales noise.
 """
 from __future__ import annotations
 
+from typing import Tuple
+
 import numpy as np
 
 from src.utils import safe_print
@@ -83,50 +85,127 @@ def _coarse_background(frame: np.ndarray, grid: int, pct: float) -> np.ndarray:
     return _coarse_background_numpy(frame, grid, pct)
 
 
-def _interp_matrix(g: int, n: int) -> np.ndarray:
-    """(n, g) linear-interpolation weights from g samples to n, with the end samples
-    on the end pixels: output i reads input i * (g - 1) / (n - 1), the mapping of
-    ``scipy.ndimage.zoom(order=1)``."""
+def _interp_taps(g: int, n: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``(i0, i1, w)``: output sample k of n reads ``(1 - w[k]) * in[i0[k]] + w[k] * in[i1[k]]``
+    from g input samples, with the end samples on the end pixels (the mapping of
+    ``scipy.ndimage.zoom(order=1)``). ``w`` is float32."""
     if n == 1 or g == 1:
-        m = np.zeros((n, g), dtype=np.float32)
-        m[:, 0] = 1.0
-        return m
+        z = np.zeros(n, np.intp)
+        return z, z, np.zeros(n, np.float32)
     pos = np.arange(n) * ((g - 1) / (n - 1))
     i0 = np.minimum(np.floor(pos).astype(np.intp), g - 2)
-    w1 = pos - i0
-    m = np.zeros((n, g), dtype=np.float64)
-    rows = np.arange(n)
-    m[rows, i0] = 1.0 - w1
-    m[rows, i0 + 1] = w1
-    return m.astype(np.float32)
+    return i0, i0 + 1, (pos - i0).astype(np.float32)
 
 
 def _upsample(grid_bg: np.ndarray, h: int, w: int) -> np.ndarray:
-    """Smoothly upsample a (gy, gx, C) grid to (h, w, C) by bilinear interpolation.
-
-    Bilinear interpolation is separable, so this is two matrix products: along x
-    on the small grid, then one (h, gy) @ (gy, w*C) product that writes the full
-    frame contiguously. Same values as ``scipy.ndimage.zoom(order=1)`` to float32
-    rounding (~1e-7 relative), 16x faster on a 3024 x 2025 frame: the zoom was
-    ~85% of local normalization's time (0.78 s of ~0.9 s per frame).
-    """
-    gy, gx, c = grid_bg.shape
-    ay = _interp_matrix(gy, h)
-    ax = _interp_matrix(gx, w)
-    t = np.einsum('xj,ijc->ixc', ax, np.asarray(grid_bg, dtype=np.float32))
-    return (ay @ t.reshape(gy, w * c)).reshape(h, w, c)
+    """Smoothly upsample a (gy, gx, C) grid to (h, w, C) by bilinear interpolation
+    (``SmoothBackground``): the values of ``scipy.ndimage.zoom(order=1)`` to float32
+    rounding, ~16x faster on a 3017 x 1963 frame (50 ms against 0.78 s)."""
+    g = np.asarray(grid_bg, dtype=np.float32)[np.newaxis]
+    return SmoothBackground(g, h, w).frame(0)
 
 
-def local_normalize_stack(mem_aligned: np.ndarray, grid: int = 24,
-                          bg_percentile: float = 30.0,
+GRID = 24              # coarse background mesh resolution per axis
+BG_PERCENTILE = 30.0   # per-cell percentile taken as the sky level
+
+
+def frame_grid(frame: np.ndarray, grid: int = GRID,
+               bg_percentile: float = BG_PERCENTILE) -> np.ndarray:
+    """One aligned frame's coarse background grid (grid, grid, C) float32. Called by the
+    alignment workers on each frame as it is warped, so the stack is not read again."""
+    return np.asarray(_coarse_background(np.ascontiguousarray(frame, dtype=np.float32),
+                                         grid, bg_percentile), dtype=np.float32)
+
+
+def corrections(grids: np.ndarray) -> Tuple[np.ndarray, float]:
+    """Each frame's smooth deviation from the robust reference (the per-cell median
+    background across all frames): ``(devs (N, g, g, C) float32, largest |deviation|)``.
+    Subtracting ``devs[i]`` upsampled to the frame is the whole correction."""
+    grids = np.asarray(grids, dtype=np.float32)
+    dev = grids - np.median(grids, axis=0)[np.newaxis]
+    out = np.empty_like(dev)
+    for i in range(dev.shape[0]):
+        out[i] = _gauss(dev[i], sigma=(0.6, 0.6, 0))
+    return out, float(np.abs(dev).max()) if dev.size else 0.0
+
+
+class SmoothBackground:
+    """The local-normalization correction of every frame of an (N, H, W, C) stack, held as
+    the small per-frame grids and evaluated for whatever part of a frame is read.
+
+    A float16 aligned stack (``frame_store.HalfFloatStack``) subtracts it while decoding,
+    so the frames are never rewritten. Bilinear interpolation of the grid, done per
+    element in float32: a pixel's correction is the same bits whichever region (a whole
+    frame, a row band, a star stamp) it is read in."""
+
+    def __init__(self, devs: np.ndarray, h: int, w: int):
+        self.devs = np.ascontiguousarray(devs, dtype=np.float32)
+        self.h, self.w = int(h), int(w)
+        gy, gx = self.devs.shape[1:3]
+        self._ty = _interp_taps(gy, self.h)
+        self._tx = _interp_taps(gx, self.w)
+
+    def _eval(self, j: int, ri: np.ndarray, ci: np.ndarray) -> np.ndarray:
+        """Correction of frame j at rows ``ri`` x columns ``ci``: (len(ri), len(ci), C)."""
+        d = self.devs[j]
+        x0, x1, wx = (t[ci] for t in self._tx)
+        wx = wx[np.newaxis, :, np.newaxis]
+        tx = d[:, x0, :] * (np.float32(1.0) - wx) + d[:, x1, :] * wx       # (gy, nc, C)
+        y0, y1, wy = (t[ri] for t in self._ty)
+        out = np.empty((len(ri),) + tx.shape[1:], np.float32)
+        # rows between the same two grid knots share their two source rows: per run of
+        # equal (y0, y1), out = a + w * (b - a) with (b - a) taken once on the small grid,
+        # broadcast instead of gathering full-size copies. Per element the same float32
+        # operations whatever the region, so every read path sees the same bits.
+        cut = np.flatnonzero((np.diff(y0) != 0) | (np.diff(y1) != 0)) + 1
+        for s, e in zip(np.r_[0, cut], np.r_[cut, len(ri)]):
+            a = tx[y0[s]]
+            np.multiply(tx[y1[s]] - a, wy[s:e, np.newaxis, np.newaxis], out=out[s:e])
+            np.add(out[s:e], a, out=out[s:e])
+        return out
+
+    def rows(self, j: int, r0: int, r1: int) -> np.ndarray:
+        """Rows ``r0:r1`` of frame j's correction: (r1 - r0, W, C)."""
+        return self._eval(j, np.arange(r0, r1), np.arange(self.w))
+
+    def frame(self, j: int) -> np.ndarray:
+        return self.rows(j, 0, self.h)
+
+    def region(self, j: int, key) -> np.ndarray:
+        """Frame j's correction indexed as ``frame[key]`` would index an (H, W, C) frame."""
+        k = key if isinstance(key, tuple) else (key,)
+        basic = len(k) <= 3 and all(isinstance(e, (int, np.integer, slice)) for e in k)
+        if not basic:
+            return self.frame(j)[key]
+        k = k + (slice(None),) * (3 - len(k))
+        ri = np.atleast_1d(np.arange(self.h)[k[0]])
+        ci = np.atleast_1d(np.arange(self.w)[k[1]])
+        out = self._eval(j, ri, ci)
+        pick = tuple(0 if isinstance(e, (int, np.integer)) else slice(None) for e in k[:2])
+        return out[pick + (k[2],)]
+
+
+def apply_in_place(stack: np.ndarray, background: SmoothBackground) -> None:
+    """Subtract each frame's correction from a float32 (N, H, W, C) array/memmap, one frame
+    at a time (the stacks that are not held as float16)."""
+    for i in range(stack.shape[0]):
+        frame = stack[i]
+        for r0 in range(0, frame.shape[0], 128):      # row chunks: no frame-size temporary
+            r1 = min(r0 + 128, frame.shape[0])
+            np.subtract(frame[r0:r1], background.rows(i, r0, r1), out=frame[r0:r1])
+    if hasattr(stack, 'flush'):
+        try:
+            stack.flush()
+        except Exception:
+            _log.debug("apply_in_place: ignored flush error", exc_info=True)
+
+
+def local_normalize_stack(mem_aligned: np.ndarray, grid: int = GRID,
+                          bg_percentile: float = BG_PERCENTILE,
                           verbose: bool = False) -> int:
-    """Additively background-match every frame of an aligned stack in place.
-
-    Args:
-        mem_aligned: (N, H, W, C) float32 array/memmap of aligned, cropped
-            frames. Modified in place.
-        grid: coarse background mesh resolution per axis.
-        bg_percentile: per-cell percentile taken as the sky level.
+    """Additively background-match every frame of an aligned float32 stack in place
+    (measure, then apply: ``frame_grid`` + ``corrections`` + ``apply_in_place``; the
+    pipeline measures during alignment instead, ``stacking.run_stacking_phase``).
 
     Returns the number of frames normalized (0 if unavailable / degenerate).
     """
@@ -137,30 +216,10 @@ def local_normalize_stack(mem_aligned: np.ndarray, grid: int = 24,
     if N < 2:
         return 0
     H, W, C = mem_aligned.shape[1:]
-
-    # Pass 1: coarse background grid per frame (small — (N, g, g, C)).
-    grids = np.empty((N, grid, grid, C), dtype=np.float32)
-    for i in range(N):
-        grids[i] = _coarse_background(np.asarray(mem_aligned[i]), grid, bg_percentile)
-
-    # Robust reference = per-cell median background across all frames.
-    ref = np.median(grids, axis=0)
-
-    # Pass 2: subtract each frame's smooth deviation from the reference.
-    max_shift = 0.0
-    for i in range(N):
-        dev = grids[i] - ref                       # (g, g, C) coarse deviation
-        max_shift = max(max_shift, float(np.abs(dev).max()))
-        corr = _upsample(_gauss(dev, sigma=(0.6, 0.6, 0)), H, W)
-        frame = np.asarray(mem_aligned[i], dtype=np.float32)
-        frame -= corr
-        mem_aligned[i] = frame
-    if hasattr(mem_aligned, 'flush'):
-        try:
-            mem_aligned.flush()
-        except Exception:
-            _log.debug("local_normalize_stack: ignored error", exc_info=True)
-
+    grids = np.stack([frame_grid(np.asarray(mem_aligned[i]), grid, bg_percentile)
+                      for i in range(N)])
+    devs, max_shift = corrections(grids)
+    apply_in_place(mem_aligned, SmoothBackground(devs, H, W))
     if verbose:
         safe_print(f"  Local normalization: matched {N} frame backgrounds "
                    f"(max correction {max_shift:.1f} ADU)")
