@@ -108,7 +108,7 @@ def _upsample(grid_bg: np.ndarray, h: int, w: int) -> np.ndarray:
     return SmoothBackground(g, h, w).frame(0)
 
 
-GRID = 24              # coarse background mesh resolution per axis
+GRID = 8               # coarse background mesh resolution per axis (24 printed its cells into the stack)
 BG_PERCENTILE = 30.0   # per-cell percentile taken as the sky level
 
 

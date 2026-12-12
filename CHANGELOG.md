@@ -16,13 +16,18 @@ match the `VERSION` file and `v*` git tags.
   Gain and test data: GitHub tepliyk/dwarf-mini-aavso (data CC BY 4.0).
 
 ### Changed
-- **`--local-normalize` adds about 10 seconds to a run instead of about 2 minutes, and no longer
-  doubles the aligned stack's disk space.** Each frame's background is measured while it is
+- **`--local-normalize` adds a few seconds at most to a run instead of about 2 minutes, and no
+  longer doubles the aligned stack's disk space.** Each frame's background is measured while it is
   aligned, and the correction is applied as frames are read instead of rewriting them, so the
   aligned frames stay in the default half-precision store (a 128-frame session: 4.5 GB instead
-  of 9.1 GB; the whole run 2m38-2m43 against 2m33 without local normalization, was 4m39). Stack
+  of 9.1 GB; the whole run 2m29 against 2m30 without local normalization, was 4m39). Stack
   noise and star sizes are unchanged against the old full-precision path (within 0.2%). On some
   frame sizes the old code left the frame's last row or column uncorrected; it no longer does.
+- `--local-normalize` matches backgrounds on an 8x8 grid instead of 24x24. The finer grid printed
+  a mottle of cell-sized blobs into the stack (up to +-27 ADU), measured on six sessions; at 8x8
+  the mottle is gone and the gains where the sky changed during the session stay (stack noise
+  -1 to -4%). It still helps only on such nights (moonrise, twilight, passing cloud): leave it
+  off otherwise.
 - Reading the aligned stack is faster in every run: the combine and the proper coadd decode
   frames (and subtract the local-normalization correction) in one native pass, 4-9x faster per
   frame with the same result (combine 12 -> 9.5 s on a 128-frame session). Needs `astro_native`
