@@ -25,9 +25,9 @@ match the `VERSION` file and `v*` git tags.
   frame sizes the old code left the frame's last row or column uncorrected; it no longer does.
 - `--local-normalize` matches backgrounds on an 8x8 grid instead of 24x24. The finer grid printed
   a mottle of cell-sized blobs into the stack (up to +-27 ADU), measured on six sessions; at 8x8
-  the mottle is gone and the gains where the sky changed during the session stay (stack noise
-  -1 to -4%). It still helps only on such nights (moonrise, twilight, passing cloud): leave it
-  off otherwise.
+  the mottle is gone. Measured at a matched flux scale it gains little: signal-to-noise unchanged
+  on Pinwheel and on a session with a rising Moon, 2-3% higher on a twilight session. Leave it off
+  unless the sky changed visibly during the session.
 - Reading the aligned stack is faster in every run: the combine and the proper coadd decode
   frames (and subtract the local-normalization correction) in one native pass, 4-9x faster per
   frame with the same result (combine 12 -> 9.5 s on a 128-frame session). Needs `astro_native`
