@@ -19,11 +19,14 @@ the PSF model.
 Per-frame inputs are measured here, not assumed:
 
 * PSF: an elliptical Moffat with one shape per frame (sigma_x, sigma_y,
-  correlation, beta), fitted jointly to ~30 bright, isolated, unsaturated stars at
-  the reference stack's centroids (registration has already put every frame on
-  that grid); each star's amplitude and background are solved linearly inside
-  the fit. One PSF per frame for all three channels.
-* F_j: median ratio of the stars' integrated model fluxes to the reference's.
+  correlation, beta), fitted jointly to the cores of the ``_FIT_STARS`` brightest
+  of up to ``_MAX_STARS`` bright, isolated, unsaturated stars at the reference
+  stack's centroids (registration has already put every frame on that grid); each
+  star's amplitude and background are solved linearly inside the fit. One PSF per
+  frame for all three channels.
+* F_j: median over the stars of each star's aperture flux (full stamp, less the
+  fitted background) relative to its median across frames -- not the model
+  integral, which reads trailed frames' heavy wings as flux.
 * s_j: per channel, the lag-difference MAD noise of ``merge._pixel_noise``.
 
 Outliers (cosmic rays, satellite trails) cannot be rejected in Fourier space, so
