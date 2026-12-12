@@ -29,6 +29,30 @@ def test_upsample_shape():
     g = np.random.default_rng(0).uniform(0, 1, (6, 6, 3)).astype(np.float32)
     up = _upsample(g, 100, 80)
     assert up.shape == (100, 80, 3)
+    assert up.dtype == np.float32
+
+
+@pytest.mark.parametrize("g,h,w", [(24, 2025, 3024), (6, 100, 80), (16, 120, 160),
+                                   (3, 7, 5), (2, 1, 9), (1, 4, 4)])
+def test_upsample_matches_scipy_zoom(g, h, w):
+    """The matrix upsample is scipy.ndimage.zoom(order=1) (the implementation it
+    replaced, ~16x slower) to float32 rounding. Compared with mode='nearest': the old
+    call's default mode='constant' read a rounded-past-the-end sample as 0 on some
+    sizes (16 -> 160 columns), leaving that edge column uncorrected."""
+    from scipy.ndimage import zoom
+    grid = np.random.default_rng(g).normal(0, 300, (g, g, 3)).astype(np.float32)
+    ref = zoom(grid, (h / g, w / g, 1), order=1, mode='nearest')[:h, :w, :]
+    up = _upsample(grid, h, w)
+    assert up.shape == ref.shape == (h, w, 3)
+    np.testing.assert_allclose(up, ref, rtol=0, atol=1e-6 * np.abs(grid).max() * 4)
+
+
+def test_upsample_edges_are_the_grid_corners():
+    grid = np.random.default_rng(5).normal(0, 300, (16, 16, 3)).astype(np.float32)
+    up = _upsample(grid, 120, 160)
+    for (y, x), (gy, gx) in {(0, 0): (0, 0), (0, -1): (0, -1), (-1, 0): (-1, 0),
+                             (-1, -1): (-1, -1)}.items():
+        np.testing.assert_allclose(up[y, x], grid[gy, gx], atol=1e-3)
 
 
 def test_removes_per_frame_gradient_preserves_common_signal():
