@@ -50,9 +50,10 @@ def _half_stack_wanted(args, quality_maps, n_final: int, displacement_fields) ->
     """Hold the aligned stack as float16 (``frame_store.HalfFloatStack``)? Yes on the default
     path -- the fused native patch-weighted sigma-clip combine, then proper coadd and the
     noise validation, all of which read it in decoded float32 blocks -- unless
-    ``--aligned-stack full``. The other combines, local normalisation, the moving-object
-    search and the GPU coadd take the stack as one float32 array and keep it. The choice
-    never depends on where the stack is placed, so RAM and disk give the same bits."""
+    ``--aligned-stack full``. Local normalisation is subtracted while decoding
+    (``HalfFloatStack.background``). The other combines, the moving-object search and the
+    GPU coadd take the stack as one float32 array and keep it. The choice never depends
+    on where the stack is placed, so RAM and disk give the same bits."""
     if getattr(args, 'aligned_stack', 'half') != 'half':
         return False
     return bool(HAS_NATIVE
@@ -60,7 +61,6 @@ def _half_stack_wanted(args, quality_maps, n_final: int, displacement_fields) ->
                 and args.stack_method in ('sigma_clip', 'winsorized')
                 and quality_maps is not None and len(quality_maps) == n_final
                 and displacement_fields is None
-                and not getattr(args, 'local_normalize', False)
                 and not getattr(args, 'moving_objects', False)
                 and not getattr(args, 'moving_objects_stack', False)
                 and not getattr(args, 'gpu_coadd', False))
@@ -2001,6 +2001,21 @@ def run_stacking_phase(
         announce(_aligned_store)
 
         gpu = get_gpu()
+        # --local-normalize: each frame's coarse background grid, measured by the worker
+        # that warps it (the frame is in hand; reading the stack back cost a full pass)
+        _ln_grids = None
+        if getattr(args, 'local_normalize', False) and n_final >= 2:
+            from src import local_normalize as _lnorm
+            _ln_grids = np.empty((n_final, _lnorm.GRID, _lnorm.GRID, C), np.float32)
+
+        def _measure_ln(j, frame):
+            try:
+                _ln_grids[j] = _lnorm.frame_grid(np.asarray(frame))
+            except Exception:
+                # a NaN grid makes the step after alignment skip local normalisation with a
+                # warning, as a failure there did; it never fails the alignment
+                _log.debug("local normalization grid failed for frame %d", j, exc_info=True)
+                _ln_grids[j] = np.nan
 
         def _align_one(j):
             check_cancel(getattr(args, '_cancel_event', None), "cancelled during alignment")
@@ -2020,10 +2035,14 @@ def run_stacking_phase(
                         buf = _scratch.buf = np.empty((crop_h, crop_w, C), np.float32)
                     apply_transform(rgb, shift=shifts[j], transform=transforms[j], local_field=lf,
                                     crop=(top, bottom, left, right), out=buf)
+                    if _ln_grids is not None:          # before write_frame overwrites buf
+                        _measure_ln(j, buf)
                     mem_aligned.write_frame(j, buf)
                     return
                 apply_transform(rgb, shift=shifts[j], transform=transforms[j], local_field=lf,
                                 crop=(top, bottom, left, right), out=mem_aligned[j])
+                if _ln_grids is not None:
+                    _measure_ln(j, mem_aligned[j])
 
         from src.registration import HAS_NATIVE as _warp_native
         # VRAM caps workers only when the GPU really warps (no native kernel, or
@@ -2081,18 +2100,28 @@ def run_stacking_phase(
         # Local Normalization: additively match every frame's background to the
         # per-frame median before the rejection combine, so per-frame gradients
         # (moonlight, LP drift, thin cloud) don't tilt the stack or skew
-        # sigma-clip. Operates in place on the aligned stack.
+        # sigma-clip. The grids were measured during alignment; a float16 stack
+        # subtracts the correction as it decodes, a float32 one is corrected in place.
         _t_local_normalize = time.perf_counter()
         check_cancel(getattr(args, '_cancel_event', None), "cancelled during stacking")
-        if getattr(args, 'local_normalize', False):
+        if _ln_grids is not None:
             _t_ln = time.time()
             try:
-                from src.local_normalize import local_normalize_stack
-                _nln = local_normalize_stack(mem_aligned, verbose=args.verbose)
-                if _nln:
-                    mem_aligned.flush()
-                    safe_print(f"    Local normalization: {_nln} frames "
-                               f"({format_time(time.time() - _t_ln)})")
+                if not np.isfinite(_ln_grids).all():
+                    raise RuntimeError("a frame's background grid could not be measured")
+                _devs, _ln_max = _lnorm.corrections(_ln_grids)
+                _ln_bg = _lnorm.SmoothBackground(_devs, crop_h, crop_w)
+                if getattr(mem_aligned, 'decodes', False):
+                    mem_aligned.background = _ln_bg
+                else:
+                    _lnorm.apply_in_place(mem_aligned, _ln_bg)
+                if args.verbose:
+                    safe_print(f"  Local normalization: matched {n_final} frame backgrounds "
+                               f"(max correction {_ln_max:.1f} ADU)")
+                safe_print(f"    Local normalization: {n_final} frames "
+                           f"({format_time(time.time() - _t_ln)})")
+            except RunCancelled:
+                raise
             except Exception as _lnexc:
                 safe_print(f"    WARNING: local normalization failed: {_lnexc}")
         _phase_timings['local_normalize'] = time.perf_counter() - _t_local_normalize
