@@ -606,30 +606,34 @@ pub(crate) fn local_normalize_grid<'py>(
         })
         .collect();
 
-    let results: Vec<f32> = (0..grid * grid)
-        .into_par_iter()
-        .flat_map(|idx| {
-            let iy = idx / grid;
-            let ix = idx % grid;
-            let y0 = ys[iy];
-            let y1 = (ys[iy] + 1).max(ys[iy + 1]).min(h);
-            let x0 = xs[ix];
-            let x1 = (xs[ix] + 1).max(xs[ix + 1]).min(w);
-            let mut out = vec![0.0f32; c];
-            let mut scratch: Vec<f32> = Vec::with_capacity((y1 - y0) * (x1 - x0));
-            for ch in 0..c {
-                scratch.clear();
-                for y in y0..y1 {
-                    for x in x0..x1 {
-                        scratch.push(frame[[y, x, ch]]);
+    // Release the GIL: Phase 3's alignment threads call this once per frame
+    // while they warp, and holding it made them take turns.
+    let results: Vec<f32> = py.detach(|| {
+        (0..grid * grid)
+            .into_par_iter()
+            .flat_map(|idx| {
+                let iy = idx / grid;
+                let ix = idx % grid;
+                let y0 = ys[iy];
+                let y1 = (ys[iy] + 1).max(ys[iy + 1]).min(h);
+                let x0 = xs[ix];
+                let x1 = (xs[ix] + 1).max(xs[ix + 1]).min(w);
+                let mut out = vec![0.0f32; c];
+                let mut scratch: Vec<f32> = Vec::with_capacity((y1 - y0) * (x1 - x0));
+                for ch in 0..c {
+                    scratch.clear();
+                    for y in y0..y1 {
+                        for x in x0..x1 {
+                            scratch.push(frame[[y, x, ch]]);
+                        }
                     }
+                    scratch.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                    out[ch] = percentile_sorted(&scratch, pct);
                 }
-                scratch.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                out[ch] = percentile_sorted(&scratch, pct);
-            }
-            out
-        })
-        .collect();
+                out
+            })
+            .collect()
+    });
 
     Ok(numpy::ndarray::Array3::from_shape_vec((grid, grid, c), results)
         .unwrap()

@@ -23,6 +23,8 @@ match the `VERSION` file and `v*` git tags.
   of 9.1 GB; the whole run 2m53 against 2m34 without local normalization, was 4m39). Stack
   noise and star sizes are unchanged against the old full-precision path (within 0.2%). On some
   frame sizes the old code left the frame's last row or column uncorrected; it no longer does.
+  `astro_native` 0.67.2: the background-grid kernel no longer blocks the other alignment threads
+  while it runs.
 
 ## [2.30.0] - 2026-12-10
 
