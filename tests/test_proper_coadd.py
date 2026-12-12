@@ -329,3 +329,28 @@ def test_proper_coadd_blends_around_a_very_bright_star(field):
     # and the blend is what keeps the star's surroundings on the normal stack's profile
     w = pc.bright_core_weight(B.mean(0), 5.0)
     assert w[120, 150] == 1.0
+
+
+def test_psf_stars_ranked_by_height_above_the_local_sky():
+    """On a strong sky gradient the PSF stars are the brightest stars, not the faint ones on
+    the brightest sky (the raw peak, sky included, ranked by sky level)."""
+    rng = np.random.default_rng(3)
+    H, W = 400, 600
+    yy, xx = np.mgrid[:H, :W].astype(float)
+    img = 40000.0 + 3000.0 * xx / W + rng.normal(0, 20.0, (H, W))
+    p = pc.moffat_params(4.0, 4.0, 0.0, 3.0)
+    bright, faint = [], []
+    for k in range(8):                                  # bright stars on the low-sky (left) side
+        y, x = 40 + 45 * k, 60 + (k % 2) * 60
+        bright.append((y, x))
+    for k in range(8):                                  # faint stars on the high-sky (right) side
+        y, x = 40 + 45 * k, 480 + (k % 2) * 60
+        faint.append((y, x))
+    for (y, x), a in [(s, 1500.0) for s in bright] + [(s, 1000.0) for s in faint]:
+        sl = (slice(y - 25, y + 26), slice(x - 25, x + 26))
+        img[sl] += a * pc._moffat_grid(yy[sl] - y, xx[sl] - x, p)
+    img[5:15, 300:310] = 120000.0                       # saturated cores set the top end
+    stars = pc.select_psf_stars(img.astype(np.float32), 4.0)
+    assert len(stars) >= 8
+    top = stars[:8]
+    assert all(min(np.hypot(y - by, x - bx) for by, bx in bright) < 2 for y, x in top)
