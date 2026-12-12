@@ -46,7 +46,7 @@ dependencies = [
 
 [[package]]
 name = "astro_native"
-version = "0.67.2"
+version = "0.68.0"
 dependencies = [
  "lz4_flex",
  "numpy",

@@ -43,9 +43,11 @@ except Exception:  # pragma: no cover
 try:
     import astro_native as _native
     _HAS_NATIVE = hasattr(_native, 'local_normalize_grid')
+    _SUBTRACT = getattr(_native, 'local_normalize_subtract', None)
 except Exception:  # pragma: no cover
     _native = None
     _HAS_NATIVE = False
+    _SUBTRACT = None
 
 import logging
 
@@ -88,12 +90,13 @@ def _coarse_background(frame: np.ndarray, grid: int, pct: float) -> np.ndarray:
 def _interp_taps(g: int, n: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """``(i0, i1, w)``: output sample k of n reads ``(1 - w[k]) * in[i0[k]] + w[k] * in[i1[k]]``
     from g input samples, with the end samples on the end pixels (the mapping of
-    ``scipy.ndimage.zoom(order=1)``). ``w`` is float32."""
+    ``scipy.ndimage.zoom(order=1)``). ``i0``/``i1`` are int64 and ``w`` float32 (what the
+    native kernels take)."""
     if n == 1 or g == 1:
-        z = np.zeros(n, np.intp)
+        z = np.zeros(n, np.int64)
         return z, z, np.zeros(n, np.float32)
     pos = np.arange(n) * ((g - 1) / (n - 1))
-    i0 = np.minimum(np.floor(pos).astype(np.intp), g - 2)
+    i0 = np.minimum(np.floor(pos).astype(np.int64), g - 2)
     return i0, i0 + 1, (pos - i0).astype(np.float32)
 
 
@@ -148,6 +151,8 @@ class SmoothBackground:
     def _eval(self, j: int, ri: np.ndarray, ci: np.ndarray) -> np.ndarray:
         """Correction of frame j at rows ``ri`` x columns ``ci``: (len(ri), len(ci), C)."""
         d = self.devs[j]
+        if len(ri) == 0 or len(ci) == 0:
+            return np.empty((len(ri), len(ci), d.shape[2]), np.float32)
         x0, x1, wx = (t[ci] for t in self._tx)
         wx = wx[np.newaxis, :, np.newaxis]
         tx = d[:, x0, :] * (np.float32(1.0) - wx) + d[:, x1, :] * wx       # (gy, nc, C)
@@ -190,6 +195,9 @@ def apply_in_place(stack: np.ndarray, background: SmoothBackground) -> None:
     at a time (the stacks that are not held as float16)."""
     for i in range(stack.shape[0]):
         frame = stack[i]
+        if _SUBTRACT is not None and frame.dtype == np.float32 and frame.flags.c_contiguous:
+            _SUBTRACT(frame, background.devs[i], background._ty, background._tx)
+            continue
         for r0 in range(0, frame.shape[0], 128):      # row chunks: no frame-size temporary
             r1 = min(r0 + 128, frame.shape[0])
             np.subtract(frame[r0:r1], background.rows(i, r0, r1), out=frame[r0:r1])

@@ -7,6 +7,7 @@
 //! `use crate::*;`, so a helper moved between modules needs no import edits.
 //!
 //! - `codec`: byte-shuffle + LZ4 codec for the Phase 1 compressed frame store.
+//! - `half_stack`: float16 aligned-stack reads, with the local-normalization correction fused in.
 //! - `stats`: shared order statistics (medians, mean/std).
 //! - `combine`: per-pixel stack combines (sigma-clip, median, ESD, IVW, ...).
 //! - `warp`, `drizzle`, `coadd`, `registration`: resampling and alignment.
@@ -70,6 +71,7 @@ mod filters;
 mod gpu;
 #[cfg(feature = "gpu")]
 mod gpu_coadd;
+mod half_stack;
 mod hotpix;
 mod moving;
 mod nn;
@@ -98,6 +100,7 @@ pub(crate) use debayer::*;
 pub(crate) use detect::*;
 pub(crate) use drizzle::*;
 pub(crate) use filters::*;
+pub(crate) use half_stack::*;
 pub(crate) use hotpix::*;
 pub(crate) use moving::*;
 pub(crate) use nn::*;
@@ -179,6 +182,8 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(fit_psf_gauss2d_native, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_median_grid, m)?)?;
     m.add_function(wrap_pyfunction!(local_normalize_grid, m)?)?;
+    m.add_function(wrap_pyfunction!(half_stack_read_into, m)?)?;
+    m.add_function(wrap_pyfunction!(local_normalize_subtract, m)?)?;
     m.add_function(wrap_pyfunction!(stamp_star_disks, m)?)?;
     m.add_function(wrap_pyfunction!(bresenham_line_native, m)?)?;
     m.add_function(wrap_pyfunction!(hough_accumulator, m)?)?;
