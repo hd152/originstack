@@ -180,19 +180,27 @@ class FormModel(QObject):
         self.scanned.emit()
 
     def _scan(self, directory: str) -> None:
-        from src.frame_discovery import discover_calibration_tree, discover_frames, scan_session_tree
+        from src.frame_discovery import (
+            discover_calibration_tree,
+            discover_frames,
+            lights_subfolder,
+            scan_session_tree,
+        )
         found = discover_frames(directory)
         counts = {k: len(v) for k, v in found.items()}
         lights = list(found.get('light', []))
         lookup_dir = directory
-        if sum(counts.values()) == 0:
-            cache: dict = {}
+        cache: dict = {}
 
-            def _disc(d):
-                # each folder's headers read once (the scan, then the counts)
-                if d not in cache:
-                    cache[d] = discover_frames(d)
-                return cache[d]
+        def _disc(d):
+            # each folder's headers read once (the scan, then the counts)
+            if d not in cache:
+                cache[d] = discover_frames(d)
+            return cache[d]
+        if sum(counts.values()) and lights_subfolder(directory, _disc):
+            # the run's rule (cli): lights/ beside another program's results in the folder
+            counts, lights = {}, []
+        if sum(counts.values()) == 0:
             # the run's own split (cli._split_off_calibration_dirs): sessions, and a
             # calibration library beside them (the DWARF layout) counted with its subfolders
             subs = [os.path.join(directory, d) for d in os.listdir(directory)

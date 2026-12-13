@@ -85,37 +85,43 @@ def _bayer_pattern_str(raw) -> str:
 
 
 def _exif_from_pillow(path: str) -> dict:
-    """Best-effort EXIF extraction via Pillow (already a core dependency)."""
+    """Exposure, ISO and camera from the file's EXIF, through Pillow's public
+    ``getexif()``: most RAW formats (CR2, NEF, ARW, DNG, ...) are TIFF containers, and
+    exposure and ISO sit in the Exif sub-IFD. ``_getexif()`` exists on JPEG images only,
+    so on a CR2 it raised and every RAW frame came without EXPTIME and ISO (darks then
+    could not be matched or scaled). Formats Pillow cannot open (CR3) give {}."""
     try:
+        from PIL import ExifTags
         from PIL import Image as _Img
-        from PIL.ExifTags import TAGS
-        img = _Img.open(path)
-        raw_exif = img._getexif()  # type: ignore[attr-defined]
-        if not raw_exif:
-            return {}
-        exif = {TAGS.get(k, k): v for k, v in raw_exif.items()}
+        with _Img.open(path) as img:
+            base = img.getexif()
+            sub = base.get_ifd(ExifTags.IFD.Exif)
         out: dict = {}
-        if 'ExposureTime' in exif:
-            et = exif['ExposureTime']
+        et = sub.get(0x829A)                       # ExposureTime
+        if et is not None:
             try:
                 out['EXPTIME'] = float(et)
-            except Exception:
+            except (TypeError, ValueError, ZeroDivisionError):
                 try:
                     out['EXPTIME'] = float(et[0]) / float(et[1])
                 except Exception:
-                    _log.debug("_exif_from_pillow: ignored error", exc_info=True)
-        if 'ISOSpeedRatings' in exif:
+                    _log.debug("_exif_from_pillow: unreadable ExposureTime %r", et)
+        iso = sub.get(0x8827)                      # ISOSpeedRatings
+        if isinstance(iso, (tuple, list)):
+            iso = iso[0] if iso else None
+        if iso is not None:
             try:
-                out['ISO'] = int(exif['ISOSpeedRatings'])
-                out['ISOSPEED'] = out['ISO']
-            except Exception:
-                _log.debug("_exif_from_pillow: ignored error", exc_info=True)
-        if 'Model' in exif:
-            out['INSTRUME'] = str(exif['Model']).strip()
-        if 'Make' in exif:
-            out['TELESCOP'] = str(exif['Make']).strip()
+                out['ISO'] = out['ISOSPEED'] = int(iso)
+            except (TypeError, ValueError):
+                _log.debug("_exif_from_pillow: unreadable ISO %r", iso)
+        model, make = base.get(0x0110), base.get(0x010F)
+        if model:
+            out['INSTRUME'] = str(model).strip().strip(chr(0))
+        if make:
+            out['TELESCOP'] = str(make).strip().strip(chr(0))
         return out
     except Exception:
+        _log.debug("_exif_from_pillow: no EXIF from %s", path, exc_info=True)
         return {}
 
 
@@ -151,9 +157,12 @@ def read_raw_header(path: str) -> dict:
 def read_raw(path: str) -> tuple:
     """Load a RAW file and return ``(float32_bayer_mosaic, header_dict)``.
 
-    The Bayer mosaic is black-level corrected and normalised to [0, 1].
-    The header carries BAYERPAT / COLORTYP so the debayer step knows how to
-    demosaic the returned 2-D array.
+    The Bayer mosaic is in the camera's own units, black level included, as a FITS
+    camera delivers it: the bias and dark frames take the offset out, and their noise
+    keeps both signs. (Black-subtracted, clipped at zero and scaled to [0, 1], a
+    Canon's bias read 0.0 +- 0.0 and every light failed the flat-image check.) The
+    header carries BAYERPAT / COLORTYP so the debayer step knows how to demosaic
+    the returned 2-D array, and the black and white levels for reference.
     """
     if not HAS_RAWPY:
         raise RuntimeError(
@@ -174,29 +183,15 @@ def read_raw(path: str) -> tuple:
         }
         hdr.update(_exif_from_pillow(path))
 
-        # Raw Bayer mosaic as float32
+        # Raw Bayer mosaic as float32, in ADU
         bayer = raw.raw_image_visible.copy().astype(np.float32)
-
-        # Per-channel black-level subtraction. Use the visible-origin CFA
-        # pattern so each sub-grid gets its own channel's black level even when
-        # the sensor's visible area starts on an odd row/column (raw_pattern is
-        # full-frame; raw_image_visible is margin-cropped).
-        bl_per_ch = raw.black_level_per_channel  # list of 4 ints [R, G1, G2, B]
-        pattern = _visible_raw_pattern(raw)
+        bl_per_ch = raw.black_level_per_channel
         if bl_per_ch is not None:
-            for row in range(2):
-                for col in range(2):
-                    ch = int(pattern[row, col])
-                    bl = float(bl_per_ch[ch])
-                    bayer[row::2, col::2] = np.maximum(
-                        bayer[row::2, col::2] - bl, 0.0)
-
-        # Normalise to [0, 1] using camera white level
-        white = float(raw.white_level) if raw.white_level else 65535.0
-        max_bl = (max(float(b) for b in bl_per_ch)
-                  if bl_per_ch is not None else 0.0)
-        scale = white - max_bl
-        if scale > 0.0:
-            bayer /= scale
+            try:
+                hdr['BLKLEVEL'] = float(np.mean([float(b) for b in bl_per_ch]))
+            except (TypeError, ValueError):
+                pass
+        if raw.white_level:
+            hdr['SATURATE'] = float(raw.white_level)
 
     return bayer, hdr

@@ -465,7 +465,10 @@ def _strip_date_suffix(name: str) -> str:
 
 def _folder_to_label(directory: str) -> str:
     """Convert a directory path to a human-readable candidate name."""
-    folder = os.path.basename(os.path.normpath(directory))
+    path = os.path.normpath(directory)
+    folder = os.path.basename(path)
+    if folder.lower() in ('light', 'lights'):
+        folder = os.path.basename(os.path.dirname(path))     # Pleiades/lights -> Pleiades
     stripped = _strip_date_suffix(folder)
     return stripped.replace('_', ' ').replace('-', ' ').strip()
 

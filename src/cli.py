@@ -1488,6 +1488,13 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
 
     safe_print("\nDiscovering frames...")
     root_has_lights = _root_has_input_fits(directory)
+    if root_has_lights:
+        from src.frame_discovery import lights_subfolder
+        _ld = lights_subfolder(directory, _discover)
+        if _ld is not None:
+            safe_print(f"  Light frames from '{os.path.basename(_ld)}/'; the FITS files in the folder "
+                       f"itself are left out (another program's results)")
+            root_has_lights = False
     n_subdirs = len(subdirs)
     subdirs = _split_off_calibration_dirs(subdirs, args, root_has_lights=root_has_lights)
     if root_has_lights:
