@@ -643,6 +643,20 @@ def solve_raw_frame(data: np.ndarray, header, verbose: bool = False,
     solution is scaled back to native pixels. A scale is required: without one
     the search covers 0.3-30 "/px and a stack is no place to wait for that.
     """
+    binned = _bin2_lum(data)
+    if binned is None:
+        return None
+    hint = hint or hint_from_header(header, (2 * binned.shape[0], 2 * binned.shape[1]))
+    if hint is None or not hint.scale:
+        return None
+    hint = SolveHint(hint.ra, hint.dec, search_radius=hint.search_radius,
+                     scale=hint.scale * 2.0, scale_tol=hint.scale_tol, source=hint.source)
+    sol = solve_local(binned, hint, fetch=fetch, verbose=verbose, binning=2)
+    return _native_cards(sol) if sol is not None else None
+
+
+def _bin2_lum(data: np.ndarray) -> Optional[np.ndarray]:
+    """A 2x2-binned luminance of a raw sub (a Bayer mosaic needs no debayer), or None."""
     a = np.asarray(data, dtype=np.float32)
     if a.ndim == 3:
         a = a.mean(axis=0 if a.shape[0] in (1, 3) else 2)
@@ -650,15 +664,11 @@ def solve_raw_frame(data: np.ndarray, header, verbose: bool = False,
         return None
     h, w = (a.shape[0] // 2) * 2, (a.shape[1] // 2) * 2
     a = a[:h, :w]
-    binned = np.ascontiguousarray(a[0::2, 0::2] + a[1::2, 0::2] + a[0::2, 1::2] + a[1::2, 1::2])
-    hint = hint or hint_from_header(header, a.shape)
-    if hint is None or not hint.scale:
-        return None
-    hint = SolveHint(hint.ra, hint.dec, search_radius=hint.search_radius,
-                     scale=hint.scale * 2.0, scale_tol=hint.scale_tol, source=hint.source)
-    sol = solve_local(binned, hint, fetch=fetch, verbose=verbose, binning=2)
-    if sol is None:
-        return None
+    return np.ascontiguousarray(a[0::2, 0::2] + a[1::2, 0::2] + a[0::2, 1::2] + a[1::2, 1::2])
+
+
+def _native_cards(sol: "LocalSolution") -> Dict[str, tuple]:
+    """WCS cards of a solve of the 2x2-binned sub, for the native pixel grid."""
     cards = sol.header_cards()
     # binned 1-based c -> native 1-based 2c - 0.5 (binned pixel centre = native 2b + 0.5)
     for k in ('CRPIX1', 'CRPIX2'):
@@ -666,6 +676,60 @@ def solve_raw_frame(data: np.ndarray, header, verbose: bool = False,
     for k in ('CD1_1', 'CD1_2', 'CD2_1', 'CD2_2'):
         cards[k] = (cards[k][0] / 2.0, cards[k][1])
     return cards
+
+
+# Plate-scale search for a sub with a known target but no optics (a DSLR on a telescope
+# writes focal length 0): native arcsec/px from a 2,500 mm SCT with small pixels to a
+# 200 mm lens, in bands of this ratio.
+SCALE_SEARCH_RANGE = (0.5, 8.0)
+SCALE_SEARCH_BAND = 1.5
+SCALE_SEARCH_LIKELY = 1.8       # "/px searched first in the wide pass (refractor + DSLR)
+SCALE_SEARCH_BUDGET_S = 45.0
+
+
+def solve_raw_frame_scale_search(data: np.ndarray, ra: float, dec: float,
+                                 verbose: bool = False, fetch: bool = True,
+                                 source: str = '',
+                                 budget_s: float = SCALE_SEARCH_BUDGET_S
+                                 ) -> Optional[Dict[str, tuple]]:
+    """Solve one raw sub whose plate scale is unknown, around a target at (*ra*, *dec*):
+    WCS cards for its native grid, or None.
+
+    The scale is searched over ``SCALE_SEARCH_RANGE`` in bands. Every band is tried first
+    with the target at the frame centre, as a framed shot puts it (one centre: ~1 s a
+    band); only then, while the budget lasts, around it out to a third of the band's
+    field, likeliest scales first (20 centres: ~25 s a band). On a Canon EOS 40D
+    Rosette sub (2.72 "/px, the nebula 0.13 deg off centre) the first pass solves."""
+    import time
+    binned = _bin2_lum(data)
+    if binned is None:
+        return None
+    lo, hi = SCALE_SEARCH_RANGE
+    bands = []
+    s = lo
+    while s < hi * 0.999:
+        e = min(s * SCALE_SEARCH_BAND, hi)
+        bands.append((s, e))
+        s = e
+    t0 = time.time()
+    side = max(binned.shape)
+    passes = ((0.0, bands),
+              (1.0 / 3.0, sorted(bands, key=lambda b: abs(math.log(math.sqrt(b[0] * b[1])
+                                                                  / SCALE_SEARCH_LIKELY)))))
+    for radius_frac, order in passes:
+        for s, e in order:
+            left = budget_s - (time.time() - t0)
+            if left <= 1.0:
+                return None
+            mid = math.sqrt(s * e)                        # native "/px
+            fov = 2.0 * mid * side / 3600.0               # deg, binned pixels are 2x
+            hint = SolveHint(ra, dec, search_radius=radius_frac * fov, scale=2.0 * mid,
+                             scale_tol=(e - s) / (e + s), source=source)
+            sol = solve_local(binned, hint, fetch=fetch, verbose=verbose, binning=2,
+                              time_budget_s=left)
+            if sol is not None:
+                return _native_cards(sol)
+    return None
 
 
 def build_index(tiles: Sequence[Tuple[int, int]], root: Optional[str] = None,

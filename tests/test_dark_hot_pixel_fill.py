@@ -61,3 +61,45 @@ def test_mismatched_shapes_leave_the_dark_alone():
     assert _fill_hot_pixels_in_dark(dark, np.zeros((8, 8), bool), _frames()) is dark
     cube = np.stack([dark] * 3)
     assert _fill_hot_pixels_in_dark(cube, np.zeros(SHAPE, bool), _frames()) is cube
+
+
+# --- sharp rows and columns (``_line_structure``) ---------------------------------------------
+
+def _master_with_bright_edge(seed=1, shape=(200, 300)):
+    rng = np.random.default_rng(seed)
+    m = (LEVEL + rng.normal(0.0, 5.0, shape)).astype(np.float32)
+    m[-1] += 14000.0          # Canon EOS 40D: the last sensor rows read high in every frame
+    m[-2] += 1500.0
+    m[-3] += 170.0
+    m[:, 37] += 60.0          # a bad column
+    return m
+
+
+def test_bright_edge_rows_are_not_smeared_up_the_master():
+    from src.cli import _smooth_master
+    m = _master_with_bright_edge()
+    old = _gaussian_blur(m, 5)
+    new = _smooth_master(m, 5)
+    above = slice(-25, -4)
+    assert np.median(old[above] - LEVEL) > 30                  # the band the old blur made
+    assert np.all(np.abs(np.median(new[above], axis=1) - LEVEL) < 3)
+    np.testing.assert_allclose(np.median(new[-3:], axis=1) - LEVEL, [170, 1500, 14000], rtol=0.02)
+    assert abs(np.median(new[:, 37]) - LEVEL - 60) < 3          # the column stays sharp too
+    assert abs(np.median(new[:, 39]) - LEVEL) < 3
+
+
+def test_a_master_without_lines_is_only_blurred():
+    from src.cli import _line_structure, _smooth_master
+    rng = np.random.default_rng(2)
+    m = (LEVEL + rng.normal(0.0, 5.0, (200, 300))).astype(np.float32)
+    assert not np.any(_line_structure(m, 5))
+    np.testing.assert_allclose(_smooth_master(m, 5), _gaussian_blur(m, 5), atol=1e-3)
+
+
+def test_integer_master_with_flat_profile_still_finds_the_edge():
+    from src.cli import _line_structure
+    m = np.full((120, 160), 1027.0, dtype=np.float32)          # medians all equal: MAD 0
+    m[::2, ::2] += 1.0
+    m[-1] += 14000.0
+    rows = _line_structure(m, 5)[:, 80]
+    assert rows[-1] > 13000 and np.all(np.abs(rows[:-1]) <= 0.5)
