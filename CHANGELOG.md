@@ -15,6 +15,24 @@ match the `VERSION` file and `v*` git tags.
   count read from the file names. Flats of a filter other than the lights' are not averaged in.
   Gain and test data: GitHub tepliyk/dwarf-mini-aavso (data CC BY 4.0).
 
+### Changed
+- **`--local-normalize` adds a few seconds at most to a run instead of about 2 minutes, and no
+  longer doubles the aligned stack's disk space.** Each frame's background is measured while it is
+  aligned, and the correction is applied as frames are read instead of rewriting them, so the
+  aligned frames stay in the default half-precision store (a 128-frame session: 4.5 GB instead
+  of 9.1 GB; the whole run 2m29 against 2m30 without local normalization, was 4m39). Stack
+  noise and star sizes are unchanged against the old full-precision path (within 0.2%). On some
+  frame sizes the old code left the frame's last row or column uncorrected; it no longer does.
+- `--local-normalize` matches backgrounds on an 8x8 grid instead of 24x24. The finer grid printed
+  a mottle of cell-sized blobs into the stack (up to +-27 ADU), measured on six sessions; at 8x8
+  the mottle is gone. Measured at a matched flux scale it gains little: signal-to-noise unchanged
+  on Pinwheel and on a session with a rising Moon, 2-3% higher on a twilight session. Leave it off
+  unless the sky changed visibly during the session.
+- Reading the aligned stack is faster in every run: the combine and the proper coadd decode
+  frames (and subtract the local-normalization correction) in one native pass, 4-9x faster per
+  frame with the same result (combine 12 -> 9.5 s on a 128-frame session). Needs `astro_native`
+  0.68.0, which also stops the background-grid kernel from blocking the other alignment threads.
+
 ### Fixed
 - The proper coadd (the default combine) picks its PSF stars by how far they stand above the
   sky around them. It ranked them by their raw peak, sky included, so on a bright sky it used
