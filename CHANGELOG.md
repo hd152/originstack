@@ -7,6 +7,19 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Fixed
+- DSLR and mirrorless RAW frames stack. They were read black-subtracted, clipped at zero and
+  scaled to 0-1, so a Canon's master bias read 0.0 +- 0.0 and every light failed the flat-image
+  check; they are now read in the camera's own units with its offset, as a FITS camera delivers
+  them, and the bias and dark frames take it out. Exposure time and ISO are read from the EXIF
+  again (`_getexif()` exists on JPEG images only, so every CR2 came without them, and darks
+  could be neither matched nor scaled). On 111 Canon EOS 40D lights with darks, flats and bias:
+  0 accepted before, 110 now, stacked per ISO.
+- A project folder laid out the Siril / DeepSkyStacker way (`lights/`, `darks/`, `flats/`,
+  `biases/`, and that program's results beside them) stacks `lights/` with the type folders as
+  its calibration. The results in the folder itself (a Siril 0.99 stack carries no frame count)
+  were taken as the only two lights. The target name comes from the project folder, not `lights`.
+- A folder of camera RAW files without `rawpy` installed (a source install) says so, instead
+  of looking empty.
 - Frames without pointing keywords (Vaonis Stellina) now get a sky position, and with it Gaia
   colour calibration. The target is read from a folder name with a compact date
   (`IC4756-20220715`), resolved through CDS Sesame when SIMBAD has no exact match or does not

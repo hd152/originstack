@@ -53,7 +53,7 @@ class TestReadRaw(unittest.TestCase):
     def tearDown(self):
         io_raw.HAS_RAWPY = self._had_rawpy
 
-    def test_normalization_and_shape(self):
+    def test_camera_units_and_shape(self):
         mock_raw = _make_mock_raw()
         with mock.patch.object(io_raw, '_rawpy') as _rawpy_mod:
             _rawpy_mod.imread.return_value = mock_raw
@@ -62,11 +62,10 @@ class TestReadRaw(unittest.TestCase):
 
         self.assertEqual(data.dtype, np.float32)
         self.assertEqual(data.shape, (4, 4))
-        # scale = white_level - max(black_level) = 1000 - 100 = 900
-        # pixel (0,0) raw value = 200, channel black level = 100 -> (200-100)/900
-        self.assertAlmostEqual(float(data[0, 0]), (200.0 - 100.0) / 900.0, places=5)
-        self.assertGreaterEqual(float(data.min()), 0.0)
-        self.assertLessEqual(float(data.max()), 1.0)
+        # camera units, black level kept (the bias/dark frames take it out), no rescale
+        np.testing.assert_array_equal(data, mock_raw.raw_image_visible.astype(np.float32))
+        self.assertEqual(hdr['BLKLEVEL'], 100.0)
+        self.assertEqual(hdr['SATURATE'], 1000.0)
 
         self.assertEqual(hdr['NAXIS1'], 4)
         self.assertEqual(hdr['NAXIS2'], 4)
@@ -102,6 +101,34 @@ class TestReadRaw(unittest.TestCase):
         self.assertEqual(hdr['NAXIS1'], 4)
         self.assertEqual(hdr['NAXIS2'], 4)
         self.assertEqual(hdr['BAYERPAT'], 'RGGB')
+
+
+class TestExif(unittest.TestCase):
+    def test_exposure_iso_and_camera_from_a_tiff_container(self):
+        """CR2/NEF/ARW are TIFF containers: exposure and ISO sit in the Exif sub-IFD
+        (``_getexif()`` exists on JPEG images only, so a CR2 came without them)."""
+        import tempfile
+
+        from PIL import ExifTags, Image
+        img = Image.new('L', (4, 4))
+        exif = Image.Exif()
+        exif[0x010F] = 'Canon'
+        exif[0x0110] = 'Canon EOS 40D'
+        sub = exif.get_ifd(ExifTags.IFD.Exif)
+        sub[0x829A] = 75.0
+        sub[0x8827] = 640
+        with tempfile.TemporaryDirectory() as d:
+            # Pillow writes no Exif sub-IFD into a TIFF it saves (it reads a camera's);
+            # a JPEG keeps it, through the same getexif() path
+            path = d + '/IMG_0001.jpg'
+            img.save(path, exif=exif.tobytes())
+            out = io_raw._exif_from_pillow(path)
+        self.assertEqual(out['EXPTIME'], 75.0)
+        self.assertEqual((out['ISO'], out['ISOSPEED']), (640, 640))
+        self.assertEqual((out['INSTRUME'], out['TELESCOP']), ('Canon EOS 40D', 'Canon'))
+
+    def test_unreadable_file_gives_nothing(self):
+        self.assertEqual(io_raw._exif_from_pillow('no-such-file.cr2'), {})
 
 
 class TestHasRawpyFalse(unittest.TestCase):

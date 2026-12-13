@@ -25,6 +25,8 @@ def discover_frames(directory: str, masters_ok: bool = False) -> Dict[str, List[
     try:
         from src.io_raw import HAS_RAWPY, RAW_EXTENSIONS, read_raw_header
         _raw_exts: tuple = RAW_EXTENSIONS if HAS_RAWPY else ()
+        if not HAS_RAWPY:
+            _note_raw_without_rawpy(directory, RAW_EXTENSIONS)
     except Exception:
         _raw_exts = ()
     try:
@@ -85,6 +87,26 @@ def discover_frames(directory: str, masters_ok: bool = False) -> Dict[str, List[
         safe_print(f"  Note: {n_dark_flats} dark flat(s) not used -- the flats are bias-corrected "
                    f"instead (keep bias frames in the folder)")
     return frames
+
+
+_RAW_NOTED: set = set()
+
+
+def _note_raw_without_rawpy(directory: str, raw_exts: tuple) -> None:
+    """Say once per folder that camera RAW files are there but cannot be read: without
+    rawpy (an optional install from source; the packaged app has it) they were left out
+    without a word, and a DSLR folder looked empty."""
+    key = os.path.normcase(os.path.abspath(directory))
+    if key in _RAW_NOTED:
+        return
+    try:
+        n = sum(1 for f in os.listdir(directory) if f.lower().endswith(raw_exts))
+    except OSError:
+        return
+    if n:
+        _RAW_NOTED.add(key)
+        safe_print(f"  NOTE: {n} camera RAW file(s) in '{os.path.basename(os.path.normpath(directory))}' "
+                   f"left out: reading them needs rawpy (pip install rawpy)")
 
 
 _JSON_FITS_MAP = (
@@ -188,6 +210,9 @@ CALIBRATION_DIR_NAMES = frozenset({'calibration', 'calibrations', 'calib', 'cali
 _CAL_TYPE_DIRS = {'bias': 'bias', 'biases': 'bias', 'offset': 'bias', 'offsets': 'bias',
                   'dark': 'dark', 'darks': 'dark', 'flat': 'flat', 'flats': 'flat',
                   'dwarf_dark': 'dark'}
+# A project folder laid out the Siril / DeepSkyStacker way keeps its lights in 'lights/'
+# beside 'darks/', 'flats/' and 'biases/', and that program's results in the folder itself.
+LIGHT_DIR_NAMES = frozenset({'light', 'lights'})
 # A DWARF scope's own library splits each type folder by camera: CALI_FRAME/Dark/cam_0 is
 # the telephoto camera, cam_1 the wide-angle one (DWARFLAB help documents). Only the
 # telephoto camera is profiled, so a type folder with these subfolders gives cam_0 only.
@@ -254,6 +279,24 @@ def is_calibration_dir(directory: str, discover=None) -> bool:
     return looks and not (discover or discover_frames)(directory)['light']
 
 
+def lights_subfolder(directory: str, discover=None) -> Optional[str]:
+    """The ``lights/`` (or ``light/``) subfolder of ``directory`` when it holds light
+    frames, else None. Its lights are the ones to stack: FITS files in the folder itself
+    are then another program's results (a Siril 0.99 stack carries no frame count, so
+    the file alone does not say so)."""
+    discover = discover or discover_frames
+    try:
+        subs = sorted(s for s in os.listdir(directory) if os.path.isdir(os.path.join(directory, s)))
+    except OSError:
+        return None
+    for s in subs:
+        if s.lower() in LIGHT_DIR_NAMES:
+            path = os.path.join(directory, s)
+            if discover(path)['light']:
+                return path
+    return None
+
+
 def scan_session_tree(subdirs, root_has_lights: bool, discover=None, cancel_event=None,
                       progress=None):
     """``(sessions, calibration_dirs, skipped)`` for the subfolders of an input folder.
@@ -267,14 +310,19 @@ def scan_session_tree(subdirs, root_has_lights: bool, discover=None, cancel_even
     discover = discover or discover_frames
     subdirs = sorted(subdirs)
     cal, sessions, skipped = [], [], []
+    # beside a lights/ folder, darks/ and flats/ are its calibration even when their files
+    # name no type (a DSLR's IMG_1234.CR2 darks would otherwise be taken as lights)
+    beside_lights = root_has_lights or any(
+        os.path.basename(os.path.normpath(d)).lower() in LIGHT_DIR_NAMES for d in subdirs)
     for i, d in enumerate(subdirs):
         if cancel_event is not None and cancel_event.is_set():
             raise RunCancelled("cancelled during frame discovery")
         if progress is not None:
             progress(i, len(subdirs))
         if is_calibration_dir(d, discover) or (
-                root_has_lights and os.path.basename(os.path.normpath(d)).lower() in _CAL_TYPE_DIRS):
-            # beside lights in the folder itself, a darks/ or flats/ folder is calibration too
+                beside_lights and os.path.basename(os.path.normpath(d)).lower() in _CAL_TYPE_DIRS):
+            # beside lights (in the folder itself or a lights/ folder), a darks/ or flats/
+            # folder is calibration too
             cal.append(d)
         elif root_has_lights or discover(d)['light']:
             sessions.append(d)
