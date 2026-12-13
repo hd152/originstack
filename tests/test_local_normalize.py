@@ -201,9 +201,12 @@ def test_pipeline_float16_and_float32_paths_agree():
     assert np.median(np.abs(half - plain)) > 1.0       # the correction was applied
 
 
-def test_pipeline_local_normalize_matches_the_measure_then_apply_reference():
+def test_pipeline_local_normalize_matches_the_measure_then_apply_reference(monkeypatch):
     """The grids the alignment workers measure give the correction the two-pass
-    ``local_normalize_stack`` gives on the same aligned frames (float32 path)."""
+    ``local_normalize_stack`` gives on the same aligned frames (float32 path). The reference
+    run combines the pre-normalized frames as they are (no sky match on top)."""
+    from src.models import Config
+    monkeypatch.setattr(Config, 'STACK_SKY_MATCH', False)
     mem = _session(seed=6)
     via_pipeline = _run(['--local-normalize', '--aligned-stack', 'full'], mem)
     b = 2                                   # the aligned crop: a 2 px Lanczos border

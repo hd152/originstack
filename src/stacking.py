@@ -2007,6 +2007,25 @@ def run_stacking_phase(
         if getattr(args, 'local_normalize', False) and n_final >= 2:
             from src import local_normalize as _lnorm
             _ln_grids = np.empty((n_final, _lnorm.GRID, _lnorm.GRID, C), np.float32)
+        # Without it, each frame's sky level per channel, so the rejection combine sees the
+        # frames at one sky. On a twilight or moonrise session most frames sit near one sky
+        # and a few far above it: the clip's robust spread comes from the many, so the
+        # bright-sky frames land at the rejection threshold and are kept or dropped pixel
+        # by pixel by their noise. That made a 71-frame twilight stack (Omega 2025-11-06,
+        # sky 25600 -> 12200 ADU) 3x noisier than its frames allow and its stars 5% wider.
+        # Local normalization's grids already carry this constant part.
+        _sky = (np.full((n_final, C), np.nan, np.float32)
+                if _ln_grids is None and n_final >= 2 and Config.STACK_SKY_MATCH else None)
+
+        def _measure_sky(j, frame):
+            try:
+                s = np.asarray(frame)[::4, ::4]
+                for c in range(C):
+                    ch = s[..., c]
+                    ch = ch[np.isfinite(ch)]
+                    _sky[j, c] = np.median(ch) if ch.size else np.nan
+            except Exception:
+                _log.debug("sky level failed for frame %d", j, exc_info=True)
 
         def _measure_ln(j, frame):
             try:
@@ -2037,12 +2056,16 @@ def run_stacking_phase(
                                     crop=(top, bottom, left, right), out=buf)
                     if _ln_grids is not None:          # before write_frame overwrites buf
                         _measure_ln(j, buf)
+                    if _sky is not None:
+                        _measure_sky(j, buf)
                     mem_aligned.write_frame(j, buf)
                     return
                 apply_transform(rgb, shift=shifts[j], transform=transforms[j], local_field=lf,
                                 crop=(top, bottom, left, right), out=mem_aligned[j])
                 if _ln_grids is not None:
                     _measure_ln(j, mem_aligned[j])
+                if _sky is not None:
+                    _measure_sky(j, mem_aligned[j])
 
         from src.registration import HAS_NATIVE as _warp_native
         # VRAM caps workers only when the GPU really warps (no native kernel, or
@@ -2124,6 +2147,25 @@ def run_stacking_phase(
                 raise
             except Exception as _lnexc:
                 safe_print(f"    WARNING: local normalization failed: {_lnexc}")
+        elif _sky is not None:
+            # every frame to the session's mean sky (per channel): the stack keeps the sky
+            # level its photon noise belongs to. Applied as a 1x1 local-normalization grid
+            # (a constant per frame and channel), through the same read-time correction.
+            if np.isfinite(_sky).all():
+                from src import local_normalize as _lnorm
+                _sky_dev = _sky - _sky.mean(axis=0, keepdims=True)
+                _sky_bg = _lnorm.SmoothBackground(_sky_dev[:, np.newaxis, np.newaxis, :],
+                                                  crop_h, crop_w)
+                if getattr(mem_aligned, 'decodes', False):
+                    mem_aligned.background = _sky_bg
+                else:
+                    _lnorm.apply_in_place(mem_aligned, _sky_bg)
+                _spread = float(np.ptp(_sky, axis=0).max())
+                if _spread > 0:
+                    safe_print(f"    Sky levels matched: {n_final} frames "
+                               f"(spread {_spread:.0f} ADU)")
+            else:
+                _log.info("sky levels not matched: a frame's sky could not be measured")
         _phase_timings['local_normalize'] = time.perf_counter() - _t_local_normalize
 
         # Patch-weighted lucky-imaging combine (if quality maps were computed in
