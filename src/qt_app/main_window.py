@@ -531,6 +531,7 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         file_menu.addAction(_('Open output folder'), self._open_output_folder)
         file_menu.addAction(_('Copy CLI command'), self._copy_cli_command)
+        file_menu.addAction(_('My camera…'), self.ask_camera)
         file_menu.addSeparator()
         file_menu.addAction(_('Quit'), self.close)
 
@@ -565,6 +566,13 @@ class MainWindow(QMainWindow):
         help_menu.addAction(_('Support OriginStack'), self._open_support)
         help_menu.addSeparator()
         help_menu.addAction(_('About OriginStack'), self._about)
+
+    def ask_camera(self, first_run: bool = False) -> None:
+        """Which camera the user shoots with: Setup's tips and Origin-only options follow it."""
+        from src.qt_app.camera_dialog import CameraDialog
+        dlg = CameraDialog(self, first_run=first_run)
+        dlg.finished.connect(lambda _r: self.form.apply_camera())
+        dlg.open()
 
     def _about(self) -> None:
         from src.utils import read_version

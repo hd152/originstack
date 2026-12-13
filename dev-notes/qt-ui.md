@@ -19,6 +19,7 @@ window used. The tkinter window was removed (it had been kept as `--tk` for one 
 | `viewer.py` | `ImageView` (`QGraphicsView`: wheel zoom about the pointer, drag pan, wipe painted in `paintEvent` over the second image), `HistogramView` (the displayed picture's 8-bit histogram), `PreviewPane`. |
 | `stretch_panel.py`, `levels.py` | The stretch editor (below). |
 | `post_panel.py` | Phase 4 step boxes (debounced re-run, or *Update as I tick* off + *Apply*), starless view, before/after of one step in a dialog. |
+| `camera_dialog.py` | The first-run camera question (`qt_app.main` opens it when `camera_choice.asked()` is false; *File > My camera*). Closing or skipping it on first run stores `''`, so it is not asked again. The table, tips and `ORIGIN_ONLY_DESTS` live in toolkit-free `src/camera_choice.py` (scanned by `tools/i18n_strings.py`). The answer only changes Setup: `SetupForm.refresh_camera_label` (tip + guide link while no folder is chosen; the scan's camera note wins) and `refresh_visibility` (Origin-only fields hidden unless changed or searched for). It is never passed to a run: runs identify the camera from headers. |
 | `main_window.py` | Header, left column (form / run controls / pipeline / log), right column (picture over tabbed tools, then the run summary), poll timer, drag and drop, update download, report menu. |
 
 Worker threads (`threading.Thread`) emit Qt signals; widgets are only touched on the GUI thread.

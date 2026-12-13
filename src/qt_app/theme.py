@@ -175,6 +175,11 @@ QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT};
     image: url({ic['check']}); }}
 QCheckBox::indicator:disabled {{ border-color: {LINE}; }}
 QCheckBox:focus {{ color: {TEXT}; }}
+QRadioButton {{ spacing: 6px; background: transparent; padding: 2px 0; }}
+QRadioButton::indicator {{ width: 12px; height: 12px; border: 1px solid {TEXT_FAINT};
+    background: {WELL}; border-radius: 7px; }}
+QRadioButton::indicator:hover {{ border-color: {TEXT_DIM}; }}
+QRadioButton::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
 QCheckBox:disabled {{ color: {TEXT_FAINT}; }}
 QPlainTextEdit#log {{ background: {WELL}; color: {LOG_FG}; border: 1px solid {LINE};
     font-family: "{MONO}"; }}

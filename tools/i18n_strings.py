@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 LOCALE_DIR = ROOT / 'src' / 'locales'
-SOURCES = [ROOT / 'src' / 'desktop_common.py',
+SOURCES = [ROOT / 'src' / 'desktop_common.py', ROOT / 'src' / 'camera_choice.py',
            *sorted((ROOT / 'src' / 'qt_app').glob('*.py'))]
 _PLACEHOLDER = re.compile(r'\{(\w*)\}')
 
