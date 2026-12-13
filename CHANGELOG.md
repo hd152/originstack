@@ -7,6 +7,11 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Fixed
+- Frames without darks no longer register onto their own hot pixels. A source at the same
+  sensor pixel in most frames is the sensor's, not the sky's; star matching now leaves such
+  sources out (unless the field itself never moved). On a DWARF 3 Rosette (three sessions,
+  no darks) ~125 of ~390 sources per frame were hot pixels, the match locked onto them for
+  157 of 651 frames, and the residual check rejected those frames.
 - A target folder named in one camel-case word (`RosetteNebula`) is read as `Rosette Nebula`;
   it matched no known name and could not be resolved, so the run had no target type.
 - A bright sensor edge no longer darkens the rows beside it. The master bias and dark are

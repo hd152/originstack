@@ -1609,6 +1609,90 @@ def _relative_residual_gate(residuals, max_residual_px: float, n_failed: int):
     return thr, med
 
 
+# Sources at the same sensor pixel in most frames are the sensor's, not the sky's: hot and
+# warm pixels a session without darks still carries. Measured on a DWARF 3 Rosette (three
+# sessions, no darks): ~125 of ~390 sources per frame sat within a pixel of the reference's,
+# the star match locked onto them and returned a shift of ~0 for 157 of 651 frames, which
+# the residual gate then rejected.
+FIXED_PATTERN_SAMPLE = 40       # frames sampled (evenly over the run) to find them
+FIXED_PATTERN_TOL_PX = 0.75     # same sensor position: centroids this close
+FIXED_PATTERN_RECUR = 0.6       # ... in this share of the other sampled frames
+FIXED_PATTERN_MAX_SHARE = 0.5   # more of a frame's sources than this recur: the field did
+                                # not move (a guided, undithered session) -- leave it alone
+
+
+def _catalog_xy(cat) -> np.ndarray:
+    return np.column_stack([np.asarray(cat['xcentroid'], np.float64),
+                            np.asarray(cat['ycentroid'], np.float64)])
+
+
+def fixed_pattern_sources(final: List[FrameInfo]) -> Optional[np.ndarray]:
+    """(N, 2) x/y sensor positions where a source recurs in most frames, or None.
+
+    From the Phase 1 catalogues (``metrics['_star_sources']``) of up to
+    ``FIXED_PATTERN_SAMPLE`` frames: a source is fixed when another source lies within
+    ``FIXED_PATTERN_TOL_PX`` of it in at least ``FIXED_PATTERN_RECUR`` of the other frames.
+    Stars move between frames (drift, dither, sessions); the sensor's own sources do not.
+    None when fewer than 10 frames have a catalogue, when fewer than 3 positions recur, or
+    when recurring sources are most of a typical frame's catalogue: then the stars did not
+    move either, and there is nothing to tell apart."""
+    from scipy.spatial import cKDTree
+    cats = [f.metrics.get('_star_sources') for f in final if f.metrics]
+    cats = [c for c in cats if c is not None and len(c) > 0]
+    if len(cats) < 10:
+        return None
+    idx = np.unique(np.linspace(0, len(cats) - 1, min(len(cats), FIXED_PATTERN_SAMPLE)).astype(int))
+    xys = [_catalog_xy(cats[i]) for i in idx]
+    trees = [cKDTree(xy) for xy in xys]
+    n = len(xys)
+    need = FIXED_PATTERN_RECUR * (n - 1)
+    fixed, shares = [], []
+    for k, xy in enumerate(xys):
+        hits = np.zeros(len(xy), dtype=np.int32)
+        for m, t in enumerate(trees):
+            if m != k:
+                d, _ = t.query(xy, distance_upper_bound=FIXED_PATTERN_TOL_PX)
+                hits += np.isfinite(d)
+        is_fixed = hits >= need
+        shares.append(float(is_fixed.mean()))
+        fixed.append(xy[is_fixed])
+    if float(np.median(shares)) > FIXED_PATTERN_MAX_SHARE:
+        return None
+    pts = np.concatenate(fixed) if fixed else np.empty((0, 2))
+    if len(pts) == 0:
+        return None
+    # one position per source: greedy merge of the repeats from every sampled frame
+    tree = cKDTree(pts)
+    taken = np.zeros(len(pts), dtype=bool)
+    out = []
+    for i in range(len(pts)):
+        if taken[i]:
+            continue
+        grp = tree.query_ball_point(pts[i], FIXED_PATTERN_TOL_PX)
+        taken[grp] = True
+        out.append(pts[grp].mean(axis=0))
+    out = np.asarray(out)
+    return out if len(out) >= 3 else None
+
+
+def drop_fixed_pattern_sources(final: List[FrameInfo], fixed: np.ndarray) -> int:
+    """Remove the *fixed* positions from every frame's ``metrics['_star_sources']`` (in
+    place); returns the number of sources removed."""
+    from scipy.spatial import cKDTree
+    tree = cKDTree(fixed)
+    removed = 0
+    for f in final:
+        cat = f.metrics.get('_star_sources') if f.metrics else None
+        if cat is None or len(cat) == 0:
+            continue
+        d, _ = tree.query(_catalog_xy(cat), distance_upper_bound=2.0 * FIXED_PATTERN_TOL_PX)
+        keep = ~np.isfinite(d)
+        if not keep.all():
+            removed += int((~keep).sum())
+            f.metrics['_star_sources'] = cat[keep]
+    return removed
+
+
 def run_registration_phase(
     final: List[FrameInfo],
     final_indices: List[int],
@@ -1633,6 +1717,17 @@ def run_registration_phase(
     _t = time.time()
     _cancel_event = getattr(args, '_cancel_event', None)
     check_cancel(_cancel_event, "cancelled during registration")
+
+    if not getattr(args, 'no_registration', False):
+        try:
+            _fixed = fixed_pattern_sources(final)
+            if _fixed is not None:
+                _n = drop_fixed_pattern_sources(final, _fixed)
+                safe_print(f"  Fixed-pattern sources: {len(_fixed)} positions recur at the "
+                           f"same sensor pixel in most frames (hot pixels a dark did not take "
+                           f"out); {_n} detections left out of star matching")
+        except Exception as e:      # a catalogue of an unexpected form: match as before
+            _log.debug("fixed-pattern source check failed: %s", e)
 
     ref_stars = best.metrics.get('_star_sources')
     if ref_stars is not None and len(ref_stars) == 0:
