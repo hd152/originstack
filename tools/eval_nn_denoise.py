@@ -70,9 +70,12 @@ def _stretch(x, lo, hi):
 def save_crops(name, a, outs, path, size=512):
     from PIL import Image
     h, w, _ = a.shape
-    lum = ndi.uniform_filter(a.mean(-1), 64)[size:-size, size:-size]
-    y, x = np.unravel_index(np.argmax(lum), lum.shape)       # the brightest extended region
-    y, x = min(max(y + size - size // 2, 0), h - size), min(max(x + size - size // 2, 0), w - size)
+    size = min(size, h, w)
+    half = size // 2
+    # the brightest extended region, among centres whose crop fits in the image (slicing
+    # [size:-size] left nothing to search on images under 2 * size, e.g. 982 px tall)
+    lum = ndi.uniform_filter(a.mean(-1), 64)[half:h - size + half + 1, half:w - size + half + 1]
+    y, x = np.unravel_index(np.argmax(lum), lum.shape)      # top-left corner of the crop
     lo = np.percentile(a, 20, axis=(0, 1))
     hi = np.percentile(a, 99.7, axis=(0, 1))
     tiles = [_stretch(o[y:y + size, x:x + size], lo, hi) for o in outs.values()]
