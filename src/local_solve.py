@@ -270,6 +270,26 @@ def _sexagesimal(val, hours: bool) -> Optional[float]:
         return None
 
 
+# Smart telescopes whose frames carry neither FOCALLEN nor XPIXSZ: (INSTRUME/TELESCOP
+# prefix, focal length mm, pixel um). Vaonis Stellina: 80 mm f/5, IMX178 (INSTRUME
+# 'stellina-7ba7ce', the unit's id after the dash).
+_INSTRUMENT_OPTICS = (
+    ('stellina', 400.0, 2.4),
+)
+
+
+def instrument_scale(header) -> Optional[float]:
+    """Native arcsec/px of a known instrument named in the header, or None."""
+    try:
+        names = [str(header.get(k) or '').strip().lower() for k in ('INSTRUME', 'TELESCOP')]
+    except AttributeError:
+        return None
+    for prefix, fl, px in _INSTRUMENT_OPTICS:
+        if any(n.startswith(prefix) for n in names):
+            return px / 1000.0 / fl * 206264.806
+    return None
+
+
 def hint_from_header(header, shape: Tuple[int, int]) -> Optional[SolveHint]:
     """Position/scale hint from a FITS header: an existing TAN WCS (centre of the
     image, its scale; searched a field-width around, since a capture-app solve
@@ -292,6 +312,8 @@ def hint_from_header(header, shape: Tuple[int, int]) -> Optional[SolveHint]:
                 scale = px / 1000.0 / fl * 206264.806 * float(header.get('XBINNING') or 1)
         except (TypeError, ValueError):
             scale = None
+    if scale is None:
+        scale = instrument_scale(header)
     ctype = str(header.get('CTYPE1', ''))
     if 'TAN' in ctype and header.get('CRVAL1') is not None and scale:
         try:
@@ -610,7 +632,8 @@ def solve_header(lum: np.ndarray, header, verbose: bool = False,
 
 
 def solve_raw_frame(data: np.ndarray, header, verbose: bool = False,
-                    fetch: bool = True) -> Optional[Dict[str, tuple]]:
+                    fetch: bool = True,
+                    hint: Optional[SolveHint] = None) -> Optional[Dict[str, tuple]]:
     """Solve one raw sub from its header's pointing (RA/DEC, FOCALLEN, XPIXSZ)
     and return TAN WCS cards for its full-resolution pixel grid, or None.
 
@@ -628,7 +651,7 @@ def solve_raw_frame(data: np.ndarray, header, verbose: bool = False,
     h, w = (a.shape[0] // 2) * 2, (a.shape[1] // 2) * 2
     a = a[:h, :w]
     binned = np.ascontiguousarray(a[0::2, 0::2] + a[1::2, 0::2] + a[0::2, 1::2] + a[1::2, 1::2])
-    hint = hint_from_header(header, a.shape)
+    hint = hint or hint_from_header(header, a.shape)
     if hint is None or not hint.scale:
         return None
     hint = SolveHint(hint.ra, hint.dec, search_radius=hint.search_radius,

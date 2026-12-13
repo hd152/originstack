@@ -474,6 +474,49 @@ def simbad_name_lookup(name: str):
     return tap_query(_SIMBAD_TAP, adql)
 
 
+# CDS Sesame, SIMBAD's name resolver: one GET for the main identifier, the object type
+# and the position. It answers loose spellings ('IC4756') that an exact ``ident.id``
+# match misses, and it kept answering on 2026-12-13 while SIMBAD's TAP service and site
+# returned 404.
+_SESAME = "https://cdsweb.u-strasbg.fr/cgi-bin/nph-sesame/-oI/S?"
+
+
+def parse_sesame(text: str) -> Optional[Dict[str, Any]]:
+    """``{'main_id', 'otype', 'ra', 'dec'}`` (degrees) from a Sesame ``-oI`` reply, or None
+    when it found nothing or had no position."""
+    out: Dict[str, Any] = {}
+    for line in text.splitlines():
+        if line.startswith('%C.0 ') and 'otype' not in out:
+            out['otype'] = line[5:].strip()
+        elif line.startswith('%I.0 ') and 'main_id' not in out:
+            out['main_id'] = ' '.join(line[5:].split())
+        elif line.startswith('%J ') and 'ra' not in out:
+            try:
+                ra, dec = (float(v) for v in line[3:].split()[:2])
+            except ValueError:
+                continue
+            out['ra'], out['dec'] = ra % 360.0, dec
+    if 'ra' not in out:
+        return None
+    out.setdefault('otype', '')
+    out.setdefault('main_id', '')
+    return out
+
+
+def sesame_lookup(name: str, timeout: float = 20.0) -> Optional[Dict[str, Any]]:
+    """Resolve an object name through CDS Sesame (SIMBAD only): ``{'main_id', 'otype',
+    'ra', 'dec'}`` or None (not found, offline, unreachable)."""
+    name = str(name or '').strip()
+    if not name:
+        return None
+    try:
+        raw = _http_get(_SESAME + urllib.parse.quote(name), timeout=timeout)
+        return parse_sesame(raw.decode('utf-8', 'replace'))
+    except Exception as exc:
+        _log.debug("Sesame lookup of %r failed: %s", name, exc)
+        return None
+
+
 # ---------------------------------------------------------------------------
 # AAVSO Variable Star Plotter (comparison-star sequences)
 # ---------------------------------------------------------------------------

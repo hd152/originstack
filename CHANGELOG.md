@@ -6,6 +6,16 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Fixed
+- Frames without pointing keywords (Vaonis Stellina) now get a sky position, and with it Gaia
+  colour calibration. The target is read from a folder name with a compact date
+  (`IC4756-20220715`), resolved through CDS Sesame when SIMBAD has no exact match or does not
+  answer, and the first frame is plate-solved around the target with the instrument's known plate
+  scale (Stellina: 400 mm, 2.4 um, 1.24"/px). On a 72-frame Stellina session of IC 4756 the
+  stars went from uniformly blue-white to their real colours (247 Gaia stars).
+- A frame's `EXPOSURE` keyword stands in for a missing `EXPTIME`, in seconds, except on a
+  Stellina, which writes milliseconds. The stack's `INTGTIME`/`TOTEXP` were empty on such data.
+
 ### Added
 - Desktop app: on first launch it asks which camera took your pictures (Celestron Origin, Seestar,
   DWARF, DSLR or mirrorless, astronomy camera, something else); *File > My camera* changes the

@@ -766,10 +766,12 @@ def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
             # reliably (an S50 M101 stack failed in 120 s; its first sub took 0.4 s).
             cards = _solve_first_sub(first if exact else (final[j] if j is not None else None),
                                      args)
+            _hint_src = cards.pop('_HINT', None) if cards else None
             if cards:
                 cards = map_wcs_keywords(cards, to_stack)
                 cards['WCSORIG'] = ('local_solve', 'WCS source: first sub solved, mapped to the stack')
-            source = "first sub solved from its header pointing,"
+            source = ("first sub solved from its header pointing," if _hint_src is None
+                      else f"first sub solved around {_hint_src},")
         if not cards:
             return
         how = "mapped through the first sub's registration" if exact else \
@@ -801,14 +803,48 @@ def _solve_first_sub(frame: Optional[FrameInfo], args) -> dict:
     from src.io_fits import load_frame
     from src.local_solve import hint_from_header, solve_raw_frame
     hdr = frame.header or {}
+    hint = None
     if hint_from_header(hdr, (1, 1)) is None:
-        return {}
+        hint = _target_solve_hint(hdr, args)
+        if hint is None:
+            return {}
     try:
         data, _ = load_frame(frame.path)
     except Exception as e:
         _log.debug("loading %s for a header solve failed: %s", frame.path, e)
         return {}
-    return solve_raw_frame(data, hdr, verbose=bool(getattr(args, 'verbose', False))) or {}
+    cards = solve_raw_frame(data, hdr, verbose=bool(getattr(args, 'verbose', False)),
+                            hint=hint) or {}
+    if hint is not None:
+        if not cards:
+            safe_print(f"  WCS: the frames have no pointing and the solve around {hint.source} "
+                       f"failed: no Gaia colour calibration")
+            return {}
+        cards['_HINT'] = hint.source        # for the log line; popped before use
+    return cards
+
+
+def _target_solve_hint(hdr, args):
+    """A solve seed for frames without pointing keywords (Stellina): the inferred
+    target's position (CDS Sesame) and a known instrument's plate scale; None unless
+    both are known. The target may sit anywhere in the field, so the search covers
+    most of a field width around it."""
+    from src.local_solve import SolveHint, instrument_scale
+    from src.target_inference import target_position
+    scale = instrument_scale(hdr)
+    name = getattr(args, '_inferred_target', None)
+    if scale is None or not name:
+        return None
+    pos = target_position(name)
+    if pos is None:
+        return None
+    try:
+        h, w = int(hdr.get('NAXIS2') or 0), int(hdr.get('NAXIS1') or 0)
+    except (TypeError, ValueError):
+        h = w = 0
+    fov = scale * max(h, w, 1000) / 3600.0
+    return SolveHint(pos[0], pos[1], search_radius=0.6 * fov, scale=scale, scale_tol=0.05,
+                     source=f"{name}'s position")
 
 
 def _summary_error_lines(errors: List[Tuple[str, str]], limit: int = 5) -> List[str]:
