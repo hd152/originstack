@@ -41,6 +41,12 @@ match the `VERSION` file and `v*` git tags.
   answer. Until a folder is chosen, Setup shows a tip for that camera (which folder to choose, what
   to turn on) with a link to its guide, and an Origin-only option (comparison with the Origin's own
   stack) is hidden for other cameras. Runs still identify the camera from the frames' headers.
+- Desktop app: live stacking at the telescope. Tick *Live* in Setup and press Start: the app
+  watches the light-frame folder and stacks each new frame as it lands (calibrated, aligned with
+  field rotation followed), showing the growing stack and its signal-to-noise in the picture
+  area. *Stop and finish* saves the stack as the run's linear FITS and post-processes it as a
+  finished run; pressing the button again then cancels the post-processing. The window keeps the
+  zoom while the live picture updates.
 
 ## [2.31.0] - 2026-12-12
 

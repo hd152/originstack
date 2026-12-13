@@ -865,5 +865,12 @@
  "Which cameras work, and how": "Qué cámaras funcionan, y cómo",
  "Your camera": "Su cámara",
  "ZWO Seestar": "ZWO Seestar",
- "ZWO, QHY, Player One and others": "ZWO, QHY, Player One y otras"
+ "ZWO, QHY, Player One and others": "ZWO, QHY, Player One y otras",
+ "Finishing the live stack…": "Terminando el apilado en vivo…",
+ "Live": "En vivo",
+ "Live stacking at the telescope: watch the folder, stack each new frame as it arrives, and post-process the stack when you press Stop and finish.": "Apilado en vivo en el telescopio: vigila la carpeta, apila cada nueva toma al llegar y posprocesa el apilado cuando pulsa Detener y terminar.",
+ "Live stacking: Start watches this folder and stacks each new frame as it arrives. Stop and finish ends it and post-processes the stack.": "Apilado en vivo: Iniciar vigila esta carpeta y apila cada nueva toma al llegar. Detener y terminar lo finaliza y posprocesa el apilado.",
+ "Live stacking…": "Apilado en vivo…",
+ "Real-time (live) stacking: watch the directory and fold each new sub into a running stack as it lands, pushing the growing result and a running SNR to whatever UI is attached (console-only on a plain CLI run). Runs until Ctrl-C. In the desktop app it runs until Stop and finish, which saves the stack and post-processes it.": "Apilado en tiempo real (en vivo): vigila el directorio e incorpora cada nueva toma a un apilado en curso al llegar, enviando el resultado creciente y una SNR en curso a la interfaz conectada (solo consola en una ejecución CLI simple). Funciona hasta Ctrl-C. En la aplicación de escritorio funciona hasta Detener y terminar, que guarda el apilado y lo posprocesa.",
+ "Stop and finish": "Detener y terminar"
 }

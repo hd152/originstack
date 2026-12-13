@@ -2298,7 +2298,8 @@ def _settle_external_stack(args, stacked: np.ndarray, header, stack_path: str) -
 
 
 def postprocess_from_stack(stack_path: str, output_path: str,
-                           args: argparse.Namespace) -> np.ndarray:
+                           args: argparse.Namespace, *,
+                           stack_is_output: bool = False) -> np.ndarray:
     """``--from-stack``: Phase 4 alone, on the linear main FITS of an earlier run.
 
     That FITS (``RAWSTACK=True``) is exactly what Phase 3 handed Phase 4, so
@@ -2309,11 +2310,14 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     auto-advisor itself is not re-run, since it classifies from per-frame
     metrics this path does not have. Writes the preview JPEG and any
     ``--export`` files for *output_path*; the input FITS is left untouched.
+
+    ``stack_is_output``: the linear stack is this run's own main FITS (the desktop live
+    stack, finished), so *output_path* may name it; it is still only read.
     """
     from src.stack_input import load_stack_any
 
     stacked, header, notes = load_stack_any(stack_path)
-    if os.path.abspath(output_path) == os.path.abspath(stack_path):
+    if not stack_is_output and os.path.abspath(output_path) == os.path.abspath(stack_path):
         raise ValueError("--from-stack: -o must differ from the input stack "
                          "(the linear FITS is never overwritten)")
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)   # as a full run does

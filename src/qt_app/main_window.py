@@ -106,6 +106,8 @@ class MainWindow(QMainWindow):
         self._update_info: Optional[Dict[str, Any]] = None
         self._update_busy = False
         self._close_when_run_finished = False
+        self._live_stopping = False         # a live run's Stop and finish was pressed
+        self._shown_named_ver = None        # 'ver' of the named slot on show (None: not one)
         self._bridge = _Bridge(self)
         self._bridge.update_found.connect(self._show_update)
         self._bridge.update_progress.connect(self._on_update_progress)
@@ -918,7 +920,9 @@ class MainWindow(QMainWindow):
             return
         self.start_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
-        self.status_label.setText(_('Running…'))
+        self._live_stopping = False
+        self.cancel_btn.setText(_('Stop and finish') if self.rm.live else _('Cancel'))
+        self.status_label.setText(_('Live stacking…') if self.rm.live else _('Running…'))
         self.readiness.setText('')
         self.readiness.hide()
         self._shown_log_lines = 0
@@ -931,6 +935,14 @@ class MainWindow(QMainWindow):
         self.result_actions.hide()
 
     def _on_cancel(self) -> None:
+        if self.rm.live and not self._live_stopping and self.rm.is_running():
+            # A live stack's first press ends the watching and finishes the stack (Phase 4
+            # on it); the button then cancels that like any run.
+            self._live_stopping = True
+            self.rm.stop_live()
+            self.cancel_btn.setText(_('Cancel'))
+            self.status_label.setText(_('Finishing the live stack…'))
+            return
         # Cooperative, not instant: takes effect at the next checkpoint. Disabling the button
         # is the honest signal, pressing it again would not make the pipeline notice sooner.
         self.rm.cancel()
@@ -1054,6 +1066,9 @@ class MainWindow(QMainWindow):
             msg = _('Choose a light-frame folder to begin.')
         elif not os.path.isdir(folder):
             msg = _('Folder not found — choose an existing light-frame folder.')
+        elif self.model.get('live'):
+            msg = _('Live stacking: Start watches this folder and stacks each new frame as it '
+                    'arrives. Stop and finish ends it and post-processes the stack.')
         elif not self.model.data_summary:
             msg = _('No frames found — choose a folder containing light frames.')
         else:
@@ -1115,6 +1130,7 @@ class MainWindow(QMainWindow):
         copy of the real image: tell the viewer the real size so 1:1 means real pixels, and look
         for a full-size copy if the user zooms in."""
         final_family = slug in ('final', 'live')
+        self._shown_named_ver = None                # _load_named sets it after this
         self.preview.load_slot(data, slug, caption, self.ui.final_size() if final_family else None)
         self._detail_gen += 1
         self._detail_loading = False
@@ -1125,6 +1141,7 @@ class MainWindow(QMainWindow):
         if data:
             slot = next((s for s in self._named_cache if s['slug'] == slug), None)
             self._show_picture(data, slug, slot['caption'] if slot else slug)
+            self._shown_named_ver = slot['ver'] if slot else None
 
     # ── full-size copy for zooming in ───────────────────────────────────
 
@@ -1487,6 +1504,14 @@ class MainWindow(QMainWindow):
         elif items and items[-1][1] != self.preview.current_slug and not self.compare_box.isChecked():
             self.view_combo.setCurrentIndex(len(items) - 1)       # follow the latest milestone
             self._on_view_selected()
+        else:
+            # The shown slot published again under the same name (the live stack after each
+            # new frame): show the new picture in place, keeping the zoom.
+            slot = next((n for n in self._named_cache
+                         if n['slug'] == self.preview.current_slug), None)
+            if (slot is not None and self._shown_named_ver is not None
+                    and slot['ver'] != self._shown_named_ver):
+                self._load_named(slot['slug'])
 
         if snap['summary'] and not self._show_plan:
             lines = [f'{k}: {v}' for k, v in snap['summary'].items()]
@@ -1565,11 +1590,16 @@ class MainWindow(QMainWindow):
             self.start_btn.setEnabled(False)
             if self._reviewing:
                 self.header_status.setText(_('Waiting for you'))
+            elif self.rm.is_cancelling():
+                self.header_status.setText(_('Cancelling…'))
+            elif self.rm.live and not self._live_stopping:
+                self.header_status.setText(_('Live stacking…'))
             else:
-                self.header_status.setText(_('Cancelling…') if self.rm.is_cancelling() else _('Running…'))
+                self.header_status.setText(_('Running…'))
         else:
             self.start_btn.setEnabled(True)
             self.cancel_btn.setEnabled(False)
+            self.cancel_btn.setText(_('Cancel'))
             if snap is not None and snap['run_status'] in ('ok', 'error', 'cancelled'):
                 done_ok = snap['run_status'] == 'ok'
                 if snap['run_status'] == 'cancelled':

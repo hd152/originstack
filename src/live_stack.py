@@ -50,6 +50,16 @@ import logging
 
 _log = logging.getLogger("originstack")
 
+# The viewer slot of the running stack (``live`` is the stretch editor's own slot).
+LIVE_SLOT = 'live-stack'
+
+# Cards of the reference frame not carried into the stack's header: they describe the raw
+# frame's layout (and its Bayer mosaic, gone after debayering), not the stack.
+_STRUCTURAL_CARDS = {'SIMPLE', 'BITPIX', 'EXTEND', 'BZERO', 'BSCALE', 'BAYERPAT', 'COLORTYP',
+                     'XBAYROFF', 'YBAYROFF', 'COMMENT', 'HISTORY', 'CHECKSUM', 'DATASUM',
+                     'CREATOR', 'RAWSTACK', 'NFRAMES', 'TOTEXP', 'INTGTIME', 'COMBINED',
+                     'EXPTIME', 'EXPOSURE', 'END', ''}
+
 
 def _stack_snr(lum: np.ndarray) -> float:
     """SNR of the running stack: (mean object signal - sky) / sky-noise.
@@ -86,6 +96,8 @@ class LiveStacker:
         self.seed_shift: Tuple[float, float] = (0.0, 0.0)
         self.total_exposure = 0.0
         self.snr_history = []  # list of (n_frames, snr)
+        self.ref_header: Dict = {}
+        self.stop_reason = ''
         self._sb = getattr(args, '_session_bayer', None)
 
     # ── per-frame ──────────────────────────────────────────────────────────
@@ -139,6 +151,7 @@ class LiveStacker:
             # First frame becomes the reference and seeds the accumulators.
             self.ref_lum = lum
             self.ref_stars = self._stars(lum, metrics)
+            self.ref_header = dict(header or {})
             self.acc = rgb.astype(np.float64) * weight
             self.wsum = np.full(lum.shape, weight, dtype=np.float64)
         else:
@@ -240,8 +253,20 @@ class LiveStacker:
                                  if self.total_exposure > 0 else f"{self.n} subs")
             self.wv.frame_metrics(name, metrics, accepted=True)
             self.wv.progress('Live stacking', self.n, self.n)
-            self.wv.preview(stack, f"{self.n} frames — SNR {snr:.1f}",
-                            args=self.args, slot='live', min_interval=1.0)
+        self._show(stack, snr, min_interval=2.0)
+
+    def _show(self, stack: np.ndarray, snr: float, min_interval: float) -> None:
+        """The running stack in the viewer's ``live-stack`` slot (not ``live``: that is the
+        stretch editor's). Throttled inside a burst of frames; ``min_interval=0`` at the end of
+        each poll so the newest frame is always shown."""
+        if self.wv is not None:
+            self.wv.preview(stack, f"Live stack: {self.n} frames, SNR {snr:.1f}",
+                            args=self.args, slot=LIVE_SLOT, min_interval=min_interval)
+
+    def show_latest(self) -> None:
+        stack = self.current_stack()
+        if stack is not None and self.snr_history:
+            self._show(stack, self.snr_history[-1][1], min_interval=0.0)
 
     # ── watch loop ─────────────────────────────────────────────────────────
 
@@ -273,22 +298,44 @@ class LiveStacker:
     def run(self, directory: str, interval: float = 4.0,
             duration: Optional[float] = None) -> None:
         """Poll *directory* every *interval* seconds, stacking new frames until
-        Ctrl-C or *duration* seconds elapse."""
+        Ctrl-C, *duration* seconds, or ``args._cancel_event`` (the desktop app's Stop button:
+        a graceful stop between frames, the stack so far is kept)."""
+        stop = getattr(self.args, '_cancel_event', None)
+        how = 'Stop to finish' if stop is not None else 'Ctrl-C to stop'
         safe_print(f"\n  Live stacking: watching {directory} "
-                   f"(poll {interval:.0f}s, Ctrl-C to stop)")
+                   f"(poll {interval:.0f}s, {how})")
         seen: set = set()
         start = time.time()
         try:
             while True:
+                if stop is not None and stop.is_set():
+                    self.stop_reason = 'stopped'
+                    safe_print(f"  Live stacking stopped: {self.n} frames stacked")
+                    break
                 new = self._discover_new_lights(directory, seen, min_age=interval)
+                added = 0
                 for path, header in new:
+                    if stop is not None and stop.is_set():
+                        break                     # between frames; the rest are not read
                     seen.add(path)
-                    self.add_frame(path, header)
+                    added += bool(self.add_frame(path, header))
+                if added:
+                    self.show_latest()
+                if stop is not None and stop.is_set():
+                    continue
                 if duration is not None and (time.time() - start) >= duration:
+                    self.stop_reason = 'duration'
                     safe_print(f"  Live stacking: reached {format_time(duration)} limit")
                     break
-                time.sleep(interval)
+                if self.wv is not None:
+                    self.wv.progress(f'Live stacking: {self.n} frames, waiting for the next',
+                                     self.n, self.n)
+                if stop is not None:
+                    stop.wait(interval)           # a Stop ends the wait at once
+                else:
+                    time.sleep(interval)
         except KeyboardInterrupt:
+            self.stop_reason = 'interrupted'
             safe_print("\n  Live stacking stopped (Ctrl-C)")
 
     # ── finish ─────────────────────────────────────────────────────────────
@@ -301,12 +348,24 @@ class LiveStacker:
         from astropy.io import fits
         data_out = np.transpose(stack, (2, 0, 1)).astype(np.float32)
         hdu = fits.PrimaryHDU(data=data_out)
+        # The reference frame's cards (time, pointing, camera, a WCS): every other frame was
+        # warped onto it over the full frame, so its WCS describes the stack.
+        for key, value in self.ref_header.items():
+            if (not isinstance(key, str) or key.upper() in _STRUCTURAL_CARDS
+                    or key.upper().startswith('NAXIS') or len(key) > 8):
+                continue
+            if isinstance(value, (bool, int, float, str)):
+                try:
+                    hdu.header[key] = value
+                except Exception:
+                    _log.debug("save: card %s not copied", key, exc_info=True)
         hdu.header['CREATOR'] = 'originstack.py live'
         hdu.header['COMBINED'] = (True, 'Live-stacked image')
         hdu.header['RAWSTACK'] = (True, 'Linear pre-post-processing live stack')
         hdu.header['NFRAMES'] = (self.n, 'Frames in live stack')
         if self.total_exposure > 0:
             hdu.header['TOTEXP'] = (round(self.total_exposure, 1), 'Total exposure (s)')
+            hdu.header['INTGTIME'] = (round(self.total_exposure, 1), 'Integration time (s)')
         hdu.writeto(output_path, overwrite=True)
         safe_print(f"  Live stack saved: {output_path} ({self.n} frames)")
         try:
@@ -367,11 +426,8 @@ def run_live_stack(args) -> int:
 
     masters, frames = build_session_masters(args, directory)
 
-    # No CLI auto-activation -- --live is console-progress-only (matching
-    # any other CLI run). This singleton is only ever active when the
-    # desktop app has attached it, which today never happens for --live
-    # ('live' is in desktop_control.py's _UNSUPPORTED_DESTS); kept as a
-    # constructor param on LiveStacker for when that changes.
+    # A plain CLI run has no window: the singleton is inactive and publishing is a no-op.
+    # The desktop app runs live stacking through run_live_desktop instead.
     from src.ui_events import get_ui_events
     wv = get_ui_events()
 
@@ -385,3 +441,40 @@ def run_live_stack(args) -> int:
         wv.summary(frames_stacked=stacker.n, rejected=stacker.n_rejected,
                    output=os.path.basename(args.output))
     return 0
+
+
+def run_live_desktop(args, renew_cancel) -> None:
+    """The desktop app's live stack: watch and stack until Stop, write the running linear
+    stack as the run's main FITS (``RAWSTACK``, like any run), then Phase 4 on it, so the run
+    ends with the normal finished picture and its step switches.
+
+    ``renew_cancel()`` gives ``args`` a fresh cancel flag once watching ends: the first Stop
+    finishes the stack, a second one cancels Phase 4. Raises ``RunCancelled`` when nothing
+    was stacked."""
+    from src.cli import save_effective_config
+    from src.models import RunCancelled
+    from src.pipeline import postprocess_from_stack
+    from src.ui_events import get_ui_events
+
+    if not _HAS_SCIPY:
+        raise RuntimeError('live stacking requires scipy')
+    directory = args.directory
+    if not directory or not os.path.isdir(directory):
+        raise RuntimeError(f'not a folder: {directory}')
+    masters, _frames = build_session_masters(args, directory)
+    wv = get_ui_events()
+    stacker = LiveStacker(args, masters, webview=wv)
+    stacker.run(directory,
+                interval=float(getattr(args, 'live_interval', 4.0) or 4.0),
+                duration=(float(args.live_duration) * 60.0
+                          if getattr(args, 'live_duration', None) else None))
+    if stacker.n == 0:
+        raise RunCancelled('live stacking stopped before any frame was stacked')
+    renew_cancel()
+    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)   # as a full run does
+    stacker.save(args.output)
+    postprocess_from_stack(args.output, args.output, args, stack_is_output=True)
+    save_effective_config(args, args.output)
+    if wv is not None:
+        wv.summary(frames_stacked=stacker.n, rejected=stacker.n_rejected,
+                   output=os.path.basename(args.output))

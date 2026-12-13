@@ -33,8 +33,8 @@ class TestFormSchema(unittest.TestCase):
     def test_unsupported_dests_excluded(self):
         schema = get_form_schema()
         dests = {f['dest'] for fields in schema.values() for f in fields}
-        self.assertNotIn('live', dests)
         self.assertNotIn('stream', dests)
+        self.assertIn('live', dests)          # driven: Stop and finish ends it
 
 
 class TestBuildArgvFromForm(unittest.TestCase):
@@ -79,7 +79,7 @@ class TestBuildArgvFromForm(unittest.TestCase):
         self.assertEqual(args.skip_step, ['sky_pedestal', 'sky_neutralize'])
 
     def test_unsupported_dest_ignored(self):
-        self.assertEqual(build_argv_from_form({'live': True}), [])
+        self.assertEqual(build_argv_from_form({'stream': True}), [])
 
     def test_unknown_dest_ignored(self):
         self.assertEqual(build_argv_from_form({'not_a_real_flag': 'x'}), [])

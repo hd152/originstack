@@ -338,7 +338,7 @@ Eight built-in presets set a group of parameters at once (any flag you pass stil
 - **Quality CSV** — per-frame metrics exported for external analysis (`--quality-report`)
 - **Galaxy/extended-source exclusion masking** (`--galaxy-mode`, `--galaxy-center X,Y`) — protects a galaxy's broad halo from background extraction, so it isn't fit and subtracted as gradient; auto-enabled for galaxy targets by `--auto`
 - **Robust-PCA master calibration** (`--master-method robust_pca`, `--flat-from-lights`) — separates true shared calibration pattern from session-specific outliers (dust motes, transient hot pixels) instead of a per-pixel median
-- **Real-time and streaming stacking** — `--live` folds new subs into a running stack as they land; `--stream` two-pass streams an already-complete large directory at O(1) full-resolution memory
+- **Real-time and streaming stacking** — `--live` folds new subs into a running stack as they land (in the desktop app: tick *Live*, then *Stop and finish* post-processes the stack); `--stream` two-pass streams an already-complete large directory at O(1) full-resolution memory
 - **Object annotation** (`--annotate`) — labels bright stars and named deep-sky objects on a copy of the preview, using a WCS solution
 
 ---

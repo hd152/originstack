@@ -134,6 +134,22 @@ preview approximates them; *Apply and save* is exact.
   frame rows (`_MAX_FRAME_ROWS`, was 60). A QWidget attribute called `metric` shadows
   `QPaintDevice.metric()` and breaks painting: the graph's is `measure`.
 
+### Live stacking (2026-12-13)
+
+`--live` runs from the window (`live_stack.run_live_desktop`, the `live` branch of
+`RunManager._run`). The cancel flag is the Stop: `LiveStacker.run` waits on `args._cancel_event`
+between polls and checks it between frames, so a Stop ends the watching without losing the stack.
+The run then renews the flag (`RunManager._renew_cancel`), writes the running stack as the main
+FITS (`RAWSTACK`, the reference frame's cards: its WCS holds because every frame is warped onto
+it over the full frame) and runs `postprocess_from_stack(..., stack_is_output=True)` on it, so a
+second press cancels Phase 4 like any run. In the window the first press calls
+`RunManager.stop_live` (in the run's own process only the message; the window's own flag stays
+clear, so it does not show "Cancelling"). The stack publishes slot `live-stack` (`live` is the
+stretch editor's); `_refresh` reloads the shown named slot when its `ver` changes, but only for a
+picture that `_load_named` showed (`_shown_named_ver`), never over the stretch editor's render.
+Not done: the live stack is a weighted mean (no rejection) and Phase 4's `--auto` advisor does
+not run on it (the from-stack path does not).
+
 ### Not done
 
 - Per-step parameters for Phase 4 (denoise strength, star-reduction amount) with live feedback:

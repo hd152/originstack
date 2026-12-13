@@ -865,5 +865,12 @@
  "Which cameras work, and how": "Welke camera’s werken, en hoe",
  "Your camera": "Uw camera",
  "ZWO Seestar": "ZWO Seestar",
- "ZWO, QHY, Player One and others": "ZWO, QHY, Player One en andere"
+ "ZWO, QHY, Player One and others": "ZWO, QHY, Player One en andere",
+ "Finishing the live stack…": "Live-stack wordt afgerond…",
+ "Live": "Live",
+ "Live stacking at the telescope: watch the folder, stack each new frame as it arrives, and post-process the stack when you press Stop and finish.": "Live stacken bij de telescoop: de map in de gaten houden, elk nieuw beeld stacken zodra het binnenkomt en de stack nabewerken wanneer u op Stoppen en afronden drukt.",
+ "Live stacking: Start watches this folder and stacks each new frame as it arrives. Stop and finish ends it and post-processes the stack.": "Live stacken: Start houdt deze map in de gaten en stackt elk nieuw beeld zodra het binnenkomt. Stoppen en afronden beëindigt het en bewerkt de stack na.",
+ "Live stacking…": "Live stacken…",
+ "Real-time (live) stacking: watch the directory and fold each new sub into a running stack as it lands, pushing the growing result and a running SNR to whatever UI is attached (console-only on a plain CLI run). Runs until Ctrl-C. In the desktop app it runs until Stop and finish, which saves the stack and post-processes it.": "Realtime (live) stacken: de map in de gaten houden en elk nieuw beeld bij binnenkomst in een lopende stack opnemen, met het groeiende resultaat en een lopende SNR naar de gekoppelde interface (alleen de console bij een gewone CLI-run). Loopt tot Ctrl-C. In de desktop-app loopt het tot Stoppen en afronden, dat de stack opslaat en nabewerkt.",
+ "Stop and finish": "Stoppen en afronden"
 }

@@ -865,5 +865,12 @@
  "Which cameras work, and how": "使えるカメラと使い方",
  "Your camera": "お使いのカメラ",
  "ZWO Seestar": "ZWO Seestar",
- "ZWO, QHY, Player One and others": "ZWO、QHY、Player One など"
+ "ZWO, QHY, Player One and others": "ZWO、QHY、Player One など",
+ "Finishing the live stack…": "ライブスタックを仕上げています…",
+ "Live": "ライブ",
+ "Live stacking at the telescope: watch the folder, stack each new frame as it arrives, and post-process the stack when you press Stop and finish.": "望遠鏡でのライブスタッキング：フォルダーを監視し、新しいフレームが届くたびにスタックし、「停止して仕上げる」を押すとスタックを後処理します。",
+ "Live stacking: Start watches this folder and stacks each new frame as it arrives. Stop and finish ends it and post-processes the stack.": "ライブスタッキング：開始するとこのフォルダーを監視し、新しいフレームが届くたびにスタックします。「停止して仕上げる」で終了し、スタックを後処理します。",
+ "Live stacking…": "ライブスタッキング中…",
+ "Real-time (live) stacking: watch the directory and fold each new sub into a running stack as it lands, pushing the growing result and a running SNR to whatever UI is attached (console-only on a plain CLI run). Runs until Ctrl-C. In the desktop app it runs until Stop and finish, which saves the stack and post-processes it.": "リアルタイム（ライブ）スタッキング：ディレクトリを監視し、新しいサブフレームが届くたびに進行中のスタックに加え、成長する結果と現在のSNRを接続中のUIに送ります（通常のCLI実行ではコンソールのみ）。Ctrl-Cまで動作します。デスクトップアプリでは「停止して仕上げる」まで動作し、スタックを保存して後処理します。",
+ "Stop and finish": "停止して仕上げる"
 }

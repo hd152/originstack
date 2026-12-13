@@ -155,3 +155,160 @@ def test_rotated_frames_stack_sharp(tmp_path):
     H, W = stack.shape
     for sl in ((slice(0, H // 3), slice(0, W // 3)), (slice(2 * H // 3, H), slice(2 * W // 3, W))):
         assert stack[sl].max() - 100 > 0.9 * (one[sl].max() - 100)
+
+
+def _old_frames(tmp_path, n):
+    paths = []
+    for i in range(n):
+        p = str(tmp_path / f'L{i}.fits')
+        _write_star_frame(p, shift=(i, -i), seed=i)
+        os.utime(p, (1e9, 1e9))                   # long finished writing
+        paths.append(p)
+    return paths
+
+
+class _StopWhenWaiting:
+    """A UI that presses Stop as soon as the stacker waits for the next frame."""
+    def __init__(self, event):
+        self.event, self.previews = event, []
+
+    def progress(self, label, done, total):
+        if 'waiting' in label:
+            self.event.set()
+
+    def preview(self, rgb, caption, args=None, slot=None, min_interval=2.0):
+        self.previews.append((slot, caption, min_interval))
+
+    def set_run_info(self, **kw):
+        pass
+
+    def frame_metrics(self, *a, **kw):
+        pass
+
+
+def test_run_stops_on_the_cancel_event(tmp_path):
+    import threading
+
+    from src.live_stack import LIVE_SLOT
+    args = _args()
+    args._cancel_event = threading.Event()
+    wv = _StopWhenWaiting(args._cancel_event)
+    st = LiveStacker(args, masters={'bias': None, 'dark': None, 'flat': None}, webview=wv)
+    _old_frames(tmp_path, 2)
+    st.run(str(tmp_path), interval=0.05)
+    assert st.n == 2 and st.stop_reason == 'stopped'
+    # the newest frame is always shown at the end of the poll, unthrottled
+    assert wv.previews[-1][0] == LIVE_SLOT and wv.previews[-1][2] == 0.0
+    assert 'Live stack: 2 frames' in wv.previews[-1][1]
+
+
+def test_stop_before_any_frame_reads_nothing(tmp_path):
+    import threading
+    args = _args()
+    args._cancel_event = threading.Event()
+    args._cancel_event.set()
+    st = LiveStacker(args, masters={'bias': None, 'dark': None, 'flat': None})
+    _old_frames(tmp_path, 1)
+    st.run(str(tmp_path), interval=0.05)
+    assert st.n == 0 and st.stop_reason == 'stopped'
+
+
+def test_save_carries_the_reference_frame_cards(tmp_path):
+    from astropy.io import fits
+    st = LiveStacker(_args(), masters={'bias': None, 'dark': None, 'flat': None})
+    p = _old_frames(tmp_path, 1)[0]
+    st.add_frame(p, header={'OBJECT': 'M42', 'DATE-OBS': '2026-12-13T20:00:00',
+                            'BAYERPAT': 'RGGB', 'NAXIS1': 5, 'EXPTIME': 10.0,
+                            'A_VERY_LONG_KEY': 1})
+    out = str(tmp_path / 'live.fits')
+    st.save(out)
+    h = fits.getheader(out)
+    assert h['OBJECT'] == 'M42' and h['DATE-OBS'].startswith('2026-12-13')
+    assert 'BAYERPAT' not in h and h['NAXIS1'] != 5
+    assert h['RAWSTACK'] is True and h['NFRAMES'] == 1
+    assert h['INTGTIME'] == pytest.approx(10.0)
+
+
+def test_run_live_desktop_saves_then_post_processes(tmp_path, monkeypatch):
+    import threading
+
+    import src.live_stack as ls
+    import src.pipeline as pipeline
+    args = _args()
+    args.directory = str(tmp_path)
+    args.output = str(tmp_path / 'out' / 'stack.fits')     # the folder does not exist yet
+    args.live_interval, args.live_duration = 0.05, None
+    args._cancel_event = threading.Event()
+    _old_frames(tmp_path, 2)
+    monkeypatch.setattr(ls, 'build_session_masters',
+                        lambda a, d: ({'bias': None, 'dark': None, 'flat': None}, {}))
+    import src.ui_events as ui_events
+    monkeypatch.setattr(ui_events, 'get_ui_events', lambda: _StopWhenWaiting(args._cancel_event))
+    seen = {}
+
+    def fake_pp(stack, out, a, stack_is_output=False):
+        seen.update(stack=stack, out=out, same=stack_is_output, flag=a._cancel_event.is_set())
+    monkeypatch.setattr(pipeline, 'postprocess_from_stack', fake_pp)
+    import src.cli as cli
+    monkeypatch.setattr(cli, 'save_effective_config', lambda a, out: None)
+    renewed = []
+
+    def renew():
+        renewed.append(True)
+        args._cancel_event = threading.Event()
+    wv_summary = []
+    _StopWhenWaiting.summary = lambda self, **kw: wv_summary.append(kw)
+    try:
+        ls.run_live_desktop(args, renew)
+    finally:
+        del _StopWhenWaiting.summary
+    assert renewed == [True]
+    assert os.path.isfile(args.output)
+    assert seen == {'stack': args.output, 'out': args.output, 'same': True, 'flag': False}
+    assert wv_summary and wv_summary[0]['frames_stacked'] == 2
+
+
+def test_run_live_desktop_with_nothing_stacked_is_a_cancel(tmp_path, monkeypatch):
+    import threading
+
+    import src.live_stack as ls
+    from src.models import RunCancelled
+    args = _args()
+    args.directory = str(tmp_path)
+    args.output = str(tmp_path / 'stack.fits')
+    args.live_interval, args.live_duration = 0.05, None
+    args._cancel_event = threading.Event()
+    args._cancel_event.set()
+    monkeypatch.setattr(ls, 'build_session_masters',
+                        lambda a, d: ({'bias': None, 'dark': None, 'flat': None}, {}))
+    with pytest.raises(RunCancelled):
+        ls.run_live_desktop(args, lambda: pytest.fail('nothing to finish'))
+    assert not os.path.exists(args.output)
+
+
+def test_run_manager_stop_live_and_renew():
+    import threading
+
+    from src.desktop_control import RunManager
+    rm = RunManager()
+    rm.stop_live()                                 # idle: nothing happens
+    assert not rm._cancel_event.is_set()
+    rm.status = 'running'
+    rm.stop_live()
+    assert rm._cancel_event.is_set()
+    args = argparse.Namespace(_cancel_event=rm._cancel_event)
+    rm._renew_cancel(args)
+    assert not rm._cancel_event.is_set() and args._cancel_event is rm._cancel_event
+
+    class Proc:
+        def __init__(self):
+            self.cancels = 0
+
+        def cancel(self):
+            self.cancels += 1
+    rm._proc = Proc()
+    rm._cancel_event = threading.Event()
+    rm.stop_live()                                 # in its own process: only the message
+    assert rm._proc.cancels == 1 and not rm._cancel_event.is_set()
+    rm._proc = None
+    rm.status = 'idle'

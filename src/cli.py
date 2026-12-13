@@ -2106,7 +2106,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Real-time (live) stacking: watch the directory and fold each new '
                         'sub into a running stack as it lands, pushing the growing result '
                         'and a running SNR to whatever UI is attached (console-only on a '
-                        'plain CLI run; the desktop app shows it live). Runs until Ctrl-C.')
+                        'plain CLI run). Runs until Ctrl-C. In the desktop app it runs until '
+                        'Stop and finish, which saves the stack and post-processes it.')
     g_core.add_argument('--live-interval', type=float, default=4.0, metavar='SEC',
                    help='Live stacking directory poll interval in seconds (default: 4).')
     g_core.add_argument('--live-duration', type=float, default=None, metavar='MIN',

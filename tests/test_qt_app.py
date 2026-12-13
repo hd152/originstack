@@ -746,6 +746,39 @@ class TestMainWindow:
         win.compare_box.setChecked(False)
         assert not win.wipe.isVisibleTo(win)
 
+    def test_live_stack_slot_refreshes_in_place(self, win, qapp):
+        """The live stack publishes the same slot after every frame: the shown picture follows
+        it without the user picking it again; a picture shown from elsewhere is left alone."""
+        win.ui.run_started()
+        win._refresh()
+        win.ui._set_named_slot('live-stack', 'Live stack: 1 frames', _jpeg())
+        win._refresh()
+        assert win.preview.current_slug == 'live-stack'
+        first = win._shown_named_ver
+        win.ui._set_named_slot('live-stack', 'Live stack: 2 frames', _jpeg((10, 200, 10)))
+        win._refresh()
+        assert win._shown_named_ver != first
+        assert 'Live stack: 2 frames' in win.preview.caption()
+        win._show_picture(_jpeg((200, 10, 10)), 'live', 'stretch editor')
+        win.ui._set_named_slot('live', 'Live stack: 3 frames', _jpeg())
+        win._refresh()
+        assert win.preview.caption() == 'stretch editor'
+
+    def test_live_run_stop_finishes_then_cancels(self, win, monkeypatch):
+        calls = []
+        monkeypatch.setattr(win.rm, 'is_running', lambda: True)
+        monkeypatch.setattr(win.rm, 'stop_live', lambda: calls.append('stop'))
+        monkeypatch.setattr(win.rm, 'cancel', lambda: calls.append('cancel'))
+        monkeypatch.setattr(win.rm, 'live', True)
+        win._live_stopping = False
+        win.cancel_btn.setEnabled(True)
+        win._on_cancel()
+        assert calls == ['stop'] and win.cancel_btn.isEnabled()
+        assert win.cancel_btn.text() == 'Cancel'
+        win._on_cancel()
+        assert calls == ['stop', 'cancel'] and not win.cancel_btn.isEnabled()
+        win._live_stopping = False
+
     def test_close_cancels_and_waits_for_run_to_finish(self, win, monkeypatch):
         from PySide6.QtCore import QTimer
         from PySide6.QtGui import QCloseEvent

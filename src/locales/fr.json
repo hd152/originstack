@@ -865,5 +865,12 @@
  "Which cameras work, and how": "Quelles caméras fonctionnent, et comment",
  "Your camera": "Votre caméra",
  "ZWO Seestar": "ZWO Seestar",
- "ZWO, QHY, Player One and others": "ZWO, QHY, Player One et autres"
+ "ZWO, QHY, Player One and others": "ZWO, QHY, Player One et autres",
+ "Finishing the live stack…": "Finalisation de l’empilement en direct…",
+ "Live": "En direct",
+ "Live stacking at the telescope: watch the folder, stack each new frame as it arrives, and post-process the stack when you press Stop and finish.": "Empilement en direct au télescope : surveille le dossier, empile chaque nouvelle pose dès son arrivée et post-traite l’empilement quand vous appuyez sur Arrêter et terminer.",
+ "Live stacking: Start watches this folder and stacks each new frame as it arrives. Stop and finish ends it and post-processes the stack.": "Empilement en direct : Démarrer surveille ce dossier et empile chaque nouvelle pose dès son arrivée. Arrêter et terminer y met fin et post-traite l’empilement.",
+ "Live stacking…": "Empilement en direct…",
+ "Real-time (live) stacking: watch the directory and fold each new sub into a running stack as it lands, pushing the growing result and a running SNR to whatever UI is attached (console-only on a plain CLI run). Runs until Ctrl-C. In the desktop app it runs until Stop and finish, which saves the stack and post-processes it.": "Empilement en temps réel (en direct) : surveille le répertoire et ajoute chaque nouvelle pose à un empilement en cours dès son arrivée, en envoyant le résultat croissant et un SNR courant à l’interface attachée (console seule pour une simple exécution en ligne de commande). Tourne jusqu’à Ctrl-C. Dans l’application de bureau, tourne jusqu’à Arrêter et terminer, qui enregistre l’empilement et le post-traite.",
+ "Stop and finish": "Arrêter et terminer"
 }
