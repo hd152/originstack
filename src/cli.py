@@ -2381,14 +2381,19 @@ def build_parser() -> argparse.ArgumentParser:
                         'three tracks, so a mover too faint for any one frame comes up '
                         'out of the noise.')
     g_stack.add_argument('--distortion-model', dest='distortion_model', action='store_true',
-                   help='Fit one radial optical distortion for the whole session (two '
-                        'coefficients, from every frame\'s star matches) and apply it as a '
+                         default=True, help=argparse.SUPPRESS)
+    g_stack.add_argument('--no-distortion-model', dest='distortion_model', action='store_false',
+                   default=True,
+                   help='Turn off the session distortion model, on by default. '
+                        'Fit one radial optical distortion for the whole session (two '
+                        "coefficients, from every frame's star matches) and apply it as a "
                         'per-frame correction in the single resample pass. Reduces the '
                         'registration residual a rigid fit leaves on rotated/shifted frames '
                         'and gives every frame the same correction, even those with few '
                         'stars. Only applied when it clearly helps on frames the fit did '
-                        'not see. Alternative to --elastic-registration (which is skipped '
-                        'if both are set).')
+                        'not see. Not run while --elastic-registration fits its own field '
+                        'per frame (turn that off with --no-elastic-registration to use '
+                        'this one).')
     g_stack.add_argument('--no-registration', action='store_true')
     g_stack.add_argument('--no-affine', action='store_true',
                    help='Disable affine (rotation+translation) registration; use translation-only')
@@ -2405,8 +2410,12 @@ def build_parser() -> argparse.ArgumentParser:
     g_stack.add_argument('--no-reg-residual-check', action='store_true',
                    help='Skip the post-registration residual check entirely (no '
                         'diagnostic, no rejection) -- faster but no safety net')
-    g_stack.add_argument('--elastic-registration', action='store_true',
-                   help='Fit a smooth per-frame local (non-rigid) displacement field '
+    g_stack.add_argument('--elastic-registration', dest='elastic_registration',
+                         action='store_true', default=True, help=argparse.SUPPRESS)
+    g_stack.add_argument('--no-elastic-registration', dest='elastic_registration',
+                   action='store_false', default=True,
+                   help='Turn off elastic registration, on by default. '
+                        'Fit a smooth per-frame local (non-rigid) displacement field '
                         'from matched-star residuals after global affine registration, '
                         'correcting spatially-varying distortion (differential '
                         'atmospheric refraction, field rotation across the frame, tube '
@@ -2415,9 +2424,10 @@ def build_parser() -> argparse.ArgumentParser:
                         'warp (no extra blur pass), and honoured by both plain and '
                         '--drizzle-scale stacking. Requires >= %d matched stars per '
                         'frame (falls back to affine-only otherwise) and clamps the '
-                        'fitted displacement to %.1fpx. Off by default -- opt-in, '
-                        'higher-risk correction.' % (Config.LOCAL_WARP_MIN_STARS,
-                                                      Config.LOCAL_WARP_MAX_DISPLACEMENT_PX))
+                        'fitted displacement to %.1fpx. Where it fits a field, the stack '
+                        'keeps the common crop (no --full-field), the aligned frames are '
+                        'held at 32 bits, and every frame gets the residual check.'
+                        % (Config.LOCAL_WARP_MIN_STARS, Config.LOCAL_WARP_MAX_DISPLACEMENT_PX))
     g_frames.add_argument('--exclude-frames', default='', metavar='NAMES',
                    help='Light frames to leave out of the stack, by file name (comma separated, '
                         'e.g. light_003.fits,light_017.fits). The desktop app fills this in from '
@@ -2849,8 +2859,12 @@ def build_parser() -> argparse.ArgumentParser:
                         'stacking (Hough line detection + local-background inpaint). '
                         'Robust even at low frame counts where sigma-clip cannot reject '
                         'a trail seen in only one or two subs.')
-    g_stack.add_argument('--local-normalize', action='store_true',
-                   help='Additively match every frame background to the per-frame median '
+    g_stack.add_argument('--local-normalize', dest='local_normalize', action='store_true',
+                         default=True, help=argparse.SUPPRESS)
+    g_stack.add_argument('--no-local-normalize', dest='local_normalize', action='store_false',
+                   default=True,
+                   help='Turn off local normalization, on by default. '
+                        'Additively match every frame background to the per-frame median '
                         'before the rejection combine (removes per-frame gradients from '
                         'moonlight / light-pollution drift / thin cloud, and sharpens '
                         'sigma-clip). Applies to rejection stack methods (not plain mean '
@@ -3418,7 +3432,7 @@ def build_parser() -> argparse.ArgumentParser:
         session_report=False,
         noise_validate=False,
         moving_objects_threshold=5.0,
-        distortion_model=False,
+        distortion_model=True,
         banding_amount=1.0,
         banding_sigma=3.0,
         galaxy_mode=False,

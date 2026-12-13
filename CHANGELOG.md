@@ -6,6 +6,15 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Changed
+- Elastic registration, the session distortion model and local normalization are on by
+  default. `--no-elastic-registration`, `--no-distortion-model` and `--no-local-normalize`
+  turn them off; the old `--elastic-registration`, `--distortion-model` and
+  `--local-normalize` are still accepted. Elastic registration fits its own field per frame,
+  so the distortion model only runs with it off. Where elastic registration fits a field,
+  the stack keeps the common crop (no full-field extension), the aligned frames are held at
+  32 bits, and every frame gets the residual check.
+
 ### Fixed
 - Frames without darks no longer register onto their own hot pixels. A source at the same
   sensor pixel in most frames is the sensor's, not the sky's; star matching now leaves such

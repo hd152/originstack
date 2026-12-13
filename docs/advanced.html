@@ -169,8 +169,8 @@
         <p class="fact">Black Eye, 2026-07-19: stars 3.04 against 3.72 pixels on 112 shared stars, noise at star scale 0.89 to 0.95 of the Origin's.</p></dd></div>
       <div><dt>Error bars on the finished image<code>--uncertainty-propagate</code></dt>
         <dd><p>The stack's error map describes the linear stack, but the finishing steps reshape the noise. This carries the uncertainty through them by drawing noise realisations and running each through the real processing chain, then reporting per-pixel confidence. <code>--error-aware-stretch</code> uses it to keep sub-threshold noise out of the stretch.</p></dd></div>
-      <div><dt>Optics distortion fit<code>--distortion-model</code></dt>
-        <dd><p>Fits a radial distortion to the whole session and applies it only if it beats the noise. On the Origin's optics it found nothing significant (see below).</p></dd></div>
+      <div><dt>Optics distortion fit<code>--no-distortion-model</code></dt>
+        <dd><p>Fits a radial distortion to the whole session and applies it only if it beats the noise. On by default, but it does not run while elastic registration (also on by default) fits a field per frame. On the Origin's optics it found nothing significant (see below).</p></dd></div>
       <div><dt>Health check<code>--health-check</code></dt>
         <dd><p>Reports on a session's frames and calibration without stacking.</p></dd></div>
     </dl>

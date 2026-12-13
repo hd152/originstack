@@ -26,8 +26,9 @@ def _run(argv, mem):
     from src.cli import parse_args
     from src.models import FrameInfo, ProcessingStats
     n, h, w, c = mem.shape
+    # the sky match alone: local normalization (on by default) would level the skies too
     args = parse_args(['-d', 'x', '-o', 'y.fits', '--stack-method', 'sigma_clip', '--no-auto',
-                       '--no-proper-coadd'] + argv)
+                       '--no-proper-coadd', '--no-local-normalize'] + argv)
     final = [FrameInfo(path=f'f{i}.fits', type='light', header={},
                        metrics={'score': 1.0, 'noise': 1.0, 'fwhm': 3.0}) for i in range(n)]
     qmaps = [np.ones((4, 4), np.float32) for _ in range(n)]
