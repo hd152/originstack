@@ -182,8 +182,10 @@ def test_when_the_half_stack_is_used():
     assert not _half_stack_wanted(_args(stack_method='median'), q, 4, None)
     assert not _half_stack_wanted(_args(), None, 4, None)                  # no patch maps
     assert not _half_stack_wanted(_args(), q, 4, [None] * 4)               # elastic
-    for flag in ('local_normalize', 'moving_objects', 'moving_objects_stack', 'gpu_coadd'):
+    for flag in ('moving_objects', 'moving_objects_stack', 'gpu_coadd'):
         assert not _half_stack_wanted(_args(**{flag: True}), q, 4, None), flag
+    # local normalisation is subtracted while decoding (HalfFloatStack.background)
+    assert _half_stack_wanted(_args(local_normalize=True), q, 4, None)
 
 
 def test_flag_default_and_fingerprint():

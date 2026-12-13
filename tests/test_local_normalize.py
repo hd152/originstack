@@ -101,3 +101,116 @@ def test_flat_frames_unchanged():
     stack = np.full((4, 60, 60, 3), 100.0, np.float32)
     local_normalize_stack(stack, grid=12)
     assert np.allclose(stack, 100.0, atol=0.5)
+
+
+# --- measured during alignment, applied while decoding (src/stacking.py) -------------
+
+_KEYS = [(), (slice(10, 40), slice(5, 90)), (7,), (slice(None), slice(150, None)),
+         (5, 7), (slice(10, 40), slice(5, 90), 1), (-1, -1, 2), (slice(None, None, 3),),
+         (Ellipsis, 0)]
+
+
+def _bg(n=3, h=120, w=160, seed=1):
+    from src.local_normalize import SmoothBackground
+    devs = np.random.default_rng(seed).normal(0, 300, (n, 24, 24, 3)).astype(np.float32)
+    return SmoothBackground(devs, h, w)
+
+
+def test_smooth_background_read_paths_are_bit_identical():
+    """The proper coadd reads star stamps and whole frames of the same stack: a pixel's
+    correction must be the same bits whichever region it is read in."""
+    bg = _bg()
+    full = bg.frame(1)
+    assert full.shape == (120, 160, 3) and full.dtype == np.float32
+    for key in _KEYS:
+        np.testing.assert_array_equal(bg.region(1, key), full[key], err_msg=str(key))
+    np.testing.assert_array_equal(bg.rows(1, 33, 77), full[33:77])
+
+
+def test_half_stack_subtracts_the_background_on_every_read_path():
+    from src.frame_store import FrameStore, HalfFloatStack
+    rng = np.random.default_rng(2)
+    frames = [(12000 + rng.normal(0, 500, (120, 160, 3))).astype(np.float32) for _ in range(3)]
+    st = FrameStore('ram')
+    raw, _ = st.create('test_ln_half_', 'float16', (3, 120, 160, 3))
+    hs = HalfFloatStack(raw)
+    try:
+        for j, f in enumerate(frames):
+            hs.write_frame(j, f.copy())
+        plain = np.stack([hs[j] for j in range(3)])
+        bg = _bg()
+        hs.background = bg
+        want = plain - np.stack([bg.frame(j) for j in range(3)])
+        full = np.stack([hs[j] for j in range(3)])
+        np.testing.assert_array_equal(full, want)
+        np.testing.assert_array_equal(hs.read_band(7, 33), full[:, 7:33])
+        np.testing.assert_array_equal(hs.read_band(7, 33, workers=1), full[:, 7:33])
+        np.testing.assert_array_equal(hs[1:3], full[1:3])
+        for key in _KEYS:
+            np.testing.assert_array_equal(hs[(2,) + key], full[2][key], err_msg=str(key))
+            np.testing.assert_array_equal(hs.lazy_frame(2)[key], full[2][key], err_msg=str(key))
+        np.testing.assert_array_equal(np.asarray(hs.lazy_frame(0)), full[0])
+        np.testing.assert_array_equal(np.asarray(hs.to_float32(st)), full)
+    finally:
+        st.cleanup()
+
+
+def _session(n=12, h=96, w=128, seed=4):
+    """Frames with a common nebula, a different sky gradient each, one cosmic ray."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    neb = 300.0 * np.exp(-(((xx - 64) / 30) ** 2 + ((yy - 48) / 20) ** 2))
+    mem = np.empty((n, h, w, 3), np.float32)
+    for i in range(n):
+        sky = 1000.0 + rng.uniform(-200, 200) * xx / w + rng.uniform(-200, 200) * yy / h
+        mem[i] = (sky + neb)[..., None] + rng.normal(0, 5.0, (h, w, 3))
+    mem[3, 40, 40, :] = 30000.0
+    return mem
+
+
+def _run(argv, mem):
+    from src import stacking as st
+    from src.cli import parse_args
+    from src.models import FrameInfo, ProcessingStats
+    n, h, w, c = mem.shape
+    args = parse_args(['-d', 'x', '-o', 'y.fits', '--stack-method', 'sigma_clip', '--no-auto',
+                       '--no-proper-coadd'] + argv)
+    final = [FrameInfo(path=f'f{i}.fits', type='light', header={},
+                       metrics={'score': 1.0, 'noise': 1.0, 'fwhm': 3.0}) for i in range(n)]
+    qmaps = [np.ones((4, 4), np.float32) for _ in range(n)]
+    _, stacked, top, bottom, left, right = st.run_stacking_phase(
+        final, list(range(n)), mem.copy(), [(0.0, 0.0)] * n, [None] * n, h, w, c, args,
+        ProcessingStats(), quality_maps=qmaps)
+    return np.asarray(stacked, np.float64)
+
+
+def test_pipeline_float16_and_float32_paths_agree():
+    """--local-normalize on the default float16 aligned stack (correction subtracted while
+    decoding) gives the float32 stack's result (corrected in place) to float16 precision:
+    typically a few thousandths of an ADU; rarely, float16 rounding flips a borderline
+    sigma-clip decision (as on the float16 path without local normalization), far below
+    the stack's noise (5 / sqrt(12) = 1.4 ADU here)."""
+    mem = _session()
+    half = _run(['--local-normalize'], mem)
+    full = _run(['--local-normalize', '--aligned-stack', 'full'], mem)
+    plain = _run([], mem)
+    assert half.shape == full.shape
+    d = np.abs(half - full)
+    assert np.median(d) < 0.01
+    assert np.percentile(d, 99) < 0.5
+    assert np.median(np.abs(half - plain)) > 1.0       # the correction was applied
+
+
+def test_pipeline_local_normalize_matches_the_measure_then_apply_reference():
+    """The grids the alignment workers measure give the correction the two-pass
+    ``local_normalize_stack`` gives on the same aligned frames (float32 path)."""
+    mem = _session(seed=6)
+    via_pipeline = _run(['--local-normalize', '--aligned-stack', 'full'], mem)
+    b = 2                                   # the aligned crop: a 2 px Lanczos border
+    assert via_pipeline.shape[:2] == (mem.shape[1] - 2 * b, mem.shape[2] - 2 * b)
+    ref = mem.copy()
+    inner = np.ascontiguousarray(ref[:, b:-b, b:-b])
+    local_normalize_stack(inner)
+    ref[:, b:-b, b:-b] = inner
+    via_reference = _run(['--aligned-stack', 'full'], ref)
+    np.testing.assert_allclose(via_pipeline, via_reference, rtol=0, atol=1e-3)

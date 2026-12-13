@@ -61,6 +61,12 @@ COMPRESSED_PREFIX = 'lz4:'
 COMPRESSED_SIZE_ESTIMATE = 0.8
 _NATIVE_COMPRESSOR = None
 
+try:
+    import astro_native as _native
+    _HALF_READ = getattr(_native, 'half_stack_read_into', None)
+except Exception:  # pragma: no cover - the extension is optional
+    _HALF_READ = None
+
 
 class _RamArray(np.ndarray):
     """ndarray that accepts the memmap API the pipeline uses (``flush``)."""
@@ -244,7 +250,16 @@ class HalfFloatStack:
     Supports what the combine, the proper coadd and the noise validation use: ``shape``,
     ``dtype`` (float32, what reads return), ``stack[j]``, ``stack[j, rows, cols]``,
     ``stack[a:b, ...]``, ``lazy_frame(j)`` (decode only what is indexed) and
-    ``read_band(r0, r1)``. Anything else gets a float32 copy from ``to_float32``."""
+    ``read_band(r0, r1)``. Anything else gets a float32 copy from ``to_float32``.
+
+    ``background`` (None, or a ``local_normalize.SmoothBackground``): a smooth per-frame
+    correction every read subtracts after decoding -- ``--local-normalize`` without
+    rewriting the frames. Its values do not depend on the region read, so the read paths
+    still agree bit for bit.
+
+    With ``astro_native`` a read of a rectangular block (whole frames, row bands, star stamps)
+    is one native pass (``half_stack_read_into``: decode, scale, offset and correction), the
+    same bits as the numpy path that remains for other indexes and without the extension."""
 
     decodes = True          # a read is already a private copy (no need to copy it again)
 
@@ -257,6 +272,7 @@ class HalfFloatStack:
         self.dtype = np.dtype(np.float32)
         self.offset = np.zeros(raw.shape[0], np.float32)
         self.scale = np.ones(raw.shape[0], np.float32)
+        self.background = None
 
     def __len__(self) -> int:
         return self.shape[0]
@@ -291,6 +307,20 @@ class HalfFloatStack:
         self.offset[j] = off
         self.scale[j] = np.float32(2.0 ** exp)
 
+    def _bits(self):
+        bits = getattr(self, '_bits_view', None)
+        if bits is None:
+            bits = self._bits_view = self.raw.view(np.uint16)
+        return bits
+
+    def _native_into(self, j: int, out: np.ndarray, r0: int, r1: int, c0: int, c1: int) -> None:
+        """Rows ``r0:r1`` x columns ``c0:c1`` of frame j, decoded and corrected, into ``out``
+        (one native pass; the same bits as ``_decode`` + the correction in numpy)."""
+        bg = self.background
+        extra = {} if bg is None else dict(devs=bg.devs[j], ty=bg._ty, tx=bg._tx, r0=r0, c0=c0)
+        _HALF_READ(self._bits()[j, r0:r1, c0:c1], out, float(self.scale[j]),
+                   float(self.offset[j]), **extra)
+
     def _decode(self, part: np.ndarray, j: int) -> np.ndarray:
         out = np.asarray(part).astype(np.float32)
         if self.scale[j] != 1.0:
@@ -298,20 +328,45 @@ class HalfFloatStack:
         np.add(out, self.offset[j], out=out)
         return out
 
+    def _read(self, j: int, rest: tuple) -> np.ndarray:
+        """Frame j indexed by ``rest`` (an index into the (H, W, C) frame), decoded."""
+        if _HALF_READ is not None:
+            rect = _basic_rect(rest, self.shape[1], self.shape[2])
+            if rect is not None:
+                (r0, r1), (c0, c1), pick = rect
+                out = np.empty((r1 - r0, c1 - c0, self.shape[3]), np.float32)
+                if out.size:
+                    self._native_into(j, out, r0, r1, c0, c1)
+                if pick == (slice(None),) * 3:
+                    return out
+                return np.ascontiguousarray(out[pick])
+        out = self._decode(self.raw[(j,) + rest], j)
+        if self.background is not None:
+            if rest:
+                np.subtract(out, self.background.region(j, rest), out=out)
+            else:
+                # a whole frame: in row chunks, not a frame-size temporary per reader thread
+                # (the proper coadd reads whole frames in several threads at once)
+                for r0 in range(0, out.shape[0], 128):
+                    r1 = min(r0 + 128, out.shape[0])
+                    np.subtract(out[r0:r1], self.background.rows(j, r0, r1), out=out[r0:r1])
+        return out
+
     def lazy_frame(self, j: int) -> "_LazyHalfFrame":
         return _LazyHalfFrame(self, int(j))
 
     def __getitem__(self, key):
         first, rest = (key[0], key[1:]) if isinstance(key, tuple) else (key, ())
+        rest = tuple(rest)
         if isinstance(first, (int, np.integer)):
             j = int(first)
             if j < 0:
                 j += self.shape[0]
-            return self._decode(self.raw[(j,) + tuple(rest)], j)
+            return self._read(j, rest)
         if isinstance(first, slice):
             idx = range(*first.indices(self.shape[0]))
-            return np.stack([self._decode(self.raw[(j,) + tuple(rest)], j) for j in idx]) if len(idx) else \
-                np.empty((0,) + np.asarray(self.raw[(slice(0, 0),) + tuple(rest)]).shape[1:], np.float32)
+            return np.stack([self._read(j, rest) for j in idx]) if len(idx) else \
+                np.empty((0,) + np.asarray(self.raw[(slice(0, 0),) + rest]).shape[1:], np.float32)
         raise TypeError("HalfFloatStack is indexed by frame (an integer or a slice) first; "
                         "use to_float32() for anything else")
 
@@ -322,10 +377,16 @@ class HalfFloatStack:
         out = np.empty((N, r1 - r0, W, C), np.float32)
 
         def one(j):
+            if _HALF_READ is not None:
+                if out[j].size:
+                    self._native_into(j, out[j], r0, r1, 0, W)
+                return
             np.copyto(out[j], self.raw[j, r0:r1], casting='same_kind')
             if self.scale[j] != 1.0:
                 np.multiply(out[j], self.scale[j], out=out[j])
             np.add(out[j], self.offset[j], out=out[j])
+            if self.background is not None:
+                np.subtract(out[j], self.background.rows(j, r0, r1), out=out[j])
 
         n = max(1, min(int(workers), N, os.cpu_count() or 4))
         if n == 1:
@@ -347,6 +408,35 @@ class HalfFloatStack:
         return arr
 
 
+def _basic_rect(rest: tuple, h: int, w: int):
+    """``((r0, r1), (c0, c1), pick)`` for an index into an (H, W, C) frame made of integers
+    and step-1 slices on the first two axes (any integer or slice on the channels): the
+    block to decode and ``pick``, which indexes it to give what ``frame[rest]`` gives. None
+    for anything else (the numpy path takes it, and raises what numpy raises)."""
+    if len(rest) > 3:
+        return None
+    k = tuple(rest) + (slice(None),) * (3 - len(rest))
+    bounds, pick = [], []
+    for e, n in zip(k[:2], (h, w)):
+        if isinstance(e, (int, np.integer)) and not isinstance(e, bool):
+            i = int(e) + (n if int(e) < 0 else 0)
+            if not 0 <= i < n:
+                return None
+            bounds.append((i, i + 1))
+            pick.append(0)
+        elif isinstance(e, slice):
+            a, b, step = e.indices(n)
+            if step != 1:
+                return None
+            bounds.append((a, max(a, b)))
+            pick.append(slice(None))
+        else:
+            return None
+    if not isinstance(k[2], (int, np.integer, slice)) or isinstance(k[2], bool):
+        return None
+    return bounds[0], bounds[1], tuple(pick) + (k[2],)
+
+
 class _LazyHalfFrame:
     """One frame of a ``HalfFloatStack`` that decodes only what is indexed (the proper
     coadd's measuring pass reads a few star stamps per frame, not the frame)."""
@@ -358,7 +448,7 @@ class _LazyHalfFrame:
         self.dtype = stack.dtype
 
     def __getitem__(self, key):
-        return self._stack._decode(self._stack.raw[self._j][key], self._j)
+        return self._stack._read(self._j, key if isinstance(key, tuple) else (key,))
 
     def __array__(self, dtype=None, copy=None):
         a = self._stack[self._j]

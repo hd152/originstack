@@ -2025,6 +2025,105 @@ def test_local_normalize_grid_dispatch_matches_numpy_fallback():
 
 
 # ---------------------------------------------------------------------------
+# half_stack_read_into / local_normalize_subtract (src/frame_store.py's `HalfFloatStack`
+# reads and src/local_normalize.py's `apply_in_place`)
+# ---------------------------------------------------------------------------
+
+_HALF_KEYS = [(), (slice(10, 40), slice(5, 90)), (7,), (slice(None), slice(150, None)),
+              (5, 7), (slice(10, 40), slice(5, 90), 1), (-1, -1, 2), (slice(None, None, 3),),
+              (Ellipsis, 0), (slice(30, 30),), (slice(3, 9), slice(-20, None), slice(0, 2)),
+              (np.int64(4), slice(2, 6))]
+
+
+def _half_stack_with_frames(store, h=120, w=160):
+    from src.frame_store import HalfFloatStack
+    rng = np.random.default_rng(21)
+    frames = [(12000 + rng.normal(0, 500, (h, w, 3))).astype(np.float32) for _ in range(3)]
+    frames[1][5, 6, 0] = np.nan
+    frames[1][9, 9, 2] = np.inf
+    frames[2] *= 40.0                    # a frame stored with scale != 1
+    raw, _ = store.create('test_native_half_', 'float16', (3, h, w, 3))
+    hs = HalfFloatStack(raw)
+    for j, f in enumerate(frames):
+        hs.write_frame(j, f.copy())
+    return hs
+
+
+def _all_half_reads(hs, st):
+    out = [np.stack([hs[j] for j in range(3)]), hs.read_band(7, 33), hs.read_band(0, 5, workers=1),
+           hs[1:3], np.asarray(hs.lazy_frame(0)), np.asarray(hs.to_float32(st))]
+    for key in _HALF_KEYS:
+        out.append(hs[(2,) + key])
+        out.append(hs.lazy_frame(1)[key])
+    return out
+
+
+@pytest.mark.parametrize("ln", [False, True])
+@pytest.mark.parametrize("placement", ["ram", "disk"])
+def test_half_stack_native_reads_match_numpy(monkeypatch, ln, placement):
+    """Every read path through the native kernel gives the numpy path's bits (the decode,
+    and with local normalization the correction), including NaN/inf and a scaled frame."""
+    import src.frame_store as fs
+    from src.local_normalize import SmoothBackground
+    if fs._HALF_READ is None:
+        pytest.skip("astro_native without half_stack_read_into")
+    st = fs.FrameStore(placement)
+    try:
+        hs = _half_stack_with_frames(st)
+        if ln:
+            devs = np.random.default_rng(3).normal(0, 300, (3, 24, 24, 3)).astype(np.float32)
+            hs.background = SmoothBackground(devs, 120, 160)
+        got = _all_half_reads(hs, st)
+        monkeypatch.setattr(fs, '_HALF_READ', None)
+        want = _all_half_reads(hs, st)
+        for i, (g, w) in enumerate(zip(got, want)):    # before cleanup: to_float32 lives in st
+            assert g.dtype == np.float32 and g.flags.c_contiguous, i
+            np.testing.assert_array_equal(g, w, err_msg=str(i))
+    finally:
+        st.cleanup()
+
+
+def test_half_stack_read_into_decodes_every_float16_exactly():
+    bits = np.arange(65536, dtype=np.uint16).reshape(256, 256, 1)
+    out = np.empty((256, 256, 1), np.float32)
+    native.half_stack_read_into(bits, out, 1.0, 0.0)
+    with np.errstate(invalid='ignore'):
+        want = bits.view(np.float16).astype(np.float32) + np.float32(0.0)
+    nan = np.isnan(want)
+    np.testing.assert_array_equal(np.isnan(out), nan)
+    np.testing.assert_array_equal(out.view(np.uint32)[~nan], want.view(np.uint32)[~nan])
+
+
+def test_local_normalize_subtract_matches_numpy(monkeypatch):
+    from src import local_normalize as ln
+    if ln._SUBTRACT is None:
+        pytest.skip("astro_native without local_normalize_subtract")
+    rng = np.random.default_rng(5)
+    stack = rng.normal(900, 50, (3, 67, 45, 3)).astype(np.float32)
+    bg = ln.SmoothBackground(rng.normal(0, 30, (3, 24, 24, 3)).astype(np.float32), 67, 45)
+    got = stack.copy()
+    ln.apply_in_place(got, bg)
+    monkeypatch.setattr(ln, '_SUBTRACT', None)
+    want = stack.copy()
+    ln.apply_in_place(want, bg)
+    np.testing.assert_array_equal(got, want)
+
+
+def test_half_stack_read_into_rejects_bad_input():
+    from src.local_normalize import SmoothBackground
+    bg = SmoothBackground(np.zeros((1, 4, 4, 3), np.float32), 10, 12)
+    src = np.zeros((10, 12, 3), np.uint16)
+    with pytest.raises(ValueError):
+        native.half_stack_read_into(src, np.empty((10, 11, 3), np.float32), 1.0, 0.0)
+    with pytest.raises(ValueError):          # block runs past the frame
+        native.half_stack_read_into(src, np.empty((10, 12, 3), np.float32), 1.0, 0.0,
+                                    devs=bg.devs[0], ty=bg._ty, tx=bg._tx, r0=1)
+    with pytest.raises(ValueError):          # devs without taps
+        native.half_stack_read_into(src, np.empty((10, 12, 3), np.float32), 1.0, 0.0,
+                                    devs=bg.devs[0])
+
+
+# ---------------------------------------------------------------------------
 # stamp_star_disks (src/star_removal.py's `build_star_mask`)
 # ---------------------------------------------------------------------------
 
