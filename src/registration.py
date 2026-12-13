@@ -1263,6 +1263,7 @@ def score_registration_residuals(
     cached_lums: Optional[List[Optional[np.ndarray]]] = None,
     return_correspondences: bool = False,
     force_full_check: bool = False,
+    checked_out: Optional[set] = None,
     cancel_event=None,
 ) -> Tuple[List[float], List[bool], Optional[List[Optional[Tuple[np.ndarray, np.ndarray]]]]]:
     """Post-registration centroid residual check.
@@ -1371,6 +1372,8 @@ def score_registration_residuals(
                             disable=progress_disabled()):
                 check_cancel(cancel_event, "cancelled during registration residual checks")
                 j, rms, ok, match = fut.result()
+                if checked_out is not None:
+                    checked_out.add(j)
                 residuals[j] = rms
                 passed[j] = ok
                 if correspondences is not None:
@@ -1540,6 +1543,36 @@ def elastic_residual(ref_xy: np.ndarray, frame_xy: np.ndarray, H: int, W: int,
         rx = ref_xy[test, 0] - frame_xy[test, 0] - fx
         sq[test] = ry * ry + rx * rx
     return float(np.sqrt(np.mean(sq)))
+
+
+# Elastic registration on its own (no --elastic-registration / --no-elastic-registration):
+# used when the residual-check sample shows that a local displacement field would move the
+# stars closer, scored on stars each field was not fit to (``elastic_residual``). It costs a
+# star match on every frame and the float32 aligned stack, so it must pay for itself.
+ELASTIC_AUTO_MIN_FRAMES = 5       # sampled frames with a held-out score needed to decide
+ELASTIC_AUTO_MAX_RATIO = 0.85     # median held-out residual / median rigid residual
+ELASTIC_AUTO_MIN_GAIN_PX = 0.10   # and at least this much closer (px RMS)
+
+
+def elastic_would_help(residuals, correspondences, H: int, W: int):
+    """``(use, summary)``: would per-frame displacement fields align the stars better than
+    the rigid/affine registration alone? Compares each sampled frame's rigid RMS residual
+    with its held-out elastic residual; ``use`` is None when too few frames could be scored."""
+    rigid, elastic = [], []
+    for j, corr in enumerate(correspondences or []):
+        if corr is None or not np.isfinite(residuals[j]) or residuals[j] <= 0:
+            continue
+        el = elastic_residual(corr[0], corr[1], H, W)
+        if el is None:
+            continue
+        rigid.append(float(residuals[j]))
+        elastic.append(el)
+    if len(rigid) < ELASTIC_AUTO_MIN_FRAMES:
+        return None, f"{len(rigid)} frames with enough matched stars to judge"
+    r, e = float(np.median(rigid)), float(np.median(elastic))
+    use = e <= ELASTIC_AUTO_MAX_RATIO * r and r - e >= ELASTIC_AUTO_MIN_GAIN_PX
+    return use, (f"star residual {r:.2f} px RMS rigid, {e:.2f} px after a local field "
+                 f"(held-out stars, {len(rigid)} frames)")
 
 
 def sample_displacement_field(field: np.ndarray, H: int, W: int,
@@ -2089,7 +2122,11 @@ def run_registration_phase(
     # Elastic registration reuses this same detect+match pass for its field fit,
     # forcing it to run (full coverage, not the sampled subset) even if the
     # RMS-reject gate itself was disabled via --no-reg-residual-check.
-    elastic_on = getattr(args, 'elastic_registration', False) and not args.no_registration
+    _elastic_setting = getattr(args, 'elastic_registration', None)
+    elastic_on = bool(_elastic_setting) and not args.no_registration
+    # Neither flag: decide from the residual check's own sample (elastic_would_help)
+    elastic_auto = (_elastic_setting is None and not args.no_registration
+                    and not getattr(args, 'no_reg_residual_check', False))
     correspondences: Optional[List[Optional[Tuple[np.ndarray, np.ndarray]]]] = None
     if ((not getattr(args, 'no_reg_residual_check', False) or elastic_on)
             and ref_stars is not None
@@ -2120,15 +2157,39 @@ def run_registration_phase(
         else:
             max_residual_px = Config.REG_RESIDUAL_MAX_PX
         safe_print(f"  Post-registration residual check ({len(final)} frames)...")
+        _checked: set = set()
         residuals, res_passed, correspondences = score_registration_residuals(
             final, shifts, transforms, ref_lum, ref_stars,
             mem_lum, final_indices, best_idx,
             max_residual_px=max_residual_px,
             cached_lums=cached_lums,
-            return_correspondences=elastic_on,
+            return_correspondences=elastic_on or elastic_auto,
             force_full_check=elastic_on,
             cancel_event=_cancel_event,
+            checked_out=_checked,
         )
+        if elastic_auto:
+            try:
+                _use, _why = elastic_would_help(residuals, correspondences, H, W)
+            except RunCancelled:
+                raise
+            except Exception as _eex:
+                _use, _why = None, f"could not be judged ({_eex})"
+            if _use:
+                safe_print(f"  Elastic registration: on ({_why})")
+                elastic_on = True
+                if len(_checked) < len(final):
+                    # the field needs every frame's star pairs, not the sample's
+                    residuals, res_passed, correspondences = score_registration_residuals(
+                        final, shifts, transforms, ref_lum, ref_stars,
+                        mem_lum, final_indices, best_idx,
+                        max_residual_px=max_residual_px, cached_lums=cached_lums,
+                        return_correspondences=True, force_full_check=True,
+                        cancel_event=_cancel_event)
+            else:
+                safe_print(f"  Elastic registration: off ({_why}; not enough to pay for it)"
+                           if _use is False else f"  Elastic registration: off ({_why})")
+                correspondences = None
         n_res_failed = sum(1 for p in res_passed if not p)
         # A threshold that rejects most of a session is not finding bad frames,
         # it is mis-set for this session: every frame carrying the same modest

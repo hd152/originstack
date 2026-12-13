@@ -193,3 +193,52 @@ class TestCalcCommonCropMargin(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# ── deciding on its own (neither flag) ─────────────────────────────────────
+
+
+def _pairs(rng, n, H, W, distort, noise=0.15):
+    ref = np.column_stack([rng.uniform(0, W, n), rng.uniform(0, H, n)])
+    x = (ref[:, 0] - W / 2) / (W / 2)
+    y = (ref[:, 1] - H / 2) / (H / 2)
+    r2 = x * x + y * y
+    frame = ref.copy()
+    frame[:, 0] += distort * r2 * x + rng.normal(0, noise, n)   # a radial distortion, in px
+    frame[:, 1] += distort * r2 * y + rng.normal(0, noise, n)
+    rms = float(np.sqrt(np.mean(np.sum((ref - frame) ** 2, axis=1))))
+    return (ref, frame), rms
+
+
+def test_elastic_would_help_on_a_distorted_field_only():
+    from src.registration import elastic_would_help
+    rng = np.random.default_rng(3)
+    H, W = 1000, 1500
+    for distort, want in ((2.0, True), (0.0, False)):
+        corr, res = [], []
+        for _ in range(8):
+            c, r = _pairs(rng, 150, H, W, distort)
+            corr.append(c)
+            res.append(r)
+        use, why = elastic_would_help(res, corr, H, W)
+        assert use is want, why
+        assert 'held-out' in why
+
+
+def test_elastic_would_help_needs_enough_frames():
+    from src.registration import elastic_would_help
+    rng = np.random.default_rng(4)
+    c, r = _pairs(rng, 150, 800, 800, 2.0)
+    use, _ = elastic_would_help([r, 0.0, r], [c, None, c], 800, 800)
+    assert use is None
+
+
+def test_neither_flag_leaves_the_choice_to_the_run():
+    from src.cli import parse_args
+    base = ['-d', 'x', '-o', 'y.fits']
+    assert parse_args(base).elastic_registration is None
+    assert parse_args(base + ['--elastic-registration']).elastic_registration is True
+    assert parse_args(base + ['--no-elastic-registration']).elastic_registration is False
+    assert parse_args(base).local_normalize is None
+    assert parse_args(base + ['--local-normalize']).local_normalize is True
+    assert parse_args(base + ['--no-local-normalize']).local_normalize is False

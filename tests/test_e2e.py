@@ -561,6 +561,18 @@ class TestE2EElasticRegistration(unittest.TestCase):
                             f"Neither group sharpened: A {peak_a_off:.1f}->{peak_a_on:.1f}, "
                             f"B {peak_b_off:.1f}->{peak_b_on:.1f}")
 
+    def test_elastic_registration_turns_itself_on_where_it_helps(self):
+        """Neither flag: the residual check finds the two groups' opposite offsets, which a
+        local field removes on held-out stars, so the run is the same as asking for it."""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
+            paths = _create_piecewise_dataset(tmpdir, n_lights=8)
+            on = self._run(tmpdir, paths, elastic_registration=True)
+            _, out, _ = _stack(tmpdir, paths, 'stacked_elastic_auto.fits',
+                               stack_method='mean', elastic_registration=None)
+            auto = _load_hwc(out)
+            self.assertEqual(auto.shape, on.shape)
+            np.testing.assert_allclose(auto, on, atol=1e-6)
+
     def test_elastic_registration_survives_drizzle(self):
         """Unlike the old --optical-flow feature (silently dropped under any
         --drizzle-scale > 1), elastic correction must still take effect."""

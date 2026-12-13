@@ -217,3 +217,20 @@ def test_pipeline_local_normalize_matches_the_measure_then_apply_reference(monke
     ref[:, b:-b, b:-b] = inner
     via_reference = _run(['--no-local-normalize', '--aligned-stack', 'full'], ref)
     np.testing.assert_allclose(via_pipeline, via_reference, rtol=0, atol=1e-3)
+
+
+def test_worth_it_only_when_the_shapes_differ():
+    from src.local_normalize import constant_part, worth_it
+    n, g, c = 10, 8, 3
+    yy = np.linspace(-1, 1, g)[:, None, None]
+    levels = np.arange(n, dtype=np.float32)[:, None, None, None] * 50.0   # sky level drifts
+    flat = np.broadcast_to(levels, (n, g, g, c)).astype(np.float32)
+    use, why = worth_it(flat, [100.0] * n)
+    assert use is False and '0.00 sky sigma' in why                      # a level change only
+    tilt = flat + (np.arange(n)[:, None, None, None] - n / 2) * 10.0 * yy[None]   # a moving gradient
+    use, why = worth_it(tilt.astype(np.float32), [100.0] * n)
+    assert use is True, why
+    assert worth_it(tilt.astype(np.float32), [])[0] is True              # no noise measured
+    k = constant_part(tilt.astype(np.float32))
+    assert k.shape == (n, 1, 1, c)
+    np.testing.assert_allclose(k[:, 0, 0, 0], tilt.mean(axis=(1, 2))[:, 0], rtol=1e-5)

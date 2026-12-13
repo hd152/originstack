@@ -88,6 +88,10 @@ _UNSUPPORTED_DESTS = {'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd'}
 # (tests/test_desktop_setup_form.py checks).
 _FIELD_SUMMARIES: Dict[str, str] = {
     'directory': 'The folder with your light frames (calibration frames can sit alongside).',
+    'elastic_registration': 'Used where it helps: a local correction per frame when the stars '
+                            'measurably line up better with it. Untick to never use it.',
+    'local_normalize': 'Used where the background gradients of the frames differ; otherwise only '
+                       'their sky levels are matched. Untick to never use it.',
     'live': 'On by default. While the session is still being captured, show the stack growing '
             'as each frame lands; Stop and finish then stacks every frame as usual. A finished '
             'folder is stacked as usual straight away.',

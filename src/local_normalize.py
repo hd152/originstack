@@ -132,6 +132,40 @@ def corrections(grids: np.ndarray) -> Tuple[np.ndarray, float]:
     return out, float(np.abs(dev).max()) if dev.size else 0.0
 
 
+# Local normalization on its own (no --local-normalize / --no-local-normalize): used when the
+# frames' backgrounds differ in *shape* (a gradient that moves or comes and goes), not only in
+# level, by enough to matter to the rejection: the largest shape deviation of the frames at the
+# WORTH_IT_PCT percentile, against a frame's own pixel noise. A level difference alone is
+# matched either way (constant_part).
+WORTH_IT_SIGMA = 0.25
+WORTH_IT_PCT = 90.0
+
+
+def _shape(devs: np.ndarray) -> np.ndarray:
+    """``devs`` less each frame's own mean per channel: what a level match leaves."""
+    return devs - devs.mean(axis=(1, 2), keepdims=True)
+
+
+def constant_part(devs: np.ndarray) -> np.ndarray:
+    """Each frame's mean deviation per channel as a (N, 1, 1, C) grid: the level match."""
+    return np.ascontiguousarray(devs.mean(axis=(1, 2), keepdims=True), dtype=np.float32)
+
+
+def worth_it(devs: np.ndarray, frame_noise) -> Tuple[bool, str]:
+    """``(use, summary)``: do the frames' background shapes differ by more than
+    ``WORTH_IT_SIGMA`` of a frame's pixel noise (median of ``frame_noise``)? With no noise
+    measured it is used (the setting's old default)."""
+    amp = np.abs(_shape(np.asarray(devs, np.float32))).max(axis=(1, 2, 3))
+    level = float(np.percentile(amp, WORTH_IT_PCT)) if amp.size else 0.0
+    noise = [n for n in frame_noise if n > 0]
+    if not noise:
+        return True, f"gradient differences up to {level:.1f} ADU; frame noise not measured"
+    sigma = float(np.median(noise))
+    ratio = level / sigma
+    return (ratio >= WORTH_IT_SIGMA,
+            f"frame gradients differ by {ratio:.2f} sky sigma, {level:.1f} ADU")
+
+
 class SmoothBackground:
     """The local-normalization correction of every frame of an (N, H, W, C) stack, held as
     the small per-frame grids and evaluated for whatever part of a frame is read.
