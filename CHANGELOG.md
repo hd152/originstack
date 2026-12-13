@@ -34,6 +34,14 @@ match the `VERSION` file and `v*` git tags.
   0.68.0, which also stops the background-grid kernel from blocking the other alignment threads.
 
 ### Fixed
+- **Sessions whose sky changed during capture (twilight, moonrise) stack without extra noise.**
+  Each frame's sky level is now matched to the session's mean before frames are combined. Without
+  that, the frames from the bright part of the night were kept at some pixels and rejected at
+  their neighbours, which made the plain sigma-clipped stack (`--no-proper-coadd` and the other
+  stack methods) up to 3x noisier and its stars 5% wider on a twilight session; the default
+  output gains 1-2% signal-to-noise there. Steady-sky sessions are unchanged (eight sample
+  sessions: within 2% per channel, +0.1% on average). This is also all that `--local-normalize`
+  gained on that session.
 - The proper coadd (the default combine) picks its PSF stars by how far they stand above the
   sky around them. It ranked them by their raw peak, sky included, so on a bright sky it used
   faint stars on the brightest part of the frame, below a single frame's noise, and the stack's

@@ -141,6 +141,10 @@ class Config:
     CLIP_PLATEAU_MIN_STARS = 3
     PREVIEW_MAX_DIMENSION = 8192
     TILE_SIZE = 256  # Tile size for tiled sigma-clip (pixels)
+    # Match every aligned frame's sky (per channel, a constant) to the session mean before
+    # the combine: a rejection combine over frames whose sky differs by more than their noise
+    # (twilight, moonrise) is otherwise up to 3x noisier. Off only for experiments and tests.
+    STACK_SKY_MATCH = True
     FWHM_CUTOUT_RADIUS = 10  # Cutout radius for FWHM measurement
     FWHM_MAX_STARS = 50  # Max stars to measure for FWHM
     ARCSINH_STRETCH_FACTOR = 5.0  # Default arcsinh stretch factor
