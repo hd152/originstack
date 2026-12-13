@@ -73,6 +73,7 @@ def discover_frames(directory: str, masters_ok: bool = False) -> Dict[str, List[
         _merge_json_sidecar(p, hdr)
         _merge_dwarf_calibration_name(p, hdr)
         _backfill_temperature(hdr)
+        _backfill_exposure(hdr)
         ftype = classify_frame(p, hdr, masters_ok=masters_ok)
         if ftype == 'skip':
             continue
@@ -152,6 +153,21 @@ def _merge_dwarf_calibration_name(path: str, hdr) -> None:
     for k, v in vals.items():
         if v is not None and k not in hdr:
             hdr[k] = v
+
+
+def _backfill_exposure(hdr: dict) -> None:
+    """EXPTIME (seconds) from EXPOSURE when a capture program writes only that: the
+    common convention is seconds (MaxIm DL), but a Vaonis Stellina writes milliseconds
+    (``EXPOSURE = 10000`` on its 10 s frames), recognised by its INSTRUME."""
+    if hdr.get('EXPTIME') is not None or hdr.get('EXPOSURE') is None:
+        return
+    try:
+        v = float(hdr['EXPOSURE'])
+    except (TypeError, ValueError):
+        return
+    if str(hdr.get('INSTRUME') or '').strip().lower().startswith('stellina'):
+        v /= 1000.0
+    hdr['EXPTIME'] = v
 
 
 def _backfill_temperature(hdr) -> None:

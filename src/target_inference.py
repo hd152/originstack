@@ -410,8 +410,10 @@ _COMMON_NAMES: Dict[str, Tuple[Optional[str], str]] = {
 # Regex patterns
 # ---------------------------------------------------------------------------
 
+# '_2026-03-14_21-20-36' (Origin), or compact '-20220715' / '_20220715T2314' (Stellina)
 _DATE_SUFFIX_RE = re.compile(
-    r'[_\s-]\d{4}[-_]\d{2}[-_]\d{2}([_\s-]\d{2}[-_:]\d{2}([-_:]\d{2})?)?.*$'
+    r'[_\s-](?:\d{4}[-_]\d{2}[-_]\d{2}([_\s-]\d{2}[-_:]\d{2}([-_:]\d{2})?)?'
+    r'|(?:19|20)\d{6}(?!\d)).*$'
 )
 
 _CATALOGUE_ID_RE = re.compile(
@@ -655,14 +657,20 @@ def _simbad_type_to_internal(otype: str) -> str:
 
 
 def _simbad_lookup(name: str) -> Optional[Tuple[str, str, float]]:
-    """Query Simbad for *name*; returns (canonical_name, object_type, 0.85) or None."""
+    """Query Simbad for *name*; returns (canonical_name, object_type, 0.85) or None.
+    An exact identifier match first, then CDS Sesame, which also takes loose spellings
+    ('IC4756' for 'IC 4756') and answers when SIMBAD's TAP service does not."""
     try:
         from src import net_query
         result = net_query.simbad_name_lookup(name)
-        if result is None or len(result) == 0:
-            return None
-        otype = str(result['otype'][0])
-        main_id = str(result['main_id'][0]).strip()
+        if result is not None and len(result) > 0:
+            otype = str(result['otype'][0])
+            main_id = str(result['main_id'][0]).strip()
+        else:
+            ses = _sesame(name)
+            if ses is None:
+                return None
+            otype, main_id = ses['otype'], ses['main_id'] or name
         obj_type = _simbad_type_to_internal(otype)
         if obj_type == 'unknown':
             return None
@@ -670,6 +678,27 @@ def _simbad_lookup(name: str) -> Optional[Tuple[str, str, float]]:
     except Exception as exc:
         _log.debug("Simbad lookup failed for %r: %s", name, exc)
         return None
+
+
+_SESAME_CACHE: Dict[str, Optional[dict]] = {}
+
+
+def _sesame(name: str) -> Optional[dict]:
+    """``net_query.sesame_lookup``, once per name per process."""
+    key = str(name or '').strip().lower()
+    if key not in _SESAME_CACHE:
+        from src import net_query
+        _SESAME_CACHE[key] = net_query.sesame_lookup(name)
+    return _SESAME_CACHE[key]
+
+
+def target_position(name: Optional[str]) -> Optional[Tuple[float, float]]:
+    """(RA, Dec) in degrees of a named target, from CDS Sesame; None when unknown,
+    offline or unreachable. A plate-solve seed for frames without pointing keywords."""
+    if not name or str(name).strip().lower() in _EMPTY_OBJECT_VALUES:
+        return None
+    res = _sesame(str(name))
+    return (res['ra'], res['dec']) if res else None
 
 
 # ---------------------------------------------------------------------------
