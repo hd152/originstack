@@ -119,8 +119,6 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 
 ## 5. Desktop app and ease of use
 
-- A first-run "pick your camera" step: today the folder scan only shows a note for an unprofiled camera.
-  **code**, S.
 - Linux and macOS desktop builds exist; verify them on real machines each release. **data**, S.
 
 ## 6. Science outputs
@@ -149,7 +147,7 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 
 ## Done (do not propose again)
 
-- Release 2.20 and later (VERSION is 2.30.0); the changelog entry is kept per release.
+- Release 2.20 and later (VERSION is 2.31.0); the changelog entry is kept per release.
 - Calibrated per-pixel uncertainty of the learned deconvolution (`--nn-uncertainty`, PR #350, conformal
   intervals calibrated on SDSS / Legacy Surveys truth).
 - Narrowband SHO/HOO end to end, the SHO green cast and the dim frame-filling Ha (2026-12-05/06).
@@ -158,7 +156,8 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 - Desktop app: copy diagnostics (Help > Report a problem), drag-and-drop a folder, recent folders, a camera
   note for unprofiled cameras, per-frame rejection reasons in the frame graph (`--frame-report`),
   before/after of one Phase 4 step, the learned-sharpening strength field (`--nn-deconv-blend`), a one-click
-  "add earlier stacks of this target" checkbox (`previous_stacks.py`).
+  "add earlier stacks of this target" checkbox (`previous_stacks.py`), the first-run camera question
+  (`camera_choice.py`, 2026-12-13: Setup tips and Origin-only options only, never a run setting).
 - Mixed binning / frame shape / gain / camera in one folder: split into groups
   (`frame_discovery.differing_settings`); a mismatched master is cropped or dropped with a message
   (`cli._plan_master_crop`, `_drop_mismatched_masters`).

@@ -6,6 +6,13 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- Desktop app: on first launch it asks which camera took your pictures (Celestron Origin, Seestar,
+  DWARF, DSLR or mirrorless, astronomy camera, something else); *File > My camera* changes the
+  answer. Until a folder is chosen, Setup shows a tip for that camera (which folder to choose, what
+  to turn on) with a link to its guide, and an Origin-only option (comparison with the Origin's own
+  stack) is hidden for other cameras. Runs still identify the camera from the frames' headers.
+
 ## [2.31.0] - 2026-12-12
 
 DWARF mini support, cleaner stacks from nights whose sky changed (twilight, moonrise), a steadier

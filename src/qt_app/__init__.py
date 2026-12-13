@@ -33,6 +33,9 @@ def main(argv=None) -> int:
         from src.qt_app.main_window import MainWindow
         window = MainWindow()
         window.show()
+        from src import camera_choice
+        if not camera_choice.asked():
+            window.ask_camera(first_run=True)
     except Exception as e:
         return _fatal('OriginStack', _('Failed to open the app window: {error}', error=e))
     try:

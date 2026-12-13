@@ -327,6 +327,7 @@ class SetupForm(QWidget):
         goal_row = 0
         self.camera_label = set_role(QLabel(''), 'dim')
         self.camera_label.setWordWrap(True)
+        self.camera_label.setOpenExternalLinks(True)
         self.camera_label.hide()
         self.merge_box = QCheckBox('')
         self.merge_box.hide()
@@ -340,7 +341,7 @@ class SetupForm(QWidget):
             if dest == 'temp_dir':
                 goal_row, row = row, row + 1
             if dest == 'directory':
-                cgrid.addWidget(self.camera_label, row, 0, 1, 5)
+                cgrid.addWidget(self.camera_label, row, 1, 1, 4)    # under the hints
                 row += 1
                 cgrid.addWidget(self.merge_box, row, 0, 1, 5)
                 row += 1
@@ -438,6 +439,34 @@ class SetupForm(QWidget):
         self.model.scanned.connect(self._on_scanned)
         self.refresh_toggle_text()
         self.refresh_visibility()
+        self.refresh_camera_label()
+
+    def apply_camera(self) -> None:
+        """After File > My camera (or the first-run question): its tip and options."""
+        self.refresh_visibility()
+        self.refresh_camera_label()
+
+    def refresh_camera_label(self) -> None:
+        """The scanned folder's camera note, or with no folder chosen the picked camera's tip
+        and a link to its guide."""
+        import html
+
+        from src import camera_choice
+        from src.qt_app import theme
+        note = self.model.camera_note
+        if note:
+            self.camera_label.setTextFormat(Qt.TextFormat.PlainText)
+            self.camera_label.setText(note)
+        elif not str(self.model.get('directory') or '').strip() and camera_choice.chosen():
+            cam = camera_choice.chosen()
+            self.camera_label.setTextFormat(Qt.TextFormat.RichText)
+            self.camera_label.setText(
+                f'{html.escape(_(cam.tip))} <a href="{camera_choice.page_url(cam)}" '
+                f'style="color: {theme.ACCENT2}">'
+                f'{html.escape(_("Guide"))}</a>')
+        else:
+            self.camera_label.setText('')
+        self.camera_label.setVisible(bool(self.camera_label.text()))
 
     def schedule_rescan(self) -> None:
         """Scan the folder once typing pauses."""
@@ -473,8 +502,7 @@ class SetupForm(QWidget):
 
     def _on_scanned(self) -> None:
         self._refresh_merge_box()
-        self.camera_label.setText(self.model.camera_note)
-        self.camera_label.setVisible(bool(self.model.camera_note))
+        self.refresh_camera_label()
         fv = self.fields.get('directory')
         if fv is not None and fv.hint is not None:
             fv.hint.setText(self.model.count_text or getattr(fv, '_dir_summary', ''))
@@ -487,6 +515,8 @@ class SetupForm(QWidget):
         expert = self.expert.isChecked()
         terms = self.search.text().lower().split()
         only_changed = self.changed_only.isChecked()
+        from src import camera_choice
+        origin_options = camera_choice.shows_origin_options(camera_choice.chosen())
         matches = {g: 0 for g in self.model.schema}
         for dest, fv in self.fields.items():
             if fv.group is None:
@@ -495,6 +525,9 @@ class SetupForm(QWidget):
                 visible = all(t in fv.haystack for t in terms)
             else:
                 visible = expert or not fv.expert
+                if (dest in camera_choice.ORIGIN_ONLY_DESTS and not origin_options
+                        and not self.model.is_changed(dest)):
+                    visible = False         # only does something on an Origin session
             if only_changed:
                 visible = visible and self.model.is_changed(dest)
             if visible:
