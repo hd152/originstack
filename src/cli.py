@@ -676,6 +676,58 @@ def _fill_hot_pixels_in_dark(dark: np.ndarray, hot_map: np.ndarray, frames: dict
     return np.asarray(filled, dtype=np.float32)
 
 
+_LINE_STRUCTURE_SIGMAS = 5.0
+
+
+def _line_structure(master: np.ndarray, sigma: float) -> np.ndarray:
+    """The sharp row and column offsets of a 2-D master: rows (columns) whose median stands
+    more than ``_LINE_STRUCTURE_SIGMAS`` robust sigmas off a running median of its
+    neighbours, as offsets broadcast to the master's shape (zero elsewhere).
+
+    A row median averages thousands of pixels, so these offsets need no smoothing, and
+    smoothed with the rest they spread: a Canon EOS 40D's last sensor rows read ~15,000 and
+    ~1,500 ADU in every frame, and the sigma-5 dark blur carried them ~20 rows up the master
+    dark, which then took up to 2,000 ADU too much out of the bottom of every light."""
+    from scipy.ndimage import median_filter
+    out = np.zeros(master.shape, dtype=np.float32)
+    size = 2 * int(math.ceil(2 * sigma)) + 1
+    px_sigma = 1.4826 * float(np.median(np.abs(master - np.median(master))))
+    for axis in (1, 0):                       # row profile, then column profile
+        prof = np.median(master, axis=axis).astype(np.float64)
+        # 'reflect', not 'nearest': padding with copies of a bright edge row would make the
+        # edge its own neighbourhood
+        dev = prof - median_filter(prof, size=size, mode='reflect')
+        absdev = np.abs(dev - np.median(dev))
+        mad = 1.4826 * float(np.median(absdev))
+        if mad <= 0:      # integer data: most rows' medians equal their neighbours' exactly
+            mad = 1.2533 * float(np.mean(np.sort(absdev)[: max(1, int(0.9 * absdev.size))]))
+        # a median of n pixels has ~1.25 sigma / sqrt(n) noise
+        mad = max(mad, 1.25 * px_sigma / math.sqrt(master.shape[axis]))
+        if not np.isfinite(mad):
+            continue
+        if mad <= 0:      # a perfectly flat profile: any offset is a line
+            mad = 1e-6 * max(1.0, float(np.max(np.abs(prof))))
+        keep = np.where(np.abs(dev) > _LINE_STRUCTURE_SIGMAS * mad, dev, 0.0).astype(np.float32)
+        out += keep[:, None] if axis == 1 else keep[None, :]
+    return out
+
+
+def _smooth_master(master: np.ndarray, sigma: float, hot_map: "np.ndarray | None" = None,
+                   frames: "dict | None" = None) -> np.ndarray:
+    """A master bias or dark Gaussian-blurred by *sigma* to lower its noise, without
+    spreading what is sharp in it: its row and column offsets (``_line_structure``) are put
+    back unblurred, and the pixels of *hot_map* are filled from their neighbours first
+    (``_fill_hot_pixels_in_dark``)."""
+    master = master.astype(np.float32)
+    if master.ndim != 2:
+        return _gaussian_blur(master, sigma)
+    lines = _line_structure(master, sigma)
+    rest = master - lines
+    if hot_map is not None:
+        rest = _fill_hot_pixels_in_dark(rest, hot_map, frames or {})
+    return (_gaussian_blur(rest, sigma) + lines).astype(np.float32)
+
+
 def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
                    args: "argparse.Namespace | None" = None) -> dict:
     """Build, filter, and smooth master bias/dark/flat from the frame lists in *frames*.
@@ -867,16 +919,16 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
         if n_hot > 0:
             masters['hot_pixel_map'] = hot_map
             safe_print(f"  ✓ Hot pixel map: {n_hot} pixels from dark frame")
-            masters['dark'] = _fill_hot_pixels_in_dark(masters['dark'], hot_map, frames)
 
     if masters.get('bias') is not None:
         n_bias = _effective_count(frames['bias'])
         sigma_b = max(1, 30 // max(1, int(np.sqrt(n_bias))))
-        masters['bias'] = _gaussian_blur(masters['bias'].astype(np.float32), sigma_b)
+        masters['bias'] = _smooth_master(masters['bias'], sigma_b)
     if masters.get('dark') is not None:
         n_dark = _effective_count(frames['dark'])
         sigma_d = max(1, 20 // max(1, int(np.sqrt(n_dark))))
-        masters['dark'] = _gaussian_blur(masters['dark'].astype(np.float32), sigma_d)
+        masters['dark'] = _smooth_master(masters['dark'], sigma_d,
+                                         masters['hot_pixel_map'], frames)
     if masters.get('flat') is not None:
         # a single file keeps the pre-averaged-master rule; several count their NCOMBINE
         n_flat = len(frames['flat'])

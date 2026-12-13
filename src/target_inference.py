@@ -470,7 +470,10 @@ def _folder_to_label(directory: str) -> str:
     if folder.lower() in ('light', 'lights'):
         folder = os.path.basename(os.path.dirname(path))     # Pleiades/lights -> Pleiades
     stripped = _strip_date_suffix(folder)
-    return stripped.replace('_', ' ').replace('-', ' ').strip()
+    label = stripped.replace('_', ' ').replace('-', ' ').strip()
+    if ' ' not in label:            # one camel-case word: RosetteNebula -> Rosette Nebula
+        label = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', label)
+    return label
 
 
 # ---------------------------------------------------------------------------

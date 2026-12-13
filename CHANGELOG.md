@@ -7,6 +7,18 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Fixed
+- Frames without darks no longer register onto their own hot pixels. A source at the same
+  sensor pixel in most frames is the sensor's, not the sky's; star matching now leaves such
+  sources out (unless the field itself never moved). On a DWARF 3 Rosette (three sessions,
+  no darks) ~125 of ~390 sources per frame were hot pixels, the match locked onto them for
+  157 of 651 frames, and the residual check rejected those frames.
+- A target folder named in one camel-case word (`RosetteNebula`) is read as `Rosette Nebula`;
+  it matched no known name and could not be resolved, so the run had no target type.
+- A bright sensor edge no longer darkens the rows beside it. The master bias and dark are
+  smoothed before calibration, and a row or column that stands out from its neighbours in every
+  frame was smoothed with the rest: a Canon EOS 40D's last four rows (up to ~15,000 ADU) were
+  spread ~20 rows up the master dark, which took up to 2,000 ADU too much out of the bottom of
+  each light. Such rows and columns are now kept sharp; the rest is smoothed as before.
 - Hot pixels in the master dark no longer leave dark streaks in the stack. The master dark is
   smoothed before calibration, and it was smoothed with its hot pixels still in: each one spread
   into a faint disc that was subtracted from every light and, as the frames drifted, walked into
@@ -36,6 +48,11 @@ match the `VERSION` file and `v*` git tags.
   Stellina, which writes milliseconds. The stack's `INTGTIME`/`TOTEXP` were empty on such data.
 
 ### Added
+- Frames with neither pointing nor optics in their headers (a DSLR on a telescope records a
+  focal length of 0) get a sky position, and with it Gaia colour calibration, when the
+  target is known: the first sub is solved around the target's position with the plate
+  scale searched (0.5-8 "/px, at most 45 s). A Canon EOS 40D Rosette solves in ~6 s at
+  2.72 "/px.
 - Desktop app: on first launch it asks which camera took your pictures (Celestron Origin, Seestar,
   DWARF, DSLR or mirrorless, astronomy camera, something else); *File > My camera* changes the
   answer. Until a folder is chosen, Setup shows a tip for that camera (which folder to choose, what

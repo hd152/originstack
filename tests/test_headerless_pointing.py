@@ -39,6 +39,9 @@ def test_parse_sesame():
     ('Black_Eye_Galaxy_2026-03-14_21-20-36', 'Black Eye Galaxy'),
     ('M101 2024', 'M101 2024'),                  # a year alone is not a date stamp
     ('Sh2-132', 'Sh2 132'),
+    ('RosetteNebula', 'Rosette Nebula'),         # one camel-case word is split
+    ('NGC2246', 'NGC2246'),
+    ('Rosette_NGC2246', 'Rosette NGC2246'),      # several words are left as they are
 ])
 def test_compact_date_suffix_is_stripped(folder, label):
     assert target_inference._folder_to_label(folder) == label
@@ -80,7 +83,35 @@ def test_target_solve_hint(monkeypatch):
     assert hint.scale == pytest.approx(1.2376, abs=1e-3)
     assert 0.5 < hint.search_radius < 1.0       # most of the 1.06 deg field width
     assert _target_solve_hint(STELLINA, SimpleNamespace(_inferred_target=None)) is None
-    assert _target_solve_hint({'INSTRUME': 'other'}, SimpleNamespace(_inferred_target='IC 4756')) is None
+    # an unknown instrument (a DSLR on a telescope): the position alone, the scale is searched
+    other = _target_solve_hint({'INSTRUME': 'Canon EOS 40D'}, SimpleNamespace(_inferred_target='IC 4756'))
+    assert (other.ra, other.dec, other.scale, other.search_radius) == (279.65, 5.435, None, 0.0)
+
+
+def test_scale_search_dispatch(monkeypatch):
+    """Without a scale the first-sub solve searches it and says what it found."""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    import src.io_fits as io_fits
+    from src.models import FrameInfo
+    from src.pipeline import _solve_first_sub
+    monkeypatch.setattr(target_inference, 'target_position', lambda name: (98.11, 4.79))
+    monkeypatch.setattr(io_fits, 'load_frame', lambda path: (np.zeros((64, 64), np.float32), {}))
+    seen = {}
+
+    def fake_search(data, ra, dec, **kw):
+        seen['pos'] = (ra, dec)
+        s = 2.72 / 3600.0
+        return {'CD1_1': (0.0, ''), 'CD1_2': (-s, ''), 'CD2_1': (s, ''), 'CD2_2': (0.0, '')}
+    monkeypatch.setattr(local_solve, 'solve_raw_frame_scale_search', fake_search)
+    monkeypatch.setattr(local_solve, 'solve_raw_frame',
+                        lambda *a, **k: pytest.fail('the fixed-scale solve needs a scale'))
+    cards = _solve_first_sub(FrameInfo('x.cr2', 'light', {'INSTRUME': 'Canon EOS 40D'}),
+                             SimpleNamespace(_inferred_target='Rosette Nebula'))
+    assert seen['pos'] == (98.11, 4.79)
+    assert cards['_HINT'] == "Rosette Nebula's position (plate scale found: 2.72\"/px)"
 
 
 def test_exposure_backfill():

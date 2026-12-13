@@ -801,7 +801,7 @@ def _solve_first_sub(frame: Optional[FrameInfo], args) -> dict:
     if frame is None:
         return {}
     from src.io_fits import load_frame
-    from src.local_solve import hint_from_header, solve_raw_frame
+    from src.local_solve import hint_from_header, solve_raw_frame, solve_raw_frame_scale_search
     hdr = frame.header or {}
     hint = None
     if hint_from_header(hdr, (1, 1)) is None:
@@ -813,31 +813,46 @@ def _solve_first_sub(frame: Optional[FrameInfo], args) -> dict:
     except Exception as e:
         _log.debug("loading %s for a header solve failed: %s", frame.path, e)
         return {}
-    cards = solve_raw_frame(data, hdr, verbose=bool(getattr(args, 'verbose', False)),
-                            hint=hint) or {}
+    verbose = bool(getattr(args, 'verbose', False))
+    if hint is not None and not hint.scale:
+        safe_print(f"  WCS: the frames have no pointing or optics; searching the plate scale "
+                   f"around {hint.source}...")
+        cards = solve_raw_frame_scale_search(data, hint.ra, hint.dec, verbose=verbose,
+                                             source=hint.source) or {}
+    else:
+        cards = solve_raw_frame(data, hdr, verbose=verbose, hint=hint) or {}
     if hint is not None:
         if not cards:
             safe_print(f"  WCS: the frames have no pointing and the solve around {hint.source} "
                        f"failed: no Gaia colour calibration")
             return {}
-        cards['_HINT'] = hint.source        # for the log line; popped before use
+        src = hint.source
+        if not hint.scale:
+            cd = np.array([[cards['CD1_1'][0], cards['CD1_2'][0]],
+                           [cards['CD2_1'][0], cards['CD2_2'][0]]], dtype=np.float64)
+            src += f' (plate scale found: {math.sqrt(abs(np.linalg.det(cd))) * 3600.0:.2f}"/px)'
+        cards['_HINT'] = src                # for the log line; popped before use
     return cards
 
 
 def _target_solve_hint(hdr, args):
-    """A solve seed for frames without pointing keywords (Stellina): the inferred
-    target's position (CDS Sesame) and a known instrument's plate scale; None unless
-    both are known. The target may sit anywhere in the field, so the search covers
-    most of a field width around it."""
+    """A solve seed for frames without pointing keywords (Stellina, a DSLR): the inferred
+    target's position (CDS Sesame) and a known instrument's plate scale; None without
+    the position. The target may sit anywhere in the field, so the search covers most of
+    a field width around it. Without a known instrument the hint has no scale and no
+    radius: ``_solve_first_sub`` then searches the scale
+    (``local_solve.solve_raw_frame_scale_search``)."""
     from src.local_solve import SolveHint, instrument_scale
     from src.target_inference import target_position
     scale = instrument_scale(hdr)
     name = getattr(args, '_inferred_target', None)
-    if scale is None or not name:
+    if not name:
         return None
     pos = target_position(name)
     if pos is None:
         return None
+    if scale is None:
+        return SolveHint(pos[0], pos[1], source=f"{name}'s position")
     try:
         h, w = int(hdr.get('NAXIS2') or 0), int(hdr.get('NAXIS1') or 0)
     except (TypeError, ValueError):
