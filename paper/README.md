@@ -38,13 +38,13 @@ Placeholders show in red in the PDF (`\fillin{...}`). Once they are all filled i
 
 ## Changes from the HTML to check
 
-- First mentions now cite their reference: RCD, Noise2Noise, Pan-STARRS, Gaia DR3, RANSAC, Kasten and Young, L.A.Cosmic, Malvar and Menon. Malvar is 2004 and Menon 2007, so "Malvar and Menon (2007)" became two citations.
+- First mentions now cite their reference: Siril, PixInsight, RCD, Noise2Noise, Pan-STARRS, Gaia DR3, RANSAC, Kasten and Young, L.A.Cosmic, Malvar and Menon. Malvar is 2004 and Menon 2007, so "Malvar and Menon (2007)" became two citations.
 - Each table and the figure is now referred to in the text, which the journal requires. Short phrases were added for this, for example "Table 6 lists the sessions and their baselines." Search `sections/body.tex` for `\ref{tab:` and `\ref{fig:` to see them.
 - Table captions are new and need a read.
 - The web page's header, navigation and closing note with links are left out; the links are in Data and code availability.
 
 ## Not cited yet
 
-These tools and methods are named without a reference. Add references for the ones a reviewer would expect, or leave them as names: Siril, PixInsight, Astro Pixel Processor, DeepSkyStacker, Lomb-Scargle, box least squares (BLS), Fourier ring correlation (FRC), drizzle, U-Net, Moffat profile, SURE, BIC, ASTERIS, SDSS, AAVSO, VSX, SIMBAD.
+These tools and methods are named without a reference. Add references for the ones a reviewer would expect, or leave them as names: Astro Pixel Processor, DeepSkyStacker, Lomb-Scargle, box least squares (BLS), Fourier ring correlation (FRC), drizzle, U-Net, Moffat profile, SURE, BIC, ASTERIS, SDSS, AAVSO, VSX, SIMBAD.
 
 `references.bib` also marks one entry to finish: the Spagnoletti et al. (2024) authors.
