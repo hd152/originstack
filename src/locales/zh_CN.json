@@ -865,5 +865,12 @@
  "Turn off local normalization, on by default. Additively match every frame background to the per-frame median before the rejection combine (removes per-frame gradients from moonlight / light-pollution drift / thin cloud, and sharpens sigma-clip). Applies to rejection stack methods (not plain mean or drizzle).": "关闭局部归一化（默认开启）。在剔除合成之前，以加性方式将每帧背景匹配到逐帧中位数（去除月光、光污染漂移或薄云造成的逐帧梯度，并让 σ 裁剪更锐利）。适用于带剔除的叠加方法（不适用于普通平均或 Drizzle）。",
  "Local normalization, on by default.": "局部归一化（默认开启）。",
  "Turn off the session distortion model, on by default. Fit one radial optical distortion for the whole session (two coefficients, from every frame's star matches) and apply it as a per-frame correction in the single resample pass. Reduces the registration residual a rigid fit leaves on rotated/shifted frames and gives every frame the same correction, even those with few stars. Only applied when it clearly helps on frames the fit did not see. Not run while --elastic-registration fits its own field per frame (turn that off with --no-elastic-registration to use this one).": "关闭会话畸变模型（默认开启）。为整个会话拟合一个径向光学畸变（两个系数，来自每帧的星点匹配），并在同一次重采样中作为逐帧校正应用。可降低刚性拟合在旋转/平移帧上留下的配准残差，并让每帧（即使星点很少）都获得相同的校正。仅当它在拟合未用到的帧上明显有帮助时才会应用。当 --elastic-registration 为每一帧拟合自己的位移场时不会运行（如需使用本模型，请用 --no-elastic-registration 关闭它）。",
- "The session distortion model, on by default.": "会话畸变模型（默认开启）。"
+ "The session distortion model, on by default.": "会话畸变模型（默认开启）。",
+ "Finishing the live stack…": "正在完成实时叠加…",
+ "Live stacking…": "实时叠加中…",
+ "Stop and finish": "停止并完成",
+ "Live stacking": "实时叠加",
+ "Live stacking: while frames are still arriving, Start shows the stack growing; Stop and finish then stacks them all as usual. A folder with no new frame for 10 minutes is stacked straight away.": "实时叠加：只要仍有帧到达，“开始”就会显示不断增长的叠加；“停止并完成”随后按常规方式叠加所有帧。10 分钟内没有新帧的文件夹会立即叠加。",
+ "On by default. While the session is still being captured, show the stack growing as each frame lands; Stop and finish then stacks every frame as usual. A finished folder is stacked as usual straight away.": "默认开启。在拍摄仍在进行时，每到达一帧就显示不断增长的叠加；“停止并完成”随后按常规方式叠加所有帧。已完成的文件夹会立即按常规方式叠加。",
+ "Real-time (live) stacking: watch the directory and fold each new sub into a running stack as it lands, pushing the growing result and a running SNR to whatever UI is attached (console-only on a plain CLI run). Runs until Ctrl-C. On by default in the desktop app, for a folder still being written to: Stop and finish there stacks every frame with the full pipeline.": "实时叠加：监视目录，每当新子帧到达就将其并入正在进行的叠加，并把不断增长的结果和当前信噪比推送到已连接的界面（普通命令行运行时仅输出到控制台）。运行直到 Ctrl-C。在桌面应用中，对仍在写入的文件夹默认开启：“停止并完成”会用完整流程叠加所有帧。"
 }

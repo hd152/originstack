@@ -67,6 +67,14 @@ match the `VERSION` file and `v*` git tags.
   answer. Until a folder is chosen, Setup shows a tip for that camera (which folder to choose, what
   to turn on) with a link to its guide, and an Origin-only option (comparison with the Origin's own
   stack) is hidden for other cameras. Runs still identify the camera from the frames' headers.
+- Desktop app: live stacking at the telescope, on by default (*Live stacking* in Setup). Press
+  Start while a session is still being captured and the app watches the folder, stacking each new
+  frame as it lands (calibrated, aligned with field rotation followed) and showing the growing
+  stack and its signal-to-noise; the picture keeps its zoom as it updates. *Stop and finish* then
+  stacks every frame in the folder with the full pipeline, so the result is the same as a normal
+  run; pressing the button again cancels that. A folder with no new frame for 10 minutes, or one
+  holding several sessions, is stacked as usual straight away. The command line keeps `--live`
+  off by default, and a saved `_config.toml` never turns it on.
 
 ## [2.31.0] - 2026-12-12
 

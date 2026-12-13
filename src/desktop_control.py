@@ -73,10 +73,10 @@ _WIDGET_HINTS: Dict[str, str] = {
     'from_stack': 'file-open',
 }
 
-# Flags the desktop app doesn't drive a run through (they either watch/loop
-# forever with no cancel support yet, or exit without stacking). 'gpu_coadd' needs an
+# Flags the desktop app doesn't drive a run through (they either loop with no
+# cancel support yet, or exit without stacking). 'live' is driven: Stop finishes it. 'gpu_coadd' needs an
 # astro_native built with the gpu feature, which the packaged app is not (dev-notes/gpu-coadd.md).
-_UNSUPPORTED_DESTS = {'live', 'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd'}
+_UNSUPPORTED_DESTS = {'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd'}
 
 
 # One-line descriptions shown under a field in the desktop form, written for
@@ -88,6 +88,9 @@ _UNSUPPORTED_DESTS = {'live', 'stream', 'quality_sweep', 'sweep_undo', 'gpu_coad
 # (tests/test_desktop_setup_form.py checks).
 _FIELD_SUMMARIES: Dict[str, str] = {
     'directory': 'The folder with your light frames (calibration frames can sit alongside).',
+    'live': 'On by default. While the session is still being captured, show the stack growing '
+            'as each frame lands; Stop and finish then stacks every frame as usual. A finished '
+            'folder is stacked as usual straight away.',
     'output': 'Folder to save the stack in (or type a full .fits path). Leave blank to save it '
               'beside the light-frames folder, in the folder that contains it.',
     'temp_dir': 'Where temporary files go while stacking (about 170 MB per light frame). '
@@ -349,6 +352,8 @@ class RunManager:
         # Pause after quality analysis so the user can look at the frames (the app's
         # "Review frames" box); the run waits in ``_review_hook`` until ``review_continue``.
         self.review_frames = False
+        # The run is a live stack (--live): its first Stop finishes it (stop_live).
+        self.live = False
         self._review_event = threading.Event()
         self._review_drop: set = set()
 
@@ -365,6 +370,23 @@ class RunManager:
             self._cancel_event.set()
             if self._proc is not None:
                 self._proc.cancel()
+
+    def stop_live(self) -> None:
+        """End a live stack's watching: the stack so far is finished (Phase 4), not thrown
+        away. In its own process the run gets the cancel message (the run renews its flag once
+        watching ends); this side's flag stays clear, so the window does not show a cancel."""
+        if self.status != 'running':
+            return
+        if self._proc is not None:
+            self._proc.cancel()
+        else:
+            self._cancel_event.set()
+
+    def _renew_cancel(self, args) -> None:
+        """A fresh cancel flag for the rest of the run (a live stack's Stop has used the
+        first one to end the watching; the next Cancel stops Phase 4)."""
+        self._cancel_event = threading.Event()
+        args._cancel_event = self._cancel_event
 
     def review_continue(self, drop_names=()) -> None:
         """Resume a run waiting for the frame review, leaving out the frames named in
@@ -414,6 +436,12 @@ class RunManager:
             except Exception as e:
                 return {'ok': False, 'error': f'invalid form: {e}'}
             self.status = 'running'
+            self.live = bool(form.get('live')) and not form.get('from_stack')
+            if self.live:
+                # Live is the app's default; a finished session (or a folder of sessions) is
+                # stacked as usual, and the window's button then cancels as for any run.
+                from src.live_stack import live_watch_folder
+                self.live = live_watch_folder(str(form.get('directory') or ''))[0] is not None
             self._cancel_event = threading.Event()  # fresh flag per run
         if self.isolated:
             return self._start_process(argv)
@@ -499,6 +527,9 @@ class RunManager:
                 from src.pipeline import postprocess_from_stack
                 postprocess_from_stack(args.from_stack, args.output, args)
                 save_effective_config(args, args.output)
+            elif getattr(args, 'live', False):
+                from src.live_stack import run_live_desktop
+                run_live_desktop(args, lambda: self._renew_cancel(args))
             else:
                 process_directory(args.directory, args.output, args)
         except RunCancelled:

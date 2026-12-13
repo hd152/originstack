@@ -134,6 +134,32 @@ preview approximates them; *Apply and save* is exact.
   frame rows (`_MAX_FRAME_ROWS`, was 60). A QWidget attribute called `metric` shadows
   `QPaintDevice.metric()` and breaks painting: the graph's is `measure`.
 
+### Live stacking (2026-12-13)
+
+On by default in the window only: `desktop_common._DESKTOP_DEFAULTS` gives the form its start
+value, and `FormModel.read_form` always submits those dests (the command line's default stays
+off; a value equal to the form's start would otherwise not be sent). `save_effective_config`
+skips `live*`, so a `--config` re-run stacks, it never watches.
+
+`RunManager.start` asks `live_stack.live_watch_folder` (no header reads: file names and mtimes)
+whether to watch: one session's folder (or its `lights/`) with an image newer than
+`LIVE_RECENT_S` (10 min), or a folder with no images yet. Otherwise `rm.live` is False and the
+button cancels as for any run; the run (`run_live_desktop`) asks again and goes straight to
+`process_directory`.
+
+Watching: `LiveStacker.run` waits on `args._cancel_event` between polls and checks it between
+frames, so Stop ends the watching without a `RunCancelled`. The run renews the flag
+(`RunManager._renew_cancel`), clears the frame table (`UIEvents.clear_frames`, forwarded) and
+runs `process_directory` on the folder: the finished result is a normal run's (rejection,
+proper coadd, `--auto`, Phase 4); the live weighted mean is a preview only, never saved. A
+second press cancels that run. In the window the first press calls `RunManager.stop_live` (in
+the run's own process only the message; the window's flag stays clear, so it does not say
+"Cancelling"). The live stack publishes slot `live-stack` (`live` is the stretch editor's);
+`_refresh` reloads the shown named slot when its `ver` changes, but only for a picture
+`_load_named` showed (`_shown_named_ver`), never over the stretch editor's render.
+Cost: the full run reads every frame again after the live pass (~2.7 s a frame live on an
+Origin frame, so the live pass keeps up with 10 s subs).
+
 ### Not done
 
 - Per-step parameters for Phase 4 (denoise strength, star-reduction amount) with live feedback:

@@ -15,6 +15,7 @@ from PySide6.QtCore import QObject, Signal
 
 from src.desktop_common import (
     _COMMON_DESTS,
+    _DESKTOP_DEFAULTS,
     _NO_CHANGE_MARK,
     _PICKER_DESTS,
     _RUN_MODES,
@@ -56,7 +57,7 @@ class FormModel(QObject):
         self.initial: Dict[str, Any] = {}
         self.path_dests: set = set()
         for dest, f in self.fields.items():
-            v = self._default(f)
+            v = _DESKTOP_DEFAULTS.get(dest, self._default(f))
             self.values[dest] = v
             self.initial[dest] = v
             if f.get('widget'):
@@ -111,7 +112,8 @@ class FormModel(QObject):
 
     def read_form(self) -> Dict[str, Any]:
         """``{dest: value}`` of the fields changed from their defaults (see ``initial``)."""
-        return {d: v for d, v in self.values.items() if v != self.initial.get(d)}
+        return {d: v for d, v in self.values.items()
+                if v != self.initial.get(d) or d in _DESKTOP_DEFAULTS}
 
     def changed_settings(self) -> List[str]:
         """Labels of the settings changed from their defaults, not counting the folders or what
