@@ -1,0 +1,7 @@
+Highlights
+
+- Open-source pipeline stacks raw smart-telescope frames with no user input
+- Proper coaddition gives 1.3-2.7% narrower stars than a weighted mean
+- Learned deconvolution trained against Pan-STARRS, with conformal intervals
+- Photometry against Gaia DR3, AAVSO reports and ZOGY difference imaging
+- Fifteen public raw sessions and 29 negative results support re-measurement

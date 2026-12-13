@@ -1,0 +1,77 @@
+%% OriginStack paper for Astronomy and Computing (Elsevier els-cas template, single column).
+%% Build: latexmk -pdf main.tex   (see README.md)
+%% Text in red brackets (\fillin{...}) is a placeholder for the authors to complete before submission.
+\documentclass[a4paper,fleqn]{cas-sc}
+
+\usepackage[authoryear]{natbib}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{url}
+
+%% Placeholders: change to \newcommand{\fillin}[1]{#1} once filled in, or remove each use.
+\newcommand{\fillin}[1]{\textcolor{red}{[#1]}}
+
+\begin{document}
+\let\WriteBookmarks\relax
+\def\floatpagepagefraction{1}
+\def\textpagefraction{.001}
+
+\shorttitle{OriginStack: a stacking pipeline for smart-telescope astrophotography}
+\shortauthors{T. Davenport}
+
+\title[mode=title]{OriginStack: A Calibrated, Noise-Aware Stacking Pipeline for Smart-Telescope Astrophotography}
+
+%% TODO: confirm the author list and order. The whitepaper names Tom Davenport only;
+%% the repository history also has substantial work by another contributor.
+%% Optional: add [orcid=0000-0000-0000-0000] after the name.
+\author[1]{Tom Davenport}
+\cormark[1]
+%% TODO: corresponding author email (it is published with the article).
+\ead{name@example.org}
+
+\affiliation[1]{organization={\fillin{Affiliation, or Independent researcher}},
+  addressline={\fillin{Street address}},
+  city={\fillin{City}},
+  postcode={\fillin{Postcode}},
+  country={\fillin{Country}}}
+
+\cortext[1]{Corresponding author}
+
+\begin{abstract}
+OriginStack (version 2.30.0) is an open-source (GPL-3.0) pipeline that turns the raw sub-exposures of smart telescopes, chiefly the Celestron Origin, into a calibrated linear stack and a finished colour image without user intervention. It treats the linear stack as the primary scientific product: calibration, registration and combination are designed to preserve flux, and photometry, colour calibration and difference imaging run on that linear data, never on the processed picture. The combination step uses Zackay--Ofek proper coaddition by default, which weights each frame in Fourier space by its point-spread function and noise rather than by a single scalar. A four-phase design with a memory model that decides between RAM and disk per session lets 300-frame sessions run on a 16 GB laptop, with output bit-identical across storage placements. Performance-critical kernels are implemented in Rust with numpy mirrors and bit-identity parity tests. We describe the instrument-specific corrections the pipeline needs (a camera gain keyword about 5$\times$ too high, a single pre-averaged library flat, mis-scaled darks), the learned denoising and deconvolution networks, and the validation regime: a public corpus of fifteen sample sessions used as a regression baseline, split-half Fourier ring correlation, and matched-star comparisons against Siril. We also report the approaches that were measured and rejected, since several plausible improvements turned out to give under 1\% gain on real data.
+\end{abstract}
+
+%% Keywords proposed for review (1--7 allowed).
+\begin{keywords}
+Astrophotography \sep Image stacking \sep Smart telescopes \sep Image coaddition \sep Photometry \sep Deconvolution \sep Open-source software
+\end{keywords}
+
+\maketitle
+
+\input{sections/body}
+
+\section*{Data and code availability}
+OriginStack is free software under the GNU General Public License v3.0. The source code is available at \url{https://github.com/hd152/originstack}; the version described here is 2.30.0, archived at \fillin{software DOI, e.g.\ a Zenodo release of v2.30.0}. The fifteen sample sessions used in this paper are published on Zenodo under CC BY 4.0 \citep{session01,session02,session03,session04,session05,session06,session07,session08,session09,session10,session11,session12,session13,session14,session15}. The DWARF mini data come from a public dataset \citep{tepliyk2026}. An earlier version of this paper is available as a technical note \citep{davenport2026}.
+
+\section*{CRediT authorship contribution statement}
+\textbf{Tom Davenport:} \fillin{roles, e.g.\ Conceptualization, Methodology, Software, Validation, Data curation, Writing -- original draft, Writing -- review \& editing}.
+
+\section*{Declaration of competing interest}
+\fillin{Generate this statement with Elsevier's declarations tool and upload the Word file it produces. If there are none: The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.}
+
+\section*{Funding}
+\fillin{Name any funding, or: This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.}
+
+\section*{Acknowledgements}
+\fillin{Optional, for example: We thank the author of the tepliyk/dwarf-mini-aavso dataset for publishing their DWARF mini data.}
+
+\section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
+During the preparation of this work the author(s) used \fillin{NAME OF TOOL/SERVICE} to \fillin{REASON}. After using this tool/service, the author(s) reviewed and edited the content as needed and take(s) full responsibility for the content of the published article.
+
+\bibliographystyle{cas-model2-names}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,11 @@
+# LaTeX build output (main.pdf is kept for review)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.abs
+*.spl
+*.synctex.gz
