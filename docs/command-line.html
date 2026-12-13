@@ -85,7 +85,7 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
       <div id="opt-sweep-no-cache"><dt><code>--sweep-no-cache</code></dt>
         <dd><p>With --quality-sweep: ignore and do not write the .sweepcache.json score cache (by default unchanged frames are served from it, making re-sweeps fast)</p></dd></div>
       <div id="opt-live"><dt><code>--live</code></dt>
-        <dd><p>Real-time (live) stacking: watch the directory and fold each new sub into a running stack as it lands, pushing the growing result and a running SNR to whatever UI is attached (console-only on a plain CLI run). Runs until Ctrl-C. In the desktop app it runs until Stop and finish, which saves the stack and post-processes it.</p></dd></div>
+        <dd><p>Real-time (live) stacking: watch the directory and fold each new sub into a running stack as it lands, pushing the growing result and a running SNR to whatever UI is attached (console-only on a plain CLI run). Runs until Ctrl-C. On by default in the desktop app, for a folder still being written to: Stop and finish there stacks every frame with the full pipeline.</p></dd></div>
       <div id="opt-live-interval"><dt><code>--live-interval</code> <var>SEC</var></dt>
         <dd><p>Live stacking directory poll interval in seconds (default: 4).</p>
           <p class="meta">Default: <code>4.0</code></p></dd></div>

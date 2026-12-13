@@ -443,38 +443,96 @@ def run_live_stack(args) -> int:
     return 0
 
 
-def run_live_desktop(args, renew_cancel) -> None:
-    """The desktop app's live stack: watch and stack until Stop, write the running linear
-    stack as the run's main FITS (``RAWSTACK``, like any run), then Phase 4 on it, so the run
-    ends with the normal finished picture and its step switches.
+# A folder whose newest light frame is older than this when Start is pressed is a finished
+# session: the desktop app (live by default) stacks it as usual instead of watching it.
+LIVE_RECENT_S = 600.0
 
-    ``renew_cancel()`` gives ``args`` a fresh cancel flag once watching ends: the first Stop
-    finishes the stack, a second one cancels Phase 4. Raises ``RunCancelled`` when nothing
-    was stacked."""
-    from src.cli import save_effective_config
+
+def _frame_files(folder: str) -> list:
+    """Image files directly in *folder* that could be frames (by extension, no header read:
+    this runs when Start is pressed)."""
+    from src.frame_discovery import is_os_metadata
+    from src.io_raw import RAW_EXTENSIONS
+    from src.io_tiff import TIFF_EXTENSIONS
+    from src.io_xisf import XISF_EXTENSIONS
+    exts = tuple(e.lower() for e in ('.fit', '.fits', '.fts', '.fits.fz', '.fit.fz', '.ser',
+                                    *RAW_EXTENSIONS, *TIFF_EXTENSIONS, *XISF_EXTENSIONS))
+    out = []
+    try:
+        with os.scandir(folder) as it:
+            for e in it:
+                if e.is_file() and e.name.lower().endswith(exts) and not is_os_metadata(e.name):
+                    out.append(e)
+    except OSError:
+        pass
+    return out
+
+
+def live_watch_folder(directory: str, now: Optional[float] = None) -> Tuple[Optional[str], str]:
+    """``(folder, reason)``: the folder a desktop live run watches, or None and why it stacks
+    as usual. Watched: one session's folder (its ``lights/`` subfolder in a Siril-style
+    project) whose newest image file landed within ``LIVE_RECENT_S``, or a folder with no
+    images yet (a capture about to start). A folder of several sessions, or a finished one, is
+    stacked as usual. Reads no headers: the window asks when Start is pressed."""
+    from src.frame_discovery import LIGHT_DIR_NAMES, is_os_metadata
+    if not directory or not os.path.isdir(directory):
+        return None, f'not a folder: {directory}'
+    folder = directory
+    for name in sorted(os.listdir(directory)):
+        if name.lower() in LIGHT_DIR_NAMES and os.path.isdir(os.path.join(directory, name)):
+            folder = os.path.join(directory, name)
+            break
+    files = _frame_files(folder)
+    if not files:
+        subs = [os.path.join(folder, d) for d in os.listdir(folder)
+                if os.path.isdir(os.path.join(folder, d)) and not is_os_metadata(d)]
+        if any(_frame_files(d) for d in subs):
+            return None, 'the folder holds sessions in subfolders'
+        return folder, 'no frames yet'
+    newest = max(e.stat().st_mtime for e in files)
+    age = (time.time() if now is None else now) - newest
+    if age > LIVE_RECENT_S:
+        return None, f'no new frame for {format_time(age)}: the session looks finished'
+    return folder, f'{len(files)} files so far'
+
+
+def run_live_desktop(args, renew_cancel) -> None:
+    """The desktop app's run with *Live* on (its default): watch the session folder and show
+    the running stack until *Stop and finish*, then stack every frame in the folder with the
+    full pipeline (``process_directory``: rejection, proper coadd, Phase 4), so the result is
+    the one a normal run gives. The live stack itself is a preview and is not saved.
+
+    A folder that is not being written to (``live_watch_folder``) goes straight to the full
+    run. ``renew_cancel()`` gives ``args`` a fresh cancel flag once watching ends: the first
+    Stop finishes, a second one cancels the full run. Raises ``RunCancelled`` when the folder
+    still has no light frames."""
+    from src.cli import process_directory
+    from src.frame_discovery import discover_frames
     from src.models import RunCancelled
-    from src.pipeline import postprocess_from_stack
     from src.ui_events import get_ui_events
 
+    directory = args.directory
+    output = args.output
+    folder, reason = live_watch_folder(directory)
+    if folder is None:
+        safe_print(f"  Live stacking off for this run: {reason}; stacking it as usual")
+        process_directory(directory, output, args)
+        return
     if not _HAS_SCIPY:
         raise RuntimeError('live stacking requires scipy')
-    directory = args.directory
-    if not directory or not os.path.isdir(directory):
-        raise RuntimeError(f'not a folder: {directory}')
-    masters, _frames = build_session_masters(args, directory)
+    safe_print(f"  Live stacking ({reason})")
+    masters, _frames = build_session_masters(args, folder)
     wv = get_ui_events()
     stacker = LiveStacker(args, masters, webview=wv)
-    stacker.run(directory,
+    stacker.run(folder,
                 interval=float(getattr(args, 'live_interval', 4.0) or 4.0),
                 duration=(float(args.live_duration) * 60.0
                           if getattr(args, 'live_duration', None) else None))
-    if stacker.n == 0:
-        raise RunCancelled('live stacking stopped before any frame was stacked')
     renew_cancel()
-    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)   # as a full run does
-    stacker.save(args.output)
-    postprocess_from_stack(args.output, args.output, args, stack_is_output=True)
-    save_effective_config(args, args.output)
+    args._session_bayer = None                    # the full run resolves its own
+    if not discover_frames(folder).get('light'):
+        raise RunCancelled('live stacking stopped before any light frame arrived')
+    safe_print(f"\n  Live stack: {stacker.n} frames. Stacking the session with the full pipeline...")
     if wv is not None:
-        wv.summary(frames_stacked=stacker.n, rejected=stacker.n_rejected,
-                   output=os.path.basename(args.output))
+        wv.clear_frames()
+    process_directory(directory, output, args)

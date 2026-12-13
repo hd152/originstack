@@ -229,61 +229,105 @@ def test_save_carries_the_reference_frame_cards(tmp_path):
     assert h['INTGTIME'] == pytest.approx(10.0)
 
 
-def test_run_live_desktop_saves_then_post_processes(tmp_path, monkeypatch):
+def _live_args(tmp_path, stop_now=False):
+    import threading
+    args = _args()
+    args.directory = str(tmp_path)
+    args.output = str(tmp_path / 'out' / 'stack.fits')
+    args.live_interval, args.live_duration = 0.05, None
+    args._cancel_event = threading.Event()
+    if stop_now:
+        args._cancel_event.set()
+    return args
+
+
+def _fake_full_run(monkeypatch, args):
+    import src.cli as cli
+    runs = []
+    monkeypatch.setattr(cli, 'process_directory',
+                        lambda d, out, a: runs.append((d, out, a._cancel_event.is_set())))
+    return runs
+
+
+def test_live_watch_folder_choices(tmp_path):
+    import time
+
+    from src.live_stack import LIVE_RECENT_S, live_watch_folder
+    empty = tmp_path / 'empty'
+    empty.mkdir()
+    assert live_watch_folder(str(empty))[0] == str(empty)          # a capture about to start
+    fresh = tmp_path / 'fresh'
+    fresh.mkdir()
+    (fresh / 'L1.fits').write_bytes(b'x')
+    assert live_watch_folder(str(fresh))[0] == str(fresh)
+    old = time.time() - LIVE_RECENT_S - 60
+    os.utime(fresh / 'L1.fits', (old, old))
+    folder, why = live_watch_folder(str(fresh))
+    assert folder is None and 'finished' in why
+    parent = tmp_path / 'parent'
+    (parent / 's1').mkdir(parents=True)
+    (parent / 's1' / 'L1.fits').write_bytes(b'x')
+    folder, why = live_watch_folder(str(parent))
+    assert folder is None and 'subfolders' in why
+    siril = tmp_path / 'siril'
+    (siril / 'lights').mkdir(parents=True)
+    (siril / 'lights' / 'L1.cr2').write_bytes(b'x')
+    (siril / 'result.fits').write_bytes(b'x')
+    assert live_watch_folder(str(siril))[0] == str(siril / 'lights')
+    assert live_watch_folder(str(tmp_path / 'missing'))[0] is None
+
+
+def test_finished_folder_is_stacked_as_usual(tmp_path, monkeypatch):
+    import src.live_stack as ls
+    args = _live_args(tmp_path)
+    _old_frames(tmp_path, 2)                       # mtime 2001: long finished
+    runs = _fake_full_run(monkeypatch, args)
+    monkeypatch.setattr(ls, 'build_session_masters',
+                        lambda a, d: pytest.fail('a finished folder is not watched'))
+    ls.run_live_desktop(args, lambda: pytest.fail('nothing to renew'))
+    assert runs == [(str(tmp_path), args.output, False)]
+
+
+def test_live_then_full_pipeline_on_every_frame(tmp_path, monkeypatch):
     import threading
 
     import src.live_stack as ls
-    import src.pipeline as pipeline
-    args = _args()
-    args.directory = str(tmp_path)
-    args.output = str(tmp_path / 'out' / 'stack.fits')     # the folder does not exist yet
-    args.live_interval, args.live_duration = 0.05, None
-    args._cancel_event = threading.Event()
-    _old_frames(tmp_path, 2)
+    import src.ui_events as ui_events
+    args = _live_args(tmp_path)
+    for p in _old_frames(tmp_path, 2):
+        os.utime(p, None)                          # just written: a session in progress
+        st = os.stat(p)
+        os.utime(p, (st.st_atime, st.st_mtime - 1))   # but done writing for the age gate
     monkeypatch.setattr(ls, 'build_session_masters',
                         lambda a, d: ({'bias': None, 'dark': None, 'flat': None}, {}))
-    import src.ui_events as ui_events
-    monkeypatch.setattr(ui_events, 'get_ui_events', lambda: _StopWhenWaiting(args._cancel_event))
-    seen = {}
-
-    def fake_pp(stack, out, a, stack_is_output=False):
-        seen.update(stack=stack, out=out, same=stack_is_output, flag=a._cancel_event.is_set())
-    monkeypatch.setattr(pipeline, 'postprocess_from_stack', fake_pp)
-    import src.cli as cli
-    monkeypatch.setattr(cli, 'save_effective_config', lambda a, out: None)
+    wv = _StopWhenWaiting(args._cancel_event)
+    cleared = []
+    wv.clear_frames = lambda: cleared.append(True)
+    wv.summary = lambda **kw: None
+    monkeypatch.setattr(ui_events, 'get_ui_events', lambda: wv)
+    runs = _fake_full_run(monkeypatch, args)
     renewed = []
 
     def renew():
         renewed.append(True)
         args._cancel_event = threading.Event()
-    wv_summary = []
-    _StopWhenWaiting.summary = lambda self, **kw: wv_summary.append(kw)
-    try:
-        ls.run_live_desktop(args, renew)
-    finally:
-        del _StopWhenWaiting.summary
-    assert renewed == [True]
-    assert os.path.isfile(args.output)
-    assert seen == {'stack': args.output, 'out': args.output, 'same': True, 'flag': False}
-    assert wv_summary and wv_summary[0]['frames_stacked'] == 2
+    ls.run_live_desktop(args, renew)
+    assert renewed == [True] and cleared == [True]
+    assert any('Live stack: 2 frames' in c for _s, c, _i in wv.previews)
+    assert runs == [(str(tmp_path), args.output, False)]   # the renewed flag is clear
+    assert not os.path.exists(args.output)                  # the live mean is not saved
 
 
-def test_run_live_desktop_with_nothing_stacked_is_a_cancel(tmp_path, monkeypatch):
-    import threading
-
+def test_run_live_desktop_with_no_frames_is_a_cancel(tmp_path, monkeypatch):
     import src.live_stack as ls
     from src.models import RunCancelled
-    args = _args()
-    args.directory = str(tmp_path)
-    args.output = str(tmp_path / 'stack.fits')
-    args.live_interval, args.live_duration = 0.05, None
-    args._cancel_event = threading.Event()
-    args._cancel_event.set()
+    args = _live_args(tmp_path, stop_now=True)
     monkeypatch.setattr(ls, 'build_session_masters',
                         lambda a, d: ({'bias': None, 'dark': None, 'flat': None}, {}))
+    runs = _fake_full_run(monkeypatch, args)
     with pytest.raises(RunCancelled):
-        ls.run_live_desktop(args, lambda: pytest.fail('nothing to finish'))
-    assert not os.path.exists(args.output)
+        ls.run_live_desktop(args, lambda: None)
+    assert runs == []
 
 
 def test_run_manager_stop_live_and_renew():
@@ -311,4 +355,32 @@ def test_run_manager_stop_live_and_renew():
     rm.stop_live()                                 # in its own process: only the message
     assert rm._proc.cancels == 1 and not rm._cancel_event.is_set()
     rm._proc = None
+    rm.status = 'idle'
+
+
+def test_live_is_not_saved_into_the_config(tmp_path):
+    from src.cli import parse_args, save_effective_config
+    args = parse_args(['-d', str(tmp_path), '-o', str(tmp_path / 's.fits'), '--live',
+                       '--live-interval', '9'])
+    save_effective_config(args, str(tmp_path / 's.fits'))
+    text = (tmp_path / 's_config.toml').read_text(encoding='utf-8')
+    assert 'live' not in text
+
+
+def test_start_on_a_finished_folder_is_not_a_live_run(tmp_path, monkeypatch):
+    from src.desktop_control import RunManager
+    _old_frames(tmp_path, 1)
+    rm = RunManager()
+    monkeypatch.setattr(rm, '_run', lambda argv: None)
+    assert rm.start({'directory': str(tmp_path), 'output': str(tmp_path / 'o.fits'),
+                     'live': True})['ok']
+    rm.thread.join()
+    assert rm.live is False
+    rm.status = 'idle'
+    empty = tmp_path / 'capture'
+    empty.mkdir()
+    assert rm.start({'directory': str(empty), 'output': str(tmp_path / 'o.fits'),
+                     'live': True})['ok']
+    rm.thread.join()
+    assert rm.live is True
     rm.status = 'idle'

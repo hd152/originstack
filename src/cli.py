@@ -388,7 +388,9 @@ def save_effective_config(args: argparse.Namespace, output_path: str) -> None:
     # merge: the previous stacks are an input, like directory, not a setting
     skip_keys = {'directory', 'output', 'config', 'health_check', 'dry_run',
                  'verbose', 'debug_registration', 'keep_intermediates',
-                 'preset', 'diagnostic', 'diagnostic_dir', 'merge'}
+                 'preset', 'diagnostic', 'diagnostic_dir', 'merge',
+                 # a --config re-run of a desktop live run stacks the folder, it does not watch
+                 'live', 'live_interval', 'live_duration'}
 
     def _toml_value(value):
         if isinstance(value, bool):
@@ -2106,8 +2108,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Real-time (live) stacking: watch the directory and fold each new '
                         'sub into a running stack as it lands, pushing the growing result '
                         'and a running SNR to whatever UI is attached (console-only on a '
-                        'plain CLI run). Runs until Ctrl-C. In the desktop app it runs until '
-                        'Stop and finish, which saves the stack and post-processes it.')
+                        'plain CLI run). Runs until Ctrl-C. On by default in the desktop app, '
+                        'for a folder still being written to: Stop and finish there stacks '
+                        'every frame with the full pipeline.')
     g_core.add_argument('--live-interval', type=float, default=4.0, metavar='SEC',
                    help='Live stacking directory poll interval in seconds (default: 4).')
     g_core.add_argument('--live-duration', type=float, default=None, metavar='MIN',

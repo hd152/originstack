@@ -93,7 +93,7 @@
       <div><dt>Lucky-imaging weights<code>patch-weighted combine</code></dt>
         <dd><p>Frames are scored region by region, so a frame that is sharp in one corner and soft in another counts for more where it is sharp.</p></dd></div>
       <div><dt>Real-time and low-memory stacking<code>--live</code> <code>--stream</code></dt>
-        <dd><p><code>--live</code> watches your capture folder and folds each new frame into a running stack, showing the growing image and its signal-to-noise. In the desktop app, tick <em>Live</em> and press Start; <em>Stop and finish</em> saves the stack and post-processes it. <code>--stream</code> stacks a finished folder in two passes with memory that does not grow with frame count. It leaves out a few extras, such as drizzle and merging.</p></dd></div>
+        <dd><p><code>--live</code> watches your capture folder and folds each new frame into a running stack, showing the growing image and its signal-to-noise. In the desktop app it is on by default while the folder is still receiving frames; <em>Stop and finish</em> then stacks every frame with the full pipeline. A finished folder is stacked as usual. <code>--stream</code> stacks a finished folder in two passes with memory that does not grow with frame count. It leaves out a few extras, such as drizzle and merging.</p></dd></div>
     </dl>
   </div>
 </section>

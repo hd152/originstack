@@ -1067,8 +1067,9 @@ class MainWindow(QMainWindow):
         elif not os.path.isdir(folder):
             msg = _('Folder not found — choose an existing light-frame folder.')
         elif self.model.get('live'):
-            msg = _('Live stacking: Start watches this folder and stacks each new frame as it '
-                    'arrives. Stop and finish ends it and post-processes the stack.')
+            msg = _('Live stacking: while frames are still arriving, Start shows the stack '
+                    'growing; Stop and finish then stacks them all as usual. A folder with no '
+                    'new frame for 10 minutes is stacked straight away.')
         elif not self.model.data_summary:
             msg = _('No frames found — choose a folder containing light frames.')
         else:

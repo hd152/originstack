@@ -29,7 +29,7 @@ _log = logging.getLogger("originstack")
 
 # What the window may apply (UIEvents methods) and ask for (on the child's UIEvents).
 EVENTS = frozenset({
-    'log', 'set_run_info', 'phase', 'progress', 'frame_metrics', 'review_request',
+    'log', 'set_run_info', 'phase', 'progress', 'frame_metrics', 'clear_frames', 'review_request',
     'review_done', 'frame_report', 'set_field_markers', 'set_animation', 'summary',
     'run_started', 'run_finished', '_apply_preview', '_apply_named', '_apply_detail',
     '_apply_frame_thumb', '_apply_final_src', '_apply_pp_remote'})

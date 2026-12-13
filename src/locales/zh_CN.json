@@ -867,10 +867,10 @@
  "ZWO Seestar": "ZWO Seestar",
  "ZWO, QHY, Player One and others": "ZWO、QHY、Player One 等",
  "Finishing the live stack…": "正在完成实时叠加…",
- "Live": "实时",
- "Live stacking at the telescope: watch the folder, stack each new frame as it arrives, and post-process the stack when you press Stop and finish.": "在望远镜旁实时叠加：监视文件夹，每当新帧到达就叠加，点击“停止并完成”后对叠加结果进行后期处理。",
- "Live stacking: Start watches this folder and stacks each new frame as it arrives. Stop and finish ends it and post-processes the stack.": "实时叠加：“开始”会监视此文件夹，每当新帧到达就叠加。“停止并完成”结束叠加并对结果进行后期处理。",
  "Live stacking…": "实时叠加中…",
- "Real-time (live) stacking: watch the directory and fold each new sub into a running stack as it lands, pushing the growing result and a running SNR to whatever UI is attached (console-only on a plain CLI run). Runs until Ctrl-C. In the desktop app it runs until Stop and finish, which saves the stack and post-processes it.": "实时叠加：监视目录，每当新子帧到达就将其并入正在进行的叠加，并把不断增长的结果和当前信噪比推送到已连接的界面（普通命令行运行时仅输出到控制台）。运行直到 Ctrl-C。在桌面应用中运行直到“停止并完成”，它会保存叠加结果并进行后期处理。",
- "Stop and finish": "停止并完成"
+ "Stop and finish": "停止并完成",
+ "Live stacking": "实时叠加",
+ "Live stacking: while frames are still arriving, Start shows the stack growing; Stop and finish then stacks them all as usual. A folder with no new frame for 10 minutes is stacked straight away.": "实时叠加：只要仍有帧到达，“开始”就会显示不断增长的叠加；“停止并完成”随后按常规方式叠加所有帧。10 分钟内没有新帧的文件夹会立即叠加。",
+ "On by default. While the session is still being captured, show the stack growing as each frame lands; Stop and finish then stacks every frame as usual. A finished folder is stacked as usual straight away.": "默认开启。在拍摄仍在进行时，每到达一帧就显示不断增长的叠加；“停止并完成”随后按常规方式叠加所有帧。已完成的文件夹会立即按常规方式叠加。",
+ "Real-time (live) stacking: watch the directory and fold each new sub into a running stack as it lands, pushing the growing result and a running SNR to whatever UI is attached (console-only on a plain CLI run). Runs until Ctrl-C. On by default in the desktop app, for a folder still being written to: Stop and finish there stacks every frame with the full pipeline.": "实时叠加：监视目录，每当新子帧到达就将其并入正在进行的叠加，并把不断增长的结果和当前信噪比推送到已连接的界面（普通命令行运行时仅输出到控制台）。运行直到 Ctrl-C。在桌面应用中，对仍在写入的文件夹默认开启：“停止并完成”会用完整流程叠加所有帧。"
 }

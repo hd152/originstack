@@ -88,8 +88,9 @@ _UNSUPPORTED_DESTS = {'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd'}
 # (tests/test_desktop_setup_form.py checks).
 _FIELD_SUMMARIES: Dict[str, str] = {
     'directory': 'The folder with your light frames (calibration frames can sit alongside).',
-    'live': 'Live stacking at the telescope: watch the folder, stack each new frame as it '
-            'arrives, and post-process the stack when you press Stop and finish.',
+    'live': 'On by default. While the session is still being captured, show the stack growing '
+            'as each frame lands; Stop and finish then stacks every frame as usual. A finished '
+            'folder is stacked as usual straight away.',
     'output': 'Folder to save the stack in (or type a full .fits path). Leave blank to save it '
               'beside the light-frames folder, in the folder that contains it.',
     'temp_dir': 'Where temporary files go while stacking (about 170 MB per light frame). '
@@ -435,7 +436,12 @@ class RunManager:
             except Exception as e:
                 return {'ok': False, 'error': f'invalid form: {e}'}
             self.status = 'running'
-            self.live = bool(form.get('live'))
+            self.live = bool(form.get('live')) and not form.get('from_stack')
+            if self.live:
+                # Live is the app's default; a finished session (or a folder of sessions) is
+                # stacked as usual, and the window's button then cancels as for any run.
+                from src.live_stack import live_watch_folder
+                self.live = live_watch_folder(str(form.get('directory') or ''))[0] is not None
             self._cancel_event = threading.Event()  # fresh flag per run
         if self.isolated:
             return self._start_process(argv)
@@ -516,14 +522,14 @@ class RunManager:
             apply_post_parse_setup(args)
 
             wv.run_started()
-            if getattr(args, 'live', False):
-                from src.live_stack import run_live_desktop
-                run_live_desktop(args, lambda: self._renew_cancel(args))
-            elif getattr(args, 'from_stack', None):
+            if getattr(args, 'from_stack', None):
                 from src.cli import save_effective_config
                 from src.pipeline import postprocess_from_stack
                 postprocess_from_stack(args.from_stack, args.output, args)
                 save_effective_config(args, args.output)
+            elif getattr(args, 'live', False):
+                from src.live_stack import run_live_desktop
+                run_live_desktop(args, lambda: self._renew_cancel(args))
             else:
                 process_directory(args.directory, args.output, args)
         except RunCancelled:

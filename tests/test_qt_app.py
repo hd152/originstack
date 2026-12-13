@@ -31,18 +31,27 @@ def _jpeg(color=(200, 60, 20), size=(64, 48)) -> bytes:
 
 
 class TestFormModel:
+    def test_live_is_the_desktop_default(self, qapp):
+        from src.desktop_control import build_argv_from_form
+        from src.qt_app.form_model import FormModel
+        m = FormModel()
+        assert m.get('live') is True and not m.is_changed('live')
+        assert '--live' in build_argv_from_form(m.read_form())
+        m.set('live', False)
+        assert m.is_changed('live') and '--live' not in build_argv_from_form(m.read_form())
+
     def test_untouched_form_submits_nothing(self, qapp):
         from src.qt_app.form_model import FormModel
-        assert FormModel().read_form() == {}
+        assert FormModel().read_form() == {'live': True}     # the app's own default, always sent
 
     def test_changed_values_only_and_reset(self, qapp):
         from src.qt_app.form_model import FormModel
         m = FormModel()
         m.set('stack_method', 'median')
         m.set('use_gpu', True)
-        assert m.read_form() == {'stack_method': 'median', 'use_gpu': True}
+        assert m.read_form() == {'stack_method': 'median', 'use_gpu': True, 'live': True}
         m.reset('stack_method')
-        assert m.read_form() == {'use_gpu': True}
+        assert m.read_form() == {'use_gpu': True, 'live': True}
 
     def test_setting_the_default_back_is_not_a_change(self, qapp):
         from src.qt_app.form_model import FormModel
@@ -50,7 +59,7 @@ class TestFormModel:
         default = m.initial['stack_method']
         m.set('stack_method', 'median')
         m.set('stack_method', default)
-        assert m.read_form() == {}
+        assert m.read_form() == {'live': True}
 
     def test_matches_the_cli_builder(self, qapp):
         """What the form submits must be accepted by build_argv_from_form."""
@@ -71,7 +80,7 @@ class TestFormModel:
         m.pick_target('comet')
         assert m.get('comet_mode') is True and m.selected_target() == 'comet'
         m.pick_target('auto')
-        assert m.read_form() == {}
+        assert m.read_form() == {'live': True}
 
     def test_run_mode(self, qapp):
         from src.qt_app.form_model import FormModel
@@ -1961,7 +1970,7 @@ def test_setup_form_builds_in_every_language(code, qapp):
         form.show()
         assert form.fields
         # Translated text never reaches what Start submits.
-        assert form.model.read_form() == {}
+        assert form.model.read_form() == {'live': True}
         form.close()
     finally:
         i18n.set_language('en')

@@ -17,7 +17,7 @@ from src.i18n import N_, _
 # the ones almost every run touches (where the lights are, what to call the
 # output, and the handful of settings that most change the result) while
 # the other ~110 flags are fine-tuning most runs never need.
-_COMMON_DESTS = ['directory', 'output', 'temp_dir', 'auto', 'stack_method',
+_COMMON_DESTS = ['directory', 'output', 'temp_dir', 'live', 'auto', 'stack_method',
                  'denoiser', 'deconvolve_mode', 'drizzle_scale', 'trail_reject',
                  'use_gpu', 'parallel', 'detail_check', 'field_check', 'animate']
 
@@ -28,6 +28,7 @@ _FIELD_LABELS = {
     'directory': N_('Light frames'),
     'output': N_('Output'),
     'temp_dir': N_('Temp folder'),
+    'live': N_('Live stacking'),
     'parallel': N_('Workers'),
     'use_gpu': N_('Use GPU'),
     'trail_reject': N_('Trail rejection'),
@@ -71,6 +72,11 @@ def _is_expert_field(field: Dict[str, Any]) -> bool:
 
 # Required paths: being set is not a change worth marking.
 _NO_CHANGE_MARK = {'directory', 'output', 'temp_dir'}
+
+# Where the desktop app's default differs from the command line's: the form starts with these
+# values and always submits them (the command line keeps its own default; a value equal to the
+# form's start would otherwise not be sent at all).
+_DESKTOP_DEFAULTS = {'live': True}
 
 
 def _field_label(field: Dict[str, Any]) -> str:

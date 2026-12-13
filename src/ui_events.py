@@ -248,6 +248,14 @@ class UIEvents:
             self._bump()
 
     @_forwarded
+    def clear_frames(self) -> None:
+        """Empty the per-frame table (a live stack's rows, before the full run scores the
+        same frames again)."""
+        with self._lock:
+            self._state['frames'] = []
+            self._bump()
+
+    @_forwarded
     def frame_metrics(self, name: str, metrics: Optional[dict],
                       accepted: bool = True) -> None:
         if not self.active:
