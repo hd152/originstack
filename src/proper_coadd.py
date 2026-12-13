@@ -125,26 +125,51 @@ def _moffat_grid(dy: np.ndarray, dx: np.ndarray, p) -> np.ndarray:
     return (1.0 + q) ** (-beta)
 
 
+def _ring_sky(img: np.ndarray, ys: np.ndarray, xs: np.ndarray) -> np.ndarray:
+    """Median of each star's stamp border (the ring ``_STAMP_R - 3`` .. ``_STAMP_R`` px out,
+    clipped at the image edge): the local sky under the star."""
+    H, W = img.shape
+    r, r_in = _STAMP_R, _STAMP_R - 3
+    out = np.empty(len(ys))
+    for k, (y, x) in enumerate(zip(ys, xs)):
+        iy, ix = int(round(y)), int(round(x))
+        y0, y1, x0, x1 = max(iy - r, 0), min(iy + r + 1, H), max(ix - r, 0), min(ix + r + 1, W)
+        st = img[y0:y1, x0:x1]
+        yy, xx = np.ogrid[y0 - iy:y1 - iy, x0 - ix:x1 - ix]
+        ring = st[np.maximum(np.abs(yy), np.abs(xx)) >= r_in]
+        ring = ring[np.isfinite(ring)]
+        out[k] = float(np.median(ring)) if ring.size else np.nan
+    return out
+
+
 def select_psf_stars(ref_lum: np.ndarray, fwhm: float) -> np.ndarray:
-    """(y, x) centroids of bright, isolated, unsaturated stars in the reference stack."""
+    """(y, x) centroids of bright, isolated, unsaturated stars in the reference stack.
+
+    Brightness is the star's peak *above its local sky*: the detector's ``peak`` is the raw
+    maximum, sky included, and ranking on it picked the stars on the brightest sky -- on a
+    41000-ADU sky, 30 stars a few hundred ADU high, below one frame's noise, whose noisy
+    per-frame fluxes moved the output's flux scale by up to 7% with the star list. The
+    saturation cut stays on the raw peak: clipping happens at a raw level."""
     from src.star_detect import detect_stars_matched_filter
     st = detect_stars_matched_filter(ref_lum, fwhm=max(fwhm, 2.0))
     if st is None or len(st) == 0:
         return np.zeros((0, 2))
     H, W = ref_lum.shape
     ys, xs = np.asarray(st['ycentroid'], float), np.asarray(st['xcentroid'], float)
-    peak = np.asarray(st['peak'], float)
+    raw_peak = np.asarray(st['peak'], float)
+    amp = raw_peak - _ring_sky(ref_lum, ys, xs)
+    amp = np.where(np.isfinite(amp), amp, 0.0)
     m = _STAMP_R + 2
     inside = (ys > m) & (ys < H - m - 1) & (xs > m) & (xs < W - m - 1)
     # unsaturated: well below the frame's own top end
     sat = np.nanpercentile(ref_lum, 99.99)
-    ok = inside & (peak < 0.5 * sat)
+    ok = inside & (raw_peak < 0.5 * sat) & (amp > 0)
     idx = np.flatnonzero(ok)
-    idx = idx[np.argsort(-peak[idx])]
+    idx = idx[np.argsort(-amp[idx], kind='stable')]
     keep = []
     for i in idx:                                       # isolated: nothing bright within 2 stamp radii
         d2 = (ys - ys[i]) ** 2 + (xs - xs[i]) ** 2
-        near = (d2 < (2 * _STAMP_R) ** 2) & (d2 > 0) & (peak > 0.2 * peak[i])
+        near = (d2 < (2 * _STAMP_R) ** 2) & (d2 > 0) & (amp > 0.2 * amp[i])
         if not near.any():
             keep.append(i)
         if len(keep) >= _MAX_STARS:

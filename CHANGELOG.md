@@ -33,6 +33,14 @@ match the `VERSION` file and `v*` git tags.
   frame with the same result (combine 12 -> 9.5 s on a 128-frame session). Needs `astro_native`
   0.68.0, which also stops the background-grid kernel from blocking the other alignment threads.
 
+### Fixed
+- The proper coadd (the default combine) picks its PSF stars by how far they stand above the
+  sky around them. It ranked them by their raw peak, sky included, so on a bright sky it used
+  faint stars on the brightest part of the frame, below a single frame's noise, and the stack's
+  brightness scale shifted by up to 7% with which stars were picked. Star sizes and
+  signal-to-noise are unchanged on eight sample sessions (within 2% per channel, +0.4% on
+  average); the brightness scale moves by at most 1%.
+
 ## [2.30.0] - 2026-12-10
 
 A colour temperature slider in the stretch editor, `--elastic-registration` keeping the frames its
