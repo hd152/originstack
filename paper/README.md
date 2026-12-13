@@ -28,7 +28,7 @@ To redraw the figure after editing the SVG:
 Placeholders show in red in the PDF (`\fillin{...}`). Once they are all filled in, delete the `\fillin` definition's colour, or remove each use.
 
 1. Author list and order. The whitepaper names Tom Davenport only.
-2. Optionally an ORCID. The title page has no affiliation or postal address, by choice; the Guide for Authors asks for one, so the editor may ask.
+2. Optionally an ORCID. The affiliation is "Independent researcher" with no postal address, by choice; the Guide for Authors asks for an address, so the editor may ask.
 3. Declaration of competing interest: generate it with Elsevier's declarations tool and upload the Word file it produces.
 4. Funding statement, or the journal's no-funding sentence.
 5. Generative AI declaration: name the tool and what it was used for.
