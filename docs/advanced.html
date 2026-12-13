@@ -170,7 +170,7 @@
       <div><dt>Error bars on the finished image<code>--uncertainty-propagate</code></dt>
         <dd><p>The stack's error map describes the linear stack, but the finishing steps reshape the noise. This carries the uncertainty through them by drawing noise realisations and running each through the real processing chain, then reporting per-pixel confidence. <code>--error-aware-stretch</code> uses it to keep sub-threshold noise out of the stretch.</p></dd></div>
       <div><dt>Optics distortion fit<code>--no-distortion-model</code></dt>
-        <dd><p>Fits a radial distortion to the whole session and applies it only if it beats the noise. On by default, but it does not run while elastic registration (also on by default) fits a field per frame. On the Origin's optics it found nothing significant (see below).</p></dd></div>
+        <dd><p>Fits a radial distortion to the whole session and applies it only if it beats the noise. On by default, but it does not run where elastic registration fits a field per frame (elastic registration is used only where the stars line up measurably better with it). On the Origin's optics it found nothing significant (see below).</p></dd></div>
       <div><dt>Health check<code>--health-check</code></dt>
         <dd><p>Reports on a session's frames and calibration without stacking.</p></dd></div>
     </dl>

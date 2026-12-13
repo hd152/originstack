@@ -2415,11 +2415,14 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Skip the post-registration residual check entirely (no '
                         'diagnostic, no rejection) -- faster but no safety net')
     g_stack.add_argument('--elastic-registration', dest='elastic_registration',
-                         action='store_true', default=True, help=argparse.SUPPRESS)
+                         action='store_true', default=None, help=argparse.SUPPRESS)
     g_stack.add_argument('--no-elastic-registration', dest='elastic_registration',
                    action='store_false', default=True,
-                   help='Turn off elastic registration, on by default. '
-                        'Fit a smooth per-frame local (non-rigid) displacement field '
+                   help='Turn off elastic registration. By default it is used where the '
+                        'residual check shows it helps: the stars of the sampled frames sit '
+                        'at least 15 percent (and 0.1 px) closer after a local field, scored on '
+                        'stars the field was not fit to (--elastic-registration: on every '
+                        'session). Fit a smooth per-frame local (non-rigid) displacement field '
                         'from matched-star residuals after global affine registration, '
                         'correcting spatially-varying distortion (differential '
                         'atmospheric refraction, field rotation across the frame, tube '
@@ -2864,10 +2867,13 @@ def build_parser() -> argparse.ArgumentParser:
                         'Robust even at low frame counts where sigma-clip cannot reject '
                         'a trail seen in only one or two subs.')
     g_stack.add_argument('--local-normalize', dest='local_normalize', action='store_true',
-                         default=True, help=argparse.SUPPRESS)
+                         default=None, help=argparse.SUPPRESS)
     g_stack.add_argument('--no-local-normalize', dest='local_normalize', action='store_false',
                    default=True,
-                   help='Turn off local normalization, on by default. '
+                   help='Turn off local normalization. By default it is used where the '
+                        'background gradients of the frames differ by at least a quarter of '
+                        'the sky noise of a frame; otherwise only their sky levels are matched '
+                        '(--local-normalize: on every session). '
                         'Additively match every frame background to the per-frame median '
                         'before the rejection combine (removes per-frame gradients from '
                         'moonlight / light-pollution drift / thin cloud, and sharpens '

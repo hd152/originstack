@@ -225,8 +225,8 @@ SUMMARY
 - **Frames a rotating field breaks are rescued, not dropped**: on an alt-az mount the pyramid shift (translation only) returns garbage for a rotated frame; flagged frames are now registered by a blind rigid star match (a real session had 34 of 148 frames stacked at the wrong position before this)
 - **The residual gate cannot reject a whole session**: if the absolute threshold would fail most frames, frames are judged against the session's own residual spread instead
 - **Per-frame transparency** — the median flux of a fixed star ensemble relative to the session median, measured after registration; `--transparency-min 0.8` drops frames thinned by cloud/haze that the FWHM/SNR gates miss
-- **Session-wide distortion model** (on by default, `--no-distortion-model`; not run while elastic registration fits a field per frame) — one radial distortion (two coefficients) fitted from every frame's star matches and applied as per-frame corrections in the same single resample pass; only applied if it clearly helps on frames the fit did not see
-- **Elastic (non-rigid) local registration** (on by default, `--no-elastic-registration`) — fits a smooth per-frame local displacement field from matched-star residuals, correcting spatially-varying distortion (differential atmospheric refraction, field rotation, tube flexure) a single global affine can't. Composed into the same single resample pass as the affine warp (no extra blur pass), and works under `--drizzle-scale` too. The registration residual gate judges a frame after its displacement field (on stars the field was not fit to), so frames the field aligns are kept
+- **Session-wide distortion model** (on by default, `--no-distortion-model`; not run where elastic registration fits a field per frame) — one radial distortion (two coefficients) fitted from every frame's star matches and applied as per-frame corrections in the same single resample pass; only applied if it clearly helps on frames the fit did not see
+- **Elastic (non-rigid) local registration** (used where it helps, `--no-elastic-registration` / `--elastic-registration`: on when the residual check's sample shows the stars at least 15% closer after a local field, scored on held-out stars) — fits a smooth per-frame local displacement field from matched-star residuals, correcting spatially-varying distortion (differential atmospheric refraction, field rotation, tube flexure) a single global affine can't. Composed into the same single resample pass as the affine warp (no extra blur pass), and works under `--drizzle-scale` too. The registration residual gate judges a frame after its displacement field (on stars the field was not fit to), so frames the field aligns are kept
 
 ### Stacking Methods
 | Method | Best For |
@@ -751,9 +751,9 @@ Most post-processing is **on by default**. Here are the disable flags:
 | Cosmic ray rejection | auto | `--cosmic-ray-rejection` / `--no-cosmic-ray-rejection` (auto-skipped on deep rejection stacks) |
 | Quality filtering | ✅ on | `--no-quality-filter` |
 | Affine registration | ✅ on | `--no-affine` |
-| Elastic local registration (keeps the common crop: no full-field extension where a field is fitted) | ✅ on | `--no-elastic-registration` |
-| Session distortion model (runs only with elastic registration off) | ✅ on | `--no-distortion-model` |
-| Local normalization (per-frame background match before the rejection combine) | ✅ on | `--no-local-normalize` |
+| Elastic local registration (keeps the common crop: no full-field extension where a field is fitted) | ✅ where it helps | `--no-elastic-registration`, `--elastic-registration` (always) |
+| Session distortion model (runs where elastic registration does not) | ✅ on | `--no-distortion-model` |
+| Local normalization (per-frame background match before the rejection combine) | ✅ where frame gradients differ | `--no-local-normalize`, `--local-normalize` (always) |
 | Primary denoiser choice | auto (wavelet) | `--denoiser {wavelet,acdnr,bilateral,aniso,none}` |
 | Deconvolution | ❌ off | `--deconvolve {rl,rl-sv,tv,sparse}` |
 
@@ -778,9 +778,9 @@ python originstack.py -d <dir> -o <output.fits> [options]
 | `--white-balance METHOD` | White balance (grayworld, whitepatch, none) |
 | `--bg-method METHOD` | Background extraction (dbe, mesh, wavelet; physical is experimental) |
 | `--drizzle-scale N` | Super-resolution scale (1.0 = off, 2.0 = 2×) |
-| `--no-elastic-registration` | Turn off the local (non-rigid) displacement correction on top of the global affine (on by default) |
-| `--no-distortion-model` | Turn off the session-wide radial distortion model (on by default; not run while elastic registration is on) |
-| `--no-local-normalize` | Turn off the per-frame background match before the rejection combine (on by default) |
+| `--no-elastic-registration` | Never use the local (non-rigid) displacement correction on top of the global affine (by default used where it helps) |
+| `--no-distortion-model` | Turn off the session-wide radial distortion model (on by default; not run where elastic registration fits a field) |
+| `--no-local-normalize` | Never use the per-frame background match before the rejection combine (by default used where the frames' gradients differ) |
 | `--transparency-min 0-1` | Drop frames whose relative transparency is below this (0 = report only) |
 | `--banding-removal` | Remove row/column banding from each calibrated frame (off by default) |
 | `--cfa-drizzle` | Bayer-aware drizzle of the measured samples (opt-in; for undersampled data) |

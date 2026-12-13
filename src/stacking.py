@@ -2004,7 +2004,9 @@ def run_stacking_phase(
         # --local-normalize: each frame's coarse background grid, measured by the worker
         # that warps it (the frame is in hand; reading the stack back cost a full pass)
         _ln_grids = None
-        if getattr(args, 'local_normalize', False) and n_final >= 2:
+        _ln_setting = getattr(args, 'local_normalize', None)
+        # None (neither flag): the grids are measured and local_normalize.worth_it decides
+        if (_ln_setting or _ln_setting is None) and n_final >= 2:
             from src import local_normalize as _lnorm
             _ln_grids = np.empty((n_final, _lnorm.GRID, _lnorm.GRID, C), np.float32)
         # Without it, each frame's sky level per channel, so the rejection combine sees the
@@ -2133,6 +2135,15 @@ def run_stacking_phase(
                 if not np.isfinite(_ln_grids).all():
                     raise RuntimeError("a frame's background grid could not be measured")
                 _devs, _ln_max = _lnorm.corrections(_ln_grids)
+                if _ln_setting is None:
+                    _noise = [float(f.metrics.get('noise', 0) or 0) for f in final if f.metrics]
+                    _ln_use, _ln_why = _lnorm.worth_it(_devs, _noise)
+                    if _ln_use:
+                        safe_print(f"    Local normalization: on ({_ln_why})")
+                    else:
+                        # the constant part only: each frame to the session's sky, as without it
+                        safe_print(f"    Local normalization: off ({_ln_why}); sky levels matched")
+                        _devs = _lnorm.constant_part(_devs)
                 _ln_bg = _lnorm.SmoothBackground(_devs, crop_h, crop_w)
                 if getattr(mem_aligned, 'decodes', False):
                     mem_aligned.background = _ln_bg

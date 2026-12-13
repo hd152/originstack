@@ -7,13 +7,21 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Changed
-- Elastic registration, the session distortion model and local normalization are on by
-  default. `--no-elastic-registration`, `--no-distortion-model` and `--no-local-normalize`
-  turn them off; the old `--elastic-registration`, `--distortion-model` and
-  `--local-normalize` are still accepted. Elastic registration fits its own field per frame,
-  so the distortion model only runs with it off. Where elastic registration fits a field,
-  the stack keeps the common crop (no full-field extension), the aligned frames are held at
-  32 bits, and every frame gets the residual check.
+- Elastic registration, the session distortion model and local normalization are used by
+  default where they help, and the log says which ran and why:
+  - Elastic registration runs when the residual check's sample of frames shows the stars at
+    least 15% (and 0.1 px) closer after a local field, scored on stars the field was not fit
+    to. It costs a star match on every frame and the 32-bit aligned stack, and it found
+    nothing on five real sessions (Origin, DWARF mini and another colour camera): Black Eye
+    0.43 -> 0.44 px, so that run took 1m48s instead of 4m09s with it always on.
+  - The distortion model runs whenever elastic registration does not, and is applied only
+    if it beats the noise on held-out frames, as before.
+  - Local normalization runs when the frames' background gradients differ by at least a
+    quarter of a frame's sky noise; otherwise only their sky levels are matched, as before.
+    On a DWARF mini twilight session (9.3 sky sigma) it lowered red noise 8%; on steady
+    nights (0.11-0.13 sky sigma) it stays off.
+  `--no-elastic-registration`, `--no-distortion-model` and `--no-local-normalize` turn them
+  off; `--elastic-registration` and `--local-normalize` use them on every session.
 
 ### Fixed
 - Frames without darks no longer register onto their own hot pixels. A source at the same
