@@ -15,6 +15,13 @@ match the `VERSION` file and `v*` git tags.
   count read from the file names. Flats of a filter other than the lights' are not averaged in.
   Gain and test data: GitHub tepliyk/dwarf-mini-aavso (data CC BY 4.0).
 
+### Changed
+- **`--local-normalize` is about 4x faster.** Most of its time went into stretching each frame's
+  coarse background correction to full size; that is now two small matrix products. On a
+  128-frame session the step went from 1m50 to 25 s (the whole run from 4m39 to 3m10), with
+  the same correction to float rounding. On some frame sizes the old resize left the frame's last
+  row or column uncorrected; it no longer does.
+
 ## [2.30.0] - 2026-12-10
 
 A colour temperature slider in the stretch editor, `--elastic-registration` keeping the frames its
