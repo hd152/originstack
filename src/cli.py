@@ -658,6 +658,24 @@ def _flat_smooth_sigma(n_flat: int) -> float:
     return max(1, 15 // max(1, int(np.sqrt(n_flat))))
 
 
+def _fill_hot_pixels_in_dark(dark: np.ndarray, hot_map: np.ndarray, frames: dict) -> np.ndarray:
+    """The master dark with its hot pixels filled from their neighbours, before it is
+    blurred (``_build_masters``). The lights' hot pixels are replaced through the same map,
+    so the dark's value there is never subtracted; blurred in place, though, each one spread
+    into its neighbours. On a Canon EOS 40D (about 1,000 hot pixels near 14,700 ADU, a
+    sigma-5 blur for 18 darks) that subtracted a disc of up to ~90 ADU around every hot
+    pixel of every light, and the discs walked into dark curved streaks across the stack."""
+    from src.debayer import apply_hot_pixel_map_bayer, apply_hot_pixel_map_mono
+    from src.io_fits import mono_reason
+    if dark.ndim != 2 or hot_map.shape != dark.shape:
+        return dark
+    lights = frames.get('light') or []
+    mono = bool(lights) and bool(mono_reason(lights[0].header))
+    filled = (apply_hot_pixel_map_mono(dark, hot_map) if mono
+              else apply_hot_pixel_map_bayer(dark, hot_map))
+    return np.asarray(filled, dtype=np.float32)
+
+
 def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
                    args: "argparse.Namespace | None" = None) -> dict:
     """Build, filter, and smooth master bias/dark/flat from the frame lists in *frames*.
@@ -849,6 +867,7 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
         if n_hot > 0:
             masters['hot_pixel_map'] = hot_map
             safe_print(f"  ✓ Hot pixel map: {n_hot} pixels from dark frame")
+            masters['dark'] = _fill_hot_pixels_in_dark(masters['dark'], hot_map, frames)
 
     if masters.get('bias') is not None:
         n_bias = _effective_count(frames['bias'])
