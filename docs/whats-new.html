@@ -40,6 +40,22 @@
 </header>
 
 <main>
+<section id="v2-31">
+  <div class="wrap">
+    <h2>2.31 <small class="when">12 December 2026</small></h2>
+    <div class="releases">
+      <article id="v2-31-0"><h3>2.31.0 <span>12 Dec</span></h3>
+        <ul>
+          <li><strong>DWARF mini sessions.</strong> OriginStack now recognises the DWARF mini's telephoto camera and uses a measured gain for it. Point it at a session folder as the scope saved it: the scope's own stacked file is left out, and its calibration library (darks, flats and bias) is found beside the session and matched by exposure, gain, temperature and filter.</li>
+          <li><strong>Cleaner stacks from twilight and moonrise nights.</strong> When the sky grows darker or brighter during a session, each frame's sky is now matched before the frames are combined. On a twilight session the ordinary stack (<code>--no-proper-coadd</code> and the other stack methods) has a third to half the noise it had, with stars 5% narrower; the default picture gains 1-2%. Nights with a steady sky come out as before.</li>
+          <li><strong>A steadier brightness scale.</strong> The default stacking method measures each frame's star shapes and brightness on 30 stars. Under a bright sky it used to pick faint stars that stood on the brightest part of the frame, and the stack's overall brightness could shift by up to 7% with which stars it picked. It now picks the stars that stand furthest above the sky around them. Star sizes and noise are unchanged.</li>
+          <li><strong>Faster stacking.</strong> The frames waiting to be combined are now read 4-9 times faster, which saves a few seconds on every run.</li>
+          <li><strong><code>--local-normalize</code> is almost free.</strong> It used to add about two minutes to a run and double the disk space the frames take; now it adds a few seconds and no disk. It also no longer leaves faint blotches in the stack. It still only helps when the sky changed visibly during the session.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
 <section id="v2-30">
   <div class="wrap">
     <h2>2.30 <small class="when">10 December 2026</small></h2>

@@ -6,6 +6,11 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.31.0] - 2026-12-12
+
+DWARF mini support, cleaner stacks from nights whose sky changed (twilight, moonrise), a steadier
+brightness scale from the proper coadd, faster stacking reads, and a much cheaper `--local-normalize`.
+
 ### Added
 - DWARF mini (telephoto camera) support: the camera is recognised from its headers (its `GAIN`
   is the scope's setting, not e-/ADU), with a measured gain profile at GAIN 0 (9.6 e-/ADU) and
