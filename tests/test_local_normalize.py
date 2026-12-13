@@ -193,7 +193,7 @@ def test_pipeline_float16_and_float32_paths_agree():
     mem = _session()
     half = _run(['--local-normalize'], mem)
     full = _run(['--local-normalize', '--aligned-stack', 'full'], mem)
-    plain = _run([], mem)
+    plain = _run(['--no-local-normalize'], mem)
     assert half.shape == full.shape
     d = np.abs(half - full)
     assert np.median(d) < 0.01
@@ -215,5 +215,5 @@ def test_pipeline_local_normalize_matches_the_measure_then_apply_reference(monke
     inner = np.ascontiguousarray(ref[:, b:-b, b:-b])
     local_normalize_stack(inner)
     ref[:, b:-b, b:-b] = inner
-    via_reference = _run(['--aligned-stack', 'full'], ref)
+    via_reference = _run(['--no-local-normalize', '--aligned-stack', 'full'], ref)
     np.testing.assert_allclose(via_pipeline, via_reference, rtol=0, atol=1e-3)

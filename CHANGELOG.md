@@ -6,6 +6,15 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Changed
+- Elastic registration, the session distortion model and local normalization are on by
+  default. `--no-elastic-registration`, `--no-distortion-model` and `--no-local-normalize`
+  turn them off; the old `--elastic-registration`, `--distortion-model` and
+  `--local-normalize` are still accepted. Elastic registration fits its own field per frame,
+  so the distortion model only runs with it off. Where elastic registration fits a field,
+  the stack keeps the common crop (no full-field extension), the aligned frames are held at
+  32 bits, and every frame gets the residual check.
+
 ### Fixed
 - Hot pixels in the master dark no longer leave dark streaks in the stack. The master dark is
   smoothed before calibration, and it was smoothed with its hot pixels still in: each one spread
