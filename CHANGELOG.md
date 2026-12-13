@@ -7,6 +7,12 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Fixed
+- Hot pixels in the master dark no longer leave dark streaks in the stack. The master dark is
+  smoothed before calibration, and it was smoothed with its hot pixels still in: each one spread
+  into a faint disc that was subtracted from every light and, as the frames drifted, walked into
+  curved dark trails (Canon EOS 40D, Pleiades: ~1,000 hot pixels near 14,700 ADU, 18 darks).
+  The hot pixels are now filled from their neighbours first; they are still repaired in the
+  lights from the hot-pixel map as before.
 - DSLR and mirrorless RAW frames stack. They were read black-subtracted, clipped at zero and
   scaled to 0-1, so a Canon's master bias read 0.0 +- 0.0 and every light failed the flat-image
   check; they are now read in the camera's own units with its offset, as a FITS camera delivers
