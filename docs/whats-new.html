@@ -40,6 +40,24 @@
 </header>
 
 <main>
+<section id="v2-32">
+  <div class="wrap">
+    <h2>2.32 <small class="when">13 December 2026</small></h2>
+    <div class="releases">
+      <article id="v2-32-0"><h3>2.32.0 <span>13 Dec</span></h3>
+        <ul>
+          <li><strong>Live stacking at the telescope.</strong> Press Start while the scope is still taking pictures and the desktop app watches the folder, adding each new frame to the stack as it arrives and showing the stack as it grows. <em>Stop and finish</em> then stacks every frame with the full pipeline, so the result is the same as a normal run. It is on by default in the desktop app (<em>Live stacking</em> in Setup); a folder with no new frame for 10 minutes is stacked as usual straight away.</li>
+          <li><strong>Which camera do you use?</strong> On first launch the app asks which camera took your pictures and shows a tip for it in Setup (which folder to choose, what to turn on). <em>File &gt; My camera</em> changes the answer.</li>
+          <li><strong>Sharper and smoother where it helps.</strong> Elastic registration and local normalization now decide for themselves on each run: elastic registration when it brings the stars measurably closer together, local normalization when the sky's gradient changed during the session. On steady nights they stay off and the run is as fast as before; the log says which ran and why.</li>
+          <li><strong>DSLR and mirrorless RAW files stack.</strong> Canon and other camera RAW files with their darks, flats and bias now calibrate correctly (before, every light was rejected), and a folder laid out the Siril or DeepSkyStacker way (<code>lights/</code>, <code>darks/</code>, <code>flats/</code>, <code>biases/</code>) is understood.</li>
+          <li><strong>Colour calibration for more cameras.</strong> Frames that do not record where the scope pointed (Vaonis Stellina, a DSLR on a telescope) now find their place on the sky from the target name, so their stars get their real colours.</li>
+          <li><strong>Sessions without darks keep their frames.</strong> Hot pixels in frames taken without darks could make the alignment stick to the sensor instead of the stars. On a three-night DWARF 3 session, 2 of 651 frames are now left out instead of 157.</li>
+          <li><strong>Smaller fixes.</strong> A bright sensor edge or hot pixels in the master dark no longer leave dark rows or streaks; a run resumed after an interruption aligns exactly as an uninterrupted one; folder names like <code>RosetteNebula</code> are recognised.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
 <section id="v2-31">
   <div class="wrap">
     <h2>2.31 <small class="when">12 December 2026</small></h2>

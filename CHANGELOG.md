@@ -6,6 +6,8 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.32.0] - 2026-12-13
+
 ### Changed
 - Elastic registration, the session distortion model and local normalization are used by
   default where they help, and the log says which ran and why:
