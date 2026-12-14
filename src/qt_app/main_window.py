@@ -82,6 +82,35 @@ class _Bridge(QObject):
     detail_failed = Signal(int, str)
 
 
+def _age_text(seconds: float) -> str:
+    """A finished session's age in whole minutes, hours or days, for the Setup hint."""
+    if seconds < 2 * 3600:
+        return _('{n} minutes', n=max(1, round(seconds / 60)))
+    if seconds < 2 * 86400:
+        return _('{n} hours', n=round(seconds / 3600))
+    return _('{n} days', n=round(seconds / 86400))
+
+
+def _live_readiness(folder: str) -> str:
+    """What Start does with *Live stacking* on, for this folder as it is now (Start looks
+    again): watch it, or stack it as usual straight away and why."""
+    from src.live_stack import live_folder_state
+    try:
+        kind, _f, age, _n = live_folder_state(folder)
+    except OSError:
+        kind, age = 'watch', 0.0
+    if kind == 'finished':
+        return _('Live stacking is off for this folder: no new frame for {age}, so the '
+                 'session looks finished. Start stacks it as usual. Live stacking watches a '
+                 'folder the scope is still saving frames to.', age=_age_text(age))
+    if kind == 'sessions':
+        return _('Live stacking is off for this folder: it holds several sessions. Start '
+                 'stacks them as usual.')
+    return _('Live stacking: while frames are still arriving, Start shows the stack '
+             'growing; Stop and finish then stacks them all as usual. A folder with no '
+             'new frame for 10 minutes is stacked straight away.')
+
+
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -1067,9 +1096,7 @@ class MainWindow(QMainWindow):
         elif not os.path.isdir(folder):
             msg = _('Folder not found — choose an existing light-frame folder.')
         elif self.model.get('live'):
-            msg = _('Live stacking: while frames are still arriving, Start shows the stack '
-                    'growing; Stop and finish then stacks them all as usual. A folder with no '
-                    'new frame for 10 minutes is stacked straight away.')
+            msg = _live_readiness(folder)
         elif not self.model.data_summary:
             msg = _('No frames found — choose a folder containing light frames.')
         else:

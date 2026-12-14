@@ -277,6 +277,20 @@ def test_live_watch_folder_choices(tmp_path):
     assert live_watch_folder(str(tmp_path / 'missing'))[0] is None
 
 
+def test_live_folder_state_kinds_and_age(tmp_path):
+    from src.live_stack import LIVE_RECENT_S, live_folder_state
+    d = tmp_path / 's'
+    d.mkdir()
+    assert live_folder_state(str(d))[0] == 'empty'
+    (d / 'L1.fits').write_bytes(b'x')
+    (d / 'L2.fits').write_bytes(b'x')
+    now = (d / 'L2.fits').stat().st_mtime
+    assert live_folder_state(str(d), now=now + 5)[::2] == ('watch', 5.0)
+    kind, folder, age, n = live_folder_state(str(d), now=now + LIVE_RECENT_S + 100)
+    assert (kind, folder, n) == ('finished', str(d), 2) and age == LIVE_RECENT_S + 100
+    assert live_folder_state(str(tmp_path / 'gone'))[0] == 'missing'
+
+
 def test_finished_folder_is_stacked_as_usual(tmp_path, monkeypatch):
     import src.live_stack as ls
     args = _live_args(tmp_path)
