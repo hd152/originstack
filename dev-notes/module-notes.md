@@ -114,6 +114,9 @@ Full text of the entries shortened in CLAUDE.md (2026-11).
 - Sharper learned deconvolution from more of the same data: a stricter seeing cut (top 10% is 3% narrower than top 30%), cross-night pairs (x1) and a 2-4x wider U-Net all land on v3's width-noise curve when compared at equal noise (`tools/eval_nn_matched_noise.py`); run-to-run spread ~1.5% ([nn-deconv-runbook](nn-deconv-runbook.md)).
 - `--flat-from-lights` under `--auto` for sessions without flats: the target leaks into the low-rank flat unless it moves by more than its own size; removed ~95% of M31's disk on an S50 Pro ([module-notes](module-notes.md)).
 - Fused native `compute_quality_metrics`/`validate_image_data` stats via one sort: slower than numpy's partitioning ([native-kernels](native-kernels.md)).
+- Per-scale proper-coadd frame weights against haze (2026-12-14): predicted SNR^2 gain 1.000-1.019 at 32-128 px on 17 sessions (Orion's excess was transparency leakage); one-sided haze only at 128-512 px, where DBE and local normalization act ([research-2026-12](research-2026-12.md) 9).
+- PSF-aware core rule for the proper coadd's outlier cleaning (2026-12-14): no frame beyond ~1.33x sharper than its stack on five sessions; `_SIGNAL_FRAC` 3.0 vs 0.15 moved coadd FWHM <= 0.1% ([research-2026-12](research-2026-12.md) 10).
+- Satellite trails as a PSF probe (2026-12-14): ~1 trail per 150 lights, mostly faint; trail widths unphysical and wings far noisier than stars ([research-2026-12](research-2026-12.md) 11).
 
 ## CLAUDE.md module table and tried-and-reverted list before the 2026-12-04 compaction
 
