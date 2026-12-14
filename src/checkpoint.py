@@ -173,6 +173,14 @@ def save_checkpoint(output_path: str, phase: int,
                              if k != '_star_sources' and isinstance(v, (int, float, str, bool))}
         frame_data.append(fd)
     state['frames'] = frame_data
+    # The Phase 1 star catalogues (structured arrays, not JSON): registration matches on them
+    # and finds the sensor's fixed pattern from them, so a resume without them registered
+    # differently (DWARF 3 Rosette: 279 of 651 frames over the residual gate instead of 44).
+    try:
+        _save_field_list(ckpt_dir, 'star_sources',
+                         [(f.metrics or {}).get('_star_sources') for f in lights])
+    except Exception as _e:
+        safe_print(f"  WARNING: could not checkpoint the star catalogues ({_e})")
 
     if final is not None:
         final_ids = {id(f) for f in final}
@@ -403,17 +411,26 @@ def can_resume(output_path: str, lights: List[FrameInfo],
     return True, phase, state
 
 
-def restore_frame_state(lights: List[FrameInfo], state: Dict) -> List[FrameInfo]:
-    """Restore frame metrics and accepted status from checkpoint."""
-    frame_map = {fd['path']: fd for fd in state.get('frames', [])}
+def restore_frame_state(lights: List[FrameInfo], state: Dict,
+                        output_path: Optional[str] = None) -> List[FrameInfo]:
+    """Restore frame metrics and accepted status from checkpoint; with *output_path*, also
+    the Phase 1 star catalogues (``metrics['_star_sources']``) when they were saved."""
+    frames = state.get('frames', [])
+    frame_map = {fd['path']: fd for fd in frames}
+    cats = load_field_list(output_path, 'star_sources', len(frames)) if output_path else None
+    cat_map = {fd['path']: c for fd, c in zip(frames, cats)} if cats is not None else {}
 
     for f in lights:
         fd = frame_map.get(f.path)
         if fd:
             f.accepted = fd.get('accepted', True)
             if fd.get('metrics'):
-                f.metrics = fd['metrics']
+                f.metrics = dict(fd['metrics'])
             f.shift = tuple(fd.get('shift', [0.0, 0.0]))
+            if cat_map.get(f.path) is not None:
+                if f.metrics is None:
+                    f.metrics = {}
+                f.metrics['_star_sources'] = cat_map[f.path]
 
     final_indices = state.get('final_indices', [])
     return [lights[i] for i in final_indices if i < len(lights)]

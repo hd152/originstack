@@ -29,6 +29,15 @@ match the `VERSION` file and `v*` git tags.
   sources out (unless the field itself never moved). On a DWARF 3 Rosette (three sessions,
   no darks) ~125 of ~390 sources per frame were hot pixels, the match locked onto them for
   157 of 651 frames, and the residual check rejected those frames.
+  Such sources are now found per session folder and need to recur in only 30% of a
+  session's frames (was 60% of a sample over the whole run): a warm pixel in 15 s frames is
+  detected in only some of them, and the largest session dominated the sample. On that
+  Rosette the filter now finds 181 positions instead of 10, and 2 of 651 frames fail the
+  residual check instead of 44. Origin sessions with darks are unchanged.
+- A run resumed from its Phase 1 checkpoint registers as the uninterrupted run does. The
+  checkpoint did not keep the frames' star catalogues, so a resumed run matched stars
+  without them: on the DWARF 3 Rosette 279 of 651 frames failed the residual check instead
+  of 44.
 - A target folder named in one camel-case word (`RosetteNebula`) is read as `Rosette Nebula`;
   it matched no known name and could not be resolved, so the run had no target type.
 - A bright sensor edge no longer darkens the rows beside it. The master bias and dark are
