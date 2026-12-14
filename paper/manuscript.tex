@@ -248,7 +248,7 @@ On request the map is written beside the stack; saturated cores are left blank, 
 
 \section{Scientific products}\label{sec:scientific-products}
 
-All measurements run on the linear stack, and their error bars come from a noise model measured on the session itself; with it, the median reduced $\chi^2$ of constant stars in a real light curve fell from 3.97 to 1.49.
+All measurements run on the linear stack, and their error bars come from a noise model measured on the session itself; with it, the median reduced $\chi^2$ of constant stars in a real light curve fell from 3.97 to 1.49 (Fig.~\ref{fig:lightcurve}).
 
 \textbf{Astrometry.} The \texttt{info.json} solve of the first sub is mapped through that sub's registration transform and the crop, placing Gaia stars a median 3.9 px from their detections. A built-in solver then refines it against cached Gaia DR3 tiles: 49 of 52 stars within 2 px, median 0.24 px. Sessions without an on-board solve (Seestar and other capture apps) are solved on the first raw sub, 2$\times$2 binned, which took 0.4 s where solving the stack directly failed.
 
@@ -263,6 +263,12 @@ with airmass \emph{X} from the site and time \citep{kasten1989}, nominal extinct
 \textbf{Noise model.} Shot noise is measured from pairs of same-colour pixels 2 px apart, which both demosaicers keep as raw samples, giving the effective gain in the processed image's units (within $-$7/+6\% of the raw-frame value on three sessions). Debayering and warping correlate neighbouring pixels, so an aperture sum is noisier than area $\times$ pixel variance by a factor \emph{R} $\approx$ 3 in G and $\approx$ 5 in R and B. \emph{R} is measured on the difference of two aligned frames, where static structure cancels. The Poisson factor of the combine is exact for proper coaddition. The correlated-noise term, not the gain fix, accounted for most of the $\chi^2$ improvement.
 
 \textbf{Time series.} Per-frame photometry with a per-frame Gaia ensemble zero point produces light curves. Lomb--Scargle periodograms \citep{lomb1976,scargle1982} and box least squares \citep{kovacs2002}, followed by a trapezoid fit tested against a flat model by the Bayesian information criterion \citep{schwarz1978}, are available for variables and transits. An AAVSO Extended Format \citep{aavsoext} report uses AAVSO's own comparison sequence (re-zeroed per frame), the green channel as the TG band, a held-out check star and mid-exposure Julian dates.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/lightcurve.pdf}
+\caption{Differential light curves from the Sunflower galaxy (M63) session (158 $\times$ 20 s). (a) A constant star outside the comparison ensemble, with the error bars of the measured noise model; the dashed line is the weighted mean. (b) Reduced $\chi^2$ against a constant for every unsaturated star; the 14 stars brighter than G = 12 lie at 4 to 10, from seeing-dependent aperture loss and scintillation, which are not modelled; between G = 12 and 16 the medians are 1.1 to 1.6. Made with OriginStack 2.32.0; the median over all stars (1.38) is slightly lower than the 1.49 quoted in the text, which was measured with an earlier version.}\label{fig:lightcurve}
+\end{figure}
 
 \textbf{Difference imaging.} ZOGY \citep{zackay2016} subtracts a reference stack by cross-convolving each image with the other's PSF, so stars cancel across different seeing. Detections are thresholded on the score in units of its own propagated $\sigma$, including an astrometric noise term. An optional CNN triages candidates; its native kernel is a compile-time option.
 
@@ -294,7 +300,13 @@ Sculptor (NGC 253) & 531 & 172.9 s & 194.8 s & 0.894 \\
 \end{tabularx}
 \end{table}
 
-Times are to the linear stack on a 16-thread desktop; run-to-run variation on this machine reaches 40\% for both tools, so decisions were taken on step-level timings and repeated runs.
+Times are to the linear stack on a 16-thread desktop; run-to-run variation on this machine reaches 40\% for both tools, so decisions were taken on step-level timings and repeated runs. Fig.~\ref{fig:siril} shows the same field from both linear stacks of the Sunflower session.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/siril_crop.pdf}
+\caption{The same 400 $\times$ 400 px around M63 in the linear stacks from (a) Siril and (b) OriginStack, from the 158-frame Sunflower session with the same calibration frames. Neither crop is resampled; Siril's is scaled to OriginStack's flux by a least-squares fit, and both are shown with the same asinh display, with no post-processing. Median width of 328 stars measured in both: 3.60 and 3.51 px (median per-star ratio 0.982). After each channel of OriginStack's stack is blurred to Siril's star width, its noise is 0.83, 0.66 and 0.93 of Siril's in R, G and B. Made with OriginStack 2.32.0.}\label{fig:siril}
+\end{figure}
 
 \textbf{Memory.} Peak memory is set by the worker count, not the frame count: it stayed flat from 114 to 532 frames and is now 9.1 GB on the 531-frame Sculptor session, while Siril's grew from 6.6 to 11.2 GB over the same range. A 300-frame session completes on a 16 GB laptop in 5 min 48 s. The pipeline's own peak figure counts the main process only, so a separate tool measures the whole process tree.
 
@@ -336,7 +348,13 @@ Validation rests on four layers: unit and parity tests, a public regression corp
 
 Baseline values from OriginStack 2.21.0 (session 01 re-baselined at 2.24.0 after a dark-calibration fix narrowed its stack from 2.85 to 2.48 px; sessions 13 and 14 added at 2.28.0, session 15 at 2.30.0).
 
-\textbf{Measures without ground truth.} Fourier ring correlation \citep{nieuwenhuizen2013} between two independent half-stacks gives the spatial frequency at which the correlation falls to the 1/7 threshold \citep{rosenthal2003}, and from it a per-ring SNR and a Wiener filter. A split-half method-noise check scores the risk that a denoiser removes signal at each scale. FRC overstates the resolution of a network's output, because a learned prior repeats the same hallucination in both halves, so learned steps are also scored against survey truth (Section~\ref{sec:post-processing}). A real-detail check runs Phase 4 on the two half-stacks as well. At 1--2, 2--4 and 4--8 px it maps where the processed halves agree, wherever the finished picture shows detail above the linear halves' noise floor, and outlines detail they do not reproduce. Like FRC, it cannot catch a hallucination both halves share.
+\textbf{Measures without ground truth.} Fourier ring correlation (Fig.~\ref{fig:frc}) \citep{nieuwenhuizen2013} between two independent half-stacks gives the spatial frequency at which the correlation falls to the 1/7 threshold \citep{rosenthal2003}, and from it a per-ring SNR and a Wiener filter. A split-half method-noise check scores the risk that a denoiser removes signal at each scale. FRC overstates the resolution of a network's output, because a learned prior repeats the same hallucination in both halves, so learned steps are also scored against survey truth (Section~\ref{sec:post-processing}). A real-detail check runs Phase 4 on the two half-stacks as well. At 1--2, 2--4 and 4--8 px it maps where the processed halves agree, wherever the finished picture shows detail above the linear halves' noise floor, and outlines detail they do not reproduce. Like FRC, it cannot catch a hallucination both halves share.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/frc.pdf}
+\caption{Fourier ring correlation between the odd and even half-stacks of the Sunflower galaxy (M63) session (158 $\times$ 20 s, central 1536 $\times$ 1536 px of the luminance). The correlation falls to the 1/7 threshold at a period of 3.0 px. Made with OriginStack 2.32.0.}\label{fig:frc}
+\end{figure}
 
 \textbf{Comparisons with other tools.} Star widths are measured on the same stars in both stacks, each on its own grid, and noise is compared at matched star width, by blurring the sharper stack until widths agree. Two methodological lessons came from this. A per-stack FWHM over each stack's own star list moved the result by more than the effect being claimed, and an earlier public "tighter stars" claim was withdrawn for that reason. Single-frame FWHM must not be compared with stack FWHM, because fits to low-signal single frames are biased narrow; this had produced a false conclusion that registration softened the stack. When a session holds the Origin's own stack, each run is compared with it the same way: rigid star match, gain from total star flux in a wide aperture (a gain from pixel brightness is biased 10--23\% by the difference in star width), and width on shared stars. On M64 (2026-07-19) OriginStack's stars were 18\% narrower (3.04 versus 3.72 px on 112 stars) and its noise at star scale 0.89--0.95 of the Origin's.
 
@@ -399,7 +417,7 @@ The main limitation is breadth of validation: most measurements come from one Or
 \begin{itemize}
 \item \textbf{Instruments.} The learned deconvolver is verified on the Origin, the Seestar S50 and one mono survey camera only, and measured camera profiles exist only for the Origin and the DWARF mini's telephoto camera (GAIN 0 and 60; all DWARF data, two gain series and one 45-frame NGC 869 session, come from one public dataset of one unit). One ZWO ASI2600MC colour session (2.0$''$/px, no calibration frames) ran end to end: solved from its header pointing, Gaia colour calibrated and sharpened by the learned deconvolver. Mono narrowband from a ZWO ASI294MM Pro (Soul Nebula H$\alpha$, OIII and SII, 10 h each, 1.15$''$/px) ran end to end: each filter post-processed on its own, with the learned deconvolver, and combined into SHO and HOO. DSLR sets and more cameras need testing, and camera profiles for other models need one session each.
 
-\item \textbf{Photometry.} The Gaia-to-RGB mapping is coarse (about 0.05 mag absolute), there is no filter-matched transformation, and bright stars keep a reduced $\chi^2$ near 2 from seeing-dependent aperture loss and scintillation, which are not modelled.
+\item \textbf{Photometry.} The Gaia-to-RGB mapping is coarse (about 0.05 mag absolute), there is no filter-matched transformation, and stars brighter than G = 12 keep a reduced $\chi^2$ well above 1 (4 to 10 in Fig.~\ref{fig:lightcurve}) from seeing-dependent aperture loss and scintillation, which are not modelled.
 
 \item \textbf{Colour.} Dense, reddened fields such as the Crab can still leave the displayed solar colour about 0.1 off neutral.
 
@@ -453,7 +471,7 @@ The Legacy Surveys consist of three individual and complementary projects: the D
 
 This research has made use of the International Variable Star Index (VSX) database, operated at AAVSO, Cambridge, Massachusetts, USA. Comparison-star sequences were taken from the AAVSO Variable Star Plotter.
 
-This research has made use of LTE SkyBoT VO tool. This research has made use of the SIMBAD database, operated at CDS, Strasbourg, France. This work made use of Astropy,\footnote{\url{https://www.astropy.org}} a community-developed core Python package and an ecosystem of tools and resources for astronomy \citep{astropy2013,astropy2018,astropy2022}.
+This research has made use of LTE SkyBoT VO tool. This research has made use of the SIMBAD database, operated at CDS, Strasbourg, France \citep{wenger2000}. This work made use of Astropy,\footnote{\url{https://www.astropy.org}} a community-developed core Python package and an ecosystem of tools and resources for astronomy \citep{astropy2013,astropy2018,astropy2022}.
 
 \bibliographystyle{elsarticle-harv}
 \bibliography{references}
