@@ -1010,7 +1010,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
             resume_phase = 2
 
         if resume_phase >= 3:
-            final = restore_frame_state(lights, ckpt_state)
+            final = restore_frame_state(lights, ckpt_state, output_path)
             _lights_index = {f.path: i for i, f in enumerate(lights)}
             final_indices = [_lights_index[f.path] for f in final if f.path in _lights_index]
             shifts = [tuple(s) for s in ckpt_state.get('shifts', [[0.0, 0.0]] * len(final))]
@@ -1130,7 +1130,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
             # ======================================================================
             if resume_phase >= 1:
                 print_phase(1, "Processing & Quality Analysis (resumed from checkpoint)")
-                final = restore_frame_state(lights, ckpt_state)
+                final = restore_frame_state(lights, ckpt_state, output_path)
                 _lights_index = {id(f): i for i, f in enumerate(lights)}
                 final_indices = [_lights_index[id(f)] for f in final]
                 stats.accepted_frames = len(final)

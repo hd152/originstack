@@ -1646,10 +1646,14 @@ def _relative_residual_gate(residuals, max_residual_px: float, n_failed: int):
 # warm pixels a session without darks still carries. Measured on a DWARF 3 Rosette (three
 # sessions, no darks): ~125 of ~390 sources per frame sat within a pixel of the reference's,
 # the star match locked onto them and returned a shift of ~0 for 157 of 651 frames, which
-# the residual gate then rejected.
-FIXED_PATTERN_SAMPLE = 40       # frames sampled (evenly over the run) to find them
+# the residual gate then rejected. Recurrence is measured per session folder: one sample over
+# the whole run is mostly the largest session, and a warm pixel detected in a third of its
+# frames (common at 15 s) stayed in. The 60 s sessions of that run share ~140 such positions
+# 5 days apart at 0.1 px spread -- sensor positions, not stars.
+FIXED_PATTERN_SAMPLE = 40       # frames sampled (evenly over each session) to find them
+FIXED_PATTERN_MIN_FRAMES = 10   # fewer catalogues in a session: pooled with the other small ones
 FIXED_PATTERN_TOL_PX = 0.75     # same sensor position: centroids this close
-FIXED_PATTERN_RECUR = 0.6       # ... in this share of the other sampled frames
+FIXED_PATTERN_RECUR = 0.3       # ... in this share of the session's other sampled frames
 FIXED_PATTERN_MAX_SHARE = 0.5   # more of a frame's sources than this recur: the field did
                                 # not move (a guided, undithered session) -- leave it alone
 
@@ -1659,23 +1663,16 @@ def _catalog_xy(cat) -> np.ndarray:
                             np.asarray(cat['ycentroid'], np.float64)])
 
 
-def fixed_pattern_sources(final: List[FrameInfo]) -> Optional[np.ndarray]:
-    """(N, 2) x/y sensor positions where a source recurs in most frames, or None.
+def _session_key(path: str) -> str:
+    return os.path.dirname(str(path).split('::')[0])
 
-    From the Phase 1 catalogues (``metrics['_star_sources']``) of up to
-    ``FIXED_PATTERN_SAMPLE`` frames: a source is fixed when another source lies within
-    ``FIXED_PATTERN_TOL_PX`` of it in at least ``FIXED_PATTERN_RECUR`` of the other frames.
-    Stars move between frames (drift, dither, sessions); the sensor's own sources do not.
-    None when fewer than 10 frames have a catalogue, when fewer than 3 positions recur, or
-    when recurring sources are most of a typical frame's catalogue: then the stars did not
-    move either, and there is nothing to tell apart."""
+
+def _recurring_in(xys: List[np.ndarray]) -> Optional[np.ndarray]:
+    """Positions recurring in ``FIXED_PATTERN_RECUR`` of the other sampled frames of one
+    session (every sample's copy), or None when the session's field did not move."""
     from scipy.spatial import cKDTree
-    cats = [f.metrics.get('_star_sources') for f in final if f.metrics]
-    cats = [c for c in cats if c is not None and len(c) > 0]
-    if len(cats) < 10:
-        return None
-    idx = np.unique(np.linspace(0, len(cats) - 1, min(len(cats), FIXED_PATTERN_SAMPLE)).astype(int))
-    xys = [_catalog_xy(cats[i]) for i in idx]
+    idx = np.unique(np.linspace(0, len(xys) - 1, min(len(xys), FIXED_PATTERN_SAMPLE)).astype(int))
+    xys = [xys[i] for i in idx]
     trees = [cKDTree(xy) for xy in xys]
     n = len(xys)
     need = FIXED_PATTERN_RECUR * (n - 1)
@@ -1691,9 +1688,36 @@ def fixed_pattern_sources(final: List[FrameInfo]) -> Optional[np.ndarray]:
         fixed.append(xy[is_fixed])
     if float(np.median(shares)) > FIXED_PATTERN_MAX_SHARE:
         return None
-    pts = np.concatenate(fixed) if fixed else np.empty((0, 2))
-    if len(pts) == 0:
+    return np.concatenate(fixed)
+
+
+def fixed_pattern_sources(final: List[FrameInfo]) -> Optional[np.ndarray]:
+    """(N, 2) x/y sensor positions where a source recurs from frame to frame, or None.
+
+    From the Phase 1 catalogues (``metrics['_star_sources']``), per session folder (folders
+    with fewer than ``FIXED_PATTERN_MIN_FRAMES`` catalogues pooled), up to
+    ``FIXED_PATTERN_SAMPLE`` frames each: a source is fixed when another source lies within
+    ``FIXED_PATTERN_TOL_PX`` of it in at least ``FIXED_PATTERN_RECUR`` of the session's other
+    sampled frames. Stars move between frames (drift, dither); the sensor's own sources do
+    not. A session whose recurring sources are most of a typical frame's catalogue is left
+    out: its stars did not move either, and there is nothing to tell apart. None when fewer
+    than 10 frames have a catalogue or fewer than 3 positions recur."""
+    from scipy.spatial import cKDTree
+    groups: Dict[str, List[np.ndarray]] = {}
+    for f in final:
+        cat = f.metrics.get('_star_sources') if f.metrics else None
+        if cat is not None and len(cat) > 0:
+            groups.setdefault(_session_key(f.path), []).append(_catalog_xy(cat))
+    if sum(len(g) for g in groups.values()) < 10:
         return None
+    sessions = [g for g in groups.values() if len(g) >= FIXED_PATTERN_MIN_FRAMES]
+    small = [xy for g in groups.values() if len(g) < FIXED_PATTERN_MIN_FRAMES for xy in g]
+    if len(small) >= FIXED_PATTERN_MIN_FRAMES or not sessions:
+        sessions.append(small)
+    found = [r for r in (_recurring_in(g) for g in sessions) if r is not None and len(r)]
+    if not found:
+        return None
+    pts = np.concatenate(found)
     # one position per source: greedy merge of the repeats from every sampled frame
     tree = cKDTree(pts)
     taken = np.zeros(len(pts), dtype=bool)
@@ -1757,7 +1781,7 @@ def run_registration_phase(
             if _fixed is not None:
                 _n = drop_fixed_pattern_sources(final, _fixed)
                 safe_print(f"  Fixed-pattern sources: {len(_fixed)} positions recur at the "
-                           f"same sensor pixel in most frames (hot pixels a dark did not take "
+                           f"same sensor pixel from frame to frame (hot pixels a dark did not take "
                            f"out); {_n} detections left out of star matching")
         except Exception as e:      # a catalogue of an unexpected form: match as before
             _log.debug("fixed-pattern source check failed: %s", e)
