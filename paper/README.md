@@ -24,16 +24,14 @@ cd paper && tectonic -X compile manuscript.tex           # -> manuscript.pdf (no
 
 ## Before submission
 
-Settled: Tom Davenport is the only author; no funding; Claude was used (generative-AI declaration);
-acknowledgements use the official texts of Gaia DR3, Pan-STARRS1, hips2fits (CDS), SDSS-III, the Legacy
-Surveys, AAVSO VSX, SkyBoT and Astropy, copied from their pages on 2026-12-13.
+Settled: Tom Davenport, Independent Researcher, United States, is the only author (corresponding email
+in the manuscript); no funding; no competing interests; internal sessions withheld for privacy; Claude
+was used (generative-AI declaration); acknowledgements use the official texts of Gaia DR3, Pan-STARRS1,
+hips2fits (CDS), SDSS-III, the Legacy Surveys, AAVSO VSX, SkyBoT and Astropy, copied from their pages on
+2026-12-13.
 
-Still open, marked in red in the PDF:
-
-1. The affiliation (or "Independent researcher"), city, country and the email to publish.
-2. The competing-interest statement.
-3. Archive release v2.30.0 on Zenodo (the GitHub integration does this) and put its DOI in Code availability.
-4. The reason the larger internal sessions are not shared, in Data availability.
+Still open, marked in red in the PDF: archive release v2.30.0 on Zenodo (the GitHub integration does
+this) and put its DOI in Code availability.
 
 Also to check: the SIMBAD sentence (CDS's own pages were down on 2026-12-13, so the usual wording is
 used), the AAVSO comparison-star sentence (aavso.org refuses automated reading), and two references
