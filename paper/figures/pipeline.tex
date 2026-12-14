@@ -1,0 +1,34 @@
+% Figure 1: the OriginStack pipeline. Build: tectonic pipeline.tex  ->  pipeline.pdf
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{ink}{HTML}{14213A}
+\definecolor{line}{HTML}{56667C}
+\definecolor{accent}{HTML}{1D7F86}
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily\small, node distance=7mm and 7mm,
+    box/.style={draw=line, line width=0.6pt, rounded corners=3pt, minimum width=36mm,
+                minimum height=17mm, align=center, text=ink},
+    key/.style={box, draw=accent, line width=1.2pt, fill=accent!12},
+    arr/.style={-{Stealth[length=2.2mm]}, draw=line, line width=0.6pt},
+    sub/.style={font=\sffamily\footnotesize, text=line}]
+  \node[box] (in) {\textbf{Session folder}\\[1pt]{\footnotesize\color{line}Lights, calibration,}\\{\footnotesize\color{line}info.json}};
+  \node[box, right=of in] (p1) {\textbf{Phase 1: frames}\\[1pt]{\footnotesize\color{line}Calibrate, debayer,}\\{\footnotesize\color{line}score and gate}};
+  \node[box, right=of p1] (p2) {\textbf{Phase 2: register}\\[1pt]{\footnotesize\color{line}Pyramid + FFT shift,}\\{\footnotesize\color{line}RANSAC affine}};
+  \node[box, right=of p2] (p3) {\textbf{Phase 3: stack}\\[1pt]{\footnotesize\color{line}Warp, proper coadd,}\\{\footnotesize\color{line}extend full field}};
+  \node[key, below=11mm of p3] (lin) {\textbf{Linear stack}\\[1pt]{\footnotesize RAWSTACK FITS, flux}\\{\footnotesize kept, WCS settled}};
+  \node[box, left=of lin] (p4) {\textbf{Phase 4: finish}\\[1pt]{\footnotesize\color{line}Background, denoise,}\\{\footnotesize\color{line}deconvolve, stretch}};
+  \node[box, left=of p4] (img) {\textbf{Processed image}\\[1pt]{\footnotesize\color{line}Preview and}\\{\footnotesize\color{line}processed exports}};
+  \node[box, below=11mm of lin] (sci) {\textbf{Science products}\\[1pt]{\footnotesize\color{line}Photometry, colour}\\{\footnotesize\color{line}calibration, ZOGY}};
+  \draw[arr] (in) -- (p1);
+  \draw[arr] (p1) -- (p2);
+  \draw[arr] (p2) -- (p3);
+  \draw[arr] (p3) -- (lin);
+  \draw[arr] (lin) -- (p4);
+  \draw[arr] (p4) -- (img);
+  \draw[arr] (lin) -- (sci);
+  \node[sub, below=3mm of p4, align=center] {Phase 4 can be re-run alone\\from the linear stack};
+\end{tikzpicture}
+\end{document}

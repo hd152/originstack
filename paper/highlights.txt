@@ -1,0 +1,5 @@
+Raw smart-telescope sessions become calibrated linear stacks with no user input
+Zackay-Ofek proper coaddition by default, in bounded memory on a 16 GB laptop
+Instrument metadata corrected by measurement: header camera gain about 5x too high
+Validated on 15 public sessions, split-half FRC and same-star tests against Siril
+Twenty-nine measured negative results reported so they need not be repeated

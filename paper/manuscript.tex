@@ -1,0 +1,479 @@
+\documentclass[preprint,12pt,authoryear]{elsarticle}
+% Astronomy and Computing submission. Build: see README.md in this folder.
+% Text in red (\fillin) is for the authors to complete before submission.
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\fillin}[1]{\textcolor{red}{\textbf{[#1]}}}
+
+\journal{Astronomy and Computing}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{OriginStack: A calibrated, noise-aware stacking pipeline for smart-telescope astrophotography}
+
+\author[aff1]{Tom Davenport\corref{cor1}}
+\ead{tom@drazzn.site}
+\cortext[cor1]{Corresponding author.}
+\affiliation[aff1]{organization={Independent Researcher},
+            country={United States}}
+
+\begin{abstract}
+OriginStack (version 2.30.0) is an open-source (GPL-3.0) pipeline that turns the raw sub-exposures of smart telescopes, chiefly the Celestron Origin, into a calibrated linear stack and a finished colour image without user intervention. It treats the linear stack as the primary scientific product: calibration, registration and combination are designed to preserve flux, and photometry, colour calibration and difference imaging run on that linear data, never on the processed picture. The combination step uses Zackay--Ofek proper coaddition by default, which weights each frame in Fourier space by its point-spread function and noise rather than by a single scalar. A four-phase design with a memory model that decides between RAM and disk per session lets 300-frame sessions run on a 16 GB laptop, with output bit-identical across storage placements. Performance-critical kernels are implemented in Rust with NumPy mirrors and bit-identity parity tests. We describe the instrument-specific corrections the pipeline needs (a camera gain keyword about 5$\times$ too high, a single pre-averaged library flat, mis-scaled darks), the learned denoising and deconvolution networks, and the validation regime: a public corpus of fifteen sample sessions used as a regression baseline, split-half Fourier ring correlation, and matched-star comparisons against Siril. We also report the approaches that were measured and rejected, since several plausible improvements turned out to give under 1\% gain on real data.
+\end{abstract}
+
+\begin{keyword}
+Image stacking \sep Coaddition \sep Smart telescopes \sep Astrophotography \sep Photometry \sep Image processing \sep Open-source software
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}\label{sec:introduction}
+
+Smart telescopes record hundreds of short, unguided sub-exposures on an alt-azimuth mount and stack them on board, but the on-board stack discards much of the information the raw frames hold. The Celestron Origin, for example, saves a mid-grey \texttt{FinalStackedMaster.tiff} alongside one raw FITS file per exposure, its calibration frames and an \texttt{info.json} describing the pointing, site and plate solution. Re-stacking those raw frames off the telescope recovers depth and resolution, but general tools such as Siril \citep{siril2024}, PixInsight \citep{pixinsight}, Astro Pixel Processor \citep{app} and DeepSkyStacker \citep{dss} expect the user to know the instrument's quirks and to set dozens of parameters per target.
+
+OriginStack addresses that gap. It takes a session folder and produces, without user input, a linear stack suitable for measurement and a processed image suitable for viewing. It runs as a command-line tool and a desktop application on Windows, macOS and Linux, and also accepts ZWO Seestar S50/S50 Pro data, DWARF mini sessions and any one-shot colour camera.
+
+Section~\ref{sec:related} places the pipeline among existing tools. The contributions described in this paper are:
+
+\begin{enumerate}
+\item An instrument-aware calibration model for the Origin, including a measured gain correction, single-master flat handling and a per-session dark glow scale (Section~\ref{sec:calibration-and-demosaicing}).
+
+\item Robust registration for alt-az field rotation, with a blind star-pattern rescue for frames that a translation-only seed misaligns (Section~\ref{sec:quality-assessment-and-registration}).
+
+\item Proper coaddition \citep{zackay2017} as the default combine, running in bounded memory on consumer hardware (Sections~\ref{sec:combination} and~\ref{sec:implementation-and-performance}).
+
+\item A post-processing chain that keeps colour and photometric integrity, including a Noise2Noise \citep{lehtinen2018} denoiser and a deconvolution network trained against Pan-STARRS truth (Section~\ref{sec:post-processing}).
+
+\item Scientific products from the same run: calibrated aperture photometry against Gaia DR3 \citep{gaia2016,gaia2023}, light curves, AAVSO reports and ZOGY difference imaging (Section~\ref{sec:scientific-products}).
+
+\item A measurement-driven development record, including negative results, against a public corpus of fifteen sessions (Sections~\ref{sec:validation} and~\ref{sec:negative-results}).
+
+\end{enumerate}
+
+\section{Related work}\label{sec:related}
+
+\textbf{Stacking software.} Amateur deep-sky data are usually stacked with general tools. Siril \citep{siril2024} is free and open source and covers calibration, registration, stacking and processing; DeepSkyStacker \citep{dss} is a free Windows stacker; PixInsight \citep{pixinsight} and Astro Pixel Processor \citep{app} are commercial. All four are general by design: they leave instrument-specific choices (which dark, how to treat a single master flat, which camera gain) to the user, and combine with per-frame scalar weights. OriginStack differs in reading each instrument's own metadata, correcting it by measurement, and choosing every setting without user input. Siril is used as the reference in Section~\ref{sec:validation} because it is open, scriptable and runs the same sessions unattended.
+
+\textbf{Survey pipelines.} Professional pipelines such as that of the Dark Energy Survey \citep{morganson2018} set the pattern followed here: calibrate against measured detector properties, keep a linear product for measurement, and record per-frame quality. Optimal coaddition \citep{zackay2017} and proper image subtraction \citep{zackay2016} come from that setting; drizzle \citep{fruchter2002} and blind astrometric calibration \citep{lang2010} are the standard answers to undersampling and unknown pointing. OriginStack brings these methods to consumer data, where frames are short, unguided, undersampled by a Bayer mosaic and rotate in the field.
+
+\textbf{Smart telescopes.} Smart telescopes have been described as tools for public engagement and citizen science \citep{marchis2020}, and their data have been used for exoplanet transit timing \citep{peluso2023}, published as raw-image datasets \citep{parisot2023}, searched for satellite streaks \citep{parisot2025} and used in teaching laboratories \citep{hart2026}. OriginStack addresses a step these uses share: turning a session's raw frames into a calibrated linear stack whose flux and noise can be trusted.
+
+\section{Data and instrument characteristics}\label{sec:data-and-instrument-characteristics}
+
+The primary instrument is the Celestron Origin: a 6-inch f/2.2 Rowe--Ackermann Schmidt astrograph (RASA) with a built-in Sony IMX178 colour sensor (\texttt{CAMERA = 'Origin178-<unit>'}), 3056 $\times$ 2048 pixels of 2.4 $\mu$m in an RGGB Bayer pattern, on an alt-azimuth mount. Sub-exposures are typically 10--30 s at ISO 200 or 500. Several properties of this data drive design decisions later in the paper.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Measured properties of Celestron Origin data and the design decision each one drives.}\label{tab:instrument}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+Property & Measurement & Consequence \\
+\midrule
+Header gain \texttt{EGAIN} & 0.0742 (ISO 200) and 0.0297 (ISO 500) e$^{-}$/ADU, 4.5--4.6$\times$ the measured 0.0165 and 0.0064 & Photometric errors use a per-model camera profile, verified on two lights per run \\
+Gain stability & $\pm$1.4\% across 31 ISO 200 sessions; no dependence on firmware or sensor temperature (20.9--35.2 $^\circ$C) & One profile per model is enough \\
+Calibration library & Every session's bias is the same file; the flat is one pre-averaged master & A single-file flat is blurred 4 px, not treated as one noisy frame \\
+Darks & Library darks at one exposure, scaled by the firmware; scaled 1 s darks added up to +100,000 ADU to a session & Per-session glow scale and a guard that drops a dark larger than the light \\
+Dithering & Firmware 1.4.6084 dithers a median 22--26 px between frames; undithered 1.3.x sessions step 0.5--3 px; drift and dithering together reach 40--150 px over a session & Dithering is detected from the frame-to-frame steps; the stack is extended beyond the common crop (Section~\ref{sec:combination}) \\
+Astrometry & \texttt{info.json} holds a solve of the \emph{first} sub; RA increases with +x & The stack WCS is mapped through that sub's transform and refined against Gaia \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Gain was measured with two-point photon transfer \citep{janesick2007} on consecutive raw lights rather than a variance-versus-signal slope, because the raw values are quantised into coarse steps that make the slope estimate scatter 10--30\% between channels.
+
+\textbf{Other smart telescopes.} Support for the DWARF mini's telephoto camera (Sony IMX662, 2.9 $\mu$m pixels, 12-bit values over a pedestal of about 200 ADU) was added in version 2.31.0, after the version described here. Its FITS \texttt{GAIN} keyword is the scope's gain setting, not e$^{-}$/ADU, so it keys the camera profile and is never read as a gain. The raw values step by 1 ADU, so here the variance-versus-signal slope works, and it needs no pedestal. All DWARF data used here come from one public dataset \citep{tepliyk2026}. At GAIN 0, 725 frames of an evening-twilight series in the 1280$\times$720 planetary mode give 9.51 / 9.70 / 9.58 e$^{-}$/ADU in R / G / B; 9.6 is shipped. At GAIN 60, 101 of the 109 frames of a dawn series of bright-star fields, in the 1920$\times$1080 astro mode, were measured per consecutive pair on star-masked sky with each difference's smooth background removed: 1.13 / 1.15 / 1.15 from the pairs with sky more than 250 ADU above the pedestal (the two brightest pointings), where the read noise is a small part of the variance; 1.15 is shipped. The dataset's own photon-transfer results are 9.79 / 10.05 / 9.67 and 1.15 / 1.18 / 1.19 (its README table lists 9.41--10.05 and 1.16--1.23), and 0.3 dB per gain step from GAIN 0 predicts 1.21 at GAIN 60. Because the GAIN 0 series is in another read-out mode, in astro mode that gain is used only after a run's own two-frame check agrees. The scope's calibration library has nearly empty headers: exposure, gain, temperature, filter position and the number of frames each master averages are read from the file names, and when every file in a combine is such a master they are weighted by that number. The filter positions \texttt{ir\_1} (Astro) and \texttt{ir\_2} (Duo-Band) and the camera folders (\texttt{cam\_0} telephoto, \texttt{cam\_1} wide-angle) follow DWARFLAB's documentation \citep{dwarflab2026}. On the dataset's NGC 869 session (45 $\times$ 30 s at GAIN 60) the library lowered the stack's sky noise by 20\% (1.58 to 1.27), and using only the flat of the lights' filter, instead of averaging the scope's two filter flats, raised the Gaia stars used for colour calibration from 105 to 128 (with one frame fewer accepted). \texttt{DATE-OBS} records the end of each exposure in the phone's local time without a zone; this is not yet corrected.
+
+\textbf{Sample corpus.} Fifteen sessions are published on Zenodo under CC BY 4.0 with location and serial number removed \citep{samples}; Table~\ref{tab:corpus} gives each record. Fourteen cover one target class each (spiral and edge-on galaxies, a galaxy group, emission, reflection, planetary and dark nebulae, a supernova remnant, open and globular clusters, a comet, the interstellar comet 3I/ATLAS and a narrowband OIII session) with 42--45 lights and their own darks, flats and biases. The fifteenth, added at 2.30.0, is a longer session of 130 $\times$ 30 s of the Orion Nebula. They serve both as user test data and as the regression corpus described in Section~\ref{sec:validation}. Larger internal sessions (up to 532 frames) are used for performance work.
+
+\section{Pipeline overview}\label{sec:pipeline-overview}
+
+The pipeline runs in four phases (Fig.~\ref{fig:pipeline}), and its central output is the linear stack between Phase 3 and Phase 4. That FITS file carries \texttt{RAWSTACK=True} with \texttt{NFRAMES}, \texttt{INTGTIME} and \texttt{TOTEXP}; merging, difference imaging and Phase 4 re-runs refuse any input without it.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/pipeline.pdf}
+\caption{The OriginStack pipeline. Phase~4 and the science products both read the one linear stack; Phase~4 never writes back to it.}\label{fig:pipeline}
+\end{figure}
+
+Phase 4 never writes back to the linear stack, so the processed picture can be redone from it in seconds (28 s against 108 s for a full run on a 158-frame session), while photometry and colour calibration see unprocessed flux. The same path accepts a linear stack made elsewhere (Siril, DeepSkyStacker, a Seestar, the Origin's own \texttt{FinalStackedMaster.tiff}; FITS, 16/32-bit TIFF or XISF): it is plate solved from its pointing and the automatic settings are chosen from the image itself. On the Origin's TIFF of M64 they matched those of a full run on the subs. Images that look stretched are refused or flagged.
+
+\textbf{Bounded memory.} Frames are processed one at a time unless a frame store decides the session fits in RAM: available memory minus 20\% of total, minus a per-worker reserve. Otherwise the per-session arrays (about 12 + 4 + 10.6 GB for a 158-frame Origin session) live in temp-file memory maps. The aligned stack is stored as float16 with a per-frame median offset and power-of-two scale, and every read decodes to float32. Output is bit-identical across RAM and disk placement, which a test enforces through a real process-pool run.
+
+\textbf{Determinism and resumption.} RANSAC is seeded, Rust reductions are summed in a fixed order, and catalogue queries are ordered brightest-first, so two identical runs produce identical bytes. Before ordering, the same stack matched 72--78 Gaia stars on four runs; ordered, 342 on every run. Checkpoints carry a fingerprint of the lights and of every setting Phases 1--3 read; a test fails when a Phase 1--3 module reads a setting the fingerprint misses.
+
+\textbf{Automatic settings.} After Phase 1, an advisor classifies the target from its headers, SIMBAD \citep{wenger2000} and per-frame metrics and blends presets for galaxies, nebulae, clusters and comets. It may not change Phase 1 settings, because Phase 1 has already run.
+
+\section{Calibration and demosaicing}\label{sec:calibration-and-demosaicing}
+
+Each light is calibrated as
+
+\begin{equation}
+L_{cal} = \frac{L - B - s\,(D - B)}{F_{norm}}
+\end{equation}
+
+where \emph{B} is the master bias, \emph{D} the master dark (taken to contain the bias; a dark that does not is given one), \emph{s} the exposure scale and \emph{F} the normalised master flat.
+
+\textbf{Dark scaling.} The Origin's library darks rarely match a light's exposure and temperature. A per-session glow fit (quadratic surface plus $\delta$ $\times$ glow) on 64 px block medians of about 12 calibrated lights adjusts \emph{s}, and is accepted only for $-$1.15 < $\delta$ < 0.8 with small standard error. A guard drops any dark that would change a light by more than the light holds: a 1 s dark scaled $\times$20 onto 20 s lights had added +100,000 ADU to a whole session. An optional per-pixel dark-versus-temperature polynomial is fitted only to darks of one exposure and refused beyond its fitted temperature range.
+
+\textbf{Flats.} A single-file master is treated as pre-averaged and blurred by 4 px; multi-frame flats use 15/$\surd$n px. The earlier rule gave 15 px at n = 1 and erased the flat's real pixel pattern. Flats can also be built from the lights, but the automatic settings never do so, because the target leaked into the flat and removed about 95\% of M31's disk.
+
+\textbf{Hot pixels.} A statistical detector on the Bayer mosaic flags pixels far above their 3$\times$3 same-colour median, but keeps a flagged pixel when an adjacent mosaic pixel is itself more than 3$\sigma$ above its plane: a hot pixel leaves its neighbours normal, a star lifts them. Without this rule an undersampled star ($\approx$ 4 px FWHM, $\approx$ 2 px in a half-resolution colour plane) lost its peak in every frame; fixing it narrowed stack stars from 5.12 to 4.41 px on one session.
+
+\textbf{Demosaicing.} Ratio Corrected Demosaicing (RCD; \citealp{rcd}) is the default. On a pure-noise mosaic it keeps 0.89/0.80/0.89 of the per-pixel $\sigma$ in R/G/B against the 0.99/0.86/0.99 of \citet{malvar2004}, and on synthetic scenes it has lower error on colour detail (MAE 134 vs 193) and dense star fields (13.2 vs 18.1). A session-constant correction removes the 2$\times$2 green-position bias (about $\pm$2.5 ADU), which otherwise leaves a checkerboard. Malvar and \citet{menon2007} demosaicing remain selectable.
+
+\textbf{Colour and spikes.} Grey-world white balance is applied in Phase 1; final colour comes from Gaia calibration on the linear stack (Section~\ref{sec:post-processing}). Cosmic rays and other single-pixel spikes are left to stack-level rejection by default; a correctly noise-scaled mosaic detector is used for sessions under 20 frames.
+
+\section{Quality assessment and registration}\label{sec:quality-assessment-and-registration}
+
+\textbf{Frame metrics.} Each calibrated frame gets an SNR, star count, contrast, dynamic range and FWHM, using a point-source matched-filter detector. A frame-level effective exposure in the style of the Dark Energy Survey pipeline \citep{morganson2018} is reported alongside, as a diagnostic only:
+
+\begin{equation}
+t_{\mathrm{eff}} = \left(\frac{\mathrm{FWHM}_{\mathrm{fid}}}{\mathrm{FWHM}}\right)^{2} \frac{B_{\mathrm{fid}}}{B}\, T^{2}
+\end{equation}
+
+with fiducials set to the session medians, \emph{B} the sky background and \emph{T} the relative transparency.
+
+\textbf{Gates.} Three gates run in order. Hard limits reject frames with no stars, SNR < 0.5, contrast < 2 or dynamic range < 20. A statistical stage rejects a frame that is a > 2.5$\sigma$ outlier in at least two of SNR, star count and contrast. A percentile stage rejects frames scoring far below the session's 90th-percentile score; the 90th percentile replaces the maximum because the multiplicative score spans 100$\times$ and one exceptional frame would otherwise set an unreachable bar. Every decision is written to a per-frame report.
+
+\textbf{Reference frame.} The reference is the best-scoring frame within the middle 20\% of the session by time. An earlier rule chose the frame nearest the median shift, which on rotating alt-az sessions drifted to an end of the session and cut the common crop by 18\%.
+
+\textbf{Translation.} A half-resolution pyramid seeds each shift; below the coarsest level, a 5$\times$5 window of the linear cross-correlation is computed directly rather than a full FFT (same values, 0 mismatches on 272 real frames, 156 $\rightarrow$ 66 ms per frame). A parabolic fit to the FFT correlation peak gives about 0.05 px precision.
+
+\textbf{Rotation and scale.} Star matching with seeded RANSAC \citep{fischler1981} fits a rigid or affine transform, rejected as a bad match if its translation exceeds 30\% of the frame or its rotation 20$^\circ$. On alt-az mounts a translation-only seed returns nonsense for strongly rotated frames (34 of 148 frames on one session, at 0.075$^\circ$ per frame); these are rescued by a blind star-pattern match that assumes no rotation angle, rather than stacked at a wrong shift. Measured on aligned crops: about 0.1 px per-frame translation error, 0.003$^\circ$ rotation and 4 $\times$ 10$^{-}$$^{5}$ scale error.
+
+\textbf{Residual gate.} Post-registration residuals are checked on the frames with risky shifts plus about 20\% of the rest, escalating to all frames on failure, against an adaptive threshold min(6, max(1.5, 3 $\cdot$ FWHM / (2 $\cdot$ SNR))) px. If that threshold fails more than half of a session while the session median residual is modest, the threshold is evidently mis-set, and frames are judged instead against the median plus 4 robust $\sigma$. Before this fallback one session lost 144 of 145 frames with only a log line.
+
+An optional elastic registration fits a smooth per-frame displacement field from matched stars and composes it into the same single Lanczos-3 \citep{duchon1979} resampling pass. A frame that fails the residual gate is then re-scored after its field, which is fitted on the other stars and sampled at held-out ones (4-fold) so that it cannot flatter the frame by fitting centroid noise. On a ZWO ASI2600MC session of M8/M20 (15 $\times$ 180 s) this kept two end-of-night frames (1.61 and 1.68 px against a 1.5 px gate): stars 0.9--1.0\% wider than the 13-frame stack, sky noise 4.9\% lower.
+
+\section{Combination}\label{sec:combination}
+
+The default combine is proper coaddition \citep{zackay2017}, which made stars 1.3--2.7\% narrower than the sigma-clipped weighted mean on three test sessions at equal or lower noise. A weighted mean gives each frame one weight for all spatial frequencies, so soft frames dilute the fine detail that sharp frames carry. Proper coaddition weights each frame per frequency:
+
+\begin{equation}
+\hat{R} = \frac{\sum_j \frac{F_j}{s_j^2}\, \overline{\hat{P}_j}\, \hat{M}_j}{\sqrt{\sum_j \frac{F_j^2}{s_j^2}\, |\hat{P}_j|^2}}
+\end{equation}
+
+where \emph{M}$_j$ is the sky-subtracted frame, \emph{P}$_j$ its PSF (unit sum), \emph{F}$_j$ its transparency and \emph{s}$_j$ its background noise. \emph{R} is the sufficient statistic for the stack. The output is returned as \emph{R} / $\surd$($\Sigma$ \emph{F}$_j$$^{2}$/\emph{s}$_j$$^{2}$), which at zero frequency equals the weighted mean of \emph{M}$_j$/\emph{F}$_j$, so flux is preserved whatever the PSF model. For white noise in the frames, \emph{R} has white noise, and its effective transfer function is the \emph{w}-weighted RMS of the frames' (\emph{w}$_j$ = \emph{F}$_j$$^{2}$/\emph{s}$_j$$^{2}$), which is never below their \emph{w}-weighted mean, the transfer function of a mean stack with the same weights: stars come out at least as sharp as in that mean.
+
+\textbf{Measured inputs.} Each frame's PSF is one elliptical Moffat profile \citep{moffat1969} for all three channels, fitted jointly to the 17$\times$17 px cores of the 15 brightest of up to 30 bright, isolated, unsaturated stars at the reference stack's positions (registration has already put every frame on that grid), with each star's amplitude and background solved linearly inside the fit. It is parametrised by FWHM rather than $\alpha$ because $\alpha$ and $\beta$ trade off near the Gaussian limit. Transparency is the median over the stars of each star's aperture flux, over its full 29$\times$29 px stamp, relative to its median across frames, so the output is on the median frame's flux scale. A frame whose PSF fit fails, or whose transparency is below 0.05, is left out of the coadd. Model integrals were rejected for transparency: on trailed frames a Moffat grows heavy wings and read 2$\times$ the true flux, which through \emph{w} = \emph{F}$^{2}$/\emph{s}$^{2}$ over-weighted the worst frames 4$\times$. Noise is a lag-4 MAD per channel. Every PSF kernel carries a 10$^{-}$$^{5}$ floor at its centre; without it a wide PSF's float32 spectrum is rounding noise above about 0.4 cycles/px.
+
+\textbf{Outliers.} Rejection cannot be done in Fourier space, so each frame is first cleaned against the sigma-clipped stack: a sample further than 5$\surd$(\emph{s}$_j$$^{2}$ + (0.15 $\cdot$ signal)$^{2}$) from it is replaced by the reference value scaled by \emph{F}$_j$. The 0.15 term allows for star peaks moving about 15\% with seeing. Each frame's background is subtracted per channel before the transform and the weighted mean of the backgrounds is added back afterwards; frames are zero-padded by 32 px, more than the 24 px kernel radius, so the filters do not wrap around the edges.
+
+\textbf{Bright cores.} At frequencies where the fitted Moffat has no power the matched filter has about unit gain, so whatever a very bright star holds there (a clipped core's edges, the wings of a wide PSF) comes out as ringing in proportion to its flux. On a 31-frame Pleiades night at 12 px FWHM, every star above about 100 noise $\sigma$ drew axis-aligned ripples 50--60 px out, at 5--10$\times$ the noise; merged into a many-night stack they became a dark moat, and the learned deconvolver turned them into black rims. Around cores above 100 $\sigma$ the result is therefore blended back to the normal stack of the same frames: fully out to half of 4.5 PSF widths from the core's edge, then a linear ramp to 4.5 widths, with the sky level and gain of the normal stack matched to the coadd from the data, so no step appears. A hard or cosine-tapered kernel edge was tried first and was not the cause; the taper made concentric rings. On a clean night mid-brightness star widths and noise are unchanged.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Proper coaddition relative to the sigma-clipped weighted mean of the same frames. Ratios below 1 mean narrower stars or lower noise.}\label{tab:coadd}
+\begin{tabularx}{\textwidth}{lXXX}
+\toprule
+Session & Frames & Star FWHM vs weighted mean & Noise vs weighted mean (R/G/B) \\
+\midrule
+Sunflower (M63) & 158 & 0.979 & 0.92 / 0.88 / 0.92 \\
+Sculptor (NGC 253) & 531 & 0.973 & 0.99 / 0.99 / 0.99 \\
+Omega (M17) & 114 & 0.987 & 1.00 / 1.00 / 1.00 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Widths are measured on the same stars in both stacks; noise is flux-matched. The cost is 20--37 s per session. When no PSF can be measured, the pipeline falls back to the sigma-clipped stack and says so.
+
+\textbf{Other combines.} Sigma-clip, percentile, generalised ESD \citep{rosner1983}, linear-fit clipping, inverse-variance weighting, median and a wavelet combine remain available, sharing one tile driver. Drizzle \citep{fruchter2002} (Lanczos-3, point-kernel or PSF kernels) and Bayer drizzle are opt-in; at matched noise 2$\times$ drizzle was 5\% sharper on one session and equal on another for 4$\times$ the pixels.
+
+\textbf{Full field.} The stack is extended beyond the common crop to the largest rectangle covered by at least half of the frames. Outside the core, each pixel is a sigma-clipped mean of the frames covering it, per-frame sky offsets are removed first, and the extension is gain-matched and feathered over 32 px. On a two-night M101 set this grew the field by 10\% with seams within about 15 ADU; extension stars are about 5\% wider than the core's.
+
+\textbf{Multiple sessions.} Earlier stacks are registered by a blind rigid star match (nights differ by arbitrary field rotation), flux-matched with a per-channel gain and a robust quadratic sky-offset surface, and combined by an inverse-noise-variance weighted mean per footprint. A constant offset had left seams on a five-session combine. Whether nights are pooled frame by frame or stacked separately and merged is decided from the predicted field-rotation spread, with a 3$^\circ$ threshold.
+
+\section{Post-processing}\label{sec:post-processing}
+
+Phase 4 turns the linear stack into a picture while keeping star colours tied to Gaia photometry. Its steps run in a fixed order: per-channel hot pixels, one star detection reused throughout, background extraction, chroma noise reduction, sky floor and residual, denoising, optional deconvolution, star reduction, multiscale local contrast, edge bands and a final sky flatten. A resumed run from any step snapshot is tested to be bit-identical to a full run.
+
+\textbf{Colour calibration.} Before Phase 4, detected, isolated, unsaturated Gaia stars with SNR > 20 give instrumental B/R and G/R ratios that are fitted against BP$-$RP with the Theil--Sen estimator \citep{sen1968} and scaled so that BP$-$RP = 0.82, the solar colour \citep{casagrande2018}, is white. The per-channel scales keep the stack linear. On four of five test targets the displayed colour index of a G2V star moved from up to $\pm$0.10 to within $\pm$0.03 of neutral; the fifth, the reddened Crab field, got worse ($-$0.065 to $-$0.190) and still reads $-$0.113 after a deeper Gaia query; part of the remainder is a blue halo in the star wings, not the fit. Clipped star cores are kept neutral, because per-channel gains (typically R $\times$0.72, B $\times$1.09) had turned every saturated star blue.
+
+\textbf{Background.} Dynamic background extraction samples each channel against its own sky, not the luminance sky: on a colour-calibrated stack G and B sat far above it and fell back to a coarse mesh. An opt-in mode subtracts a scaled all-sky H$\alpha$ map \citep{finkbeiner2003} before the fit and restores it afterwards, so diffuse H$\alpha$ is not mistaken for gradient; it lowered the two-night background mismatch from 0.35 to 0.20 on NGC 2244. Steps right after background extraction must not clip negative values, because the sky is centred on zero there.
+
+\textbf{Denoising.} The default is a directional wavelet denoiser that uses each band's own noise $\sigma$; a single $\sigma$ left most of the correlated noise in place. A learned alternative is a small (0.27 M parameter) U-Net \citep{ronneberger2015} trained by Noise2Noise \citep{lehtinen2018} on disjoint half-stacks. Both assume uniform noise, so with an extended field they first flatten noise by the per-pixel frame coverage and restore it afterwards.
+
+\textbf{Learned deconvolution.} The same U-Net architecture is trained to map an Origin stack to a Pan-STARRS DR1 \citep{chambers2016,flewelling2020} g/r/i image of the same sky. The survey is resampled to the Origin grid, colour-mapped by a fitted non-negative 3$\times$3 matrix and blurred to 2 px FWHM. Because Pan-STARRS is about 8$\times$ deeper, the survey target is used only where the input's matched-filter S/N exceeds 3--6$\sigma$, to stop the network inventing faint stars. Bright stars saturated in Pan-STARRS are trained toward the previous model's output. Against held-out survey crops (medians of 27):
+
+\begin{table}[htbp]
+\centering\small
+\caption{Learned deconvolution models against 27 held-out Pan-STARRS crops (medians). Lower is better in every column except noise.}\label{tab:deconv}
+\begin{tabularx}{\textwidth}{lXXXX}
+\toprule
+Model & Error & Width / truth & Invented peaks per Mpx & Noise / input \\
+\midrule
+v3 (sharpest 30\% of frames as target) & 5.41 & 1.79 & 419 & 0.231 \\
+v4 (Pan-STARRS target, S/N gate) & 5.18 & 1.41 & 321 & 0.256 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+In the full pipeline v4 is blended with the denoiser (35\% v4 on galaxies, 75\% on nebulae and star fields). On galaxies this gives stars about 15\% narrower than v3 with equal or better faint contrast and colour. Stars outside the trained width range are resampled first, and away from Origin data the step is reverted automatically when the stack has fewer than 30 usable stars, an FWHM outside 1.1--14 px or ellipticity above 0.35.
+
+\textbf{v4.1.} The shipped weights since 2.29 are v4 fine-tuned (15,000 steps) on survey-truth pairs cut from stacks made by the current pipeline. On the 43 held-out SDSS/Legacy-truth crops, against v4 at blend 0.75: error 0.974, width relative to truth 0.959, invented peaks 0.870 (medians of the ratios); at the galaxy blend 0.35: error 0.977 (better on 98\% of crops) and width 0.982. In the Phase 4 benchmark stars are 4--30\% narrower on four of five test stacks (Pleiades 0.687 $\rightarrow$ 0.484 of the linear width) and unchanged on the fifth, with sky noise and faint contrast within 2\% and colour unchanged. The extra faint peaks v4.1 shows on the Pleiades are real: every one is confirmed by a deeper second night. Earlier, three times more data of the same kind had gained nothing; what changed is that the stacks came from today's pipeline. The same refresh did not help the denoiser or the star remover (Section~\ref{sec:negative-results}), whose targets are made by the pipeline itself, while the deconvolver's target, Pan-STARRS, is independent of it.
+
+\textbf{Uncertainty of the learned deconvolution.} A per-pixel interval for the sharpened fine-scale luminance comes from conformal risk control \citep{angelopoulos2022}. The half-width grows with the local signal and with how far the network moved the pixel, and is scaled to the stack's sky $\sigma$. Its two shape parameters and its scale were fitted on survey truth (SDSS DR9 \citep{ahn2012} and Legacy Surveys DR10 \citep{dey2019} crops of Origin stacks the network never trained on), with a 90\% coverage target and a 10\% risk level. It was then tested on five other targets. The test is the share of test images whose pixels are at least 90\% covered:
+
+\begin{table}[htbp]
+\centering\small
+\caption{Coverage of the conformal uncertainty map of the learned deconvolution on five held-out targets.}\label{tab:conformal}
+\begin{tabularx}{\textwidth}{lXXX}
+\toprule
+Blend (share of v4) & Images reaching 90\% coverage & Median half-width, adaptive / constant & Worst image \\
+\midrule
+0.75 (nebulae, star fields) & 93\% & 1.02$\sigma$ / 1.13$\sigma$ & 0.876 \\
+0.35 (galaxies) & 95\% & 1.10$\sigma$ / 1.14$\sigma$ & 0.880 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+On request the map is written beside the stack; saturated cores are left blank, other blends take the wider of the two calibrated maps, and the coverage statement holds only for the Origin. Re-checked on v4.1 on the same held-out crops: 95\% of images reach 90\% coverage at both blends, so the calibration was kept; 14 sessions that no network has trained on are reserved for the next refit.
+
+\textbf{Star reduction.} Each star's smoothed light above its local background is partly removed, never below the background, tapered at 2.5 FWHM. Stars end at 0.84--0.87 of their linear width; the earlier blend toward a blurred copy had made them 6--18\% wider.
+
+\textbf{Stretch.} The default stretch applies the curve to luminance and keeps RGB ratios \citep[after][]{lupton2004}, which cut hue error on bright pixels from 3--7.5$^\circ$ to under 0.1$^\circ$. The white point sits at the 99.5th percentile and clips star cores by design, but any extended region above it (at least 0.02\% of the frame as one connected area) is rolled off instead, so a bright planetary nebula keeps its structure. For a frame-filling nebula the curve is strengthened until the lower quartile of the clearly-above-sky pixels displays at a quarter of white: when part of the nebula exceeds white, and, since 2.29, when the nebula stays below it but its star-filtered extended light covers at least 5\% of the frame (10 h of Soul Nebula H$\alpha$: faint-region L* 7.3 to 10.6). The white point never sits closer than 50 sky $\sigma$ to the sky. After the learned denoiser that $\sigma$ is the pre-denoise noise divided by the square root of the noise reduction: counting the full pre-denoise noise had pushed faint galaxy disks to near-black (faint zones 8--16$\sigma$ above the sky went from L* 3.1 to 7.6 on M64 and from 6.2 to 16.1 on NGC 253). Generalised hyperbolic, arcsinh, masked and other stretches are available, with a live editor in the desktop app.
+
+\section{Scientific products}\label{sec:scientific-products}
+
+All measurements run on the linear stack, and their error bars come from a noise model measured on the session itself; with it, the median reduced $\chi^2$ of constant stars in a real light curve fell from 3.97 to 1.49 (Fig.~\ref{fig:lightcurve}).
+
+\textbf{Astrometry.} The \texttt{info.json} solve of the first sub is mapped through that sub's registration transform and the crop, placing Gaia stars a median 3.9 px from their detections. A built-in solver then refines it against cached Gaia DR3 tiles: 49 of 52 stars within 2 px, median 0.24 px. Sessions without an on-board solve (Seestar and other capture apps) are solved on the first raw sub, 2$\times$2 binned, which took 0.4 s where solving the stack directly failed.
+
+\textbf{Absolute photometry.} Partial-pixel circular apertures with a robust sky annulus are fitted per channel to Gaia magnitudes:
+
+\begin{equation}
+m_{cal} = m_{inst} - kX + ZP + CT\,(BP - RP - c_{ref})
+\end{equation}
+
+with airmass \emph{X} from the site and time \citep{kasten1989}, nominal extinction \emph{k} of 0.09/0.15/0.23 mag per airmass in R/G/B, and the colour term \emph{CT} fitted only on request. The mapping of Gaia RP/G/BP to a one-shot colour camera's R/G/B is coarse, about 0.05 mag absolute, and is stated as such in the output.
+
+\textbf{Noise model.} Shot noise is measured from pairs of same-colour pixels 2 px apart, which both demosaicers keep as raw samples, giving the effective gain in the processed image's units (within $-$7/+6\% of the raw-frame value on three sessions). Debayering and warping correlate neighbouring pixels, so an aperture sum is noisier than area $\times$ pixel variance by a factor \emph{R} $\approx$ 3 in G and $\approx$ 5 in R and B. \emph{R} is measured on the difference of two aligned frames, where static structure cancels. The Poisson factor of the combine is exact for proper coaddition. The correlated-noise term, not the gain fix, accounted for most of the $\chi^2$ improvement.
+
+\textbf{Time series.} Per-frame photometry with a per-frame Gaia ensemble zero point produces light curves. Lomb--Scargle periodograms \citep{lomb1976,scargle1982} and box least squares \citep{kovacs2002}, followed by a trapezoid fit tested against a flat model by the Bayesian information criterion \citep{schwarz1978}, are available for variables and transits. An AAVSO Extended Format \citep{aavsoext} report uses AAVSO's own comparison sequence (re-zeroed per frame), the green channel as the TG band, a held-out check star and mid-exposure Julian dates.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/lightcurve.pdf}
+\caption{Differential light curves from the Sunflower galaxy (M63) session (158 $\times$ 20 s). (a) A constant star outside the comparison ensemble, with the error bars of the measured noise model; the dashed line is the weighted mean. (b) Reduced $\chi^2$ against a constant for every unsaturated star; the 14 stars brighter than G = 12 lie at 4 to 10, from seeing-dependent aperture loss and scintillation, which are not modelled; between G = 12 and 16 the medians are 1.1 to 1.6. Made with OriginStack 2.32.0; the median over all stars (1.38) is slightly lower than the 1.49 quoted in the text, which was measured with an earlier version.}\label{fig:lightcurve}
+\end{figure}
+
+\textbf{Difference imaging.} ZOGY \citep{zackay2016} subtracts a reference stack by cross-convolving each image with the other's PSF, so stars cancel across different seeing. Detections are thresholded on the score in units of its own propagated $\sigma$, including an astrometric noise term. An optional CNN triages candidates; its native kernel is a compile-time option.
+
+\textbf{Field check.} Stars whose brightness differs from Gaia are listed, leaving out blends, saturated stars and stars on extended emission (names from VSX; \citealp{watson2006}). New point sources are found against one Pan-STARRS g image of the whole field on the stack's own grid. Both are high-passed, and fluxes are compared through a per-field curve, because the survey tiles are not linear. A candidate must reach S/N $\geq$ 10 after the measured correlated-noise factor and be at least 3$\times$ the survey's prediction. Known asteroids from SkyBoT \citep{berthier2006} are matched to the stack's moving-object tracks, and a draft report in the Minor Planet Center's ADES format \citep{ades} is written. Fake supernovae added to real stacks were recovered to G 16.5 on the Sunflower galaxy's disk, 14.5 on M33 and 15 on the Eastern Veil, with no false candidates; south of Dec $-$30 a catalogue route is used instead. A mark is a place to look, not a confirmed discovery.
+
+\textbf{Other products.} Moving-object detection and tracked stacks, comet-mode stacking (separate star and comet registrations, blended), an animation of a comet or mover (time-binned frames cut around its track, one stretch for all), split-half noise maps, frame-level reports, and field aberration and dither reports.
+
+\section{Implementation and performance}\label{sec:implementation-and-performance}
+
+OriginStack is about 64,000 lines of Python and 13,000 lines of Rust; the Python side builds on NumPy \citep{harris2020}, SciPy \citep{virtanen2020} and Astropy \citep{astropy2022}, and the Rust crate (\texttt{astro\_native} 0.67.1, built with PyO3; \citealp{pyo3}) is optional and every kernel in it has a NumPy fallback. The pipeline is faster than Siril to the stack on three benchmark sessions while producing narrower stars.
+
+\textbf{Kernel policy.} Each of the roughly 100 native functions has a NumPy mirror and a parity test. The default requirement is bit-identity: the same float32 operations in the same order, no fused multiply--add, and Python scalars rounded to float32 first because NumPy 2 multiplies float32 arrays by Python floats in float32. Where identity is impossible (parallel reductions, histogram edges), the test states a tolerance. Releases target baseline x86-64; SIMD paths are AVX2 twins chosen at run time. The one exception is the neural-network forward pass, which uses FMA for a 1.4$\times$ speed-up. Ports are made only after measuring NumPy's real cost: they win where NumPy does wasteful work (Python loops, full-frame passes for sparse results, needless copies), not by default.
+
+\textbf{Examples.} RCD demosaicing went from 1.13 s to 0.28 s per frame single-threaded; under load it is limited by memory bandwidth, so 128 $\times$ 256 tiles with a buffer pool were what made it scale. The proper-coadd combine was memory-bound too: cache-banded row FFTs and column-tiled spectra took it from 46.9 to 25.0 ms per frame at 6 threads. A port of scipy's order-1 affine warp, matched bit for bit including its NaN and edge rules, cut the registration residual check from 12.3 to 6.1 s on a 531-frame session.
+
+\textbf{Parallelism.} Phase 1 runs single-threaded worker processes on three-quarters of the physical cores: it is memory-bound, and 6 $\times$ 1 beat 8 $\times$ 2 by 7--10\% on an 8-core laptop.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Time to the linear stack and same-star width relative to Siril on three sessions (16-thread desktop).}\label{tab:siril}
+\begin{tabularx}{\textwidth}{lXXXX}
+\toprule
+Session & Frames & OriginStack & Siril & OriginStack / Siril star width \\
+\midrule
+Omega (M17) & 114 & 68.2 s & 85.8 s & 0.964 \\
+Sunflower (M63) & 158 & 83.6 s & 106.3 s & 0.984 \\
+Sculptor (NGC 253) & 531 & 172.9 s & 194.8 s & 0.894 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Times are to the linear stack on a 16-thread desktop; run-to-run variation on this machine reaches 40\% for both tools, so decisions were taken on step-level timings and repeated runs. Fig.~\ref{fig:siril} shows the same field from both linear stacks of the Sunflower session.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/siril_crop.pdf}
+\caption{The same 400 $\times$ 400 px around M63 in the linear stacks from (a) Siril and (b) OriginStack, from the 158-frame Sunflower session with the same calibration frames. Neither crop is resampled; Siril's is scaled to OriginStack's flux by a least-squares fit, and both are shown with the same asinh display, with no post-processing. Median width of 328 stars measured in both: 3.60 and 3.51 px (median per-star ratio 0.982). After each channel of OriginStack's stack is blurred to Siril's star width, its noise is 0.83, 0.66 and 0.93 of Siril's in R, G and B. Made with OriginStack 2.32.0.}\label{fig:siril}
+\end{figure}
+
+\textbf{Memory.} Peak memory is set by the worker count, not the frame count: it stayed flat from 114 to 532 frames and is now 9.1 GB on the 531-frame Sculptor session, while Siril's grew from 6.6 to 11.2 GB over the same range. A 300-frame session completes on a 16 GB laptop in 5 min 48 s. The pipeline's own peak figure counts the main process only, so a separate tool measures the whole process tree.
+
+\textbf{GPU.} A wgpu compute path for the proper-coadd combine is opt-in. It was 1.8--2$\times$ faster than the CPU on a GTX 1650 Ti and an RTX 3050 laptop GPU with the stack in RAM, and about equal on a 300-frame disk-backed session. On Windows' Balanced power plan the RTX 3050 held a 210 MHz compute clock and ran 2.5$\times$ slower than the CPU, so the path times itself and falls back. It is not presented as a general speed-up. A broader CuPy path showed no gain on a 4 GB card and remains opt-in.
+
+\section{Validation}\label{sec:validation}
+
+Validation rests on four layers: unit and parity tests, a public regression corpus, internal consistency measures that need no ground truth, and comparisons against other tools and a deeper survey.
+
+\textbf{Tests and lint.} About 220 test modules run in CI on every change and never reach the network. They include native/NumPy parity tests, bit-identity of RAM- versus disk-backed runs, bit-identity of resumed versus full Phase 4 runs, a check that the checkpoint fingerprint covers every setting Phases 1--3 read, and colour-integrity tests of the stretch. A project linter enforces conventions ruff cannot express, and a performance budget tracks wall time and peak memory of the whole process tree on a synthetic stack.
+
+\textbf{Regression corpus.} The fifteen public sample sessions can be stacked on demand, and two of them are stacked weekly in CI; each run is compared with a stored baseline: accepted frames within $\pm$1, integration within 2\%, and frame FWHM, stack FWHM and sky noise within 15\%. A change that moves a number beyond tolerance must be accepted explicitly.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{The fifteen public sample sessions and their regression baselines. Each session is a Zenodo record whose DOI is 10.5281/zenodo.\ followed by the record number in the last column.}\label{tab:corpus}
+\begin{tabularx}{\textwidth}{@{}r>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.17\textwidth}rrrl@{}}
+\toprule
+\# & Target & Type & \begin{tabular}[b]{@{}r@{}}Accepted\\/ total\end{tabular} & \begin{tabular}[b]{@{}r@{}}Integration\\(min)\end{tabular} & \begin{tabular}[b]{@{}r@{}}Stack\\FWHM (px)\end{tabular} & \begin{tabular}[b]{@{}l@{}}Zenodo\\record\end{tabular} \\
+\midrule
+01 & Whirlpool Galaxy (M51) & Galaxy & 43 / 45 & 14.3 & 2.48 & 23895652 \\
+02 & Sculptor Galaxy (NGC 253) & Galaxy & 45 / 45 & 7.2 & 2.75 & 23896454 \\
+03 & Stephan's Quintet & Galaxy group & 45 / 45 & 7.5 & 2.25 & 23896465 \\
+04 & Flame Nebula (NGC 2024) & Emission nebula & 45 / 45 & 7.5 & 2.92 & 23896467 \\
+05 & Iris Nebula (NGC 7023) & Reflection nebula & 45 / 45 & 7.2 & 3.23 & 23896470 \\
+06 & Eastern Veil (NGC 6995) & Supernova remnant & 45 / 45 & 7.5 & 2.82 & 23896474 \\
+07 & Dumbbell Nebula (M27) & Planetary nebula & 40 / 42 & 6.5 & 5.12 & 23896478 \\
+08 & Hercules Cluster (M13) & Globular cluster & 45 / 45 & 11.2 & 4.02 & 23896480 \\
+09 & Messier 37 & Open cluster & 45 / 45 & 22.5 & 5.12 & 23896484 \\
+10 & Sagittarius Star Cloud & Wide star field & 45 / 45 & 3.8 & 2.48 & 23896487 \\
+11 & Comet C/2025 R2 (SWAN) & Comet & 45 / 45 & 7.5 & 2.61 & 23896491 \\
+12 & Lagoon Nebula, OIII & Narrowband & 42 / 45 & 17.5 & 6.88 & 23896493 \\
+13 & Interstellar comet 3I/ATLAS & Interstellar comet & 45 / 45 & 18.8 & 4.94 & 24855082 \\
+14 & Horsehead Nebula (Barnard 33) & Dark nebula & 45 / 45 & 15.0 & 3.01 & 24855614 \\
+15 & Orion Nebula (M42), long session & Emission nebula & 130 / 130 & 65.0 & 5.78 & 25019600 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Baseline values from OriginStack 2.21.0 (session 01 re-baselined at 2.24.0 after a dark-calibration fix narrowed its stack from 2.85 to 2.48 px; sessions 13 and 14 added at 2.28.0, session 15 at 2.30.0).
+
+\textbf{Measures without ground truth.} Fourier ring correlation (Fig.~\ref{fig:frc}) \citep{nieuwenhuizen2013} between two independent half-stacks gives the spatial frequency at which the correlation falls to the 1/7 threshold \citep{rosenthal2003}, and from it a per-ring SNR and a Wiener filter. A split-half method-noise check scores the risk that a denoiser removes signal at each scale. FRC overstates the resolution of a network's output, because a learned prior repeats the same hallucination in both halves, so learned steps are also scored against survey truth (Section~\ref{sec:post-processing}). A real-detail check runs Phase 4 on the two half-stacks as well. At 1--2, 2--4 and 4--8 px it maps where the processed halves agree, wherever the finished picture shows detail above the linear halves' noise floor, and outlines detail they do not reproduce. Like FRC, it cannot catch a hallucination both halves share.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/frc.pdf}
+\caption{Fourier ring correlation between the odd and even half-stacks of the Sunflower galaxy (M63) session (158 $\times$ 20 s, central 1536 $\times$ 1536 px of the luminance). The correlation falls to the 1/7 threshold at a period of 3.0 px. Made with OriginStack 2.32.0.}\label{fig:frc}
+\end{figure}
+
+\textbf{Comparisons with other tools.} Star widths are measured on the same stars in both stacks, each on its own grid, and noise is compared at matched star width, by blurring the sharper stack until widths agree. Two methodological lessons came from this. A per-stack FWHM over each stack's own star list moved the result by more than the effect being claimed, and an earlier public "tighter stars" claim was withdrawn for that reason. Single-frame FWHM must not be compared with stack FWHM, because fits to low-signal single frames are biased narrow; this had produced a false conclusion that registration softened the stack. When a session holds the Origin's own stack, each run is compared with it the same way: rigid star match, gain from total star flux in a wide aperture (a gain from pixel brightness is biased 10--23\% by the difference in star width), and width on shared stars. On M64 (2026-07-19) OriginStack's stars were 18\% narrower (3.04 versus 3.72 px on 112 stars) and its noise at star scale 0.89--0.95 of the Origin's.
+
+\textbf{Phase 4 benchmark.} The delivered image (Phase 4 plus the display stretch) is scored on real stacks and a synthetic galaxy with known truth: same-star width relative to the linear stack, star colour rank correlation with the linear stack, hue error, display sky noise, faint-signal contrast, dark rings around stars, chroma mottle and the displayed colour of a Gaia G2V star.
+
+\section{Negative results}\label{sec:negative-results}
+
+Many plausible improvements failed when measured on real Origin data, usually because the data already met the method's premise or because a gain on synthetic scenes did not carry over. We record them so they are not retried blind.
+
+{\small
+\begin{xltabular}{\textwidth}{>{\raggedright\arraybackslash}p{0.3\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}X}
+\caption{Approaches measured on Origin data and rejected.}\label{tab:negative}\\
+\toprule
+Approach & Result & Measurement \\
+\midrule
+\endfirsthead
+\toprule
+Approach & Result & Measurement \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+Bayer drizzle as default & Worse & Stars 2.5--8\% wider, pixel noise +18--75\% versus RCD + proper coadd \\
+Kernel-regression merge of Bayer samples \citep{wronski2019} & Worse & Stars 8--45\% wider, 1.3--2.9$\times$ noisier at matched width \\
+PSF-matched single-frame demosaic & Worse & 3--9$\times$ higher star error than RCD; lower sky error was only blur \\
+Tile-aware proper coadd (PSF per frame and tile) & Not worth it & Frame-by-cell FWHM excess 0--3.7\%, about 0.4\% sensitivity gain \\
+Per-frame L.A.Cosmic \citep{vandokkum2001} as noise reducer & Misleading & Its fixed noise model replaced about 22\% of pixels: smoothing, not cosmic-ray removal \\
+Wavelet cycle spinning (4 shifts) & Not worth it & 4--7\% less noise on synthetic scenes, 0.3\% on a real crop, for 4$\times$ the time \\
+Multi-exposure denoiser on sub-stacks (ASTERIS; \citealp{guo2026}) & No gain & Sky noise Gaussian (kurtosis 0.00) and equal between sub-stacks; oracle weighting gains 0.04\% \\
+Keeping more of the master dark's pixel pattern & Negligible & Fixed pattern 62 $\rightarrow$ 58 ADU against 825 ADU single-frame noise \\
+Radial lateral chromatic-aberration model & Negligible & R$-$G shift 0.15--0.25 px at the corner against 3--5 px stars \\
+Camera-wide CFA equalisation prior & Wrong premise & Green offsets vary 5--15 ADU between sessions, 0.4 ADU within one \\
+Flat built from lights under the automatic settings & Harmful & Target leaked into the flat; about 95\% of M31's disk removed \\
+Sharper learned deconvolution from more of the same data & No gain & Stricter seeing cuts, cross-night pairs and a wider U-Net all fall on the same width--noise curve \\
+Neural-network forward pass on GPU via wgpu & Slower & 175 ms per 432 px tile versus 66 ms on the CPU \\
+Splitting proper coadd between CPU and GPU & Slower & 4.8--6.6 s versus 4.4 s GPU-only \\
+Streaming two-pass stack as the low-memory path & Slower & 9 min 20 s versus 5 min 48 s for the default on a 300-frame laptop session \\
+Physical sky model on $\approx$ 1$^\circ$ fields & Declines & Field too narrow to constrain the model; falls back to DBE \\
+Sensor-curve (SPCC-style) or reddening-aware colour calibration & No gain & Dust moves IMX178 colours along the temperature sequence (reddening vs temperature slope 0.65 vs 0.66, 0.86 vs 0.84); methods agree within 0.03--0.07 mag estimator noise \\
+DSS2 Red as an all-sky gradient reference & Unusable & Explains 37--50\% of a stack's large-scale light; photographic plates saturate and were flattened \\
+Training pairs from a physical sensor noise model \citep{wei2020} & Wrong premise & Odd/even half-stacks of six sessions: stack noise Gaussian (kurtosis $\leq$ 0.02), uniform across the field within 1\%, no fixed pattern above the noise; extended light follows photon statistics within 5\%. Only stars carry an extra term (0.4--2\% of the signal) from seeing and registration differences between frames, not from the sensor \\
+Retraining the denoiser on proper-coadd pairs & Not worth it & Its sigma-clipped training pairs differ from the proper coadd it runs on, but the cost on five held-out sessions is 0.046 $\rightarrow$ 0.058 of the input noise variance \\
+H$\alpha$-aware sky floor and final neutralisation & Worse & Eight nebula stacks: no gain; the Horsehead lost much of IC 434's red, and sky flatness and blotchiness worsened 16\% and 38\% on the Rosette \\
+Refreshing the denoiser and the star remover on current-pipeline stacks & No gain & Denoiser: held-out Noise2Noise error 0.991 of the shipped one (median), but +34\% on Orion's bright nebula. Star remover: fewer holes, but injected stars over-removed on all five benchmark stacks and the sky lifted 2--40$\times$ more \\
+Per-session SURE \citep{stein1981} fine-tuning of the denoiser & Not worth it & Its ceiling, fine-tuning on the session's own Noise2Noise pairs, removes 3--5\% of the denoiser's residual error (about 2\% of the leftover error); SURE would get less \\
+Flattening the left--right star-width gradient (a second network pass per strip; a network given the local FWHM, the information MultiWienerNet \citep{yanny2022} would use) & No gain & Against survey truth the 8--18\% gradient stays at \textasciitilde{}2 px stars; the width-conditioned network flattens no more than a control trained without the width. A least-squares deconvolver sharpens a wider, noisier region less by design \\
+Diffusion-posterior reference \citep{adam2023,spagnoletti2024} & Not needed & Survey truth covers 304 of the 306 solved archive sessions (99\%) directly \\
+Learned multi-frame merging \citep{bhat2021} & No headroom & At the measured 2.6--6.5 px frame FWHM at most 1.8\% of the red and blue signal power lies above the Bayer sampling limit (0 from 3.5 px) \\
+Learned reconstruction of saturated star cores & No gain on real stars & On unsaturated stars clipped at 0.3--0.5 of their peak the network recovered flux 5--7$\times$ better than a Moffat wing fit; on the Pleiades' really saturated stars, checked against a Gaia flux relation fitted on 417 unsaturated stars of the same image, it was at most 0.1 mag better (both still 0.5--1.9 mag too faint) and no better in colour. Real cores are 10--1000$\times$ over the ceiling and saturate softly. Wider masks and outer-wing fits without a network also recover at most half the lost flux \\
+Test-time augmentation of the learned deconvolver (8 flips and rotations) & Not worth it & On 27 held-out survey-truth crops the error fell on 16 of 27 (median $-$1.0\%, inside the \textasciitilde{}1.5\% run-to-run spread) and invented peaks 394 $\rightarrow$ 365 per Mpx, for 8$\times$ the network time \\
+OIII-weighted luminance (G + 0.3 B) on OIII-filter sessions & Not built & +4--8\% SNR at 4--8 px on Lagoon and Eagle; nothing on a session whose filter was not OIII-only. The weights are spread over about 20 modules, too large a change for a 4--8\% gain on those sessions only \\
+\end{xltabular}}
+
+A pattern runs through these results: the dominant terms were already handled by RCD, proper coaddition and the measured noise model, so refinements to second-order effects (residual distortion, chromatic aberration, dark pattern) gained under 1\%.
+
+\section{Limitations and future work}\label{sec:limitations-and-future-work}
+
+The main limitation is breadth of validation: most measurements come from one Origin unit and the sessions of one observer.
+
+\begin{itemize}
+\item \textbf{Instruments.} The learned deconvolver is verified on the Origin, the Seestar S50 and one mono survey camera only, and measured camera profiles exist only for the Origin and the DWARF mini's telephoto camera (GAIN 0 and 60; all DWARF data, two gain series and one 45-frame NGC 869 session, come from one public dataset of one unit). One ZWO ASI2600MC colour session (2.0$''$/px, no calibration frames) ran end to end: solved from its header pointing, Gaia colour calibrated and sharpened by the learned deconvolver. Mono narrowband from a ZWO ASI294MM Pro (Soul Nebula H$\alpha$, OIII and SII, 10 h each, 1.15$''$/px) ran end to end: each filter post-processed on its own, with the learned deconvolver, and combined into SHO and HOO. DSLR sets and more cameras need testing, and camera profiles for other models need one session each.
+
+\item \textbf{Photometry.} The Gaia-to-RGB mapping is coarse (about 0.05 mag absolute), there is no filter-matched transformation, and stars brighter than G = 12 keep a reduced $\chi^2$ well above 1 (4 to 10 in Fig.~\ref{fig:lightcurve}) from seeing-dependent aperture loss and scintillation, which are not modelled.
+
+\item \textbf{Colour.} Dense, reddened fields such as the Crab can still leave the displayed solar colour about 0.1 off neutral.
+
+\item \textbf{Star removal.} The learned star remover is experimental; saturated stars keep their diffraction spikes and reflection rings.
+
+\item \textbf{Learned steps.} Their output can only be checked against survey truth where Pan-STARRS covers the field; elsewhere FRC overstates their resolution.
+
+\item \textbf{Performance.} On a 16 GB laptop with a disk-backed stack the remaining time is spread over Phase 1, alignment, proper coadd and the combine; the GPU coadd is limited by reading frames from disk.
+
+\item \textbf{Review.} Neither the method nor the desktop translations have been independently reviewed.
+
+\end{itemize}
+
+\textbf{Future work.} Two directions address limits measured above. Using the field's own Pan-STARRS image as a run-time prior for restoration was tried: on four of five held-out fields a learned fusion beat the shipped deconvolver, but its quality followed the prior's (Spearman 0.95) and it lost where the survey image was poor (NGC~253), and no run-time measure of that quality has been found. Deconvolution conditioned on each stack's measured PSF, for example by unrolled plug-and-play ADMM \citep{li2023}, could replace the resampling of stars outside the trained width. Both follow the rule of Section~\ref{sec:negative-results}: a method ships only if it wins on held-out sessions.
+
+\section{Conclusion}\label{sec:conclusion}
+
+OriginStack shows that a stacking pipeline for consumer smart telescopes can be automatic and still treat its output as measurement data. Three choices carry most of the result: correcting the instrument's documented metadata with measured values, combining with proper coaddition, and keeping every scientific product on a linear, bit-reproducible stack. Measured on shared stars and at matched noise, the stacks are sharper than Siril's on three benchmark sessions and produced in less time. The development record, including its negative results, is public alongside the code and the fifteen-session corpus, so each claim here can be re-measured.
+
+\section*{CRediT authorship contribution statement}
+\textbf{Tom Davenport:} Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Visualization, Writing -- original draft, Writing -- review \& editing.
+
+\section*{Declaration of competing interest}
+The author declares no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Funding}
+This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.
+
+\section*{Data availability}
+The fifteen sample sessions used for validation (Section~\ref{sec:validation}) are deposited on Zenodo under CC BY 4.0, one record per session; Table~\ref{tab:corpus} gives each DOI. The DWARF mini data come from a public repository \citep{tepliyk2026}. The larger sessions used for performance work and the cross-camera sessions in Section~\ref{sec:limitations-and-future-work} are not shared, to protect the privacy of the observers who recorded them.
+
+\section*{Code availability}
+OriginStack is free software under the GNU General Public License v3.0. Source code, tests, documentation and tagged releases are at \url{https://github.com/hd152/originstack}; the version described here is release v2.30.0, archived on Zenodo \citep{originstack_software}. An earlier version of this manuscript is available as a technical note \citep{originstack_preprint}.
+
+\section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
+During the preparation of this work the author used Claude (Anthropic), through Claude Code, to draft and revise text, check figures in the text against the code and measurement logs, convert the manuscript to LaTeX and check references against their sources. After using this tool, the author reviewed and edited the content as needed and takes full responsibility for the content of the published article.
+
+\section*{Acknowledgements}
+We thank the author of the DWARF mini dataset \citep{tepliyk2026} for publishing raw data under an open licence.
+% Optional: testers or reviewers of the software, if they agree to be named.
+
+This work has made use of data from the European Space Agency (ESA) mission \emph{Gaia} (\url{https://www.cosmos.esa.int/gaia}), processed by the \emph{Gaia} Data Processing and Analysis Consortium (DPAC, \url{https://www.cosmos.esa.int/web/gaia/dpac/consortium}). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the \emph{Gaia} Multilateral Agreement.
+
+The Pan-STARRS1 Surveys (PS1) and the PS1 public science archive have been made possible through contributions by the Institute for Astronomy, the University of Hawaii, the Pan-STARRS Project Office, the Max-Planck Society and its participating institutes, the Max Planck Institute for Astronomy, Heidelberg and the Max Planck Institute for Extraterrestrial Physics, Garching, The Johns Hopkins University, Durham University, the University of Edinburgh, the Queen's University Belfast, the Harvard-Smithsonian Center for Astrophysics, the Las Cumbres Observatory Global Telescope Network Incorporated, the National Central University of Taiwan, the Space Telescope Science Institute, the National Aeronautics and Space Administration under Grant No. NNX08AR22G issued through the Planetary Science Division of the NASA Science Mission Directorate, the National Science Foundation Grant No. AST-1238877, the University of Maryland, Eotvos Lorand University (ELTE), the Los Alamos National Laboratory, and the Gordon and Betty Moore Foundation.
+
+This research made use of hips2fits,\footnote{\url{https://alasky.cds.unistra.fr/hips-image-services/hips2fits}} a service provided by CDS.
+
+Funding for SDSS-III has been provided by the Alfred P. Sloan Foundation, the Participating Institutions, the National Science Foundation, and the U.S. Department of Energy Office of Science. The SDSS-III web site is \url{http://www.sdss3.org/}. SDSS-III is managed by the Astrophysical Research Consortium for the Participating Institutions of the SDSS-III Collaboration including the University of Arizona, the Brazilian Participation Group, Brookhaven National Laboratory, Carnegie Mellon University, University of Florida, the French Participation Group, the German Participation Group, Harvard University, the Instituto de Astrofisica de Canarias, the Michigan State/Notre Dame/JINA Participation Group, Johns Hopkins University, Lawrence Berkeley National Laboratory, Max Planck Institute for Astrophysics, Max Planck Institute for Extraterrestrial Physics, New Mexico State University, New York University, Ohio State University, Pennsylvania State University, University of Portsmouth, Princeton University, the Spanish Participation Group, University of Tokyo, University of Utah, Vanderbilt University, University of Virginia, University of Washington, and Yale University.
+
+The Legacy Surveys consist of three individual and complementary projects: the Dark Energy Camera Legacy Survey (DECaLS; Proposal ID \#2014B-0404; PIs: David Schlegel and Arjun Dey), the Beijing-Arizona Sky Survey (BASS; NOAO Prop. ID \#2015A-0801; PIs: Zhou Xu and Xiaohui Fan), and the Mayall z-band Legacy Survey (MzLS; Prop. ID \#2016A-0453; PI: Arjun Dey). DECaLS, BASS and MzLS together include data obtained, respectively, at the Blanco telescope, Cerro Tololo Inter-American Observatory, NSF's NOIRLab; the Bok telescope, Steward Observatory, University of Arizona; and the Mayall telescope, Kitt Peak National Observatory, NOIRLab. Pipeline processing and analyses of the data were supported by NOIRLab and the Lawrence Berkeley National Laboratory (LBNL). The Legacy Surveys project is honored to be permitted to conduct astronomical research on I'oligam Du'ag (Kitt Peak), a mountain with particular significance to the Tohono O'odham Nation . NOIRLab is operated by the Association of Universities for Research in Astronomy (AURA) under a cooperative agreement with the National Science Foundation. LBNL is managed by the Regents of the University of California under contract to the U.S. Department of Energy. This project used data obtained with the Dark Energy Camera (DECam), which was constructed by the Dark Energy Survey (DES) collaboration. Funding for the DES Projects has been provided by the U.S. Department of Energy, the U.S. National Science Foundation, the Ministry of Science and Education of Spain, the Science and Technology Facilities Council of the United Kingdom, the Higher Education Funding Council for England, the National Center for Supercomputing Applications at the University of Illinois at Urbana-Champaign, the Kavli Institute of Cosmological Physics at the University of Chicago, Center for Cosmology and Astro-Particle Physics at the Ohio State University, the Mitchell Institute for Fundamental Physics and Astronomy at Texas A\&M University, Financiadora de Estudos e Projetos, Fundacao Carlos Chagas Filho de Amparo, Financiadora de Estudos e Projetos, Fundacao Carlos Chagas Filho de Amparo a Pesquisa do Estado do Rio de Janeiro, Conselho Nacional de Desenvolvimento Cientifico e Tecnologico and the Ministerio da Ciencia, Tecnologia e Inovacao, the Deutsche Forschungsgemeinschaft and the Collaborating Institutions in the Dark Energy Survey. The Collaborating Institutions are Argonne National Laboratory, the University of California at Santa Cruz, the University of Cambridge, Centro de Investigaciones Energeticas, Medioambientales y Tecnologicas-Madrid, the University of Chicago, University College London, the DES-Brazil Consortium, the University of Edinburgh, the Eidgenossische Technische Hochschule (ETH) Zurich, Fermi National Accelerator Laboratory, the University of Illinois at Urbana-Champaign, the Institut de Ciencies de l'Espai (IEEC/CSIC), the Institut de Fisica d'Altes Energies, Lawrence Berkeley National Laboratory, the Ludwig Maximilians Universitat Munchen and the associated Excellence Cluster Universe, the University of Michigan, NSF's NOIRLab, the University of Nottingham, the Ohio State University, the University of Pennsylvania, the University of Portsmouth, SLAC National Accelerator Laboratory, Stanford University, the University of Sussex, and Texas A\&M University. BASS is a key project of the Telescope Access Program (TAP), which has been funded by the National Astronomical Observatories of China, the Chinese Academy of Sciences (the Strategic Priority Research Program ``The Emergence of Cosmological Structures'' Grant \# XDB09000000), and the Special Fund for Astronomy from the Ministry of Finance. The BASS is also supported by the External Cooperation Program of Chinese Academy of Sciences (Grant \# 114A11KYSB20160057), and Chinese National Natural Science Foundation (Grant \# 12120101003, \# 11433005). The Legacy Survey team makes use of data products from the Near-Earth Object Wide-field Infrared Survey Explorer (NEOWISE), which is a project of the Jet Propulsion Laboratory/California Institute of Technology. NEOWISE is funded by the National Aeronautics and Space Administration. The Legacy Surveys imaging of the DESI footprint is supported by the Director, Office of Science, Office of High Energy Physics of the U.S. Department of Energy under Contract No. DE-AC02-05CH11231, by the National Energy Research Scientific Computing Center, a DOE Office of Science User Facility under the same contract; and by the U.S. National Science Foundation, Division of Astronomical Sciences under Contract No. AST-0950945 to NOAO.
+
+This research has made use of the International Variable Star Index (VSX) database, operated at AAVSO, Cambridge, Massachusetts, USA. Comparison-star sequences were taken from the AAVSO Variable Star Plotter.
+
+This research has made use of LTE SkyBoT VO tool. This research has made use of the SIMBAD database, operated at CDS, Strasbourg, France \citep{wenger2000}. This work made use of Astropy,\footnote{\url{https://www.astropy.org}} a community-developed core Python package and an ecosystem of tools and resources for astronomy \citep{astropy2013,astropy2018,astropy2022}.
+
+\bibliographystyle{elsarticle-harv}
+\bibliography{references}
+
+\end{document}
