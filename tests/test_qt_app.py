@@ -2247,6 +2247,20 @@ class TestOpenStackedImage:
         assert win.model.get('from_stack') == '' and win.model.get('directory') == str(folder)
         assert 'post-processing only' not in win.readiness.text()
 
+    def test_live_hint_says_why_a_finished_folder_is_not_watched(self, win, tmp_path):
+        import time
+        folder = tmp_path / 'old_session'
+        folder.mkdir()
+        (folder / 'Light0001.fits').write_bytes(b'x')
+        old = time.time() - 3 * 86400
+        os.utime(folder / 'Light0001.fits', (old, old))
+        win.model.set('live', True, rescan=False)
+        win.set_lights_folder(str(folder))
+        assert 'no new frame for 3 days' in win.readiness.text()
+        os.utime(folder / 'Light0001.fits', None)          # a frame just landed
+        win._form_changed()
+        assert 'Start shows the stack growing' in win.readiness.text()
+
     def test_missing_stack_is_reported(self, win, tmp_path):
         win.open_stack(str(tmp_path / 'gone.fits'))
         assert 'not found' in win.readiness.text()
