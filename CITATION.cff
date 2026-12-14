@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use OriginStack in your work, please cite the technical note below."
+title: "OriginStack"
+abstract: >-
+  Free, open-source stacking pipeline for smart-telescope astrophotography: calibrated,
+  flux-preserving linear stacks from raw sessions, with photometry, colour calibration and
+  difference imaging on the linear data.
+type: software
+authors:
+  - family-names: Davenport
+    given-names: Tom
+license: GPL-3.0-or-later
+repository-code: "https://github.com/hd152/originstack"
+url: "https://originstack.site/"
+keywords:
+  - astrophotography
+  - image stacking
+  - coaddition
+  - smart telescopes
+  - photometry
+preferred-citation:
+  type: report
+  title: "OriginStack: A Calibrated, Noise-Aware Stacking Pipeline for Smart-Telescope Astrophotography (Version 2.30.0)"
+  authors:
+    - family-names: Davenport
+      given-names: Tom
+  year: 2026
+  publisher:
+    name: Zenodo
+  doi: "10.5281/zenodo.25110573"

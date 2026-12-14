@@ -1,0 +1,8 @@
+# Build output: rebuild from manuscript.tex (see README.md).
+manuscript.pdf
+*.log
+*.blg
+*.aux
+*.bbl
+*.out
+*.spl
