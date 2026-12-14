@@ -30,8 +30,7 @@ was used (generative-AI declaration); acknowledgements use the official texts of
 hips2fits (CDS), SDSS-III, the Legacy Surveys, AAVSO VSX, SkyBoT and Astropy, copied from their pages on
 2026-12-13.
 
-Still open, marked in red in the PDF: archive release v2.30.0 on Zenodo (the GitHub integration does
-this) and put its DOI in Code availability.
+The v2.30.0 source is archived on Zenodo as [10.5281/zenodo.25176340](https://doi.org/10.5281/zenodo.25176340); nothing is marked in red any more.
 
 Also to check: the SIMBAD sentence (CDS's own pages were down on 2026-12-13, so the usual wording is
 used), the AAVSO comparison-star sentence (aavso.org refuses automated reading), and two references
