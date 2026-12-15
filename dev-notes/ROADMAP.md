@@ -127,9 +127,13 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   **data**, M.
 - Transient detection against a catalogue (Gaia / Minor Planet Center) to cut false positives before the
   CNN triage. **code**, M.
-- Astrometric report for asteroid / comet sessions: `--field-check` writes a draft MPC ADES (PSV) file of
-  every mover track, with observer, telescope and observatory code as placeholders. Open: per-position
-  astrometric uncertainties and a comet (`--comet-mode`) report. **code**, M.
+- Astrometric report for asteroid / comet sessions: `--field-check` writes an MPC ADES (PSV) file with
+  `--mpc-observer`: per track up to three positions measured on stacks along its motion (note K),
+  mid-exposure times, per-position uncertainties (centroid + the field's Gaia scatter), Gaia G
+  magnitudes, telescope from the camera profile. Not yet tried on the MPC (needs an observatory
+  code: 10 numbered NEOs > mag 16 on two nights). Open: an observatory-code request mode (both
+  nights in one `XXX` submission with the site line), DWARF's end-of-exposure `DATE-OBS`, and a
+  comet (`--comet-mode`) report. **code**, M.
 
 ## 7. Project and community
 

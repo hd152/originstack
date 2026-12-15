@@ -240,16 +240,15 @@ def find_tracks(det: np.ndarray, shape: Tuple[int, int], span_min: float, fwhm: 
     return tracks
 
 
-def tracked_stack(frames: np.ndarray, times_min: np.ndarray, track: Dict[str, Any],
-                  half: int = 40) -> Optional[np.ndarray]:
-    """Median of each frame's window centred on the moving object.
-
-    A ``2*half+1`` square is cut around the object's predicted position in every
-    frame (bilinear sub-pixel shift), so the object is fixed and the stars smear
-    into trails that a median rejects. Returns (2h+1, 2h+1, C) or None."""
+def _track_windows(frames: np.ndarray, times_min: np.ndarray, track: Dict[str, Any],
+                   idx: Sequence[int], half: int) -> Tuple[List[int], List[np.ndarray]]:
+    """Each listed frame's ``2*half+1`` window centred on the object's predicted position at
+    that frame's time (bilinear sub-pixel shift), so the object sits at the centre of every
+    window. Frames whose window would leave the image are skipped. Returns (the frames
+    kept, their windows)."""
     H, W = frames.shape[1:3]
-    wins = []
-    for j in range(frames.shape[0]):
+    kept, wins = [], []
+    for j in idx:
         tt = times_min[j] - track['t_mid']
         cx = track['x0'] + track['vx'] * tt
         cy = track['y0'] + track['vy'] * tt
@@ -261,9 +260,60 @@ def tracked_stack(frames: np.ndarray, times_min: np.ndarray, track: Dict[str, An
         fy, fx = cy - iy, cx - ix
         shifted = ndimage.shift(sub, (-fy, -fx, 0), order=1, mode='nearest')
         wins.append(shifted[2:-2, 2:-2])
+        kept.append(int(j))
+    return kept, wins
+
+
+def tracked_stack(frames: np.ndarray, times_min: np.ndarray, track: Dict[str, Any],
+                  half: int = 40) -> Optional[np.ndarray]:
+    """Median of each frame's window centred on the moving object.
+
+    A ``2*half+1`` square is cut around the object's predicted position in every
+    frame (bilinear sub-pixel shift), so the object is fixed and the stars smear
+    into trails that a median rejects. Returns (2h+1, 2h+1, C) or None."""
+    _, wins = _track_windows(frames, times_min, track, range(frames.shape[0]), half)
     if len(wins) < 3:
         return None
     return np.median(np.stack(wins), axis=0).astype(np.float32)
+
+
+SEGMENT_MIN_FRAMES = 5
+
+
+def segment_stacks(frames: np.ndarray, times_min: np.ndarray, track: Dict[str, Any],
+                   n_segments: int = 3, half: int = 40,
+                   exptime_s: Optional[Sequence[float]] = None) -> List[Dict[str, Any]]:
+    """Stacks along a track's motion over consecutive time segments, for astrometry.
+
+    The frames spanning the track's detections are split in time into ``n_segments`` groups
+    (fewer when a group would hold under ``SEGMENT_MIN_FRAMES``). Each group's windows are
+    median-combined with the object fixed at the centre (as ``tracked_stack``), so a position
+    can be *measured* on each: the object's position at the group's mean frame time is the
+    predicted one plus the measured offset from the window centre. Each segment:
+    ``t_min`` (mean frame time, minutes, same zero as ``times_min``), ``x_pred``/``y_pred``
+    (the track's position then, aligned-frame pixels), ``n_frames``, ``exp_s`` (summed
+    exposure when ``exptime_s`` is given) and ``image`` (2h+1, 2h+1, C)."""
+    times_min = np.asarray(times_min, dtype=float)
+    det = track.get('detections')
+    if det is not None and len(det):
+        t_lo, t_hi = float(np.min(det[:, 1])), float(np.max(det[:, 1]))
+    else:
+        t_lo, t_hi = float(times_min.min()), float(times_min.max())
+    span = [j for j in np.argsort(times_min, kind='stable') if t_lo <= times_min[j] <= t_hi]
+    n = max(1, min(int(n_segments), len(span) // SEGMENT_MIN_FRAMES))
+    out: List[Dict[str, Any]] = []
+    for group in np.array_split(np.asarray(span, dtype=int), n):
+        used, wins = _track_windows(frames, times_min, track, [int(j) for j in group], half)
+        if len(wins) < min(SEGMENT_MIN_FRAMES, len(group)) or len(wins) < 3:
+            continue
+        t = float(np.mean(times_min[used]))
+        tt = t - track['t_mid']
+        exps = [exptime_s[j] for j in used] if exptime_s is not None else [None]
+        out.append({'t_min': t, 'x_pred': float(track['x0'] + track['vx'] * tt),
+                    'y_pred': float(track['y0'] + track['vy'] * tt), 'n_frames': len(used),
+                    'exp_s': float(sum(exps)) if all(e is not None for e in exps) else None,
+                    'image': np.median(np.stack(wins), axis=0).astype(np.float32)})
+    return out
 
 
 def find_moving_objects(frames: np.ndarray, times_min: np.ndarray, reference: np.ndarray,
@@ -362,6 +412,18 @@ def frame_times_min(final: Sequence[Any]) -> np.ndarray:
         t.append(dt.timestamp() / 60.0 if dt is not None else float(j))
     t = np.asarray(t, dtype=float)
     return t - t.min() if len(t) else t
+
+
+def frame_exptimes_s(final: Sequence[Any]) -> List[Optional[float]]:
+    """Each frame's EXPTIME in seconds (None where the header has none)."""
+    out: List[Optional[float]] = []
+    for f in final:
+        v = (getattr(f, 'header', None) or {}).get('EXPTIME')
+        try:
+            out.append(float(v) if v is not None else None)
+        except (TypeError, ValueError):
+            out.append(None)
+    return out
 
 
 def frame_time0_utc(final: Sequence[Any]) -> Optional[str]:

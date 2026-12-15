@@ -17,7 +17,10 @@ One switch, no reference image needed. On the linear stack, with the stack's WCS
 * **Solar-system objects.** Known asteroids and comets in the field at mid-session (IMCCE
   SkyBoT), matched to the moving-object tracks found in the aligned frames and to unmatched
   stack sources. A track no known object explains is reported as an **unidentified mover**.
-  The tracks are written as a draft MPC ADES (PSV) report to check and complete before sending.
+  Each track's positions are measured on stacks along its motion (three time segments,
+  ``moving_objects.segment_stacks``) against the Gaia-solved WCS, with a Gaia G magnitude, and
+  written as an MPC ADES (PSV) report when the observer's name is given (``--mpc-observer``).
+  Check it before sending: the MPC accepts only clear detections.
 
 Writes ``<stem>_field_check.json``, ``<stem>_field_check.html`` (with your-stack / survey image
 pairs for every candidate), ``<stem>_field_check.jpg`` (marked picture) and, with tracks,
@@ -442,69 +445,196 @@ def match_solar_system(objs: List[Dict[str, Any]], wcs, shape: Tuple[int, int],
     return out
 
 
-def track_observations(track: Dict[str, Any], core: Tuple[int, int], wcs, t0: datetime,
-                       n_points: int = 3) -> List[Dict[str, Any]]:
-    """``n_points`` positions along a mover's fitted line, spread over the frames it was seen
-    in: time (UTC), x, y and RA/Dec. ``core`` offsets the aligned-frame coordinates the track
-    was fitted in onto the output grid."""
-    det = track.get('detections')
-    if det is not None and len(det):
-        t_lo, t_hi = float(np.min(det[:, 1])), float(np.max(det[:, 1]))
-    else:
-        t_lo = t_hi = float(track['t_mid'])
-    ts = np.linspace(t_lo, t_hi, n_points) if t_hi > t_lo else np.array([t_lo])
+MPC_MIN_SNR = 8.0            # a segment's detection must be this clear to be reported
+MAG_COLOUR_ALLOWANCE = 0.05  # mag: the asteroid's unknown colour against the colour-term fit
+BLEND_PEAK_FRAC = 0.5       # anything around the aperture above this share of the object's peak
+
+
+def measure_segment(image: np.ndarray, fwhm: float, ap_radius: float, r_in: float,
+                    r_out: float) -> Optional[Dict[str, float]]:
+    """Position and G-channel flux of the object at the centre of a segment stack
+    (``moving_objects.segment_stacks``: object fixed at the window centre).
+
+    Gaussian-weighted centroid (sigma = the stars' PSF sigma) on the channel mean, sky from an
+    annulus, iterated from the centre. Returns ``dx``/``dy`` (offset from the centre, px),
+    ``flux_g``, ``snr`` (the field check's aperture SNR, as for the stack's own sources) or
+    None when nothing is there, the window is too small for the apertures, or the ring just
+    outside the aperture (half an FWHM wide, where the object's own light has faded) rises
+    above ``BLEND_PEAK_FRAC`` of the object's peak: a neighbour or a star's smear is then
+    spilling into the aperture and would pull the position and flux."""
+    from src.photometry_core import aperture_photometry_batch
+    img = np.asarray(image, dtype=np.float64)
+    h, w = img.shape[:2]
+    cx0, cy0 = (w - 1) / 2.0, (h - 1) / 2.0
+    if r_out + 2 > min(cx0, cy0):
+        return None
+    lum = img.mean(axis=2) if img.ndim == 3 else img
+    yy, xx = np.mgrid[0:h, 0:w]
+    rr = np.hypot(xx - cx0, yy - cy0)
+    ann = (rr >= r_in) & (rr <= r_out)
+    sky = float(np.median(lum[ann]))
+    sig = max(float(fwhm) / 2.3548, 0.5)
+    cx, cy = cx0, cy0
+    for _ in range(20):
+        wgt = np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * sig * sig))
+        wgt *= np.clip(lum - sky, 0, None)
+        wgt[np.hypot(xx - cx, yy - cy) > 3 * sig] = 0
+        tot = float(wgt.sum())
+        if tot <= 0:
+            return None
+        nx, ny = float((wgt * xx).sum() / tot), float((wgt * yy).sum() / tot)
+        done = abs(nx - cx) < 1e-3 and abs(ny - cy) < 1e-3
+        cx, cy = nx, ny
+        if done:
+            break
+    if np.hypot(cx - cx0, cy - cy0) > max(float(fwhm), 2.0):
+        return None                                  # drifted onto something else
+    # a star's smear (or another source) near the object biases the centroid: leave it out
+    rc = np.hypot(xx - cx, yy - cy)
+    peak = float(np.max(lum[rc <= max(1.0, 0.5 * float(fwhm))])) - sky
+    ring = (rc > ap_radius) & (rc <= ap_radius + 0.5 * float(fwhm))
+    if peak <= 0 or float(np.max(lum[ring])) - sky > BLEND_PEAK_FRAC * peak:
+        return None
+    img3 = img if img.ndim == 3 else np.repeat(img[..., None], 3, axis=2)
+    flux, _sky, sg, _pk, area = aperture_photometry_batch(img3, np.array([cx]), np.array([cy]),
+                                                          float(ap_radius), r_in, r_out)
+    fg = float(flux[0, 1])
+    snr = fg / max(float(sg[0, 1]) * math.sqrt(max(float(area[0]), 1.0)) * math.sqrt(3.0), 1e-12)
+    return {'dx': cx - cx0, 'dy': cy - cy0, 'flux_g': fg, 'snr': snr}
+
+
+def astrometric_rms_arcsec(det_xy: np.ndarray, det_snr: np.ndarray, gaia_xy: np.ndarray,
+                           scale_arcsec: float, fwhm: float) -> Optional[float]:
+    """Per-axis rms (arcsec) of bright detections about their Gaia positions through the stack's
+    WCS: the systematic part of every reported position's uncertainty. None with < 10 pairs."""
+    if len(det_xy) == 0 or len(gaia_xy) == 0:
+        return None
+    bright = np.asarray(det_snr) >= 30
+    d, i = _nearest(_kd(gaia_xy), det_xy[bright], max(1.0, 0.5 * fwhm))
+    ok = np.isfinite(d)
+    if ok.sum() < 10:
+        return None
+    off = det_xy[bright][ok] - gaia_xy[i[ok]]
+    off = off - np.median(off, axis=0)
+    mad = 1.4826 * np.median(np.abs(off), axis=0)
+    return float(np.sqrt(np.mean(mad ** 2))) * scale_arcsec
+
+
+def segment_observations(segments: Sequence[Dict[str, Any]], core: Tuple[int, int], wcs,
+                         t0: datetime, fwhm: float, apertures: Tuple[float, float, float],
+                         scale_arcsec: float, astro_rms_arcsec: Optional[float],
+                         zp_g: Optional[float], kx: float, zp_err: float) -> List[Dict[str, Any]]:
+    """MPC observations of one track: a measured position (and G magnitude) per segment stack
+    whose detection reaches ``MPC_MIN_SNR``. ``t0`` is the UTC start of the session's first
+    frame; times are mid-exposure (the segment's mean frame start + half a frame's exposure).
+    ``core`` offsets aligned-frame pixels onto the stack's grid."""
     out = []
-    for t in ts:
-        x = track['x0'] + track['vx'] * (t - track['t_mid']) + core[1]
-        y = track['y0'] + track['vy'] * (t - track['t_mid']) + core[0]
+    for seg in segments:
+        m = measure_segment(seg['image'], fwhm, *apertures)
+        if m is None or m['snr'] < MPC_MIN_SNR:
+            continue
+        x = seg['x_pred'] + m['dx'] + core[1]
+        y = seg['y_pred'] + m['dy'] + core[0]
         try:
-            ra, dec = wcs.all_pix2world(np.array([x]), np.array([y]), 0)
-            ra, dec = float(ra[0]), float(dec[0])
+            ra, dec = (float(v[0]) for v in wcs.all_pix2world(np.array([x]), np.array([y]), 0))
         except Exception:
             continue
-        out.append({'time': t0 + timedelta(minutes=float(t)), 'x': float(x), 'y': float(y),
-                    'ra': ra, 'dec': dec})
+        exp_s = seg.get('exp_s')
+        half_frame_s = (exp_s / seg['n_frames'] / 2.0) if exp_s else 0.0
+        centroid = (fwhm / 2.3548) / m['snr'] * scale_arcsec * math.sqrt(2.0)
+        rms = math.hypot(centroid, astro_rms_arcsec if astro_rms_arcsec is not None else 0.3)
+        mag = rms_mag = None
+        if zp_g is not None and m['flux_g'] > 0:
+            mag = -2.5 * math.log10(m['flux_g']) - kx + zp_g
+            rms_mag = math.sqrt((1.0857 / m['snr']) ** 2 + zp_err ** 2 + MAG_COLOUR_ALLOWANCE ** 2)
+        out.append({'time': t0 + timedelta(minutes=float(seg['t_min']), seconds=half_frame_s),
+                    'x': float(x), 'y': float(y), 'ra': ra, 'dec': dec, 'rms_arcsec': rms,
+                    'snr': m['snr'], 'mag': mag, 'rms_mag': rms_mag, 'n_frames': seg['n_frames'],
+                    'exp_s': exp_s})
     return out
 
 
+def mpc_telescope(args) -> Optional[Dict[str, Any]]:
+    """The ADES telescope block for this session's camera (``args._camera``), from its camera
+    profile's ``telescope`` entry. None for a camera without one."""
+    cam = getattr(args, '_camera', None) or {}
+    model = cam.get('model') if isinstance(cam, dict) else None
+    if not model:
+        return None
+    from src.camera_profile import load_profile
+    prof = load_profile(model) or {}
+    tel = prof.get('telescope')
+    return dict(tel) if tel else None
+
+
+def _sig2(x: float) -> str:
+    """An uncertainty with two significant figures (ADES: more than two may be rejected)."""
+    x = min(max(float(x), 1e-4), 99.0)
+    return f"{x:.2g}" if x >= 1 else f"{float(f'{x:.2g}'):.{max(1, 1 - int(math.floor(math.log10(x))))}f}"
+
+
+def _decimals(sigma: float, lo: int, hi: int) -> int:
+    """Digits after the point for a value with uncertainty ``sigma`` (same unit): ADES's
+    ``CEILING(1 - LOG10(SIGMA))``."""
+    return int(min(hi, max(lo, math.ceil(1 - math.log10(max(sigma, 1e-12))))))
+
+
 def write_ades_psv(path: str, movers: List[Dict[str, Any]], mpc_code: Optional[str],
-                   scale_arcsec: float) -> None:
-    """A draft MPC ADES 2017 PSV report of the movers' positions. Observer, measurer and
-    telescope fields are placeholders to complete; ``XXX`` stands in for an observatory code."""
+                   observer: str, measurer: Optional[str], telescope: Dict[str, Any]) -> None:
+    """An MPC ADES (version 2022, what the IAU schema accepts) PSV report of the movers'
+    measured positions.
+
+    ``observer`` is the submitter and observer, ``measurer`` (default: the observer) the
+    measurer, in the MPC's "initials + surname" form. ``telescope``: ``design``,
+    ``aperture_m``, ``detector`` and optionally ``f_ratio`` (camera profile). Without
+    ``mpc_code`` the code is ``XXX``, the MPC's placeholder for an observatory-code request.
+    Precision follows the ADES rules: uncertainties to two significant figures, positions
+    and magnitudes to about one digit beyond them; ``mode`` CMO (CMOS), note K (stacked)."""
     code = (mpc_code or 'XXX').strip().upper()[:4]
     lines = [
-        "# version=2017",
+        "# version=2022",
         "# observatory",
         f"! mpcCode {code}",
         "# submitter",
-        "! name REPLACE WITH YOUR NAME",
+        f"! name {observer}",
         "# observers",
-        "! name REPLACE WITH YOUR NAME",
+        f"! name {observer}",
         "# measurers",
-        "! name REPLACE WITH YOUR NAME",
+        f"! name {measurer or observer}",
         "# telescope",
-        "! design Schmidt",
-        "! aperture 0.15",
-        "! detector CMOS",
-        "# comment",
-        "! line DRAFT from OriginStack --field-check: positions from a stacked session's fitted "
-        "track; check every line before submitting",
+        f"! design {telescope['design']}",
+        f"! aperture {telescope['aperture_m']:g}",
+        f"! detector {telescope['detector']}",
     ]
+    if telescope.get('f_ratio'):
+        lines.append(f"! fRatio {telescope['f_ratio']:g}")
+    lines += ["# software", "! astrometry OriginStack", "! objectDetection OriginStack",
+              "# comment",
+              "! line Positions measured on stacks along each track (note K); Gaia DR3 reference."]
     if code == 'XXX':
-        lines.append("! line No observatory code: get one from the MPC, or use 247 (roving) "
-                     "with your site coordinates")
-    lines.append("permID |provID     |trkSub  |mode|stn |obsTime                 |"
-                 "ra         |dec        |rmsRA|rmsDec|astCat|remarks")
+        # ADES comment lines hold at most 100 characters
+        lines += ["! line XXX: for an observatory-code request, add the site line the MPC asks for",
+                  "! line (Long., Lat., Alt., source) and report numbered NEOs only."]
+    lines.append("permID |provID     |trkSub  |mode|stn |obsTime               |ra          |"
+                 "dec         |rmsRA|rmsDec|astCat|mag  |rmsMag|band|photCat|exp |notes|remarks")
     for m in movers:
-        rms = max(0.5, float(m.get('rms_px', 0.5)) * scale_arcsec)
         perm = (m.get('number') or '')[:7]
         prov = '' if perm else (m.get('designation') or '')[:11]
-        trk = '' if (perm or prov) else m['trk_sub'][:8]
+        trk = m['trk_sub'][:8]
         for ob in m['observations']:
-            ts = ob['time'].strftime('%Y-%m-%dT%H:%M:%S.') + f"{ob['time'].microsecond // 1000:03d}Z"
-            lines.append(f"{perm:<7}|{prov:<11}|{trk:<8}|CCD |{code:<4}|{ts:<24}|"
-                         f"{ob['ra']:11.7f}|{ob['dec']:+11.7f}|{rms:5.2f}|{rms:6.2f}|Gaia3 |"
-                         f"{m.get('remark', '')}")
+            ts = ob['time'].strftime('%Y-%m-%dT%H:%M:%S.') + f"{ob['time'].microsecond // 100000:01d}Z"
+            rms = _sig2(ob['rms_arcsec'])
+            dp = _decimals(float(rms) / 3600.0, 4, 7)
+            ra = round(ob['ra'], dp) % 360.0           # 359.9999997 must not print as 360.0
+            mag = rmag = band = pcat = ''
+            if ob.get('mag') is not None and math.isfinite(ob['mag']):
+                rmag = _sig2(ob['rms_mag'])
+                mag = f"{ob['mag']:.{_decimals(float(rmag), 1, 3)}f}"
+                band, pcat = 'G', 'Gaia3'
+            exp = f"{ob['exp_s']:.0f}" if ob.get('exp_s') else ''
+            lines.append(f"{perm:<7}|{prov:<11}|{trk:<8}|CMO |{code:<4}|{ts:<22}|"
+                         f"{ra:<12.{dp}f}|{ob['dec']:<+12.{dp}f}|{rms:<5}|{rms:<6}|Gaia3 |"
+                         f"{mag:<5}|{rmag:<6}|{band:<4}|{pcat:<7}|{exp:<4}|K    |{m.get('remark', '')}")
     with open(path, 'w', encoding='utf-8', newline='\n') as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -1034,6 +1164,10 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
             sso = match_solar_system(objs, wcs, (H, W), tracks_xy, unmatched_xy, scale, limit_mag)
     else:
         notes.append("no observation times: no asteroid lookup and no MPC report")
+    segments = (mv.get('segments') if mv else None) or [[] for _ in tracks]
+    astro_rms = (astrometric_rms_arcsec(det_xy, det_snr, gaia_xy, scale, float(gm.fwhm))
+                 if tracks else None)
+    zp_err = float(phot['fit'].get('G', {}).get('zp_err') or 0.0)
     for k, t in enumerate(tracks, 1):
         x, y = float(tracks_xy[k - 1, 0]), float(tracks_xy[k - 1, 1])
         try:
@@ -1050,10 +1184,33 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
             'number': ident.get('number') if ident else None,
             'designation': ident['name'] if ident and not ident.get('number') else None,
             'trk_sub': f"OS{(mid or datetime(2000, 1, 1)).strftime('%y%j')[-4:]}{k:02d}",
-            'observations': (track_observations(t, core, wcs, t0) if t0 is not None else []),
+            'observations': (segment_observations(
+                segments[k - 1] if k - 1 < len(segments) else [], core, wcs, t0, float(gm.fwhm),
+                (float(gm.ap_radius), float(gm.r_in), float(gm.r_out)), scale, astro_rms,
+                zp_g, kx, zp_err) if t0 is not None else []),
         })
 
+    # the MPC report: decided here so its notes reach the JSON and HTML written below
     stem = os.path.splitext(output_path)[0]
+    mpc_report = None
+    obs_movers = [m for m in movers if m['observations']]
+    if movers and not obs_movers:
+        notes.append(f"no MPC report: no track reached SNR {MPC_MIN_SNR:g} on its segment stacks")
+    if obs_movers:
+        for m in obs_movers:
+            m['remark'] = '' if m['identified'] else 'unidentified'
+        observer = (getattr(args, 'mpc_observer', None) or '').strip()
+        telescope = mpc_telescope(args)
+        if not observer:
+            notes.append("no MPC report written: give your name with --mpc-observer "
+                         "(the MPC's \"initials + surname\" form)")
+        elif telescope is None:
+            notes.append("no MPC report written: the telescope of this camera is not known "
+                         "(no camera profile with telescope details)")
+        else:
+            mpc_report = (obs_movers, getattr(args, 'mpc_code', None), observer,
+                          (getattr(args, 'mpc_measurer', None) or '').strip() or None, telescope)
+
     target = getattr(args, '_inferred_target', None) or str(header.get('OBJECT', '') or '') or None
     res = {
         'target': target,
@@ -1096,11 +1253,8 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
                 w.writerow(['known_variable', v['name'], v['ra'], v['dec'], '', round(v['measured_g'], 3),
                             '', '', f"{v['type']} {v['range']}"])
         paths.append(stem + '_field_check_variables.csv')
-    obs_movers = [m for m in movers if m['observations']]
-    if obs_movers:
-        for m in obs_movers:
-            m['remark'] = '' if m['identified'] else 'unidentified'
-        write_ades_psv(stem + '_mpc_ades.psv', obs_movers, getattr(args, 'mpc_code', None), scale)
+    if mpc_report is not None:
+        write_ades_psv(stem + '_mpc_ades.psv', *mpc_report)
         paths.append(stem + '_mpc_ades.psv')
     if preview is not None:
         marked = _marked_picture(preview, res)

@@ -877,5 +877,10 @@
  "Live stacking is off for this folder: it holds several sessions. Start stacks them as usual.": "このフォルダーではライブスタッキングはオフです：複数のセッションが含まれています。開始すると通常どおりスタックします。",
  "{n} minutes": "{n}分間",
  "{n} hours": "{n}時間",
- "{n} days": "{n}日間"
+ "{n} days": "{n}日間",
+ "MPC observer name": "MPC 観測者名",
+ "MPC measurer name": "MPC 測定者名",
+ "Who measured the positions, if not the observer (initials + surname).": "観測者以外が位置を測定した場合、その人の名前（イニシャル＋姓）。",
+ "Your name as the MPC wants it (initials + surname, e.g. \"J. Smith\") for the --field-check ADES report.": "--field-check の ADES レポート用に、MPC の求める形式（イニシャル＋姓、例: \"J. Smith\"）での名前。",
+ "Your name as the MPC wants it (initials + surname, e.g. \"J. Smith\") for the --field-check ADES report; without it no report is written.": "--field-check の ADES レポート用に、MPC の求める形式（イニシャル＋姓、例: \"J. Smith\"）での名前。指定しないとレポートは書き出されません。"
 }

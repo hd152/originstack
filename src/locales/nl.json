@@ -877,5 +877,10 @@
  "Live stacking is off for this folder: it holds several sessions. Start stacks them as usual.": "Live stacken staat uit voor deze map: hij bevat meerdere sessies. Start stackt ze zoals gewoonlijk.",
  "{n} minutes": "{n} minuten",
  "{n} hours": "{n} uur",
- "{n} days": "{n} dagen"
+ "{n} days": "{n} dagen",
+ "MPC observer name": "Naam waarnemer (MPC)",
+ "MPC measurer name": "Naam meter (MPC)",
+ "Who measured the positions, if not the observer (initials + surname).": "Wie de posities heeft gemeten, als dat niet de waarnemer is (initialen + achternaam).",
+ "Your name as the MPC wants it (initials + surname, e.g. \"J. Smith\") for the --field-check ADES report.": "Uw naam zoals het MPC die wil (initialen + achternaam, bijv. \"J. Smith\") voor het ADES-rapport van --field-check.",
+ "Your name as the MPC wants it (initials + surname, e.g. \"J. Smith\") for the --field-check ADES report; without it no report is written.": "Uw naam zoals het MPC die wil (initialen + achternaam, bijv. \"J. Smith\") voor het ADES-rapport van --field-check; zonder naam wordt er geen rapport geschreven."
 }

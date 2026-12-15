@@ -9,6 +9,8 @@ from src.moving_objects import (
     find_moving_objects,
     find_tracks,
     format_summary,
+    frame_exptimes_s,
+    segment_stacks,
     star_mask,
     tracked_stack,
     write_outputs,
@@ -17,14 +19,15 @@ from src.moving_objects import (
 _H, _W, _N, _SPAN = 220, 320, 40, 30.0
 
 
-def _scene(mover=True, v=(0.55, -0.30), amp=200.0, sigma=8.0, seed=0, n=_N, hot_pixel=True):
+def _scene(mover=True, v=(0.55, -0.30), amp=200.0, sigma=8.0, seed=0, n=_N, hot_pixel=True,
+           n_stars=25):
     """N aligned frames: fixed stars (with a little per-frame seeing variation), noise,
     optionally one point source moving at v px/min, optionally a stationary hot pixel."""
     rng = np.random.default_rng(seed)
     yy, xx = np.mgrid[:_H, :_W].astype(np.float32)
     sr = np.random.default_rng(99)
     stars = [(sr.uniform(15, _H - 15), sr.uniform(15, _W - 15), sr.uniform(2000, 12000))
-             for _ in range(25)]
+             for _ in range(n_stars)]
     t = np.sort(rng.uniform(0, _SPAN, n))
     t -= t[0]
     frames = np.empty((n, _H, _W, 3), np.float32)
@@ -154,3 +157,71 @@ def test_link_step_alone_ignores_random_clutter():
     assert find_tracks(det, (_H, _W), 30.0, 4.0, 40) == []
     assert collect_detections(np.zeros((2, 20, 20, 3), np.float32), np.array([0.0, 1.0]),
                               np.zeros((20, 20), np.float32), 4.0, 5.0, None).shape[1] == 5
+
+
+def test_segment_stacks_let_the_true_position_be_measured():
+    """Stacks along the track over three time segments: the object is near each window's centre
+    even when the track's prediction is off, and centroiding there recovers where it really
+    was at the segment's mean frame time (what the MPC report needs: measured positions)."""
+    from src.field_check import measure_segment
+    frames, t, (x0, y0, v) = _scene(amp=120.0, sigma=8.0, seed=3, n_stars=0)
+    err = (0.6, -0.4)                                  # the fitted line is off by this much
+    trk = {'x0': x0 + v[0] * np.median(t) + err[0], 'y0': y0 + v[1] * np.median(t) + err[1],
+           'vx': v[0], 'vy': v[1], 't_mid': float(np.median(t))}
+    segs = segment_stacks(frames, t, trk, half=25, exptime_s=[10.0] * len(t))
+    assert len(segs) == 3
+    assert [s['n_frames'] for s in segs] == [14, 13, 13]
+    assert all(s['exp_s'] == 10.0 * s['n_frames'] for s in segs)
+    assert segs[0]['t_min'] < segs[1]['t_min'] < segs[2]['t_min']
+    for s in segs:
+        m = measure_segment(s['image'], fwhm=4.2, ap_radius=5.0, r_in=9.0, r_out=14.0)
+        assert m is not None and m['snr'] > 20
+        true_x, true_y = x0 + v[0] * s['t_min'], y0 + v[1] * s['t_min']
+        assert abs(s['x_pred'] + m['dx'] - true_x) < 0.15
+        assert abs(s['y_pred'] + m['dy'] - true_y) < 0.15
+
+
+def _window(dx, dy, amp=110.0, sigma=1.8, star=None, seed=0):
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[:51, :51].astype(float)
+    img = 500.0 + amp * np.exp(-((xx - 25 - dx) ** 2 + (yy - 25 - dy) ** 2) / (2 * sigma ** 2))
+    if star is not None:
+        sx, sy, sa = star
+        img = img + sa * np.exp(-((xx - 25 - sx) ** 2 + (yy - 25 - sy) ** 2) / (2 * sigma ** 2))
+    img = img + rng.normal(0, 2.0, img.shape)
+    return np.repeat(img[:, :, None], 3, axis=2).astype(np.float32)
+
+
+def test_measure_segment_is_accurate_and_refuses_blends():
+    from src.field_check import measure_segment
+    m = measure_segment(_window(0.7, -0.4), fwhm=4.2, ap_radius=5.0, r_in=9.0, r_out=14.0)
+    assert abs(m['dx'] - 0.7) < 0.05 and abs(m['dy'] + 0.4) < 0.05 and m['snr'] > 20
+    # a star ten times brighter 6 px away would pull the position: not measured
+    assert measure_segment(_window(0.7, -0.4, star=(6.0, 0.0, 1100.0)), fwhm=4.2, ap_radius=5.0,
+                           r_in=9.0, r_out=14.0) is None
+    # the same star 13 px away (in the sky annulus only) does not matter
+    far = measure_segment(_window(0.7, -0.4, star=(13.0, 0.0, 1100.0)), fwhm=4.2, ap_radius=5.0,
+                          r_in=9.0, r_out=14.0)
+    assert far is not None and abs(far['dx'] - 0.7) < 0.05
+    # nothing there, or a window too small for the apertures
+    empty = measure_segment(_window(0, 0, amp=0.0), fwhm=4.2, ap_radius=5.0, r_in=9.0, r_out=14.0)
+    assert empty is None or empty['snr'] < 8                 # below the report's SNR floor
+    assert measure_segment(_window(0, 0)[10:41, 10:41], fwhm=4.2, ap_radius=5.0, r_in=9.0,
+                           r_out=14.0) is None
+
+
+def test_segment_stacks_fewer_segments_for_short_tracks():
+    frames, t, (x0, y0, v) = _scene(seed=4, n=9)
+    trk = {'x0': x0 + v[0] * np.median(t), 'y0': y0 + v[1] * np.median(t), 'vx': v[0], 'vy': v[1],
+           't_mid': float(np.median(t))}
+    segs = segment_stacks(frames, t, trk, half=25)           # 9 frames: one segment of 9
+    assert len(segs) == 1 and segs[0]['n_frames'] == 9 and segs[0]['exp_s'] is None
+    assert segment_stacks(frames, t, dict(trk, x0=1e4), half=25) == []      # off the frame
+
+
+def test_frame_exptimes():
+    class F:
+        def __init__(self, h):
+            self.header = h
+    assert frame_exptimes_s([F({'EXPTIME': 10}), F({}), F({'EXPTIME': 'x'})]) == [10.0, None, None]
+

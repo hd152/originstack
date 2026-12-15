@@ -51,5 +51,12 @@
     "slope_br": 0.828,
     "slope_gr": 0.4,
     "note": "instrumental -2.5log10(B/R), -2.5log10(G/R) per mag of Gaia BP-RP; median of 23 linear stacks with >=30 stars at SNR>20. B-R holds to ~+-0.06 between nights; G-R varies 0.27-0.77 (night-dependent, unexplained). Used only below 15 stars, where it beat a free fit on 6-14-star subsamples."
+  },
+  "telescope": {
+    "design": "Schmidt",
+    "aperture_m": 0.15,
+    "f_ratio": 2.2,
+    "detector": "CMOS",
+    "note": "Rowe-Ackermann Schmidt astrograph, 152 mm f/2.2 (the MPC ADES telescope block)"
   }
 }
