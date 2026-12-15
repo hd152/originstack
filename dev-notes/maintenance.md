@@ -66,8 +66,16 @@ blotchy panels; no other complete mosaic was on the drive.
 5. **Publish** only after reading each draft: `upload_zenodo.py MANIFEST.json --publish`
    (all) or `--publish NAME`. It refuses a record whose draft differs from the local files.
    **A published record cannot be deleted and its files cannot change**; metadata can be edited on
-   the Zenodo site, and a new version is the way to change files. The tool does not edit published
-   records.
+   the Zenodo site, and a new version is the way to change files. `--refresh-metadata` resends the
+   manifest's metadata to published records (same DOI and files).
+7. **New version** (changed files: a corrected PDF, a rebuilt zip). Set the record's new `version`
+   and `publication_date` in the manifest and point `files` at the new files, then
+   `upload_zenodo.py MANIFEST.json --new-version NAME`. It opens Zenodo's version draft (new DOI,
+   same concept DOI), removes the copied-over files that are not in the manifest or differ, uploads
+   the rest and stops; read the draft, then `--publish NAME`. A rerun reuses the open draft. Without
+   the manifest's state file add `--from-record ID` (the published deposition id). The earlier ids
+   and DOIs stay in the state under `versions`. The whitepaper is record 25110573 (concept
+   25110572).
 6. **Page.** `docs/sample-sessions.html` is plain HTML (cards, schema.org Dataset markup for Google
    Dataset Search, thumbnails in `docs/img/samples/`). Edit it by hand for a new record; it is listed
    in `tools/build_site_i18n.py` (`ENGLISH_ONLY`) and in the sitemap, so `build_site_i18n.py` must

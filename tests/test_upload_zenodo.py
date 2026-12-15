@@ -27,7 +27,7 @@ class _Resp(io.BytesIO):
 
 
 class FakeZenodo:
-    """Just enough of the deposit API: create, get, metadata, bucket PUT, files, publish."""
+    """Just enough of the deposit API: create, get, metadata, bucket PUT, files, publish, newversion."""
 
     def __init__(self):
         self.deps = {}
@@ -51,7 +51,7 @@ class FakeZenodo:
             bid, name = path[len('/files/b'):].split('/', 1)
             data = body.read() if hasattr(body, 'read') else body
             name = urllib.parse.unquote(name)
-            self.deps[int(bid)]['files'][name] = {'filename': name, 'filesize': len(data),
+            self.deps[int(bid)]['files'][name] = {'id': f'f{bid}-{name}', 'filename': name, 'filesize': len(data),
                                                   'checksum': hashlib.md5(data).hexdigest()}
             return _Resp({'key': name})
         parts = path.split('/')
@@ -69,7 +69,27 @@ class FakeZenodo:
             assert dep['submitted']
             dep['editing'] = True
             return _Resp(dep)
+        if method == 'DELETE' and parts[4] == 'files':
+            assert not dep['submitted']
+            name = next(n for n, f in dep['files'].items() if f['id'] == parts[5])
+            del dep['files'][name]
+            return _Resp({})
+        if method == 'POST' and parts[-1] == 'newversion':
+            assert dep['submitted']
+            open_draft = [d for d in self.deps.values() if d.get('version_of') == dep['id'] and not d['submitted']]
+            if open_draft:
+                raise urllib.error.HTTPError(url, 400, 'draft exists', {}, io.BytesIO(b'draft exists'))
+            self.next_id += 1
+            n = self.next_id
+            self.deps[n] = {'id': n, 'submitted': False, 'version_of': dep['id'],
+                            'metadata': dict(dep['metadata']),
+                            'files': {k: dict(f, id=f'f{n}-{k}') for k, f in dep['files'].items()},
+                            'links': {'bucket': f'https://zenodo.org/api/files/b{n}',
+                                      'html': f'https://zenodo.org/deposit/{n}'}}
+            return _Resp(dict(dep, links=dict(dep['links'],
+                                              latest_draft=f'https://zenodo.org/api/deposit/depositions/{n}')))
         if method == 'POST' and parts[-1] == 'publish':
+            dep['doi'] = f'10.5281/zenodo.{dep["id"]}'
             dep['submitted'] = True
             dep['editing'] = False
             return _Resp({'doi': f'10.5281/zenodo.{dep["id"]}', 'id': dep['id']})
@@ -263,3 +283,82 @@ def test_refresh_refuses_to_republish_if_files_changed(tmp_path):
     api.edit = edit_and_change
     with pytest.raises(RuntimeError, match='files differ'):
         uz.refresh_metadata(api, recs[0], state['one'], log=lambda *_: None)
+
+
+def _published_pdf(tmp_path, monkeypatch):
+    """A manifest with one record, uploaded and published through the CLI; returns its pieces."""
+    pdf, extra = tmp_path / 'paper.pdf', tmp_path / 'notes.txt'
+    pdf.write_bytes(b'v1' * 300)
+    extra.write_bytes(b'n' * 50)
+    rec = {'name': 'paper', 'metadata': dict(META, version='1'), 'files': [str(pdf), str(extra)]}
+    man = tmp_path / 'm.json'
+    man.write_text(json.dumps({'records': [rec]}))
+    fake = FakeZenodo()
+    monkeypatch.setenv('ZENODO_TOKEN', 'SECRET')
+    monkeypatch.setattr(uz.urllib.request, 'urlopen', fake)
+    assert uz.main([str(man)]) == 0
+    assert uz.main([str(man), '--publish']) == 0
+    return rec, man, fake, pdf, extra
+
+
+def test_new_version_opens_a_draft_with_the_new_files_and_publishes(tmp_path, monkeypatch, capsys):
+    rec, man, fake, pdf, extra = _published_pdf(tmp_path, monkeypatch)
+    state_path = Path(str(man) + '.state.json')
+    v1 = json.loads(state_path.read_text())['paper']['id']
+    v1_files = dict(fake.deps[v1]['files'])
+    pdf.write_bytes(b'v2' * 310)                                     # changed; notes.txt dropped
+    rec['files'] = [str(pdf)]
+    rec['metadata']['version'] = '2'
+    man.write_text(json.dumps({'records': [rec]}))
+    assert uz.main([str(man), '--new-version', 'paper']) == 0
+    st = json.loads(state_path.read_text())['paper']
+    v2 = st['id']
+    assert v2 != v1 and st['versions'] == [{'id': v1, 'doi': f'10.5281/zenodo.{v1}'}]
+    assert 'doi' not in st and not st.get('published')
+    assert set(fake.deps[v2]['files']) == {'paper.pdf'}
+    assert fake.deps[v2]['files']['paper.pdf']['filesize'] == len(b'v2' * 310)
+    assert fake.deps[v2]['metadata']['version'] == '2' and not fake.deps[v2]['submitted']
+    assert fake.deps[v1]['files'] == v1_files                       # the published version is untouched
+    capsys.readouterr()
+    assert uz.main([str(man), '--publish', 'paper']) == 0
+    assert fake.deps[v2]['submitted']
+    assert json.loads(state_path.read_text())['paper']['doi'] == f'10.5281/zenodo.{v2}'
+
+
+def test_new_version_keeps_unchanged_files_and_resumes_its_draft(tmp_path, monkeypatch):
+    rec, man, fake, pdf, extra = _published_pdf(tmp_path, monkeypatch)
+    rec['metadata']['version'] = '2'
+    man.write_text(json.dumps({'records': [rec]}))
+    assert uz.main([str(man), '--new-version', 'paper']) == 0
+    draft = json.loads(Path(str(man) + '.state.json').read_text())['paper']['id']
+    assert not [c for c in fake.calls if c[0] in ('DELETE',) or c[1].startswith(f'/files/b{draft}')]
+    fake.calls.clear()
+    assert uz.main([str(man), '--new-version', 'paper']) == 0        # again: same draft, no new one
+    assert not [c for c in fake.calls if c[1].endswith('/newversion')]
+    assert json.loads(Path(str(man) + '.state.json').read_text())['paper']['id'] == draft
+
+
+def test_new_version_from_record_without_state(tmp_path, monkeypatch):
+    rec, man, fake, pdf, extra = _published_pdf(tmp_path, monkeypatch)
+    state_path = Path(str(man) + '.state.json')
+    v1 = json.loads(state_path.read_text())['paper']['id']
+    state_path.unlink()
+    with pytest.raises(SystemExit):
+        uz.main([str(man), '--from-record', str(v1)])                # needs one --new-version NAME
+    assert uz.main([str(man), '--new-version', 'paper', '--from-record', str(v1)]) == 0
+    st = json.loads(state_path.read_text())['paper']
+    assert st['versions'][0]['id'] == v1 and st['id'] != v1
+
+
+def test_new_version_refuses_unpublished_or_mismatched_records(setup, tmp_path):
+    rec, fake, api, state_path = setup
+    state = {}
+    with pytest.raises(RuntimeError, match='no record'):
+        uz.start_new_version(api, rec, state, state_path, log=lambda *_: None)
+    dep_id = uz.upload_record(api, rec, state, state_path, log=lambda *_: None)
+    with pytest.raises(RuntimeError, match='never published'):
+        uz.start_new_version(api, rec, state, state_path, log=lambda *_: None)
+    with pytest.raises(RuntimeError, match='already names'):
+        uz.seed_from_record(api, 'one', dep_id + 1, state, state_path)
+    with pytest.raises(RuntimeError, match='not published'):
+        uz.seed_from_record(api, 'other', dep_id, {}, state_path)

@@ -7,6 +7,8 @@
     python tools/upload_zenodo.py MANIFEST.json --status        # what each record's draft looks like
     python tools/upload_zenodo.py MANIFEST.json --drafts-only   # create the drafts (reserved DOIs), no files
     python tools/upload_zenodo.py MANIFEST.json --refresh-metadata  # new metadata, also on published records
+    python tools/upload_zenodo.py MANIFEST.json --new-version NAME  # draft a new version of a published record
+    python tools/upload_zenodo.py MANIFEST.json --new-version NAME --from-record ID  # ... with no state file
 
 The manifest lists the records::
 
@@ -27,6 +29,13 @@ local ones (size and MD5, which Zenodo computes).
 
 State (draft ids and which files are uploaded) is kept in ``MANIFEST.json.state.json`` so an
 interrupted run resumes: files already uploaded with the right size and checksum are skipped.
+
+``--new-version NAME`` changes the files of a published record the only way Zenodo allows: a new
+version (new DOI, same concept DOI). It opens the version draft, removes the files Zenodo copied over
+that are not in the manifest or differ from the local ones, sends the manifest's metadata (give it the
+new ``version`` and ``publication_date``) and uploads the rest. The draft can still be deleted on the
+site; ``--publish NAME`` publishes it as for any other draft. The earlier ids and DOIs are kept in the
+state under ``versions``. Without a state file, ``--from-record ID`` names the published deposition.
 """
 from __future__ import annotations
 
@@ -123,6 +132,17 @@ class Zenodo:
 
     def publish(self, dep_id: int) -> dict:
         return self._call('POST', f'{self.base}/deposit/depositions/{dep_id}/actions/publish')
+
+    def get_url(self, url: str) -> dict:
+        return self._call('GET', url)
+
+    def delete_file(self, dep_id: int, file_id: str) -> dict:
+        return self._call('DELETE', f'{self.base}/deposit/depositions/{dep_id}/files/{file_id}')
+
+    def new_version(self, dep_id: int) -> dict:
+        """Open a draft of a new version of the published ``dep_id``; returns ``dep_id``'s deposition,
+        whose ``links.latest_draft`` is the draft."""
+        return self._call('POST', f'{self.base}/deposit/depositions/{dep_id}/actions/newversion')
 
     def edit(self, dep_id: int) -> dict:
         """Reopen a published record for a metadata change (its files stay fixed)."""
@@ -239,6 +259,60 @@ def refresh_metadata(api: Zenodo, rec: dict, st: dict, log=print) -> None:
         log(f"  {rec['name']}: draft {dep_id} updated")
 
 
+def seed_from_record(api: Zenodo, name: str, dep_id: int, state: dict, state_path: str) -> None:
+    """State for ``name`` from a published deposition, for a record uploaded without this state file."""
+    st = state.get(name)
+    if st and st.get('id') != dep_id:
+        raise RuntimeError(f'{name}: the state already names record {st.get("id")}, not {dep_id}')
+    if st:
+        return
+    dep = api.get(dep_id)
+    if not dep.get('submitted'):
+        raise RuntimeError(f'{name}: record {dep_id} is not published')
+    state[name] = {'id': dep_id, 'bucket': dep['links'].get('bucket'), 'html': dep['links'].get('html'),
+                   'doi': dep.get('doi') or (dep.get('metadata') or {}).get('doi'), 'published': True}
+    save_state(state_path, state)
+
+
+def start_new_version(api: Zenodo, rec: dict, state: dict, state_path: str, log=print) -> int:
+    """Point ``rec``'s state at a draft of a new version of its published record, holding only the
+    copied-over files that match the manifest. Reuses the draft an interrupted run opened."""
+    name = rec['name']
+    st = state.get(name)
+    if not st or 'id' not in st:
+        raise RuntimeError(f'{name}: no record in the state (use --from-record ID)')
+    dep = api.get(st['id'])
+    if not dep.get('submitted'):
+        if not st.get('versions'):
+            raise RuntimeError(f'{name}: record {st["id"]} was never published; upload to it instead')
+        log(f'  {name}: version draft {st["id"]} already open')
+        draft_id = st['id']
+    else:
+        res = api.new_version(st['id'])
+        url = (res.get('links') or {}).get('latest_draft')
+        if not url:
+            raise RuntimeError(f'{name}: Zenodo returned no draft for a new version of {st["id"]}')
+        draft = api.get_url(url)
+        draft_id = draft['id']
+        if draft_id == st['id'] or draft.get('submitted'):
+            raise RuntimeError(f'{name}: Zenodo returned record {draft_id}, not a new draft')
+        prev = {'id': st['id'], 'doi': st.get('doi')}
+        for k in ('doi', 'published', 'uploaded', 'reserved_doi'):
+            st.pop(k, None)
+        st.setdefault('versions', []).append(prev)
+        st.update(id=draft_id, bucket=draft['links']['bucket'], html=draft['links'].get('html'))
+        save_state(state_path, state)
+        log(f'  {name}: version draft {draft_id} opened (from {prev["id"]})')
+    local = {os.path.basename(p): p for p in rec['files']}
+    for f in api.files(draft_id):
+        path = local.get(f['filename'])
+        if path and f.get('filesize') == os.path.getsize(path) and f.get('checksum') == md5_of(path):
+            continue
+        api.delete_file(draft_id, f['id'])
+        log(f"  {name}: removed {f['filename']} from the draft ({'changed' if path else 'not in the manifest'})")
+    return draft_id
+
+
 def verify_record(api: Zenodo, rec: dict, dep_id: int) -> List[str]:
     """Differences between the local files and what the draft holds (empty = identical)."""
     remote = {f['filename']: f for f in api.files(dep_id)}
@@ -270,7 +344,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                          'including already published ones (reopened, updated, published again; files untouched)')
     ap.add_argument('--drafts-only', action='store_true',
                     help="create each record's draft and set its metadata, but upload no files")
+    ap.add_argument('--new-version', nargs='+', metavar='NAME',
+                    help='open a draft of a new version of the named published records and upload the '
+                         'manifest files to it (not published)')
+    ap.add_argument('--from-record', type=int, metavar='ID',
+                    help='with one --new-version NAME and no state for it: the published deposition id')
     a = ap.parse_args(argv)
+    if a.from_record is not None and (not a.new_version or len(a.new_version) != 1):
+        ap.error('--from-record needs exactly one --new-version NAME')
     with open(a.manifest, encoding='utf-8') as fh:
         manifest = json.load(fh)
     problems = check_manifest(manifest)
@@ -327,6 +408,26 @@ def main(argv: Optional[List[str]] = None) -> int:
             state[r['name']]['published'] = True
             save_state(state_path, state)
             print(f"  {r['name']}: published, DOI {state[r['name']]['doi']}")
+        return 0
+
+    if a.new_version:
+        chosen = [r for r in records if r['name'] in a.new_version]
+        if len(chosen) != len(set(a.new_version)):
+            sys.exit('no such record in the manifest: ' + ', '.join(
+                sorted(set(a.new_version) - {r['name'] for r in records})))
+        for r in chosen:
+            if a.from_record is not None:
+                seed_from_record(api, r['name'], a.from_record, state, state_path)
+            start_new_version(api, r, state, state_path)
+            upload_record(api, r, state, state_path)
+            bad = verify_record(api, r, state[r['name']]['id'])
+            if bad:
+                sys.stdout.write(f"{r['name']}: draft differs from the local files:\n  " + '\n  '.join(bad) + '\n')
+                return 1
+        print('\nVersion drafts ready (nothing is published). Review them, then --publish NAME:')
+        for r in chosen:
+            st = state[r['name']]
+            print(f"  {r['name']}: {st.get('html') or st['id']}  DOI {st.get('reserved_doi', '?')}")
         return 0
 
     if a.refresh_metadata is not None:
