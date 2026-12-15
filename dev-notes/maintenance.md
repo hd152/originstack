@@ -74,8 +74,8 @@ blotchy panels; no other complete mosaic was on the drive.
    same concept DOI), removes the copied-over files that are not in the manifest or differ, uploads
    the rest and stops; read the draft, then `--publish NAME`. A rerun reuses the open draft. Without
    the manifest's state file add `--from-record ID` (the published deposition id). The earlier ids
-   and DOIs stay in the state under `versions`. The whitepaper is record 25110573 (concept
-   25110572).
+   and DOIs stay in the state under `versions`. The whitepaper's latest version is record
+   25227368 (2.31.0; concept 25110572); see below.
 6. **Page.** `docs/sample-sessions.html` is plain HTML (cards, schema.org Dataset markup for Google
    Dataset Search, thumbnails in `docs/img/samples/`). Edit it by hand for a new record; it is listed
    in `tools/build_site_i18n.py` (`ENGLISH_ONLY`) and in the sitemap, so `build_site_i18n.py` must
@@ -91,8 +91,8 @@ which resolves to the latest version) is printed from it. For a new version:
    tables. Point it at the new release (title block, Cite-as, abstract, Figure 1, code availability).
 2. **Draft.** Build a first PDF, `python tools/build_whitepaper_pdf.py -o originstack-whitepaper.pdf`
    (headless Chrome or Edge; KaTeX comes from jsdelivr, so it needs the network), and open a new
-   Zenodo version of the published record with `tools/upload_zenodo.py` (see the sample-session steps
-   above for the manifest and token). Zenodo reserves the new version's DOI on the draft.
+   Zenodo version of the published record with `upload_zenodo.py --new-version` (step 7 above; the
+   manifest and token as in step 4). Zenodo reserves the new version's DOI on the draft.
 3. **DOI.** Put that DOI in the page's Cite-as line (the PDF header takes it from there, or from
    `--doi`), rebuild, replace the draft's file, read the draft, then publish it (irreversible).
 4. Commit the page with the new DOI, so the site cites the version that is on Zenodo.
