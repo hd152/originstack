@@ -5,27 +5,32 @@ Working list of what could make OriginStack better. Not a promise. Each item say
 **code** = can start now) and a rough size (S: a day or less, M: a few days, L: a week or more).
 "Tried and reverted" in CLAUDE.md lists what not to retry blind.
 
-Last reviewed 2026-12-10. Done items are listed at the bottom so they are not proposed again.
+Last reviewed 2026-12-15. Done items are listed at the bottom so they are not proposed again.
 
-**Status 2026-12-10: paused.** On Origin data the pipeline is at a plateau: the 2026-11 and 2026-12
-research rounds measured most remaining ideas and dropped them. What is open below is mostly blocked
-on data from other cameras (section 1), on users (section 7), or is M/L-sized for a modest gain.
-Unmerged experiments are kept as `archive/*` tags (no branches).
+**Status 2026-12-15: paused for Origin-only work.** On Origin data the pipeline is at a plateau: the
+2026-11 and 2026-12 research rounds measured most remaining ideas and dropped them (a third pass on
+2026-12-14 dropped three more). Since 2026-12-10 the work has gone into other cameras (DSLR RAW,
+DWARF mini / DWARF 3, Stellina; 2.32.0) and science outputs (MPC ADES). What is open below is mostly
+blocked on data from other cameras (section 1) or on users (section 7), or it is M/L-sized for a
+modest gain. Unmerged experiments are kept as `archive/*` tags (no branches).
 
 ## 1. Other cameras
 
 The learned deconvolver rescales to the trained star width and loads mono / `.fits.fz` / cube FITS.
-It is verified on Origin, Seestar S50 and LCO mono only.
+It is verified on Origin, Seestar S50 and LCO mono only. Stacking, solving and colour calibration
+are verified on a Canon EOS 40D (CR2, Pleiades and Rosette, PR #397/#399), a DWARF mini (PR #383/#384),
+a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (IC 4756, PR #396).
 
 | Item | Needs | Size |
 |---|---|---|
-| Test on a DSLR/mirrorless stack (1-2"/px, different PSF), a ZWO/QHY mono set, narrowband Ha/OIII/SII | data | S each |
+| Test on a ZWO/QHY mono set (a raw session, not Siril stacks) and a mirrorless RAW stack. ~~DSLR~~: done 2026-12-13 on the Canon 40D sets above | data | S each |
+| DSLR darks at the wrong exposure / ISO leave dark streaks: the 40D set's darks are 45 s ISO 1600, scaled to 75 s lights and used for the ISO 640 stack too (PR #397). Refuse or down-weight a dark of another ISO, and check the scaled dark against the lights | code | S |
 | ~~ZWO colour camera~~: done 2026-12-04 on 15 x 180 s of M8/M20 from an ASI2600MC Pro (26 MP, 2.0"/px, no calibration frames; not redistributable). Default run 4.5 min: solved from the header pointing, Gaia colour calibration (374 stars), `--deconvolve nn` ran (stack PSF 2.7 px). The residual gate dropped the last 2 frames (1.61 / 1.68 px against a 1.5 px floor, residuals rising steadily from 1.1 px through the night); stacking all 15 widened stars 2-4.6% (most at the bottom of the field), so the gate was right. `--elastic-registration` made the 13-frame stack 0.5% narrower (2.7% in the bottom corner). Since 2026-12-10, with `--elastic-registration` a frame failing the gate is re-scored after its displacement field on held-out stars (`registration.elastic_residual`): both frames are kept, stars 0.9-1.0% wider than the 13-frame elastic stack (uniform across the field; the two frames' own FWHM is the session median) and sky noise 4.9% lower | code | S |
 | Star removal on other cameras (same rescale idea; in progress) | code | M |
-| Ellipticity guard (0.35) against a real trailed-star session (candidate: Dumbbell 2026-09-01, Light0034 and Light0039 have every star trailed; found 2026-12-14) | data | S |
+| Ellipticity guard (0.35) against a real trailed-star session: Dumbbell 2026-09-01, Light0034 and Light0039 have every star trailed (found 2026-12-14; on the sample drive) | code | S |
 | Faint-source flux vs Pan-STARRS truth on S50 data (only Origin has it) | code | S |
 | ~~Narrowband workflow end to end~~: done 2026-12-05 on Soul Nebula Ha / OIII / SII (3 x 120 x 300 s, ZWO ASI294MM Pro, 416 mm, 1.15"/px; Siril stacks, not redistributable): `--from-stack FILTER --export tiff` per filter (solved, learned deconvolver ran, ~3 min Phase 4 each at 44 MP), then `combine --mode sho --scnr 1` / `--mode hoo`. Both follow-ups done: `combine --mode sho` applies SCNR by default (a4f3b74, 2026-12-05); the stretch lifts a frame-filling diffuse nebula under a nebula preset (b0e2592, 2026-12-06: Soul faint L* 7.3 -> 10.6) | data | M |
-| Camera profiles for S50 / S30 / common DSLRs (gain per ISO, colour slopes) like Origin178 (`src/data/camera_profiles/`) | data | M |
+| Camera profiles for S50 / S30 / common DSLRs (gain per ISO, colour slopes) like Origin178 (`src/data/camera_profiles/`). ~~DWARF mini~~: done (GAIN 0 9.6 e-/ADU, GAIN 60 1.15 e-/ADU; PR #383/#384). DWARF layout leftovers (unnamed `flats/` beside sessions, a calibration-only root, unmapped `ir_N` flats): [camera-profile](camera-profile.md) | data | M |
 | Wider-PSF fine-tuning of the network (decided not warranted; revisit only if a camera shows the rescale failing) | train | L |
 
 ## 2. Star removal and star handling
@@ -48,6 +53,9 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   vignette-map library beyond Origin. **data**, M.
 - Meridian-flip and field-rotation aware session splitting on non-Origin mounts (rotation
   prediction is Origin-header based). **code**, M.
+- The Gaia WCS refine failed on Stephan's Quintet 2025-10-30 (stack ~10 px off; `--field-check` now
+  skips itself there, PR #410). Find why; the night's info.json also reports `bayer=RGGB` where the
+  target's other nights report GBRG. **code**, S.
 
 ## 4. Quality and speed
 
@@ -58,6 +66,10 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   aligned stack on disk, now held as 16-bit floats (10.5 GB: combine 82 -> 40 s; run 425 -> 300 s with
   both changes). Open: the remaining time is spread over Phase 1 (~60 s), alignment (~53 s), proper
   coadd (~47 s) and the combine (~40 s). **code**, S.
+- Elastic registration's warp: per-frame displacement fields take the warp off the fused native
+  Lanczos path (Black Eye alignment 17 s -> 2 min 27 s when forced on; ~+15-20 min for 600 frames).
+  Since PR #402 it runs only where it helps (`elastic_would_help`), so this costs only on those
+  sessions. A native warp that takes the field would remove the penalty. **code**, M.
 - `--gpu-coadd`: solved the mystery of the slow laptop GPU, not yet the speed. The RTX 3050 laptop ran its
   compute clock at 210 MHz of 2100 under the Windows "Balanced" plan; on Ultimate Performance it ran at
   800-1700 MHz and every stage dropped to GTX 1650 Ti speed (synthetic 48 frames: GPU 4.7 s vs CPU 8.3 s;
@@ -120,6 +132,8 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 ## 5. Desktop app and ease of use
 
 - Linux and macOS desktop builds exist; verify them on real machines each release. **data**, S.
+- `--from-stack` drops `--export` when the stack's saved `_config.toml` is present: the config's
+  derived `output_xisf = false` wins over the command line (found on main during PR #415). **code**, S.
 
 ## 6. Science outputs
 
@@ -128,12 +142,13 @@ It is verified on Origin, Seestar S50 and LCO mono only.
 - Transient detection against a catalogue (Gaia / Minor Planet Center) to cut false positives before the
   CNN triage. **code**, M.
 - Astrometric report for asteroid / comet sessions: `--field-check` writes an MPC ADES (PSV) file with
-  `--mpc-observer`: per track up to three positions measured on stacks along its motion (note K),
-  mid-exposure times, per-position uncertainties (centroid + the field's Gaia scatter), Gaia G
-  magnitudes, telescope from the camera profile. Not yet tried on the MPC (needs an observatory
-  code: 10 numbered NEOs > mag 16 on two nights). Open: an observatory-code request mode (both
-  nights in one `XXX` submission with the site line), DWARF's end-of-exposure `DATE-OBS`, and a
-  comet (`--comet-mode`) report. **code**, M.
+  `--mpc-observer` (PR #409, merged 2026-12-15): per track up to three positions measured on stacks
+  along its motion (note K), mid-exposure times, per-position uncertainties (centroid + the field's
+  Gaia scatter), Gaia G magnitudes, telescope from the camera profile. Passes the IAU ADES tools
+  (`psvtoxml` + `valsubmit`). No positive real-data check yet (no session on hand has a bright, linked
+  asteroid) and not yet tried on the MPC (needs an observatory code: 10 numbered NEOs > mag 16 on two
+  nights). Open: an observatory-code request mode (both nights in one `XXX` submission with the site
+  line), DWARF's end-of-exposure `DATE-OBS`, and a comet (`--comet-mode`) report. **code**, M.
 
 ## 7. Project and community
 
@@ -146,12 +161,19 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   and desktop app strings. **data**, S each.
 - Code-signing for the Windows installer (policy page exists) to remove the SmartScreen warning; needs a
   certificate.
-- Run `.github/workflows/samples.yml` once by hand after it lands (the Zenodo zip layout is a guess), and
-  `--update` the baseline if a Linux runner needs it.
 
 ## Done (do not propose again)
 
-- Release 2.20 and later (VERSION is 2.31.0); the changelog entry is kept per release.
+- Release 2.20 and later (VERSION is 2.32.0); the changelog entry is kept per release.
+- `samples.yml` run by hand (2026-12-13) and re-baselined (PR #394); the weekly run passes.
+- Other cameras (merged 2026-12-11 to 12-14): DSLR RAW in camera units with EXIF exposure/ISO and Siril-style
+  `lights/` folders (PR #397); bright sensor-edge rows kept out of the master blur, plate-scale search
+  when frames carry no optics (PR #399); hot pixels removed from star matching, per session (PR
+  #399/#403); Stellina pointing from the target name via Sesame (PR #396); DWARF mini profile and
+  calibration library (PR #383/#384).
+- Elastic registration and local normalization decided per run (PR #400/#402).
+- Desktop app: live stacking at the telescope (PR #401).
+- `--field-check` skips itself when the WCS misses the stars (PR #410).
 - Calibrated per-pixel uncertainty of the learned deconvolution (`--nn-uncertainty`, PR #350, conformal
   intervals calibrated on SDSS / Legacy Surveys truth).
 - Narrowband SHO/HOO end to end, the SHO green cast and the dim frame-filling Ha (2026-12-05/06).
