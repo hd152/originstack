@@ -66,6 +66,10 @@ HALF_SNR = 3.0              # flux significance required in each half-stack
 # Solar-system objects
 SKYBOT_MATCH_ARCSEC = 15.0  # SkyBoT positions are geocentric; topocentric parallax is up to ~9"
 PS1_DEC_MIN = -30.0
+# WCS sanity check
+WCS_CHECK_BRIGHT = 100      # brightest detections tested
+WCS_CHECK_MIN = 20          # fewer bright detections than this: no verdict
+WCS_MIN_AGREEMENT = 0.5     # share of them with a Gaia star within wcs_match_radius
 
 _VSX_COLUMNS = ["Name", "Type", "max", "min", "Period", "RAJ2000", "DEJ2000"]
 _PS1_COLUMNS = ["RAJ2000", "DEJ2000", "gmag", "rmag"]
@@ -105,6 +109,24 @@ def _nearest(tree, xy: np.ndarray, r: float) -> Tuple[np.ndarray, np.ndarray]:
         return np.full(len(xy), np.inf), np.full(len(xy), -1)
     d, i = tree.query(xy, k=1, distance_upper_bound=r)
     return d, np.where(np.isfinite(d), i, -1)
+
+
+def wcs_match_radius(fwhm: float) -> float:
+    return max(2.0, 0.5 * fwhm)
+
+
+def wcs_agreement(det_xy: np.ndarray, det_snr: np.ndarray, ref_xy: np.ndarray,
+                  fwhm: float) -> Optional[float]:
+    """Share of the WCS_CHECK_BRIGHT highest-SNR detections with a Gaia star (``ref_xy``,
+    projected through the WCS) within ``wcs_match_radius``; None when too few to judge."""
+    snr = np.asarray(det_snr, float)
+    ok = np.isfinite(snr)
+    if ok.sum() < WCS_CHECK_MIN or len(ref_xy) < WCS_CHECK_MIN:
+        return None
+    idx = np.flatnonzero(ok)[np.argsort(-snr[ok])][:WCS_CHECK_BRIGHT]
+    d, _ = _nearest(_kd(np.asarray(ref_xy, float)), np.asarray(det_xy, float)[idx],
+                    wcs_match_radius(fwhm))
+    return float(np.isfinite(d).mean())
 
 
 def _robust(x: np.ndarray) -> Tuple[float, float]:
@@ -934,6 +956,38 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
             notes.append(f"dense field: Gaia fetched complete to G {complete_g:.1f}; fainter "
                          "sources were not checked for counterparts")
 
+    # -- detections over the whole stack (new sources, asteroid matches)
+    from src.photometry_core import aperture_photometry_batch
+    from src.star_detect import detect_stars_matched_filter
+    luma = img.mean(axis=2)
+    # deep: the default threshold (22) is the registration detector's, ~50 sky sigmas on an
+    # Origin stack; the aperture SNR cut (NEW_MIN_SNR) guards the candidates
+    src = detect_stars_matched_filter(luma, fwhm=float(gm.fwhm), k_confirm=DETECT_K)
+    if src is None or len(src) == 0:
+        det_xy = np.zeros((0, 2))
+        det_snr = det_mag = np.zeros(0)
+        det_shape = np.zeros((0, 2))
+    else:
+        det_xy = np.column_stack([np.asarray(src["xcentroid"], float), np.asarray(src["ycentroid"], float)])
+        det_shape = np.column_stack([np.asarray(src["sharpness"], float), np.asarray(src["roundness1"], float)])
+        flux, _sky, sig, _pk, area = aperture_photometry_batch(img, det_xy[:, 0], det_xy[:, 1],
+                                                               float(gm.ap_radius), gm.r_in, gm.r_out)
+        fg = flux[:, 1]
+        det_snr = fg / np.maximum(sig[:, 1] * np.sqrt(np.maximum(area, 1.0)) * math.sqrt(3.0), 1e-12)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            det_mag = np.where(fg > 0, -2.5 * np.log10(np.where(fg > 0, fg, 1.0)) - kx + (zp_g or 0.0), np.nan)
+    # -- the WCS must put Gaia on the stars: an unrefined Origin session solve can sit ~10 px
+    # off, and every star then reads as a "new source" (Stephan's Quintet 2025-10-30: 6% of
+    # the bright detections on a Gaia star; 85-100% on 19 refined stacks)
+    ref_xy = gaia_xy if len(gaia_xy) else np.column_stack([np.asarray(gm.x, float),
+                                                           np.asarray(gm.y, float)])
+    agree = wcs_agreement(det_xy, det_snr, ref_xy, float(gm.fwhm))
+    if agree is not None and agree < WCS_MIN_AGREEMENT:
+        safe_print(f"  Field check: the WCS does not put Gaia stars on this stack's stars "
+                   f"(only {agree:.0%} of the bright stars have one within "
+                   f"{wcs_match_radius(float(gm.fwhm)):.1f} px) -- skipped; try --plate-solve")
+        return None
+
     # -- brightness changes (blends, flattened cores and stars on extended light left out)
     from src.photometry_core import aperture_photometry_batch
     match_xy = np.array([[r['x'], r['y']] for r in rows]) if rows else np.zeros((0, 2))
@@ -982,25 +1036,6 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
                                        'measured_g': float(row['mag_g']),
                                        'ra': row['ra_deg'], 'dec': row['dec_deg']})
 
-    # -- detections over the whole stack (new sources, asteroid matches)
-    from src.star_detect import detect_stars_matched_filter
-    luma = img.mean(axis=2)
-    # deep: the default threshold (22) is the registration detector's, ~50 sky sigmas on an
-    # Origin stack; the aperture SNR cut (NEW_MIN_SNR) guards the candidates
-    src = detect_stars_matched_filter(luma, fwhm=float(gm.fwhm), k_confirm=DETECT_K)
-    if src is None or len(src) == 0:
-        det_xy = np.zeros((0, 2))
-        det_snr = det_mag = np.zeros(0)
-        det_shape = np.zeros((0, 2))
-    else:
-        det_xy = np.column_stack([np.asarray(src["xcentroid"], float), np.asarray(src["ycentroid"], float)])
-        det_shape = np.column_stack([np.asarray(src["sharpness"], float), np.asarray(src["roundness1"], float)])
-        flux, _sky, sig, _pk, area = aperture_photometry_batch(img, det_xy[:, 0], det_xy[:, 1],
-                                                               float(gm.ap_radius), gm.r_in, gm.r_out)
-        fg = flux[:, 1]
-        det_snr = fg / np.maximum(sig[:, 1] * np.sqrt(np.maximum(area, 1.0)) * math.sqrt(3.0), 1e-12)
-        with np.errstate(divide='ignore', invalid='ignore'):
-            det_mag = np.where(fg > 0, -2.5 * np.log10(np.where(fg > 0, fg, 1.0)) - kx + (zp_g or 0.0), np.nan)
     complete_mask = (np.isfinite(det_mag) & (det_mag <= (complete_g - 0.3))
                      if complete_g is not None and zp_g is not None else np.zeros(len(det_xy), bool))
     # One survey image of the whole field is the reference where there is one (Pan-STARRS g,

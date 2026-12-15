@@ -298,9 +298,8 @@ class _Frame:
         self.header = {'DATE-OBS': t}
 
 
-def _synthetic_field(monkeypatch):
-    """The end-to-end test's field: 70 Gaia stars (G 12.5-16, zero point 25), one 0.7 mag
-    fainter tonight and in VSX, one star Gaia does not list; every service mocked."""
+def _synthetic_field(monkeypatch, wcs_shift_px=0.0):
+    """Synthetic Gaia field with one variable and one unlisted source; services are mocked."""
     from src.photometry_core import _celestial_wcs
     H = W = 420
     hdr = _wcs_header(H, W)
@@ -347,19 +346,17 @@ def _synthetic_field(monkeypatch):
     monkeypatch.setattr(net_query, 'hips2fits_cutout',
                         lambda hips, r, d, fov, size, fmt='jpg', timeout=30: blank if fmt == 'fits' else None)
     monkeypatch.setattr(net_query, 'skybot_cone_search', lambda *a, **k: [])
-    return {'img': img, 'hdr': hdr, 'wcs': wcs, 'xs': xs, 'ys': ys, 'faded': faded,
-            'new_xy': (new_x, new_y), 'H': H, 'W': W}
-
-
-def test_run_field_check_end_to_end(tmp_path, monkeypatch):
-    """A synthetic field: 70 Gaia stars, one of which is 0.7 mag fainter tonight (and in VSX),
-    plus one star Gaia does not list (and the survey image does not show) -- the two findings."""
-    f = _synthetic_field(monkeypatch)
-    img, hdr, H, W, faded = f['img'], f['hdr'], f['H'], f['W'], f['faded']
-    new_x, new_y = f['new_xy']
     args = argparse.Namespace(_halves=None, _moving_result=None, _session_info=None,
                               _inferred_target='Test field')
     final = [_Frame('2026-11-02T21:00:00'), _Frame('2026-11-02T22:00:00')]
+    hdr = hdr.copy()
+    hdr['CRPIX1'] += wcs_shift_px
+    return img, hdr, args, final, faded, new_x, new_y
+
+
+def test_run_field_check_end_to_end(tmp_path, monkeypatch):
+    img, hdr, args, final, faded, new_x, new_y = _synthetic_field(monkeypatch)
+    H, W = img.shape[:2]
     out = tmp_path / 'stack.fits'
     res = fc.run_field_check(img, hdr, args, str(out), final,
                              preview=np.zeros((H, W, 3), np.uint8))
@@ -377,6 +374,28 @@ def test_run_field_check_end_to_end(tmp_path, monkeypatch):
     assert 'Sources no catalogue explains' in html_text and 'data:image/jpeg;base64' in html_text
     assert (tmp_path / 'stack_field_check.jpg').exists()
     assert not (tmp_path / 'stack_mpc_ades.psv').exists()       # no movers
+
+
+def test_wcs_agreement():
+    rng = np.random.default_rng(3)
+    stars = rng.uniform(0, 1000, (150, 2))
+    snr = rng.uniform(20, 500, 150)
+    assert fc.wcs_agreement(stars + 0.3, snr, stars, 4.0) == 1.0
+    assert fc.wcs_agreement(stars + [10.0, 0.0], snr, stars, 4.0) < 0.1
+    assert fc.wcs_agreement(stars[:10], snr[:10], stars, 4.0) is None     # too few to judge
+    assert fc.wcs_match_radius(2.0) == 2.0 and fc.wcs_match_radius(6.0) == 3.0
+
+
+def test_run_field_check_refuses_a_wcs_that_misses_the_stars(tmp_path, monkeypatch, capsys):
+    """5 px off: Gaia still matches the stars for photometry (radius 2 FWHM), but every star
+    would be a "new source". The check skips itself and writes nothing."""
+    img, hdr, args, final, *_ = _synthetic_field(monkeypatch, wcs_shift_px=5.0)
+    H, W = img.shape[:2]
+    res = fc.run_field_check(img, hdr, args, str(tmp_path / 'stack.fits'), final,
+                             preview=np.zeros((H, W, 3), np.uint8))
+    assert res is None
+    assert 'does not put Gaia stars on' in capsys.readouterr().out
+    assert not (tmp_path / 'stack_field_check.json').exists()
 
 
 def test_run_field_check_uses_the_survey_image_when_there_is_one(tmp_path, monkeypatch):
@@ -497,18 +516,17 @@ def test_run_field_check_writes_the_mpc_report_only_with_a_name(tmp_path, monkey
     """A mover with three segment stacks (G 14 at the field's zero point): no report without
     --mpc-observer (a note says why), then a report with measured positions and magnitudes."""
     import re
-    f = _synthetic_field(monkeypatch)
+    img, hdr, _, final, *_ = _synthetic_field(monkeypatch)
     track = {'x0': 300.0, 'y0': 80.0, 'speed_px_per_min': 1.0, 'n_frames': 36, 'rms_px': 0.3}
     segs = [_segment(t=2.0, x=290.0, y=80.0), _segment(t=12.0, x=300.0, y=80.0),
             _segment(t=22.0, x=310.0, y=80.0)]
     mv = {'result': {'tracks': [track]}, 't0_utc': '2026-11-02T21:00:00', 'segments': [segs]}
-    final = [_Frame('2026-11-02T21:00:00'), _Frame('2026-11-02T22:00:00')]
 
     def run(**extra):
         args = argparse.Namespace(_halves=None, _moving_result=mv, _session_info=None,
                                   _inferred_target='Test field', _halves_core=(0, 0),
                                   _camera={'model': 'Origin178'}, mpc_code=None, **extra)
-        return fc.run_field_check(f['img'], f['hdr'], args, str(tmp_path / 'stack.fits'), final)
+        return fc.run_field_check(img, hdr, args, str(tmp_path / 'stack.fits'), final)
 
     res = run()
     assert res['summary']['movers'] == 1 and res['summary']['unidentified_movers'] == 1

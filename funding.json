@@ -1,0 +1,60 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.1.json",
+  "version": "v1.1.1",
+  "entity": {
+    "type": "individual",
+    "role": "maintainer",
+    "name": "drazzn",
+    "email": "tom@drazzn.site",
+    "description": "Independent developer of open-source astrophotography software in the United States. I build and maintain OriginStack, a free GPL-3.0 stacking pipeline for smart telescopes, and publish its validation data openly on Zenodo.",
+    "webpageUrl": {
+      "url": "https://github.com/hd152"
+    }
+  },
+  "projects": [
+    {
+      "guid": "originstack",
+      "name": "OriginStack",
+      "description": "OriginStack turns the raw sub-exposures from smart telescopes, chiefly the Celestron Origin and also the ZWO Seestar S50 and DWARF mini, into a calibrated linear stack and a finished colour image without user input. It corrects instrument quirks such as a mis-reported camera gain and mis-scaled darks, uses Zackay-Ofek proper coaddition by default, and runs 300-frame sessions on a 16 GB laptop. It ships as a command-line tool and a desktop app for Windows, macOS and Linux, including on the Microsoft Store. Fifteen public sample sessions on Zenodo serve as its regression baseline, and a paper describing it is under review at Astronomy and Computing. Funding would pay for maintenance, support for more smart telescopes, and keeping the validation corpus current.",
+      "webpageUrl": {
+        "url": "https://github.com/hd152/originstack"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/hd152/originstack"
+      },
+      "licenses": ["spdx:GPL-3.0"],
+      "tags": ["astronomy", "astrophotography", "image-processing", "scientific-computing", "smart-telescopes", "desktop-app"]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "bank-transfer",
+        "type": "bank",
+        "description": "International bank transfer. Account details are shared privately on request."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "maintenance-yearly",
+        "status": "active",
+        "name": "Yearly maintenance",
+        "description": "Covers ongoing maintenance, new telescope support and validation of OriginStack for a year.",
+        "amount": 25000,
+        "currency": "USD",
+        "frequency": "yearly",
+        "channels": ["bank-transfer"]
+      },
+      {
+        "guid": "any-amount",
+        "status": "active",
+        "name": "Any amount",
+        "description": "One-time support of any size.",
+        "amount": 0,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": ["bank-transfer"]
+      }
+    ]
+  }
+}

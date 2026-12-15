@@ -268,3 +268,90 @@ the survey's own artifacts. That is a learned fusion (inputs: stack + survey pri
 survey, bright stars masked in both), weeks of work with GPU training, plus a product decision:
 the picture is then largely survey photons, which must be opt-in and disclosed. PS1 covers
 dec > -30 only.
+
+# Third pass, 2026-12-14
+
+Three ideas, each given a measurement on real Origin sessions before anything was built. All
+three were dropped; no pipeline code changed. The scripts (`haze_census.py`, `core_census.py`,
+`trail_psf.py`, each with a synthetic self-test) are not in the repository.
+
+## 9. Per-scale frame weights against haze -- dropped
+
+**Idea.** The proper coadd gives each frame one weight. Thin cloud, moonrise or airglow add glow
+at large spatial scales that differs from frame to frame; weights per spatial scale
+(`--scale-weights`) would down-weight a hazy frame only where it is hazy.
+
+**Test.** A census run inside the pipeline at the start of the proper coadd (calibrated,
+registered frames and the normal stack): per frame and channel, the residual
+`(frame - sky) / F - (stack - stack sky)` with stars masked, binned 4x4 and Fourier transformed;
+power above the 8-16 px white-noise floor is glow. From it, the predicted SNR^2 gain of per-scale
+over scalar weights per band. Stopping rule: build only if the gain reaches 1.1 at 32-128 px.
+17 sessions, quality gate off, origin/main 6c7b6f9.
+
+- Gain at 32-128 px: 1.000-1.019 everywhere but Orion 2025-12-11 (1.3-2.1x). That excess
+  follows the size of the frame's transparency error in both directions (correlation 0.94):
+  M42 leaking through a mismatched `F`, not haze.
+- One-sided haze shows only at 128-512 px (1.17-1.26x on Andromeda 2025-09-30, Lagoon 09-23,
+  Pleiades 11-10, Trifid 09-29, Omega 2026-08-02): the scale DBE and `--local-normalize` already
+  handle.
+- Lessons for a rerun: the glow percentage has a correlated-noise floor on debayered, warped data,
+  so judge by the predicted gain; the census's transparency falls back to 1.0 on sparse galaxy
+  fields (its star cut is p99.9-based); bright nebulae leak in through transparency error.
+
+**Verdict.** Not built. Revisit only with a cirrus-heavy session.
+
+## 10. PSF-aware core rule in the proper coadd's outlier cleaning -- dropped
+
+**Idea.** The proper coadd cleans a pixel where
+`|M - sky - F*ref| > 5*sqrt(s^2 + (0.15*F*ref)^2)`. In a frame sharper than the stack, a star's
+real core exceeds the stack's and could be cleaned away, losing exactly the frames that carry
+the most detail. A rule that knows each frame's PSF would keep those cores.
+
+**Test.** A core census inside the pipeline (gate on, origin/main 6c7b6f9) measuring, per frame,
+its sharpness against the stack and the share of star-core pixels the rule replaces, then an
+A/B of the stack with `_SIGNAL_FRAC` 3.0 against 0.15. Sculptor 2025-10-20, Stephan's Quintet
+2025-10-11, Pinwheel 2025-10-17, Pleiades 2025-11-10, Horsehead 2025-11-07.
+
+- No frame was more than ~1.33x sharper than the stack: the stack sits near the sharp end of its
+  frames. Those frames lost 0.1-1% of core pixels; the simulation's 1.3-1.5x frames lost 11%.
+- The cores that are replaced are mostly in frames *blurrier* than the stack, which carry little
+  high-frequency weight.
+- A/B: coadd FWHM changed by <= 0.1% and noise by <= 0.13% in all four sessions with an A/B.
+  Trifid, Flame and Iris were not run.
+
+**Verdict.** Not built. The failure needs frames well beyond 1.3x sharper than their stack,
+which these nights do not produce.
+
+## 11. Satellite trails as a PSF probe -- dropped
+
+**Idea.** A satellite trail is a line source: the profile across it is the PSF projected at the
+trail's angle. A low-orbit satellite crosses a pixel in about a millisecond, so after tracking the
+trail's centre the profile is the telescope's PSF without the slow image motion, and averaging
+along hundreds of pixels should reach the PSF's far wings more deeply than the stars of a frame.
+Trails at three or more angles give the PSF ellipse. Green pixels of the raw mosaic only, binned
+at 0.25 px across the trail (the slanted-edge method).
+
+**Test.** The synthetic self-test passed: tracked width within 1.8%, star width within 5.8%,
+ellipse within 4% and 0 deg. It already showed two weaknesses: the untracked width came out low
+(2.29 against ~2.66 px; the median over segments hides the wobble), and the bright trail reached
+no deeper into the wings than the stars (error 6.5e-5 against 7.3e-5 at 20 px). On real data, a
+scan of 1,550 of the 21,821 local lights (sessions in random order) stopped at 40 frames with a
+line:
+
+- 29 were not satellites. All 27 frames of Orion 2025-12-18 repeat the same horizontal and
+  vertical lines at the same pixel positions, artifacts of M42's saturated core. Dumbbell
+  2026-09-01 Light0034/0039 have every star trailed (a tracking failure; see the ellipticity-guard
+  item in the [ROADMAP](ROADMAP.md)).
+- About 11 real trails remained (Whirlpool 2026-07-01, Barnard's Galaxy 2025-10-24, Crab
+  2026-03-12, Andromeda 2025-09-30, Pinwheel 2026-01-14, Flaming Star 2026-04-10): roughly one
+  frame in 150.
+- The star comparison never ran: its SNR >= 30 test integrates over the whole 30 px profile
+  radius, where Origin stars reach a median SNR of ~1.3. In a 5 px aperture 13 of 229 isolated
+  stars pass (Andromeda 2025-09-30 Light00002).
+- The trail widths were not physical: 0.3-5.4 px tracked, untracked narrower than tracked on
+  several trails. Wing levels carried errors of 1e-2-5e-2 of the peak, far worse than stars.
+  Origin trails are faint; the premise of a bright line reaching deep wings does not hold here.
+
+**Verdict.** Dropped. Fixing the star aperture and adding a trail-SNR floor would make the
+numbers usable, but at one trail per ~150 frames, most of them faint, the trails cannot measure
+the PSF better than the stars of the same frames.
