@@ -1833,7 +1833,8 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 threshold=float(getattr(args, 'transient_threshold', 5.0)),
                 wcs=_wcs_for_transients,
                 triage=bool(getattr(args, 'transient_triage', False)),
-                triage_model_path=getattr(args, 'transient_triage_model', None))
+                triage_model_path=getattr(args, 'transient_triage_model', None),
+                header=hdu.header)
             safe_print(f"  Difference imaging: {time.time() - _td_start:.1f}s")
         except Exception as e:
             # Diagnostic add-on: a failure here must never cost the stack.

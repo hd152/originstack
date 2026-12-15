@@ -411,6 +411,25 @@ class TestRunTransientDetection(unittest.TestCase):
         self.assertIsNotNone(summary)
         self.assertLess(len(summary['transients']), 5)
 
+    def test_a_sky_gradient_in_one_epoch_does_not_flood_the_catalogue(self):
+        """Regression: one number per epoch took the sky level off but not a
+        gradient the other night did not have. On M33 (two Origin nights) the
+        new sky fell ~15 noise sigmas across the frame, and 466 of the 500
+        candidates were 'fading' along one edge."""
+        from src.difference_imaging import run_transient_detection
+        shape = (520, 560)
+        stars = _wide_field(n_stars=120, seed=11, shape=shape)
+        ty, tx = 260.0, 300.0
+        ref = _render_field(shape, stars, fwhm=3.4, noise=1.0, seed=60)
+        new = _render_field(shape, stars + [(ty, tx, 14000.0)], fwhm=2.8, noise=1.0, seed=61)
+        new = new + np.linspace(0.0, -60.0, shape[1])[None, :]      # 60 sigma across
+        _write_reference(self.ref_path, ref)
+        summary = run_transient_detection(_rgb(new), self.ref_path, self.out_path)
+        self.assertIsNotNone(summary)
+        self.assertLess(len(summary['transients']), 5)
+        best = max(summary['transients'], key=lambda t: t.significance)
+        self.assertLess(math.hypot(best.y - ty, best.x - tx), 3.0)
+
     def test_reference_stored_channels_first_is_read_in_the_right_order(self):
         """A wrong-axis read yields garbage rather than an exception; the
         planted transient surviving at the right pixel proves the order."""

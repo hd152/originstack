@@ -6,6 +6,25 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- `--transient-detect` labels each candidate with the catalogue that explains it, in new
+  `catalog_match` / `catalog_name` / `catalog_sep_arcsec` / `gaia_g` columns of
+  `<output>_transients.csv`: `asteroid` (a known solar-system object from SkyBoT, looked up
+  in the epoch the change points to: a brightening in this stack, a fading in the
+  reference), `variable` (VSX), `star` (Gaia DR3), `bright_star` (within a bright star's
+  halo), or `none`. The log prints the counts. Like the triage score it is advisory and
+  never drops a candidate. It needs a WCS and the network (Gaia cones are cached); with
+  `--offline` and no cached cone the candidates read `unchecked`. On two M33 nights, 491 of
+  500 candidates were on Gaia stars and 9 had no counterpart, 8 of them in the galaxy's
+  core.
+
+### Fixed
+- `--transient-detect` removes each epoch's sky gradient, not just its level. When the two
+  nights' gradients differed, the leftover slope was read as change along one edge of the
+  frame: on M33 (2026-02-07 against 2025-09-19), 466 of the 500 candidates were "fading"
+  along the right edge, and the significance image ran from +9 to -27 sigma across the
+  frame. It now stays within about +/-3 sigma.
+
 ## [2.32.0] - 2026-12-13
 
 ### Changed
