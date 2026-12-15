@@ -97,7 +97,10 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   failed at bright stars and cores. Learned fusion v2 beats v4 on four of five held-out fields but follows
   the prior's per-field quality (Spearman 0.95) and loses where the prior is poor (Sculptor); no run-time
   measure of that quality found yet ([survey-fusion-runbook](survey-fusion-runbook.md), 2026-12-04).
-  Blocked on that measure, then an opt-in / disclosure decision. **train**, L.
+  2026-12-15: an odd/even split-stack test found none either (Spearman -0.28), and showed the survey
+  truth itself disagrees with Origin data beyond noise on galaxies (chi^2 up to 2.4 vs v4.1's 1.04),
+  so part of the fusion's wins is a survey look. Decision 2026-12-15 (owner): ship it as an opt-in,
+  disclosed option, v4.1 stays the default. **code**, L.
 - OIII-aware luminance for FILTER = 'Nebula' sessions (the filter passes OIII only): G + 0.3 B instead of
   0.299/0.587/0.114, +5-8% SNR at 4-8 px on Lagoon. Checked 2026-12-10: Eagle repeats it (+8% / +4%
   at 4 / 8 px); Ring 2025 is not OIII-only (R/G 0.138) and gains nothing, a sky R/G < 0.06 gate leaves
@@ -112,8 +115,9 @@ It is verified on Origin, Seestar S50 and LCO mono only.
   Gaussian, uniform and free of fixed pattern; the sensor's own structure averages away
   ([stack-noise](stack-noise.md)). The denoiser's sigma-clipped training pairs do not match the proper
   coadd it runs on, but the cost is ~1% of the input noise variance on five held-out sessions: no retrain.
-- Deconvolution conditioned on the measured PSF (unrolled plug-and-play ADMM, Li & Alexander, MNRAS
-  Letters 2023) in place of resampling stars outside `TRAIN_FWHM_RANGE`. **train**, L.
+- ~~Deconvolution conditioned on the measured PSF (unrolled plug-and-play ADMM, Li & Alexander, MNRAS
+  Letters 2023)~~: dropped 2026-12-15; ties v4.1 on error, wider stars, 5x slower, and the measured
+  PSF does not help at changed pixel scales ([nn-deconv-runbook](nn-deconv-runbook.md)).
 - ~~Learned multi-frame merging (Deep Burst SR)~~: dropped 2026-12-05; at the measured 2.6-6.5 px frame
   FWHM almost no signal aliases ([research-2026-12](research-2026-12.md) section 4b).
 

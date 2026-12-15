@@ -1171,3 +1171,48 @@ variants above are that experiment: same width-for-noise line). Note: Helix is o
 list above; its crops went into the survey-fusion v3 bank (`dev-notes/survey-fusion-runbook.md`,
 not adopted, no deconvolver or uncertainty calibration touched), so do not reuse that bank for a
 deconvolver or `nn_uncertainty` refit.
+
+## Unrolled plug-and-play ADMM with the stack's own PSF (2026-12-15) -- not shipped, dropped
+
+Li & Alexander (MNRAS Letters 2023): give the deconvolver the measured PSF instead of resampling the
+image so stars fall inside `TRAIN_FWHM_RANGE`. Tool: `tools/admm_deconv.py` (torch training, numpy
+run time on `nn_denoise.denoise_z`). Branch `research/prior-quality-admm`.
+
+- Model: 5 unrolled iterations. x-step closed form in Fourier space,
+  `X = (K* Y + rho F(z - u)) / (|K|^2 + rho)`, with `K` the relative kernel from the 2 px Gaussian
+  target to the stack's elliptical Moffat (`proper_coadd.fit_psf` on the whole stack, median sky
+  subtracted first: `select_psf_stars`' saturation rule assumes a sky near 0 and dropped every star
+  on 15900 ADU skies; `psf_deconvolution.relative_kernel`; a delta below 1.15x the target). z-step:
+  one shared U-Net (24 filters, the v4.1 layout plus a 4th input, constant log rho_k), its residual
+  scaled by sqrt(1 + max(v, 0)). Learned log rho per iteration. 32 px reflect padding.
+  Augmentation: rot90 swaps the Moffat widths and negates the correlation, a flip negates it
+  (checked numerically, 8e-17), so the kernel follows the patch.
+- Data: `gen_survey_pairs.py --psf STACKS_DIR` stores each crop's stack PSF (bank `bank_admm.npz`,
+  4340 patches, the same 33 sessions as the v4.1 bank, reserved and held-out sessions excluded;
+  32 PSFs, FWHM 2.07-8.91 px, median 3.47). torch / numpy parity 1.9e-5.
+- Pilot (3000 steps from `nn_denoise.npz`, 1.2 s/step at batch 8 on the RTX 3050, ~2.3 GB with
+  gradient checkpointing; without it the 4 GB card failed with a cuDNN execution error): val 0.153
+  (identity 1.340), rho 0.60 -> 0.12. Against v4.1 on the 43 held-out survey-truth crops
+  (`eval_survey_prior.py --methods input v4 --admm`), median admm / v4.1: error 0.999 (better on
+  23/43), width 1.105 (narrower on 4/43), invented peaks 1.263, noise 1.003, 8-sigma transients
+  0.932, erased star 0.991. Per field: Antennae 0.999, Cetus A 1.020, Sculptor 0.992, Sombrero
+  0.953, Sunflower 1.001. So far a tie on error, softer and with more invented peaks.
+- Full run (15000 steps from the pilot): stopped at step 4000 (val 0.144, pilot 0.153) once the
+  pilot's results below were in; not expected to close a 10% width gap.
+- Pixel-scale test (`tools/eval_admm_scale.py`: each crop resampled by f = 0.6 / 1.6 / 2.2, deconvolved,
+  resampled back; v4.1 with its star rescaling vs ADMM with the PSF and target scaled by f). This is
+  the case ADMM is meant for. Pilot, 43 crops, median error ratio to v4.1 (better on n/43):
+  f 0.6: admm 1.033 (15), fixed 2 px target 1.005 (16); f 1.6: admm 0.989 (25), fixed 0.977 (27),
+  stars narrower (1.44 / 1.35 vs 1.57 x truth) and fewer invented peaks; f 2.2: admm 1.049 (13),
+  fixed 1.075 (12). Only a small win at f 1.6, and the fixed target does as well there, so the
+  measured PSF is not what helps. Log: `C:/nn_work/admm/scale_pilot.{log,json}`.
+- Split test (`tools/prior_quality.py --admm`, truth-free data consistency, see
+  survey-fusion-runbook 2026-12-15). Pilot, 47 crops: split chi^2 equal to v4.1's (median difference
+  +0.000, lower on 20/47; both 1.02-1.08 on every crop), so the test cannot separate the two; against
+  survey truth admm / v4.1 0.992 (better on 28/47), 0.994 against the band-weighted truth. Per field:
+  Messier 79 0.92, Sombrero 0.95, Sunflower 04-27 0.96, Sculptor 0.98, Antennae / Helix 1.00,
+  Cetus A / Sunflower 03-12 1.02. Log: `C:/nn_work/prior_quality/split_v3.{log,json}`.
+- Run time (512 px crop, numpy, best of 3): v4.1 0.40 s, ADMM 2.05 s (5.1x: five U-Net passes).
+- Decision (2026-12-15): not shipped, dropped. Ties v4.1 on error and data consistency, 10% wider
+  stars, 26% more invented peaks, 5x slower, and in the pixel-scale case it was built for the
+  measured PSF does not help (the fixed 2 px target does as well). The tool stays for the record.
