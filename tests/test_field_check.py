@@ -203,9 +203,10 @@ class _Frame:
         self.header = {'DATE-OBS': t}
 
 
-def test_run_field_check_end_to_end(tmp_path, monkeypatch):
+def _synthetic_field(monkeypatch, wcs_shift_px=0.0):
     """A synthetic field: 70 Gaia stars, one of which is 0.7 mag fainter tonight (and in VSX),
-    plus one star Gaia does not list (and the survey image does not show) -- the two findings."""
+    plus one star Gaia does not list (and the survey image does not show). The returned
+    header's WCS is ``wcs_shift_px`` off in x."""
     from src.photometry_core import _celestial_wcs
     H = W = 420
     hdr = _wcs_header(H, W)
@@ -255,6 +256,14 @@ def test_run_field_check_end_to_end(tmp_path, monkeypatch):
     args = argparse.Namespace(_halves=None, _moving_result=None, _session_info=None,
                               _inferred_target='Test field')
     final = [_Frame('2026-11-02T21:00:00'), _Frame('2026-11-02T22:00:00')]
+    hdr = hdr.copy()
+    hdr['CRPIX1'] += wcs_shift_px
+    return img, hdr, args, final, faded, new_x, new_y
+
+
+def test_run_field_check_end_to_end(tmp_path, monkeypatch):
+    img, hdr, args, final, faded, new_x, new_y = _synthetic_field(monkeypatch)
+    H, W = img.shape[:2]
     out = tmp_path / 'stack.fits'
     res = fc.run_field_check(img, hdr, args, str(out), final,
                              preview=np.zeros((H, W, 3), np.uint8))
@@ -272,6 +281,28 @@ def test_run_field_check_end_to_end(tmp_path, monkeypatch):
     assert 'Sources no catalogue explains' in html_text and 'data:image/jpeg;base64' in html_text
     assert (tmp_path / 'stack_field_check.jpg').exists()
     assert not (tmp_path / 'stack_mpc_ades.psv').exists()       # no movers
+
+
+def test_wcs_agreement():
+    rng = np.random.default_rng(3)
+    stars = rng.uniform(0, 1000, (150, 2))
+    snr = rng.uniform(20, 500, 150)
+    assert fc.wcs_agreement(stars + 0.3, snr, stars, 4.0) == 1.0
+    assert fc.wcs_agreement(stars + [10.0, 0.0], snr, stars, 4.0) < 0.1
+    assert fc.wcs_agreement(stars[:10], snr[:10], stars, 4.0) is None     # too few to judge
+    assert fc.wcs_match_radius(2.0) == 2.0 and fc.wcs_match_radius(6.0) == 3.0
+
+
+def test_run_field_check_refuses_a_wcs_that_misses_the_stars(tmp_path, monkeypatch, capsys):
+    """5 px off: Gaia still matches the stars for photometry (radius 2 FWHM), but every star
+    would be a "new source". The check skips itself and writes nothing."""
+    img, hdr, args, final, *_ = _synthetic_field(monkeypatch, wcs_shift_px=5.0)
+    H, W = img.shape[:2]
+    res = fc.run_field_check(img, hdr, args, str(tmp_path / 'stack.fits'), final,
+                             preview=np.zeros((H, W, 3), np.uint8))
+    assert res is None
+    assert 'does not put Gaia stars on' in capsys.readouterr().out
+    assert not (tmp_path / 'stack_field_check.json').exists()
 
 
 def test_run_field_check_uses_the_survey_image_when_there_is_one(tmp_path, monkeypatch):
