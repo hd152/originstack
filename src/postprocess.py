@@ -967,6 +967,12 @@ def postprocess_stack(
     check_cancel(_cancel_event, "cancelled during Phase 4")
     _apply_auto_nn_guard(stacked, args)
     skip_steps = set(getattr(args, 'skip_step', []) or [])
+    if (getattr(args, 'deconvolve_nn', False) and getattr(args, 'deconvolve_survey', False)
+            and not {'nn', 'deconvolve'} & skip_steps):
+        # --deconvolve survey: start the Pan-STARRS download now, so it overlaps the steps
+        # before the nn step (src/survey_fusion.py)
+        from src import survey_fusion
+        survey_fusion.prefetch(args, stacked.shape[:2])
     _diag_dir = getattr(args, '_diagnostic_dir', None)
     _diag_counter = [1]
     snaps: Optional[StepSnapshots] = getattr(args, '_pp_snaps', None)
@@ -1093,6 +1099,7 @@ def postprocess_stack(
     # 6.7c. Learned Noise2Noise denoiser, or the learned deconvolver (--deconvolve nn: the
     # same network trained on seeing pairs, so it also denoises; src/nn_denoise.py)
     _nn_deconv = getattr(args, 'deconvolve_nn', False) and 'deconvolve' not in skip_steps
+    _survey = _nn_deconv and bool(getattr(args, 'deconvolve_survey', False))
     if (_at('nn', bool(getattr(args, 'deconvolve_nn', False) or getattr(args, 'denoise_nn', False)))
             and (_nn_deconv or getattr(args, 'denoise_nn', False)) and 'nn' not in skip_steps):
         from src.nn_denoise import DECONV_MODEL_PATH, TRAIN_FWHM_RANGE, model_available, nn_denoise
@@ -1114,7 +1121,9 @@ def postprocess_stack(
             # more sky noise than the denoiser, which costs faint contrast on galaxies.
             _blend_arg = getattr(args, 'nn_deconv_blend', None)
             _blend = float(np.clip(_blend_arg if _blend_arg is not None else 0.75, 0.0, 1.0)) if _nn_deconv else 1.0
-            _blend_msg = f", blend={_blend:.2f}" if _blend < 1.0 else ""
+            # (the survey fusion is not blended; the blend applies only if it falls back)
+            _blend_msg = (f", blend={_blend:.2f}{' if the survey fusion falls back' if _survey else ''}"
+                          if _blend < 1.0 else "")
             safe_print(f"\n  Applying neural-network {'deconvolution' if _nn_deconv else 'denoising'} "
                        f"(strength={nn_strength:.2f}{_blend_msg})...")
             nn_start = time.time()
@@ -1130,7 +1139,8 @@ def postprocess_stack(
             # (normalise, resample, tile glue) the other fills. Same arrays, bit-identical
             # to running them one after the other.
             _den_pool = _den_fut = None
-            if _blend < 1.0:
+            args._survey_fusion = None
+            if _blend < 1.0 and not _survey:
                 from concurrent.futures import ThreadPoolExecutor
                 _den_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='nn-denoise')
                 _den_fut = _den_pool.submit(
@@ -1145,13 +1155,36 @@ def postprocess_stack(
             finally:
                 if _den_pool is not None:
                     _den_pool.shutdown(wait=True)
+            _fused = False
+            if _survey:
+                # --deconvolve survey: the field's Pan-STARRS image as a prior, the deconvolver's
+                # output for its gaps and saturated cores; not blended with the denoiser
+                from src import survey_fusion
+                _sv_start = time.time()
+                _sv_out, _sv_note = survey_fusion.run(_pre_nn, stacked, args)
+                if _sv_out is not None:
+                    stacked, _fused = _sv_out, True
+                    safe_print(f"    Survey fusion (Pan-STARRS prior): {_sv_note} "
+                               f"({format_time(time.time() - _sv_start)})")
+                else:
+                    safe_print(f"    Survey fusion not applied: {_sv_note}; "
+                               "kept the learned deconvolver's output")
+                    if _blend < 1.0:
+                        _den = nn_denoise(_pre_nn, strength=nn_strength,
+                                          restore_sigma=float(getattr(args, 'nn_restore_sigma', 4.0)))
             if _den is not None:
                 stacked = (np.float32(_blend) * stacked + np.float32(1.0 - _blend) * _den).astype(np.float32)
                 del _den
             if _nn_deconv and getattr(args, 'nn_uncertainty', False):
-                _write_nn_uncertainty(args, _pre_nn, stacked, _blend, _rel)
+                if _fused:
+                    safe_print("    --nn-uncertainty: calibrated for the learned deconvolver, "
+                               "not the survey fusion -- skipped")
+                else:
+                    _write_nn_uncertainty(args, _pre_nn, stacked, _blend, _rel)
             del _pre_nn
-            if _nn_deconv and getattr(args, 'nn_tilt_equalise', False):
+            if _nn_deconv and getattr(args, 'nn_tilt_equalise', False) and _fused:
+                safe_print("    --nn-local-optics: not applied over the survey fusion")
+            elif _nn_deconv and getattr(args, 'nn_tilt_equalise', False):
                 # The stars are wider along one sensor axis (a tilted PSF, 12-55% on every Origin
                 # stack measured); the deconvolver flattens part of it. A second pass per strip,
                 # stronger where the stars are wider (src/psf_field.py).

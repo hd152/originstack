@@ -510,7 +510,7 @@ def run_stream_stack(args) -> int:
     hdu.writeto(output_path, overwrite=True)
 
     if getattr(args, 'output_tiff', False):
-        _save_tiff(processed, output_path)
+        _save_tiff(processed, output_path, args)
 
     preview_path = os.path.splitext(output_path)[0] + '.jpg'
     save_preview_rgb(processed, preview_path, **preview_stretch_kw(args))
