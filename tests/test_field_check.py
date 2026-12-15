@@ -167,30 +167,125 @@ def _wcs_header(h, w, ra=180.0, dec=30.0, scale_arcsec=1.5):
     return hdr
 
 
-def test_track_observations_and_ades(tmp_path):
+def test_precision_helpers():
+    assert fc._sig2(0.347) == '0.35' and fc._sig2(0.0512) == '0.051' and fc._sig2(1.48) == '1.5'
+    assert fc._sig2(12.3) == '12' and fc._sig2(0.1) == '0.10'
+    # ADES: DP = CEILING(1 - LOG10(SIGMA)); 1" in degrees -> 5 decimals, 0.05 mag -> 3
+    assert fc._decimals(1.0 / 3600, 4, 7) == 5 and fc._decimals(0.3 / 3600, 4, 7) == 6
+    assert fc._decimals(0.05, 1, 3) == 3 and fc._decimals(0.25, 1, 3) == 2
+
+
+def _segment(dx=0.3, dy=-0.2, flux=None, n=12, exp=10.0, t=5.0, x=150.0, y=160.0):
+    yy, xx = np.mgrid[:81, :81].astype(float)
+    sigma = 1.4
+    amp = (flux if flux is not None else 10 ** (-0.4 * (14.0 - 25.0))) / (2 * np.pi * sigma ** 2)
+    img = 100.0 + amp * np.exp(-((xx - 40 - dx) ** 2 + (yy - 40 - dy) ** 2) / (2 * sigma ** 2))
+    img = img + np.random.default_rng(1).normal(0, 2.0, img.shape)
+    return {'t_min': t, 'x_pred': x, 'y_pred': y, 'n_frames': n, 'exp_s': exp * n,
+            'image': np.repeat(img[:, :, None], 3, axis=2).astype(np.float32)}
+
+
+def test_segment_observations_are_measured_mid_exposure_with_magnitudes():
     from src.photometry_core import _celestial_wcs
     wcs = _celestial_wcs(_wcs_header(400, 400))
-    det = np.array([[0, 0.0, 0, 0, 9], [1, 60.0, 0, 0, 9]])
-    track = {'x0': 100.0, 'y0': 120.0, 'vx': 0.5, 'vy': 0.0, 't_mid': 30.0, 'detections': det,
-             'rms_px': 0.3}
-    obs = fc.track_observations(track, (10, 20), wcs, datetime(2026, 11, 2, 21, 0, 0))
-    assert len(obs) == 3
-    assert obs[0]['x'] == pytest.approx(100 - 15 + 20) and obs[2]['x'] == pytest.approx(100 + 15 + 20)
-    assert obs[1]['time'] == datetime(2026, 11, 2, 21, 30)
-    assert obs[0]['ra'] > obs[2]['ra']                       # +x is west on this north-up header
-    path = tmp_path / "a.psv"
-    fc.write_ades_psv(str(path), [{'trk_sub': 'OS310101', 'observations': obs, 'rms_px': 0.3,
-                                   'number': None, 'designation': None, 'remark': 'unidentified'},
-                                  {'trk_sub': 'x', 'observations': obs[:1], 'rms_px': 0.3,
-                                   'number': '821', 'designation': None}], 'k88', 1.5)
-    lines = path.read_text().splitlines()
-    assert lines[0] == "# version=2017" and "! mpcCode K88" in lines
-    head = next(i for i, ln in enumerate(lines) if ln.startswith("permID"))
-    data = lines[head + 1:]
-    assert len(data) == 4
-    assert all(ln.count('|') == lines[head].count('|') for ln in data)
-    assert data[0].split('|')[2].strip() == 'OS310101' and data[3].split('|')[0].strip() == '821'
-    assert data[1].split('|')[5].strip() == '2026-11-02T21:30:00.000Z'
+    segs = [_segment(t=2.0), _segment(t=12.0, dx=-0.5), _segment(t=22.0, flux=1.0)]  # last: faint
+    obs = fc.segment_observations(segs, (10, 20), wcs, datetime(2026, 11, 2, 21, 0, 0), 3.3,
+                                  (5.0, 9.0, 14.0), 1.5, 0.4, 25.0, 0.0, 0.02)
+    assert len(obs) == 2                                      # the faint one is below the SNR floor
+    # the segment's mean frame start + half a frame's exposure (10 s frames)
+    assert obs[0]['time'] == datetime(2026, 11, 2, 21, 2, 5)
+    assert obs[1]['time'] == datetime(2026, 11, 2, 21, 12, 5)
+    # position: predicted + measured offset + core, through the WCS
+    assert obs[0]['x'] == pytest.approx(150.0 + 0.3 + 20, abs=0.05)
+    assert obs[0]['y'] == pytest.approx(160.0 - 0.2 + 10, abs=0.05)
+    assert obs[1]['x'] == pytest.approx(150.0 - 0.5 + 20, abs=0.05)
+    ra, dec = wcs.all_pix2world([obs[0]['x']], [obs[0]['y']], 0)
+    assert obs[0]['ra'] == pytest.approx(float(ra[0])) and obs[0]['dec'] == pytest.approx(float(dec[0]))
+    assert obs[0]['mag'] == pytest.approx(14.0, abs=0.05)
+    assert 0.4 <= obs[0]['rms_arcsec'] < 0.5 and 0.05 <= obs[0]['rms_mag'] < 0.07
+    assert obs[0]['exp_s'] == 120.0
+
+
+# What the IAU ADES schema (submit.xsd, 2026) allows, for the fields the report writes
+_ADES_RULES = {
+    'permID': r'(\d+)?', 'provID': r'(\d{4} [A-HJ-Y][A-HJ-Z]\d*)?', 'trkSub': r'[-A-Za-z0-9_]{0,8}',
+    'mode': r'CMO', 'stn': r'[A-Za-z0-9]{3,4}',
+    'obsTime': r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z',
+    'ra': r'\d{1,3}\.\d{1,9}', 'dec': r'[+-]\d{1,2}\.\d{1,9}',
+    'rmsRA': r'\d+(\.\d+)?', 'rmsDec': r'\d+(\.\d+)?', 'astCat': r'Gaia3',
+    'mag': r'(\d{1,2}\.\d{1,3})?', 'rmsMag': r'(\d+(\.\d+)?)?', 'band': r'(G)?',
+    'photCat': r'(Gaia3)?', 'exp': r'(\d{1,6})?', 'notes': r'K', 'remarks': r'[^|]{0,300}',
+}
+
+
+def _sig_figs(v: str) -> int:
+    digits = v.replace('.', '').lstrip('0')
+    return len(digits)
+
+
+def test_ades_report_follows_the_mpc_rules(tmp_path):
+    import re
+    obs = [{'time': datetime(2026, 11, 2, 21, 2, 5, 400000), 'ra': 180.123456789, 'dec': -5.5,
+            'rms_arcsec': 0.4321, 'mag': 16.789, 'rms_mag': 0.0712, 'exp_s': 120.0},
+           {'time': datetime(2026, 11, 2, 21, 12, 5), 'ra': 0.5, 'dec': 30.25,
+            'rms_arcsec': 1.48, 'mag': None, 'rms_mag': None, 'exp_s': None}]
+    movers = [{'trk_sub': 'OS310101', 'observations': obs, 'number': None, 'designation': None,
+               'remark': 'unidentified'},
+              {'trk_sub': 'OS310102', 'observations': obs[:1], 'number': '821', 'designation': None},
+              {'trk_sub': 'OS310103', 'observations': obs[:1], 'number': None,
+               'designation': '2024 RT202'}]
+    tel = {'design': 'Schmidt', 'aperture_m': 0.15, 'f_ratio': 2.2, 'detector': 'CMOS'}
+    path = tmp_path / 'a.psv'
+    fc.write_ades_psv(str(path), movers, 'k88', 'J. Smith', None, tel)
+    raw = path.read_bytes()
+    assert b'\r' not in raw
+    lines = raw.decode('utf-8').splitlines()
+    assert lines[0] == '# version=2022'          # the schema accepts only 2022
+    # required context: observatory code, submitter, measurers, telescope design/aperture/detector
+    ctx = '\n'.join(lines[:lines.index(next(ln for ln in lines if ln.startswith('permID')))])
+    for need in ('# observatory\n! mpcCode K88', '# submitter\n! name J. Smith',
+                 '# observers\n! name J. Smith', '# measurers\n! name J. Smith',
+                 '! design Schmidt', '! aperture 0.15', '! detector CMOS', '! fRatio 2.2'):
+        assert need in ctx, need
+    assert 'REPLACE' not in ctx and '247' not in ctx
+    head = [c.strip() for c in next(ln for ln in lines if ln.startswith('permID')).split('|')]
+    assert set(_ADES_RULES) == set(head)
+    rows = [dict(zip(head, (c.strip() for c in ln.split('|'))))
+            for ln in lines[lines.index(next(ln for ln in lines if ln.startswith('permID'))) + 1:]]
+    assert len(rows) == 4
+    for r in rows:
+        for k, pat in _ADES_RULES.items():
+            assert re.fullmatch(pat, r[k]), (k, r[k])
+        assert _sig_figs(r['rmsRA']) <= 2 and (not r['rmsMag'] or _sig_figs(r['rmsMag']) <= 2)
+        assert r['trkSub'] and (r['permID'] or r['provID'] or r['trkSub'])
+    first = rows[0]
+    assert first['obsTime'] == '2026-11-02T21:02:05.4Z'
+    # 0.43" (1.2e-4 deg) -> 5 decimals in degrees; a 0.071 mag error -> 3 decimals
+    assert first['ra'] == '180.12346' and first['dec'] == '-5.50000'
+    assert first['rmsRA'] == '0.43' and first['mag'] == '16.789' and first['rmsMag'] == '0.071'
+    assert first['band'] == 'G' and first['exp'] == '120' and first['remarks'] == 'unidentified'
+    assert rows[1]['ra'] == '0.50000' and rows[1]['rmsRA'] == '1.5' and rows[1]['mag'] == ''
+    assert rows[2]['permID'] == '821' and rows[2]['provID'] == ''
+    edge = [{'trk_sub': 'E', 'observations': [dict(obs[1], ra=359.9999999)], 'number': None,
+             'designation': None}]
+    fc.write_ades_psv(str(path), edge, 'K88', 'J. Smith', None, tel)
+    assert '|0.00000     |' in path.read_text(encoding='utf-8')     # never 360.00000
+    assert rows[3]['provID'] == '2024 RT202'
+    # without a code: the MPC's XXX placeholder and the observatory-code request hint
+    fc.write_ades_psv(str(path), movers[:1], None, 'J. Smith', 'A. Measurer', tel)
+    text = path.read_text(encoding='utf-8')
+    assert '! mpcCode XXX' in text and 'observatory-code request' in text
+    assert all(len(ln) - len('! line ') <= 100 for ln in text.splitlines() if ln.startswith('! line '))
+    assert '# measurers\n! name A. Measurer' in text
+
+
+def test_mpc_telescope_comes_from_the_camera_profile():
+    ns = argparse.Namespace
+    tel = fc.mpc_telescope(ns(_camera={'model': 'Origin178'}))
+    assert tel['design'] == 'Schmidt' and tel['aperture_m'] == 0.15 and tel['detector'] == 'CMOS'
+    assert fc.mpc_telescope(ns(_camera={'model': 'DWARFminiTele'}))['aperture_m'] == 0.03
+    assert fc.mpc_telescope(ns(_camera={'model': 'SomeOtherCam'})) is None
+    assert fc.mpc_telescope(ns(_camera=None)) is None and fc.mpc_telescope(ns()) is None
 
 
 def _star(img, x, y, flux, sigma=1.4):
@@ -203,9 +298,9 @@ class _Frame:
         self.header = {'DATE-OBS': t}
 
 
-def test_run_field_check_end_to_end(tmp_path, monkeypatch):
-    """A synthetic field: 70 Gaia stars, one of which is 0.7 mag fainter tonight (and in VSX),
-    plus one star Gaia does not list (and the survey image does not show) -- the two findings."""
+def _synthetic_field(monkeypatch):
+    """The end-to-end test's field: 70 Gaia stars (G 12.5-16, zero point 25), one 0.7 mag
+    fainter tonight and in VSX, one star Gaia does not list; every service mocked."""
     from src.photometry_core import _celestial_wcs
     H = W = 420
     hdr = _wcs_header(H, W)
@@ -252,6 +347,16 @@ def test_run_field_check_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(net_query, 'hips2fits_cutout',
                         lambda hips, r, d, fov, size, fmt='jpg', timeout=30: blank if fmt == 'fits' else None)
     monkeypatch.setattr(net_query, 'skybot_cone_search', lambda *a, **k: [])
+    return {'img': img, 'hdr': hdr, 'wcs': wcs, 'xs': xs, 'ys': ys, 'faded': faded,
+            'new_xy': (new_x, new_y), 'H': H, 'W': W}
+
+
+def test_run_field_check_end_to_end(tmp_path, monkeypatch):
+    """A synthetic field: 70 Gaia stars, one of which is 0.7 mag fainter tonight (and in VSX),
+    plus one star Gaia does not list (and the survey image does not show) -- the two findings."""
+    f = _synthetic_field(monkeypatch)
+    img, hdr, H, W, faded = f['img'], f['hdr'], f['H'], f['W'], f['faded']
+    new_x, new_y = f['new_xy']
     args = argparse.Namespace(_halves=None, _moving_result=None, _session_info=None,
                               _inferred_target='Test field')
     final = [_Frame('2026-11-02T21:00:00'), _Frame('2026-11-02T22:00:00')]
@@ -386,3 +491,37 @@ def test_a_candidate_wider_than_the_stars_is_taken_as_extended():
     wide = broader_than_stars(img, cand, star_xy)
     assert wide.tolist() == [True, False]
     assert not broader_than_stars(img, cand, star_xy[:5]).any()      # too few stars to judge
+
+
+def test_run_field_check_writes_the_mpc_report_only_with_a_name(tmp_path, monkeypatch):
+    """A mover with three segment stacks (G 14 at the field's zero point): no report without
+    --mpc-observer (a note says why), then a report with measured positions and magnitudes."""
+    import re
+    f = _synthetic_field(monkeypatch)
+    track = {'x0': 300.0, 'y0': 80.0, 'speed_px_per_min': 1.0, 'n_frames': 36, 'rms_px': 0.3}
+    segs = [_segment(t=2.0, x=290.0, y=80.0), _segment(t=12.0, x=300.0, y=80.0),
+            _segment(t=22.0, x=310.0, y=80.0)]
+    mv = {'result': {'tracks': [track]}, 't0_utc': '2026-11-02T21:00:00', 'segments': [segs]}
+    final = [_Frame('2026-11-02T21:00:00'), _Frame('2026-11-02T22:00:00')]
+
+    def run(**extra):
+        args = argparse.Namespace(_halves=None, _moving_result=mv, _session_info=None,
+                                  _inferred_target='Test field', _halves_core=(0, 0),
+                                  _camera={'model': 'Origin178'}, mpc_code=None, **extra)
+        return fc.run_field_check(f['img'], f['hdr'], args, str(tmp_path / 'stack.fits'), final)
+
+    res = run()
+    assert res['summary']['movers'] == 1 and res['summary']['unidentified_movers'] == 1
+    assert any('--mpc-observer' in n for n in res['notes'])
+    saved = json.loads((tmp_path / 'stack_field_check.json').read_text())
+    assert any('--mpc-observer' in n for n in saved['notes'])          # in the saved report too
+    assert not (tmp_path / 'stack_mpc_ades.psv').exists()
+    res = run(mpc_observer='J. Smith')
+    text = (tmp_path / 'stack_mpc_ades.psv').read_text(encoding='utf-8')
+    rows = [ln for ln in text.splitlines() if re.match(r' *\|', ln)]
+    assert len(rows) == 3 and all('|CMO |XXX |' in ln and '|K    |unidentified' in ln for ln in rows)
+    assert '! name J. Smith' in text and '! design Schmidt' in text
+    mags = [float(ln.split('|')[11]) for ln in rows]
+    assert all(abs(m - 14.0) < 0.1 for m in mags)
+    assert [ln.split('|')[5].strip() for ln in rows] == [
+        '2026-11-02T21:02:05.0Z', '2026-11-02T21:12:05.0Z', '2026-11-02T21:22:05.0Z']

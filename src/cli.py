@@ -2752,6 +2752,11 @@ def build_parser() -> argparse.ArgumentParser:
     g_post.add_argument('--mpc-code', dest='mpc_code', default=None, metavar='CODE',
                    help='Your MPC observatory code for the --field-check ADES report '
                         '(default: the XXX placeholder).')
+    g_post.add_argument('--mpc-observer', dest='mpc_observer', default=None, metavar='NAME',
+                   help='Your name as the MPC wants it (initials + surname, e.g. "J. Smith") for the '
+                        '--field-check ADES report; without it no report is written.')
+    g_post.add_argument('--mpc-measurer', dest='mpc_measurer', default=None, metavar='NAME',
+                   help='Who measured the positions, if not the observer (initials + surname).')
     g_post.add_argument('--transient-threshold', type=_positive_float, default=5.0, metavar='SIGMA',
                    help='Detection threshold for --transient-detect, in sigma of the '
                         'corrected score image (default: 5.0). The score is calibrated '

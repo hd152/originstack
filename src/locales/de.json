@@ -877,5 +877,10 @@
  "Live stacking is off for this folder: it holds several sessions. Start stacks them as usual.": "Live-Stacking ist für diesen Ordner aus: Er enthält mehrere Sessions. Start stackt sie wie gewohnt.",
  "{n} minutes": "{n} Minuten",
  "{n} hours": "{n} Stunden",
- "{n} days": "{n} Tagen"
+ "{n} days": "{n} Tagen",
+ "MPC observer name": "MPC-Beobachtername",
+ "MPC measurer name": "MPC-Name des Vermessers",
+ "Who measured the positions, if not the observer (initials + surname).": "Wer die Positionen vermessen hat, falls nicht der Beobachter (Initialen + Nachname).",
+ "Your name as the MPC wants it (initials + surname, e.g. \"J. Smith\") for the --field-check ADES report.": "Ihr Name in der vom MPC verlangten Form (Initialen + Nachname, z. B. \"J. Smith\") für den ADES-Bericht von --field-check.",
+ "Your name as the MPC wants it (initials + surname, e.g. \"J. Smith\") for the --field-check ADES report; without it no report is written.": "Ihr Name in der vom MPC verlangten Form (Initialen + Nachname, z. B. \"J. Smith\") für den ADES-Bericht von --field-check; ohne ihn wird kein Bericht geschrieben."
 }

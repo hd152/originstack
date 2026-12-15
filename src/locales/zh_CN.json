@@ -877,5 +877,10 @@
  "Live stacking is off for this folder: it holds several sessions. Start stacks them as usual.": "此文件夹的实时叠加已关闭：其中包含多个会话。开始将照常叠加。",
  "{n} minutes": "{n} 分钟",
  "{n} hours": "{n} 小时",
- "{n} days": "{n} 天"
+ "{n} days": "{n} 天",
+ "MPC observer name": "MPC 观测者姓名",
+ "MPC measurer name": "MPC 测量者姓名",
+ "Who measured the positions, if not the observer (initials + surname).": "如果位置不是由观测者测量的，测量者的姓名（姓名首字母 + 姓）。",
+ "Your name as the MPC wants it (initials + surname, e.g. \"J. Smith\") for the --field-check ADES report.": "按 MPC 要求的格式（姓名首字母 + 姓，例如 \"J. Smith\"）填写您的姓名，用于 --field-check 的 ADES 报告。",
+ "Your name as the MPC wants it (initials + surname, e.g. \"J. Smith\") for the --field-check ADES report; without it no report is written.": "按 MPC 要求的格式（姓名首字母 + 姓，例如 \"J. Smith\"）填写您的姓名，用于 --field-check 的 ADES 报告；未填写则不生成报告。"
 }

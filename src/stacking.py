@@ -2440,8 +2440,16 @@ def run_stacking_phase(
                     threshold=float(getattr(args, 'moving_objects_threshold', 5.0)))
                 safe_print(_mo.format_summary(_res))
                 # the field check reports the tracks with sky positions and times
+                _exps = _mo.frame_exptimes_s(final)
                 args._moving_result = {'result': _res, 'times_min': _times,
-                                       't0_utc': _mo.frame_time0_utc(final)}
+                                       't0_utc': _mo.frame_time0_utc(final),
+                                       'exptime_s': _exps}
+                if getattr(args, 'field_check', False):
+                    # positions for the MPC report are measured on stacks along each track,
+                    # which need the aligned frames: cut them now (a few small windows)
+                    args._moving_result['segments'] = [
+                        _mo.segment_stacks(mem_aligned, _times, _t, exptime_s=_exps)
+                        for _t in _res['tracks']]
                 _mbase = _mo.output_base(getattr(args, 'output', None))
                 if _mbase and _res['tracks']:
                     for _p in _mo.write_outputs(

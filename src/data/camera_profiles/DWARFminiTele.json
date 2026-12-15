@@ -64,5 +64,12 @@
         ]
       ]
     }
+  },
+  "telescope": {
+    "design": "refractor",
+    "aperture_m": 0.03,
+    "f_ratio": 5.0,
+    "detector": "CMOS",
+    "note": "30 mm f/5 tele lens (the MPC ADES telescope block)"
   }
 }

@@ -51,6 +51,8 @@ _FIELD_LABELS = {
     'detail_check': N_('Real-detail check'),
     'field_check': N_('Field check: what changed?'),
     'mpc_code': N_('MPC observatory code'),
+    'mpc_observer': N_('MPC observer name'),
+    'mpc_measurer': N_('MPC measurer name'),
 }
 
 

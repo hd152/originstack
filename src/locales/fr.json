@@ -877,5 +877,10 @@
  "Live stacking is off for this folder: it holds several sessions. Start stacks them as usual.": "L’empilement en direct est désactivé pour ce dossier : il contient plusieurs sessions. Démarrer les empile comme d’habitude.",
  "{n} minutes": "{n} minutes",
  "{n} hours": "{n} heures",
- "{n} days": "{n} jours"
+ "{n} days": "{n} jours",
+ "MPC observer name": "Nom de l'observateur (MPC)",
+ "MPC measurer name": "Nom du mesureur (MPC)",
+ "Who measured the positions, if not the observer (initials + surname).": "Qui a mesuré les positions, si ce n'est pas l'observateur (initiales + nom).",
+ "Your name as the MPC wants it (initials + surname, e.g. \"J. Smith\") for the --field-check ADES report.": "Votre nom sous la forme demandée par le MPC (initiales + nom, p. ex. \"J. Smith\") pour le rapport ADES de --field-check.",
+ "Your name as the MPC wants it (initials + surname, e.g. \"J. Smith\") for the --field-check ADES report; without it no report is written.": "Votre nom sous la forme demandée par le MPC (initiales + nom, p. ex. \"J. Smith\") pour le rapport ADES de --field-check ; sans lui, aucun rapport n'est écrit."
 }

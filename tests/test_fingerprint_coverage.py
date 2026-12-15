@@ -31,6 +31,7 @@ NOT_PIXEL_AFFECTING = {
     "ui_frame_every",   # progress reporting
     "offline",          # network guard
     "output",           # names side files only
+    "field_check",      # Phase 3 only cuts small windows along mover tracks for its report
 }
 
 
