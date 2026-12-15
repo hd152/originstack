@@ -81,6 +81,22 @@ blotchy panels; no other complete mosaic was on the drive.
    in `tools/build_site_i18n.py` (`ENGLISH_ONLY`) and in the sitemap, so `build_site_i18n.py` must
    be re-run after a change to either.
 
+## The whitepaper (Zenodo)
+
+`docs/whitepaper.html` is the source; the PDF on Zenodo (concept DOI 10.5281/zenodo.25110572,
+which resolves to the latest version) is printed from it. For a new version:
+
+1. **Check it.** Every figure added or changed since the last published version, and every
+   statement the code changes since that release touch, against dev-notes, code and the site's own
+   tables. Point it at the new release (title block, Cite-as, abstract, Figure 1, code availability).
+2. **Draft.** Build a first PDF, `python tools/build_whitepaper_pdf.py -o originstack-whitepaper.pdf`
+   (headless Chrome or Edge; KaTeX comes from jsdelivr, so it needs the network), and open a new
+   Zenodo version of the published record with `tools/upload_zenodo.py` (see the sample-session steps
+   above for the manifest and token). Zenodo reserves the new version's DOI on the draft.
+3. **DOI.** Put that DOI in the page's Cite-as line (the PDF header takes it from there, or from
+   `--doi`), rebuild, replace the draft's file, read the draft, then publish it (irreversible).
+4. Commit the page with the new DOI, so the site cites the version that is on Zenodo.
+
 ## What to check after a change
 
 - Any change to Phase 1-3 settings: the checkpoint fingerprint (`_P1_EXTRA`/`_P23_EXTRA`, see
