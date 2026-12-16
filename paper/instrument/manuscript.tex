@@ -1,14 +1,12 @@
-% The Celestron Origin as a measuring instrument. AASTeX 6.31 (PASP). Build: see README.md.
-% Text in red (\fillin) is for the author to complete before submission.
-\documentclass[twocolumn]{aastex631}
+% The Celestron Origin as a measuring instrument. AASTeX 7.0.1 (PASP). Build: see README.md.
+\documentclass[twocolumn]{aastex701}
 
 \usepackage{booktabs}
-\usepackage{xcolor}
-\newcommand{\fillin}[1]{\textcolor{red}{\textbf{[#1]}}}
 \newcommand{\eadu}{e$^-$\,ADU$^{-1}$}
 
 \shorttitle{The Celestron Origin as a measuring instrument}
 \shortauthors{Davenport}
+\submitjournal{PASP}
 
 \begin{document}
 
@@ -16,14 +14,13 @@
 
 \author{Tom Davenport}
 \affiliation{Independent Researcher, United States}
-\email{tom@drazzn.site}
+\email[show]{tom@drazzn.site}
 
 \begin{abstract}
-Smart telescopes are increasingly used for variable-star photometry, minor-planet astrometry and other measurements, but their raw files have rarely been characterised from the point of view of someone measuring with them. We characterise one Celestron Origin, a 152\,mm $f/2.2$ Rowe--Ackermann Schmidt astrograph with a built-in Sony IMX178 colour sensor, from its own raw data: an archive of 314 sessions and about 21{,}800 sub-exposures taken from a city site between 2025 September and 2026 December, under firmware 1.2.5227 to 1.5.6240. The gain keyword \texttt{EGAIN} is 4.5 and 4.6 times the measured gain at the two ISO settings used (0.0165 and 0.0064\,\eadu), which would understate Poisson errors by a factor of 2.1. Two-point photon transfer on consecutive lights recovers the gain to 1.1\% between nights (166 sessions), where a variance-versus-signal slope fails on the sensor's quantised values; files written by the earliest firmware are scaled differently and read 27\% higher. The calibration frames are a library reused across sessions, not taken with each session: every session's bias is the same file, and the dark and bias are not a matched pair. The stacked point-spread function widens by 12--55\% from one side of the sensor to the other, in the same direction in every stack, a fixed property of the unit's optics. The filter labelled `Nebula' passed only the [O\,{\sc iii}] line on 2026 sessions. From firmware 1.3.5330 the field no longer rotates during a session (121 of 128 sessions, against 1 of 65 before), while the raw Bayer data stay unresampled; sensor-fixed artefacts therefore land on the same sky in every frame. The stacked noise is Gaussian and uniform but spatially correlated (lag-1 correlation 0.39--0.57). We give the measurements, the methods, which of them a single session can repeat, and the header corrections a user should apply.
+Smart telescopes are increasingly used for photometry and astrometry, but their raw files have rarely been characterised by someone measuring with them. We characterise one Celestron Origin, a 152\,mm $f/2.2$ Rowe--Ackermann Schmidt astrograph with a Sony IMX178 colour sensor, from its own archive: 314 sessions and about 21{,}800 sub-exposures taken from a city site between 2025 September and 2026 December under seven firmware versions. The gain keyword \texttt{EGAIN} is 4.5 and 4.6 times the measured gain at the two ISO settings used (0.0165 and 0.0064\,\eadu); taken at face value it understates Poisson errors 2.1-fold. Two-point photon transfer on consecutive lights recovers the gain to 1.1\% between nights (166 sessions), where a variance-versus-signal slope fails on the quantised values; files from the earliest firmware are scaled differently and read 27\% higher. The calibration frames are a reused library: every session's bias is the same file, and the dark and bias are not a matched pair. The stacked point-spread function widens by 12--55\% across the sensor, in the same direction in every stack. The filter labelled `Nebula' passed only [O\,{\sc iii}] on 2026 sessions. From firmware 1.3.5330 the field no longer rotates during a session (121 of 128 sessions, against 1 of 65 before), while the raw Bayer data stay unresampled, so sensor-fixed artefacts land on the same sky in every frame. The stacked noise is Gaussian but spatially correlated (lag-1 correlation 0.39--0.57). We give the methods, which of them one session can repeat, and the header corrections a user should apply.
 \end{abstract}
 
-\keywords{Astronomical instrumentation --- Photometry --- Calibration --- Astronomy image processing}
-% TODO(author): add the Unified Astronomy Thesaurus identifiers PASP asks for.
+\keywords{\uat{Astronomical instrumentation}{799} --- \uat{Astronomical detectors}{84} --- \uat{Optical telescopes}{1174} --- \uat{Photometry}{1234} --- \uat{Calibration}{2179} --- \uat{Astronomy image processing}{2306}}
 
 \section{Introduction}\label{sec:intro}
 
@@ -192,7 +189,7 @@ All Origin results are from one unit, one observer and one city site. Whether ot
 
 \section{Data and software availability}\label{sec:availability}
 
-Fifteen raw sessions of this unit, with calibration frames, are public under CC BY 4.0 \citep{samples}. The per-session values behind Figures~\ref{fig:gain} and~\ref{fig:derotation} (firmware, angles, sky levels and gains; no session names or locations) are in \texttt{paper/instrument/data/} of the OriginStack repository, with the figure script. The measurement tools (\texttt{tools/measure\_camera\_profile.py}, \texttt{stack\_optics\_census.py}, \texttt{psf\_census.py}, \texttt{measure\_stack\_noise.py}, \texttt{eval\_nebula\_filter.py}) are part of OriginStack \citep{originstack_software}, GPL-3.0. \fillin{Version and DOI of the release these tools are cited from.}
+Fifteen raw sessions of this unit, with calibration frames, are public under CC BY 4.0 \citep{samples}. The per-session values behind Figures~\ref{fig:gain} and~\ref{fig:derotation} (firmware, angles, sky levels and gains; no session names or locations) are in \texttt{paper/instrument/data/} of the OriginStack repository (\url{https://github.com/hd152/originstack}), with the figure script. The measurement tools (\texttt{tools/measure\_camera\_profile.py}, \texttt{stack\_optics\_census.py}, \texttt{psf\_census.py}, \texttt{measure\_stack\_noise.py}, \texttt{eval\_nebula\_filter.py}) are part of OriginStack \citep{originstack_software}, GPL-3.0; the results were measured with release 2.30.0 (\dataset[doi:10.5281/zenodo.25176340]{https://doi.org/10.5281/zenodo.25176340}).
 
 \begin{acknowledgments}
 We thank the author of the DWARF mini dataset \citep{tepliyk2026} for publishing raw data under an open licence. This work has made use of data from the European Space Agency (ESA) mission \emph{Gaia} (\url{https://www.cosmos.esa.int/gaia}), processed by the \emph{Gaia} Data Processing and Analysis Consortium (DPAC, \url{https://www.cosmos.esa.int/web/gaia/dpac/consortium}). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the \emph{Gaia} Multilateral Agreement. During the preparation of this work the author used Claude (Anthropic), through Claude Code, to draft text from the measurement records and to check the numbers in the text against them; the author reviewed and edited the content and takes full responsibility for it.
@@ -201,6 +198,6 @@ We thank the author of the DWARF mini dataset \citep{tepliyk2026} for publishing
 \software{OriginStack \citep{originstack_software}, Astropy \citep{astropy2022}, NumPy \citep{harris2020}, SciPy \citep{virtanen2020}}
 
 \bibliography{references}{}
-\bibliographystyle{aasjournal}
+\bibliographystyle{aasjournalv7}
 
 \end{document}

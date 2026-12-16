@@ -1,4 +1,4 @@
-# Instrument manuscript (PASP, AASTeX 6.31)
+# Instrument manuscript (PASP, AASTeX 7.0.1)
 
 Target journal: *Publications of the Astronomical Society of the Pacific* (decided by the author 2026-12-16).
 
@@ -12,7 +12,8 @@ data files here (checked 2026-12-16).
 
 | File | What it is |
 |------|------------|
-| `manuscript.tex` | The manuscript (`aastex631`, two-column) |
+| `manuscript.tex` | The manuscript (`aastex701`, two-column, 250-word abstract, UAT keywords) |
+| `aastex701.cls`, `aasjournalv7.bst` | AASTeX 7.0.1 from github.com/AASJournals/AASTeX7, unmodified (LPPL 1.3c); not in Tectonic's bundle |
 | `references.bib` | Entries copied from [../references.bib](../references.bib) |
 | `data/derotation_census.csv` | Per session: firmware, lights, parallactic swing, CROTA1 span, derotated, drift. No names, dates or site |
 | `data/gain_census.csv` | Per session: ISO, firmware, sensor temperature, exposure, sky above pedestal, two-point gain R/G/B, header EGAIN |
@@ -40,14 +41,26 @@ cd paper/instrument && tectonic -X compile manuscript.tex
 The public sample sessions have location and serial number removed, so the manuscript gives neither the
 unit identifier nor the site, and the CSVs carry no session names, dates or coordinates.
 
-## Before submission
+## Submitting to PASP
+
+Upload `manuscript.tex`, `references.bib` (or the `.bbl` from `tectonic --keep-intermediates`), the three
+figure PDFs and the two `.cls`/`.bst` files through the submission link on PASP's author page. The
+manuscript states the journal (`\submitjournal{PASP}`), every author's email, UAT keywords, the software
+DOI (OriginStack 2.30.0, 10.5281/zenodo.25176340, which contains every tool named) and the AI-use statement
+in the acknowledgements.
+
+Left for the author:
+- PASP's publication charges: not checked; see the journal's author page.
+- The data-availability URL points at `paper/instrument/data/` on `main` of github.com/hd152/originstack:
+  merge this branch first. AAS prefers a DOI for data; a Zenodo deposit of `data/` (with the figure script)
+  can replace the URL at the proofs stage.
+- Two quirks come from AAS's v7 `.bst` and are reset in production: a doubled comma after `@misc` titles,
+  and a leading space in citations of single-name authors ("( tepliyk 2026)").
+- A referee may ask for a second unit; the limitations section already says the results are one unit's.
+
+## History
 
 - Seestar S50 results (gain 0.0813 e-/ADU in G; firmware 7.75 scaling R by 1.635 and B by 1.600) were
   taken out on 2026-12-16: the sessions were downloaded publicly but their terms are unknown. They can go
   back as a short section (dev-notes/camera-profile.md section 8) once the terms allow it. The deconvolution
   paper's Seestar M101 check was taken out for the same reason.
-- Unified Astronomy Thesaurus identifiers for the keywords.
-- PASP's current author instructions: publication charges, data-availability statement and the AASTeX
-  version they ask for (the draft uses 6.31).
-- `\fillin`: the software version and DOI the tools are cited from.
-- Everything is one unit; the paper asks for data from other units.
