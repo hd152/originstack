@@ -1,4 +1,4 @@
-"""Learned star removal by Noisier2Noise (EXPERIMENTAL: no shipped model, no CLI flag yet).
+"""Learned star removal by Noisier2Noise (``--remove-stars-method nn``; weights in src/data/nn_starless.npz).
 
 On linear data stars are an additive layer: ``y = x + s1`` (x the starless sky). Inject a
 second layer ``s2`` drawn from the same distribution as the real one, ``z = y + s2``, and
@@ -35,10 +35,11 @@ Evaluation: tools/eval_star_n2n.py.
 from __future__ import annotations
 
 import os
-from typing import Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
 
 from src import nn_denoise as nd
 
@@ -46,6 +47,7 @@ MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'n
 
 STAMP_R = 12            # stamp half-size (px); also the aperture radius for star fluxes
 SAT_FRAC = 0.7          # a star peaking above this x its channel's maximum, in any channel, is saturated
+SAT_PARTNER_FRAC = 0.9  # ...and so is a close-pair partner (PAIR_R) of one peaking above this x that level
 ISOLATION_FRAC = 0.05   # a neighbour within 2 R at >= this x the flux spoils a stamp
 DENSITY_BLOCK = 16      # px, cell of the injection density grid
 DENSITY_SIGMA = 4.0     # cells (64 px), smoothing of the detection density
@@ -74,6 +76,9 @@ HALO_FLOOR = 0.3              # ...or to where it first drops below this (sky si
 # held-out stacks measure -21..+1.3; the nebula-embedded ones 22 (Pleiades) and up.
 SAT_SKIP_BG = 10.0
 SAT_FEATHER = 0.5             # the core fill is blended into the data over r..(1 + this) r
+SAT_RESTORE_R_MAX = 60         # px; the data is put back around a saturated star at most this far out
+PAIR_ROUNDNESS_MAX = 0.75     # an elongated detection is a star of a close pair (``nd_detect``)...
+PAIR_R = 20.0                 # ...when another detection lies within this many px (~3.5 FWHM)
 SPIKE_RADIAL_PX = 21          # spikes: median along the radius over this many px (drops stars, noise)...
 SPIKE_ANGLE_DEG = 30.0        # ...minus the median over this wide an angle (keeps what is narrow in angle)
 SPIKE_FLOOR = 0.5             # soft threshold on the spike model (sky sigma): noise is not subtracted
@@ -83,7 +88,17 @@ CORE_GATE = 8.0               # a star has a residual core when its 1.5 px-smoot
 CORE_K = 3.0                  # pixels more than this many ring sigmas above the ring are the core (grown by CORE_GROW px)
 CORE_GROW = 1
 CORE_FILL_SIGMA = 3.0         # px; normalised-convolution fill of the core from the pixels around it
+HOLE_R = 16                   # px; over-subtraction holes (``fill_holes``) are looked for this close to a donor...
+HOLE_RING = 5                 # ...against the ring this wide just outside (a footprint's own edge, up to
+                              # COPY_R_MAX = 40 px out, lies on nebula whose structure hid a -3 sigma hole)...
+HOLE_K = 4.0                  # ...a hole: the 1.5 px-smoothed luminance this many (smoothed) ring sigmas under the ring...
+HOLE_MIN_PX = 20              # ...over at least this many pixels (a noise dip is smaller), in a dip that
+HOLE_CENTRE_R = 3             # ...reaches this close to the star's centre (a dark nebula lane beside it does not)
 MONO_BLUR_SIGMA = 0.6         # px; mono input is blurred to the noise correlation the network was trained on (starless_z)
+NUCLEUS_SEARCH = 0.15         # a galaxy's nucleus: the brightest smoothed peak within this x the fitted
+NUCLEUS_SEARCH_MIN = 8.0      # ...ellipse's minor semi-axis (at least this many px) of its centre
+NUCLEUS_FALLOFF = 0.01        # removal is undone out to where the removed layer's radial mean drops below
+NUCLEUS_R_MAX = 80            # ...this x its centre (at most this many px), feathered over another half
 
 def sky_level_z(bg: np.ndarray, sigma: np.ndarray) -> np.ndarray:
     """Sky level B per channel in noise units (median background / sigma); the photon-noise
@@ -212,6 +227,13 @@ class StarField:
         peak = (np.array([z[y - 2:y + 3, x - 2:x + 3].reshape(-1, z.shape[2]).max(0) for y, x in zip(ys, xs)])
                 if len(ys) else np.zeros((0, z.shape[2])))
         self.saturated = (peak >= sat_level).any(1)
+        # a bright partner of a saturated star (detected since ``nd_detect`` keeps close pairs)
+        # shares its clipped core: an ordinary donor there was over-subtracted into a dark blob
+        # and stopped the neighbour's restore (Eagle: a 0.95 x sat_level star 18 px from one;
+        # Lagoon's partners at 0.7-0.86 the network removed well, and as saturated they came back)
+        if self.saturated.any() and len(ys) > 1:
+            d = cKDTree(np.stack([ys, xs], 1)[self.saturated]).query(np.stack([ys, xs], 1))[0]
+            self.saturated |= (d <= PAIR_R) & (peak >= SAT_PARTNER_FRAC * sat_level).any(1)
         donor = ~self.saturated & np.isfinite(flum) & (flum > 0)
 
         # stamps: the brightest isolated unsaturated stars with positive flux in every channel
@@ -371,9 +393,22 @@ class StarField:
 
 
 def nd_detect(lum: np.ndarray):
-    """The pipeline's star detector (module-level so tests can shim it)."""
+    """The pipeline's star detector (module-level so tests can shim it), plus close pairs.
+
+    The detector drops sources with roundness >= 0.5 (galaxies, nebula knots). Each star of a
+    close pair is pulled out of round by its neighbour (0.55 and 0.57 for a pair 11 px apart on
+    an Eagle stack): neither was detected, the network left half of both and the star-layer
+    guard put the upper one's red core back. An elongated source up to ``PAIR_ROUNDNESS_MAX``
+    is kept when another detection lies within ``PAIR_R`` px; a lone one (a galaxy) is not."""
     from src.star_detect import detect_stars_matched_filter
-    return detect_stars_matched_filter(np.ascontiguousarray(lum, np.float32))
+    st = detect_stars_matched_filter(np.ascontiguousarray(lum, np.float32),
+                                     roundness_max=PAIR_ROUNDNESS_MAX)
+    if len(st) < 2:
+        return st[st['roundness1'] < 0.5]
+    round_ok = st['roundness1'] < 0.5
+    yx = np.stack([st['ycentroid'], st['xcentroid']], axis=1)
+    nn_dist = cKDTree(yx).query(yx, k=2)[0][:, 1]
+    return st[round_ok | (nn_dist <= PAIR_R)]
 
 
 def guard_holes(x: np.ndarray, field: 'StarField', floor_sigma: float = GUARD_SIGMA) -> np.ndarray:
@@ -440,6 +475,53 @@ def remove_residual_cores(x: np.ndarray, field: 'StarField', seed: int = 0) -> n
             continue
         hot = ((cut - bg) / sg > CORE_K).any(-1) & inside
         mask = ndi.binary_dilation(hot, iterations=CORE_GROW) & inside
+        keep = (~mask).astype(np.float32)
+        den = np.maximum(ndi.gaussian_filter(keep, CORE_FILL_SIGMA, mode='nearest'), 1e-6)
+        noise = _ring_noise(cut - bg, ring, rng)
+        for k in range(c):
+            v = cut[..., k]
+            fill = ndi.gaussian_filter(v * keep, CORE_FILL_SIGMA, mode='nearest') / den
+            v[mask] = (np.maximum(fill, bg[k]) + noise[..., k])[mask]
+    return out
+
+
+def fill_holes(x: np.ndarray, field: 'StarField', seed: int = 0) -> np.ndarray:
+    """Refill the dark disc the network leaves at some bright unsaturated stars.
+
+    The network over-subtracts a few of them (an Eagle star peaking at 22000: the raw estimate
+    went to -18800, nearly the star's own peak, doubled by the extrapolation). ``guard_holes``
+    floors that at the ring's 10th percentile minus ``GUARD_SIGMA``, ~2.3 sigma under the sky:
+    a smooth dark disc, tinted where one channel's deficit is smaller, plain after the denoiser.
+    Per donor, within ``HOLE_R`` px, the pixels where the 1.5 px-smoothed luminance is ``HOLE_K``
+    smoothed ring sigmas under the ring, in one dip reaching the
+    star's centre (``HOLE_CENTRE_R``) and ``HOLE_MIN_PX`` pixels at least, grown 1 px, are filled like
+    ``remove_residual_cores``'s cores: normalised convolution from the pixels around them, not
+    below the ring's level, plus noise with the ring's statistics."""
+    out = x.copy()
+    h, w, c = x.shape
+    rng = np.random.default_rng(seed + 1)
+    for y, xc, q in zip(field.donor_y, field.donor_x, field.donor_r):
+        q = min(int(q), HOLE_R)
+        R = q + HOLE_RING + 2 * int(CORE_FILL_SIGMA)
+        y0, y1, x0, x1 = max(0, y - R), min(h, y + R + 1), max(0, xc - R), min(w, xc + R + 1)
+        cut = out[y0:y1, x0:x1]
+        yy, xx = np.mgrid[y0 - y:y1 - y, x0 - xc:x1 - xc]
+        rr = np.hypot(yy, xx)
+        inside = rr <= q
+        ring = (rr > q) & (rr <= q + HOLE_RING)
+        if ring.sum() < 8:
+            continue
+        bg = np.median(cut[ring], axis=0)
+        sm = ndi.gaussian_filter((cut - bg).mean(-1), 1.5, mode='nearest')
+        rl = sm[ring]
+        sl = 1.4826 * np.median(np.abs(rl - np.median(rl))) + 1e-3
+        hole = (sm - np.median(rl) < -HOLE_K * sl) & inside
+        lab, _ = ndi.label(hole)
+        hit = np.unique(lab[(rr <= HOLE_CENTRE_R) & hole])
+        hole = np.isin(lab, hit[hit > 0])
+        if hole.sum() < HOLE_MIN_PX:
+            continue
+        mask = ndi.binary_dilation(hole, iterations=1) & inside
         keep = (~mask).astype(np.float32)
         den = np.maximum(ndi.gaussian_filter(keep, CORE_FILL_SIGMA, mode='nearest'), 1e-6)
         noise = _ring_noise(cut - bg, ring, rng)
@@ -625,6 +707,39 @@ def _subtract_spikes(out: np.ndarray, y: int, x: int, r_in: float, r_out: float,
         out[y0:y1, x0:x1, k] -= (model * taper).astype(np.float32)
 
 
+def _restore_saturated(out: np.ndarray, z: np.ndarray, y: int, x: int,
+                       field: Optional['StarField'] = None) -> None:
+    """Put the data ``z`` back into ``out`` (in place) around a saturated star at (y, x),
+    out to where the azimuthal mean of ``z - out`` drops below 1 noise sigma, feathered over
+    another half of that radius (``fill_saturated``'s docstring). The footprints of the
+    field's unsaturated stars (``donor_r``) inside that radius keep ``out`` where they are
+    nearer the neighbour than this star: restored, a neighbour came back half-cut by the
+    feather."""
+    h, w = out.shape[:2]
+    R = SAT_RESTORE_R_MAX
+    y0, y1, x0, x1 = max(0, y - R), min(h, y + R + 1), max(0, x - R), min(w, x + R + 1)
+    yy, xx = np.mgrid[y0 - y:y1 - y, x0 - x:x1 - x]
+    rr = np.hypot(yy, xx)
+    ri = rr.astype(np.int64).ravel()
+    d = (z[y0:y1, x0:x1] - out[y0:y1, x0:x1]).mean(axis=2).ravel()
+    prof = (np.bincount(ri, d, minlength=R + 1) / np.maximum(np.bincount(ri, minlength=R + 1), 1))[:R]
+    below = np.flatnonzero(prof < 1.0)
+    rk = max(SAT_R_MIN, int(below[0]) if len(below) else R)
+    wgt = np.clip((1.5 * rk - rr) / (0.5 * rk), 0.0, 1.0)
+    wgt = (0.5 - 0.5 * np.cos(np.pi * wgt)).astype(np.float32)
+    if field is not None and len(field.donor_y):
+        reach = 1.5 * rk
+        near = np.flatnonzero(np.hypot(field.donor_y - y, field.donor_x - x) <= reach + field.donor_r)
+        for i in near:
+            dy, dx, q = int(field.donor_y[i]) - y, int(field.donor_x[i]) - x, int(field.donor_r[i])
+            if dy == 0 and dx == 0:
+                continue
+            dn = np.hypot(yy - dy, xx - dx)
+            wgt[(dn <= q) & (dn < rr)] = 0.0       # nearer the neighbour than this star
+    cut = out[y0:y1, x0:x1]
+    cut += wgt[..., None] * (z[y0:y1, x0:x1] - cut)
+
+
 def fill_saturated(x: np.ndarray, z: np.ndarray, field: 'StarField', seed: int = 0) -> np.ndarray:
     """Remove each saturated star (never injected, so the network leaves it) from the
     starless estimate ``x``, whose other stars are already gone: subtract its radial halo
@@ -634,11 +749,20 @@ def fill_saturated(x: np.ndarray, z: np.ndarray, field: 'StarField', seed: int =
     ``SAT_FEATHER``. Filling out to where the halo stops falling (60 px at most) left a flat
     disc inside a still-bright halo ring on the Pleiades and Orion; so did the
     ``--remove-stars`` inpaint, whose fills also had 7-39% of the noise. A star in bright
-    extended emission (``SAT_SKIP_BG``) is left as it is."""
+    extended emission (``SAT_SKIP_BG``) is left as it is.
+
+    The network does take saturated stars out despite never being trained on them, and the
+    (1 + alpha) / alpha extrapolation doubles that into a hole: an Eagle star's core came out
+    28 000 ADU under the sky, 10 px across, wider than the fill, which then averaged the hole's
+    rim and left a dark disc (-2700 ADU) with a bright crescent. ``_restore_saturated`` first
+    puts the data back where the network changed it, so the halo model and the fill start
+    from the star as it is (Eagle: within 30 ADU of the sky)."""
     out = x.copy()
     h, w, c = x.shape
     rng = np.random.default_rng(seed)
     sat = np.c_[field.det_y[field.saturated], field.det_x[field.saturated]]
+    for y, xc in sat:
+        _restore_saturated(out, z, y, xc, field)
     for j, (y, xc) in enumerate(sat):
         if _ring_level(out, y, xc) > SAT_SKIP_BG:
             continue
@@ -714,7 +838,8 @@ def starless_z(z: np.ndarray, w, alpha: float = 1.0, field: Optional['StarField'
     discs, and the known discs stay out of the formula's z. ``guard`` then holds the star
     layer to what stars can be (``constrain_star_layer``) and floors the star footprints
     (``guard_holes``); ``cores`` refills the cores left at the brightest stars
-    (``remove_residual_cores``, with ``guard``); ``saturated`` fills the saturated stars
+    (``remove_residual_cores``, with ``guard``), and the guard's floor is refilled where the
+    network over-subtracted (``fill_holes``); ``saturated`` fills the saturated stars
     (``fill_saturated``)."""
     mono = MONO_BLUR_SIGMA > 0 and is_grey(z)
     if mono:
@@ -740,6 +865,7 @@ def starless_z(z: np.ndarray, w, alpha: float = 1.0, field: Optional['StarField'
         x = guard_holes(constrain_star_layer(z, x, field), field)
         if cores:
             x = guard_holes(remove_residual_cores(x, field, seed), field)
+        x = fill_holes(x, field, seed)
     if saturated and field is not None and field.ok and field.saturated.any():
         x = fill_saturated(x, z, field, seed)
     if mono:   # the fills' per-channel noise and colour fades are chroma a mono image cannot have
@@ -758,15 +884,99 @@ def linear_sky_level(img: np.ndarray) -> np.ndarray:
     return normalise_image(src)[3]
 
 
+def galaxy_nucleus(img: np.ndarray, ellipse=None) -> Optional[Tuple[int, int]]:
+    """``(y, x)`` of the galaxy's nucleus in a linear (H, W, 3) image, or None.
+
+    The network removes a galaxy's nucleus as a star: on Black Eye 0.14 / 0.38 / 0.62 of
+    its light was left within 3 / 12 / 25 px, and no single measure (extendedness, core
+    width) separates nuclei from stars. The galaxy itself does: its fitted ellipse
+    (``registration.find_extended_source_ellipse``, the ``--galaxy-mode`` exclusion) is
+    centred within 2 px of Black Eye's nucleus. ``ellipse``: a fit to use instead
+    (``--galaxy-center``)."""
+    from src.debayer import luminance
+    lum = luminance(np.where(np.isfinite(img), img, 0.0).astype(np.float32))
+    if ellipse is None:
+        from src.registration import find_extended_source_ellipse
+        ellipse = find_extended_source_ellipse(lum)
+    if ellipse is None:
+        return None
+    cy, cx, _a, b = (float(v) for v in ellipse[:4])
+    rs = max(NUCLEUS_SEARCH_MIN, NUCLEUS_SEARCH * b)
+    H, W = lum.shape
+    y0, y1 = max(0, int(cy - rs)), min(H, int(cy + rs) + 1)
+    x0, x1 = max(0, int(cx - rs)), min(W, int(cx + rs) + 1)
+    if y1 - y0 < 3 or x1 - x0 < 3:
+        return None
+    cut = ndi.gaussian_filter(lum[y0:y1, x0:x1], 1.5)
+    yy, xx = np.mgrid[y0:y1, x0:x1]
+    cut = np.where(np.hypot(yy - cy, xx - cx) <= rs, cut, -np.inf)
+    py, px = np.unravel_index(int(np.argmax(cut)), cut.shape)
+    return int(y0 + py), int(x0 + px)
+
+
+def keep_nuclei(img: np.ndarray, out: np.ndarray, nuclei: Sequence[Tuple[int, int]]) -> np.ndarray:
+    """``out`` with the removal undone around each nucleus: out to where the azimuthal mean
+    of the removed layer (luminance of ``img - out``) falls below ``NUCLEUS_FALLOFF`` of its
+    centre (Black Eye: 25 px), cosine-feathered over another half of that radius. Black
+    Eye's nucleus then keeps 1.00 of its light within 25 px and 0.97 within 50 px."""
+    from src.debayer import luminance
+    if not nuclei:
+        return out
+    out = out.copy()
+    H, W = out.shape[:2]
+    for ny, nx in nuclei:
+        R = NUCLEUS_R_MAX
+        sl = (slice(max(0, ny - R), min(H, ny + R + 1)), slice(max(0, nx - R), min(W, nx + R + 1)))
+        a, o = img[sl], out[sl]
+        layer = luminance(np.where(np.isfinite(a) & np.isfinite(o), a - o, 0.0).astype(np.float32))
+        yy, xx = np.mgrid[sl]
+        rr = np.hypot(yy - ny, xx - nx)
+        ri = rr.astype(np.int64)
+        sums = np.bincount(ri.ravel(), layer.ravel(), minlength=R + 2)[:R]
+        cnts = np.bincount(ri.ravel(), minlength=R + 2)[:R]
+        prof = sums / np.maximum(cnts, 1)
+        c = float(prof[:2].mean())
+        if not c > 0:
+            continue
+        below = np.nonzero(prof < NUCLEUS_FALLOFF * c)[0]
+        rk = max(3, int(below[0]) if len(below) else R)
+        w = np.clip((1.5 * rk - rr) / (0.5 * rk), 0.0, 1.0)
+        w = (0.5 - 0.5 * np.cos(np.pi * w)).astype(np.float32)[..., None]
+        out[sl] = np.where(np.isfinite(a), o + w * (a - o), o)
+    return out
+
+
+def nuclei_for(img: np.ndarray, args) -> List[Tuple[int, int]]:
+    """The nuclei ``remove_stars_nn`` should keep for this run: the target galaxy's, under
+    ``--galaxy-mode`` (``--auto`` sets it for galaxies), from ``--galaxy-center`` when given.
+    Empty for any other target, or when no galaxy is found."""
+    if args is None or not getattr(args, 'galaxy_mode', False):
+        return []
+    try:
+        ellipse = None
+        if getattr(args, 'galaxy_center', None):
+            from src.registration import parse_galaxy_center_override
+            ellipse = parse_galaxy_center_override(args.galaxy_center,
+                                                   getattr(args, 'galaxy_mask_radius', None))
+        n = galaxy_nucleus(img, ellipse)
+    except Exception:
+        import logging
+        logging.getLogger('originstack').debug('galaxy nucleus search failed', exc_info=True)
+        return []
+    return [n] if n is not None else []
+
+
 def remove_stars_nn(img: np.ndarray, model_path: Optional[str] = None, alpha: float = 1.0, tta: int = 2,
-                    guard: bool = True, saturated: bool = True, sky_level: Optional[np.ndarray] = None
-                    ) -> Tuple[np.ndarray, np.ndarray]:
+                    guard: bool = True, saturated: bool = True, sky_level: Optional[np.ndarray] = None,
+                    nuclei: Sequence[Tuple[int, int]] = ()) -> Tuple[np.ndarray, np.ndarray]:
     """``(starless, stars)`` for a linear (H, W, 3) image; ``alpha`` must be the one the
     model's bank was built with. ``stars = img - starless`` (for screen recombination).
 
     ``sky_level`` is B per channel (``linear_sky_level`` of the image before its sky was
     removed): after background extraction the image's own sky reads ~0, and B sets the
-    photon noise the star-layer constraint and the saturated fill use."""
+    photon noise the star-layer constraint and the saturated fill use.
+
+    ``nuclei``: galaxy nuclei (``nuclei_for``) the removal is undone around (``keep_nuclei``)."""
     w = nd.load_weights(model_path or MODEL_PATH)
     img = np.asarray(img, dtype=np.float32)
     finite = np.isfinite(img)
@@ -776,4 +986,6 @@ def remove_stars_nn(img: np.ndarray, model_path: Optional[str] = None, alpha: fl
         B = np.asarray(sky_level, np.float64)
     out = starless_z(z, w, alpha, StarField(z, B), tta, guard=guard, saturated=saturated) * sig + bg
     out = np.where(finite, out, img).astype(np.float32)
+    if nuclei:
+        out = keep_nuclei(img, out, nuclei)
     return out, np.where(finite, src - out, 0.0).astype(np.float32)

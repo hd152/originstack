@@ -430,3 +430,55 @@ def test_mono_input_goes_through_the_blurred_path_and_stays_grey(tmp_path):
     zg = sn._blur(z, sn.MONO_BLUR_SIGMA)
     assert 0.3 < float(sn._blur_gain(z, zg)) < 1.0   # blurring lowers the white-noise sigma
     nd._weights_cache.pop(path, None)
+
+
+def test_dark_disc_at_a_donor_is_refilled_and_noise_dips_are_left(field_and_z):
+    """An over-subtracted star (the guard's floor: a flat disc ~2 sigma under the sky) goes back to
+    the sky level with noise; a few-pixel noise dip does not trigger; nothing changes off the stars."""
+    field, z, _ = field_and_z
+    rng = np.random.default_rng(7)
+    x = rng.standard_normal(z.shape).astype(np.float32)
+    (y0, x0), (y1, x1) = (field.donor_y[0], field.donor_x[0]), (field.donor_y[1], field.donor_x[1])
+    yy, xx = np.mgrid[:z.shape[0], :z.shape[1]]
+    disc = np.hypot(yy - y0, xx - x0) <= 6
+    x[disc] -= 2.3
+    x[y1, x1] -= 3.0                                         # one dark pixel: noise, not a hole
+    out = sn.fill_holes(x, field)
+    assert x[disc].mean() < -2.0
+    assert abs(out[disc].mean()) < 0.6                        # sky level again...
+    assert out[disc].std() > 0.5                              # ...with noise, not a flat fill
+    np.testing.assert_array_equal(out[y1 - 2:y1 + 3, x1 - 2:x1 + 3], x[y1 - 2:y1 + 3, x1 - 2:x1 + 3])
+    star = np.zeros(z.shape[:2], bool)
+    star[field.donor_y, field.donor_x] = True
+    far = ~ndi.binary_dilation(star, iterations=sn.COPY_R_MAX + sn.HOLE_RING + 8)
+    np.testing.assert_array_equal(out[far], x[far])
+
+
+def _detections(rows):
+    from src.star_detect import _SOURCES_DTYPE
+    out = np.zeros(len(rows), dtype=_SOURCES_DTYPE)
+    for k, (y, x, rnd) in enumerate(rows):
+        out[k]['ycentroid'], out[k]['xcentroid'] = y, x
+        out[k]['roundness1'] = out[k]['roundness2'] = rnd
+    return out
+
+
+def test_elongated_detections_are_kept_only_as_close_pairs(monkeypatch):
+    """Each star of a close pair is pulled out of round by its neighbour (0.55 / 0.57 on a real
+    Eagle stack, so the detector's 0.5 cut dropped both); a lone elongated source (a galaxy)
+    stays out, and so does anything past PAIR_ROUNDNESS_MAX."""
+    import src.star_detect as sd
+    table = _detections([(80, 80, 0.55), (69, 85, 0.57),       # a close pair
+                         (30, 30, 0.6),                        # a lone galaxy
+                         (130, 130, 0.2), (130, 140, 0.8),     # round star + too elongated
+                         (40, 120, 0.1)])
+    seen = {}
+
+    def fake(img, roundness_max=0.5, **kw):
+        seen['rmax'] = roundness_max
+        return table[table['roundness1'] < roundness_max]
+    monkeypatch.setattr(sd, 'detect_stars_matched_filter', fake)
+    st = sn.nd_detect(np.zeros((160, 160), np.float32))
+    assert seen['rmax'] == sn.PAIR_ROUNDNESS_MAX
+    got = sorted(zip(st['ycentroid'].astype(int), st['xcentroid'].astype(int)))
+    assert got == [(40, 120), (69, 85), (80, 80), (130, 130)]

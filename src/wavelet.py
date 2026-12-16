@@ -258,5 +258,9 @@ def soft_threshold(data: np.ndarray, value) -> np.ndarray:
     """
     if np.any(np.asarray(value) < 0):
         raise ValueError("threshold value must be non-negative")
-    magnitude = np.abs(data)
-    return np.sign(data) * np.maximum(magnitude - value, 0.0)
+    # x - clip(x, -t, t) is sign(x) * max(|x| - t, 0) to the bit (the subtraction is the same
+    # one either side of zero), apart from a zero's sign, in one pass instead of four.
+    data = np.asarray(data)
+    if np.ndim(value) == 0 and not np.isfinite(value):
+        return np.zeros_like(data, dtype=np.result_type(data, value))
+    return data - np.clip(data, -value, value)

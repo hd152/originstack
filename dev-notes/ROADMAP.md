@@ -40,6 +40,12 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - ~~Brightest unsaturated stars keep a small core~~: fixed at inference 2026-11-01 (`remove_residual_cores`):
   bright `real_left` 0.12-0.20 -> 0.00-0.02 on the five held-out stacks, no retraining
   ([star-n2n runbook](star-n2n-runbook.md)).
+- ~~Galaxy nuclei removed as stars; dark holes and discs, close pairs, blue squares in the starless
+  picture~~: fixed at inference 2026-12-16 ([star-n2n runbook](star-n2n-runbook.md)).
+- Star removal on other cameras: `--remove-stars-method nn` does not rescale to the trained star width
+  as the NN denoiser does (`nn_denoise.scale_factor`). Stacks outside 2.3-5.2 px to score with
+  `tools/eval_star_n2n.py`: a 4784x3194 Ha/RGB (1.7 px), a 1920x1080 duo-band (1.2 px), result_26400s
+  (5.6 px), all under OtherCameras. Not measured yet. **code**, M.
 - Saturated stars are left in place by design; their diffraction spikes and reflection rings
   remain. A spike/ring model (symmetric halo is already subtracted) would let `--remove-stars`
   finish the job. **code**, L.

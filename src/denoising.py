@@ -129,6 +129,17 @@ def _resize_to(arr: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
 # spread over the 16 px period of the 4-level decimated transform.
 _CYCLE_SHIFTS = [(0, 0), (2, 1), (1, 3), (3, 2), (4, 2), (2, 6), (6, 4), (5, 7)]
 
+# Grid shifts the chroma planes are averaged over (cycle spinning across the 16 px period of the
+# 4-level transform; the band thresholds are computed once, on the unshifted plane). bior1.3
+# synthesises with a box filter, and the doubled chroma threshold leaves the coarse chroma bands
+# little but the approximation: a single pass rebuilt the colour of a small, strongly coloured
+# source as flat 16 px blocks (blue squares around nn-starless leftovers on an Eagle stack; shifts
+# of a few px, ``_CYCLE_SHIFTS``, did not remove them). 8 shifts, every row and column offset
+# different and odd ones among them (multiples of 4 left the 4 px grid of the zeroed fine bands):
+# squares gone, sky chroma noise 10.2 -> 8.7 (16 shifts 8.67), +1.7 s on a 5.4 MP frame.
+_CHROMA_SHIFTS = [(0, 0), (3, 10), (6, 4), (9, 14), (12, 8), (15, 2), (2, 13), (5, 7)]
+_CHROMA_SPINS = 8
+
 
 def directional_wavelet_denoise(img: np.ndarray, levels: int = 4,
                                 chroma_factor: float = 2.0,
@@ -159,9 +170,8 @@ def directional_wavelet_denoise(img: np.ndarray, levels: int = 4,
 
     Deliberately NOT named a claim of implementing curvelets/shearlets
     themselves -- named for the practical goal it approximates. Applied to
-    luma only (chroma channels get the same uniform BayesShrink
-    the plain BayesShrink wavelet denoiser (this function at ``protect_strength=0``) already uses -- chroma structure isn't
-    what this is meant to protect).
+    luma only (chroma channels get uniform BayesShrink, averaged over
+    ``_CHROMA_SHIFTS`` -- chroma structure isn't what this is meant to protect).
 
     ``protect_strength``: 0 = falls back to plain uniform BayesShrink
     (protection off); clamped to at most 0.95 so even maximally-coherent
@@ -215,22 +225,33 @@ def directional_wavelet_denoise(img: np.ndarray, levels: int = 4,
         # the structure test isn't distorted by the transform's compression.
         gain, sigma_ro = _estimate_noise_level_function(Y)
 
-    def _denoise_plane(plane, chroma_mult, use_coherence):
+    def _denoise_plane(plane, chroma_mult, use_coherence, thresholds=None):
+        """``thresholds``: a list to reuse (filled on the first call) -- the band statistics
+        of a grid-shifted copy are the same, and they are most of the cost."""
         max_level = wavelet.dwt_max_level(min(plane.shape))
         use_levels = min(levels, max_level)
         if use_levels < 1:
             return plane
         coeffs = wavelet.wavedec2(plane, use_levels)
-        sigma_noise = np.median(np.abs(coeffs[-1][-1])) / 0.6745
-        sigma_noise = max(sigma_noise * chroma_mult, 1e-12)
+        reuse = bool(thresholds)
+        if not reuse:
+            sigma_noise = np.median(np.abs(coeffs[-1][-1])) / 0.6745
+            sigma_noise = max(sigma_noise * chroma_mult, 1e-12)
 
         new_coeffs = [coeffs[0]]
+        k = 0
         for detail_level in coeffs[1:]:
             new_detail = []
             for d in detail_level:
-                sigma_band = (_band_noise_sigma(d, chroma_mult, sigma_noise)
-                              if band_sigma else sigma_noise)
-                base_threshold = _bayesshrink_threshold(d, sigma_band)
+                if reuse:
+                    base_threshold = thresholds[k]
+                else:
+                    sigma_band = (_band_noise_sigma(d, chroma_mult, sigma_noise)
+                                  if band_sigma else sigma_noise)
+                    base_threshold = _bayesshrink_threshold(d, sigma_band)
+                    if thresholds is not None:
+                        thresholds.append(base_threshold)
+                k += 1
                 if use_coherence and np.isfinite(base_threshold):
                     coh = _resize_to(coherence, d.shape)
                     local_threshold = np.maximum(
@@ -247,8 +268,18 @@ def directional_wavelet_denoise(img: np.ndarray, levels: int = 4,
                            1.0, True), gain, sigma_ro)
     else:
         Y_d = _denoise_plane(Y, 1.0, True)
-    Cb_d = _denoise_plane(Cb, chroma_factor, False)
-    Cr_d = _denoise_plane(Cr, chroma_factor, False)
+
+    def _denoise_chroma(plane):
+        acc = np.zeros_like(plane)
+        thresholds: list = []
+        for dy, dx in _CHROMA_SHIFTS[:_CHROMA_SPINS]:
+            out = _denoise_plane(np.roll(plane, (dy, dx), axis=(0, 1)), chroma_factor, False,
+                                 thresholds)
+            acc += np.roll(out, (-dy, -dx), axis=(0, 1))
+        return acc / _CHROMA_SPINS
+
+    Cb_d = _denoise_chroma(Cb)
+    Cr_d = _denoise_chroma(Cr)
 
     R = Y_d + 1.40200 * Cr_d
     G = Y_d - 0.34414 * Cb_d - 0.71414 * Cr_d

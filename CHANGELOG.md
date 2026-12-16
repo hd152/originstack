@@ -35,6 +35,15 @@ match the `VERSION` file and `v*` git tags.
     stack that differed from the CPU one, and Phase 1 in 2m09s instead of 9.3 s (part of that CuPy
     compiling its kernels on a first run). Now 8.6 s, bit-identical.
     Frames now return to the host right after the GPU calibration.
+- Learned star removal (`--remove-stars-method nn`) no longer marked experimental. Fixed:
+  - Galaxy nuclei were removed as stars (Black Eye kept 14% of the light within 3 px of its
+    nucleus); with `--galaxy-mode` the nucleus is now kept.
+  - Dark holes at saturated stars (Eagle: 23.7 sky sigma deep at the worst) and dark discs at
+    some bright unsaturated stars on nebula are refilled.
+  - Both stars of a close pair were missed by the detector and left half-removed.
+- Blue 16 px squares around small, strongly coloured sources after the wavelet denoiser (most
+  visible in the starless picture). Its colour planes are now averaged over 8 grid shifts: sky
+  colour noise about 15% lower, about 1.7 s more on a 5 MP stack.
 
 ### Removed
 - `--bg-method physical` (the physical sky model). It declined on every field narrower than 5
