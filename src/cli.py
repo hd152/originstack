@@ -3288,7 +3288,7 @@ def build_parser() -> argparse.ArgumentParser:
                    choices=['inpaint', 'nn'], default='inpaint',
                    help='How --remove-stars removes the stars. inpaint (default): fill '
                         'each star with smooth local background, on the post-processed '
-                        'image. nn (EXPERIMENTAL): a network trained by Noisier2Noise on '
+                        'image. nn: a network trained by Noisier2Noise on '
                         'Origin sessions removes the stars and keeps the sky noise and the '
                         'nebula structure under them; saturated stars have their halo '
                         'subtracted and their core filled. With nn the sidecar is the '

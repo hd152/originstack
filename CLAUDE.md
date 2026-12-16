@@ -102,7 +102,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `nn_uncertainty.py` | `--nn-uncertainty`: conformal per-pixel half-width map of `--deconvolve nn`; `CALIBRATION` per blend. Recalibrate when the NN weights or the Phase 4 call change |
 | `psf_field.py` / `psf_deconvolution.py` | PSF across the field, `equalise_tilt` ([psf-tilt-equalise](dev-notes/psf-tilt-equalise.md)); RL / RL-SV / TV / FISTA |
 | `sky_model.py` | EXPERIMENTAL `--bg-method physical`; declines on narrow fields -> DBE |
-| `star_removal.py` / `star_repair.py` / `star_n2n.py` | `--remove-stars` (`<stem>_starless.fits` + `.jpg`; nn: a quiet second Phase 4 on the starless linear stack, `postprocess._postprocess_starless`), `--starless-process`, `--layered-stretch`; `--repair-stars`; EXPERIMENTAL `--remove-stars-method nn` (removes galaxy nuclei too) ([star-n2n runbook](dev-notes/star-n2n-runbook.md)) |
+| `star_removal.py` / `star_repair.py` / `star_n2n.py` | `--remove-stars` (`<stem>_starless.fits` + `.jpg`; nn: a quiet second Phase 4 on the starless linear stack, `postprocess._postprocess_starless`), `--starless-process`, `--layered-stretch`; `--repair-stars`; `--remove-stars-method nn` (removes galaxy nuclei too) (removes galaxy nuclei too) ([star-n2n runbook](dev-notes/star-n2n-runbook.md)) |
 | `source_separation.py` / `exposure_fusion.py` / `atmospheric_dispersion.py` | `--nmf-separate`; `--hdr-blend-mode fusion`; EXPERIMENTAL `--fix-atmospheric-dispersion` |
 | `uncertainty.py` | Monte Carlo Phase 4 uncertainty, confidence map, `--error-aware-stretch` |
 | `color_calibrate.py` / `photometric_calibration.py` | Gaia colour calibration on the linear stack (default, `--no-color-calibrate`) |
