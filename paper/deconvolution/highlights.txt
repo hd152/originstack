@@ -1,0 +1,5 @@
+Deconvolution network for smart-telescope stacks, trained without synthetic PSFs
+Seeing pairs: a session's sharpest frames as target, with independent noise
+Synthetic blur, more data or a wider network leave one width-noise curve
+Survey imaging gated on input detections sharpens stars 0.87 to 0.58 at equal noise
+Conformal per-pixel intervals cover 90% of pixels in 93-95% of held-out images

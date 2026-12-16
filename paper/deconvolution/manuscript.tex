@@ -1,0 +1,247 @@
+\documentclass[preprint,12pt,authoryear]{elsarticle}
+% Learned deconvolution for smart-telescope stacks. Astronomy and Computing (research paper).
+% Build: see README.md in this folder. Text in red (\fillin) is for the author to complete.
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\fillin}[1]{\textcolor{red}{\textbf{[#1]}}}
+
+\journal{Astronomy and Computing}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Learning to deconvolve a smart telescope from its own sky: seeing pairs, survey truth and calibrated uncertainty}
+
+\author[aff1]{Tom Davenport\corref{cor1}}
+\ead{tom@drazzn.site}
+\cortext[cor1]{Corresponding author.}
+\affiliation[aff1]{organization={Independent Researcher},
+            country={United States}}
+
+\begin{abstract}
+Stacks from small smart telescopes are soft (star FWHM 3--5 pixels) and noisy, and classical deconvolution rings around their stars. Learned deconvolution avoids the ringing but can invent detail, and the commercial tools that astrophotographers use have no peer-reviewed account of what they were trained on or of how often they invent. We describe and evaluate a small open deconvolution network (0.27 M parameters, CPU inference in seconds) for the stacks of the Celestron Origin, trained without synthetic point-spread functions. A first model learned from \emph{seeing pairs}, each pairing the stack of a session's sharpest 30\% of frames with the stack of the rest, which share the sky and have independent noise; it narrowed stars by 8--19\% with no measurable ringing, and 94--100\% of the faint peaks it showed were confirmed by an independent stack. Synthetic blur, cross-night pairs, stricter frame selection, three times the data and a network with four times the parameters all landed on the same width--noise curve: the training target, not the network, set the limit. Replacing the target by Pan-STARRS images of the same sky, used only where the input itself detects a source, moved the curve: stars at equal noise went from 0.87 to 0.58 of their input width. We evaluate invented detail against references that share no photons with the training target (a second night, SDSS and Legacy Surveys imaging), and show that confirming faint peaks against a shallow sharp stack overstates a sharper model's invention rate. A conformal per-pixel interval, calibrated on survey truth, covers at least 90\% of the pixels in 93--95\% of held-out images. An optional fusion with the field's own Pan-STARRS image is closer still to survey truth but agrees less with the stack's own data, and is therefore offered only as a disclosed opt-in. All code, weights and evaluation tools are open source.
+\end{abstract}
+
+\begin{keyword}
+Deconvolution \sep Deep learning \sep Image restoration \sep Uncertainty quantification \sep Smart telescopes \sep Astrophotography
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}\label{sec:intro}
+
+A smart telescope such as the Celestron Origin (152\,mm aperture, $f/2.2$, a Sony IMX178 colour sensor at 1.47$''$ per pixel) records hundreds of short sub-exposures from an alt-azimuth mount, usually from suburban or city sites, and stacks them. The stack's stars are 3--5 pixels wide, set by seeing, tracking, optics and demosaicing, and the sky noise is strongly correlated between neighbouring pixels \citep{davenport_instrument}. Users want sharper stars. Richardson--Lucy-type deconvolution rings around them on such data unless stars are masked out, in which case it never makes them smaller \citep{originstack_preprint}. Learned deconvolution, as in the widely used commercial tool BlurXTerminator, avoids the ringing, but no peer-reviewed description of its training data or of how often it invents detail exists, which matters when the picture is also used to look for new sources.
+
+This paper describes a learned deconvolver built under three constraints. It must be trained only against targets that exist on the sky, not against synthetic point-spread functions (PSFs) the network could learn to hallucinate from. Its invented detail must be measured against references that share no photons with its training target. And each output pixel should come with a calibrated interval. The network ships as the \texttt{-{}-deconvolve nn} step of OriginStack \citep{originstack_software}, an open-source pipeline for smart-telescope data, and runs on a CPU in seconds.
+
+The contributions are:
+\begin{enumerate}
+\item \emph{Seeing pairs}: a Noise2Noise-style \citep{lehtinen2018} deconvolution target made from a session's own frames, with independent noise and the session's real PSF (Section~\ref{sec:seeing}).
+\item A measured negative result: synthetic blur, cross-night pairs, more data, wider networks and inference tricks all leave the deconvolver on one width--noise curve, so the target sets the limit (Section~\ref{sec:curve}).
+\item \emph{Survey truth} with a detection gate: Pan-STARRS imaging of the same sky as the target, used only where the input detects a source, moves the curve without a rise in invented peaks (Section~\ref{sec:survey}).
+\item An evaluation of invented detail against independent references, including a demonstration that a shallow reference overstates it (Section~\ref{sec:eval}).
+\item A conformal uncertainty map calibrated on survey truth (Section~\ref{sec:uncertainty}), and a survey-fused variant that is closer to the survey but less faithful to the data, offered only as a disclosed option (Section~\ref{sec:fusion}).
+\end{enumerate}
+
+\section{Related work}\label{sec:related}
+
+Noise2Noise \citep{lehtinen2018} trains a denoiser on pairs of noisy images of the same scene: with zero-mean independent noise in the target, the L2 minimiser is the clean image. In astronomy, self-supervised spatio-temporal denoising has deepened detection limits in survey data \citep{guo2026}. Our seeing pairs extend the idea to deconvolution by giving the target a sharper PSF than the input, from the same session. Diffusion posterior sampling \citep{adam2023,spagnoletti2024} gives posterior samples and a measure of prior-driven features but is far too slow for a CPU pipeline. Unrolled plug-and-play ADMM \citep{li2023} conditions a learned prior on the measured PSF; MultiWienerNet \citep{yanny2022} handles spatially varying blur. Learned burst super-resolution \citep{bhat2021} recovers aliased detail from raw frames. Physics-based sensor noise models \citep{wei2020} generate training pairs for raw denoising. Conformal prediction for image-to-image regression \citep{angelopoulos2022} gives distribution-free intervals with a per-image risk guarantee. Section~\ref{sec:negative} reports what several of these did on our data.
+
+\section{Data}\label{sec:data}
+
+All training and evaluation data come from one Celestron Origin unit. The archive holds about 300 sessions; for training, the sessions with at least 45 lights were taken, at most the two largest per target, without comets or single bright stars: 83 sessions of 56 targets. Five of these targets were held out of every training set from the start (the Omega and Orion nebulae, the Sunflower and Sculptor galaxies and the Pleiades; nine sessions), leaving 74 sessions for training, and three more were held out for the later survey-truth evaluations (the Antennae, Cetus~A and the Sombrero galaxy). A further 14 sessions of 10 targets were reserved in 2026 December for a future recalibration of the uncertainty map and have never been trained on.
+
+The stacks are linear (no stretch), made by the pipeline's default chain of calibration, demosaicing (RCD), registration and Zackay--Ofek proper coaddition \citep{zackay2017}. Their noise is Gaussian on the sky (kurtosis within 0.02 of zero) and uniform after flat division, but strongly correlated: lag-1 correlation 0.39--0.57, with the colour channels coupled by the demosaicing \citep{davenport_instrument}. Stars carry an additional term of 0.4--2\% of their signal from frame-to-frame seeing and registration differences.
+
+\section{Network and normalisation}\label{sec:network}
+
+The network is a small U-Net \citep{ronneberger2015}: two levels of $3\times3$ convolutions with 24, 48 and 96 filters, average pooling, nearest-neighbour upsampling with skip connections, LeakyReLU (slope 0.1), and a $1\times1$ output layer initialised at zero, 0.27\,M parameters in all. The same architecture is the pipeline's Noise2Noise denoiser; the deconvolver is the same network trained on different targets.
+
+It works in noise units, which makes one model independent of exposure, gain and stack depth. Each colour channel has a smooth background removed (a 64\,px mesh) and is divided by its noise $\sigma$, measured as the median absolute deviation of row differences at lag 4 (lag 4 skips the short-range correlation of demosaicing and warping). The network sees $\mathrm{asinh}(z/4)$ of these values $z$, linear near the sky and compressed on stars, and predicts a correction in units of the expected local noise, $\sqrt{1+\max(z,0)}$, that is added to the input. Everything is undone exactly afterwards.
+
+Three steps around the network matter in practice:
+\begin{itemize}
+\item \textbf{Low-frequency restore.} A minimum-error network shrinks faint isolated sources toward the sky. The Gaussian low-pass ($\sigma = 4$\,px) of what it removed is added back, which returns faint extended light while the pixel-scale noise stays removed.
+\item \textbf{Star-aware restore.} On stars narrower than about 4\,px the network moves flux from the core into the 4\,px halo of the restore (aperture flux at 3 FWHM 0.94--0.96 of the input on 2.7--3\,px stars). Within 3 FWHM of detected stars the restore therefore uses a blur of 0.4 times the stars' FWHM, faded in between 4.0 and 3.6\,px. Aperture flux returns to 0.996--1.014 of the input, with unchanged widths.
+\item \textbf{Pixel-scale normalisation.} The amount of sharpening depends on the stars' width in pixels: on an Origin stack resampled to mimic other plate scales, FWHM out/in went from 0.64 at 2.2\,px to 0.91 at 8.4\,px. When the stars' measured FWHM falls outside the trained range (2.3--5.2\,px) the image is resampled so they land on the nearer bound, deconvolved and resampled back; every Origin session lies inside the range and is untouched.
+\end{itemize}
+
+Training uses PyTorch on a 4\,GB laptop GPU (Adam, 128\,px patches, half of them centred near stars, flips and rotations). The exported weights run in NumPy or in a Rust kernel, in 384\,px tiles with a 24\,px margin (the receptive-field radius), and match the training framework to a maximum relative difference of $5\times10^{-7}$. The network pass takes about 5\,s on a 6-megapixel stack on a laptop CPU.
+
+\section{Seeing pairs}\label{sec:seeing}
+
+Within each session, every registered frame's FWHM is measured on the same $\sim$60 bright isolated stars. The frames are split into the sharpest 30\% and the rest, and each part is stacked on the same grid: the sharp stack is the target, the rest the input. The two show the same sky through disjoint frames, so their noise is independent, as Noise2Noise requires, and the target's PSF is the session's own (seeing, tracking, optics and demosaicing included), not a model. The loss is L2 weighted by the inverse of the target's own noise variance. The target can only be as sharp as the session's sharpest frames: on four sessions the sharp stack's stars were 0.78--0.89 of the rest's width. Blur that every frame shares is never removed.
+
+The model trained this way (v3; 74 training pairs, 17{,}760 patches, 30{,}000 steps, best validation loss 1.225 against 1.822 for the identity) was evaluated on the nine held-out pairs:
+\begin{itemize}
+\item \textbf{Sharpening.} Star width relative to the input 0.81--0.92, and 0.96--1.08 relative to the sharp stack, i.e.\ about as sharp as the session's best frames.
+\item \textbf{Error.} Squared error against the sharp stack, in units of its noise variance, below the denoiser's on all nine pairs (with the 4\,px restore).
+\item \textbf{Faint sources.} Exponential discs of 0.5--1 sky $\sigma$ injected into the input kept 81--99\% of their flux with the restore, against 35--83\% without it; PSF-shaped point sources 79--107\%.
+\item \textbf{Ringing.} The deepest dip of the radial profiles of bright, isolated, unsaturated stars below the local sky, 1.5--6 FWHM out, was 0.00 to $-0.02$ sky $\sigma$ (the input itself: 0 to $-0.17$).
+\item \textbf{Invented peaks.} Of the output's faint peaks above $2\sigma$, 94--100\% were confirmed by the independent sharp stack (a PSF-matched filter above $2.5\sigma$ within 2\,px), against 3--21\% for random sky positions. The deconvolver showed 20--60\% more confirmed faint peaks than the denoiser.
+\end{itemize}
+
+In the full processing chain on one stack of each held-out target, it gave the narrowest stars of every method tried, 7--16\% narrower than the default chain, at 3.5--19 times lower sky noise, without the dark moats that Richardson--Lucy left around Orion's stars. On ideal Gaussian stars it narrowed them by only 2--5\%: it learned the real blur of Origin sessions, not deconvolution in general.
+
+\section{One width--noise curve}\label{sec:curve}
+
+The seeing-pair target caps the sharpening at the session's best frames. We tried to move past it in five ways, and compared every model at equal noise, because a model can always buy width with noise (Figure~\ref{fig:curve}). Each was evaluated on the same nine held-out seeing inputs: star width relative to the input, measured on the same stars, after blending the output with the denoiser's until its sky noise matched v3's.
+
+\begin{figure}
+\centering
+\includegraphics[width=0.7\textwidth]{figures/width_noise.pdf}
+\caption{Star width (output / input, same stars) at the sky noise of the seeing-pair model v3, on nine held-out seeing inputs (medians). Grey: models whose target is an Origin stack; blue: models whose target is Pan-STARRS imaging of the same sky (Section~\ref{sec:survey}). x1 was brought down to v3's noise by blending with the denoiser.}\label{fig:curve}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Stricter selection.} The sharpest 10\% of frames are only 3\% narrower than the sharpest 30\% (median over 83 sessions), for 1.7 times the target noise.
+\item \textbf{Synthetic blur.} Clean, star-removed backgrounds from real stacks, with Moffat stars \citep{moffat1969} at random positions and power-law fluxes, blurred by random Moffat kernels with ellipticity and coma and given real stack noise. Mixed with the real pairs, the network learned to go far past the sharp stack on synthetic data (width relative to truth 1.80 to 1.11), but it also invented peaks: real peaks not confirmed by the sharp stack doubled. A masked penalty on point-like excess removed the synthetic invention without removing the real excess. In the full chain the best synthetic model was only 1--3\% narrower than v3, within the 1.5\% spread between two training runs of the same recipe.
+\item \textbf{Cross-night pairs.} The better night's sharp stack against the softer night's rest is 0.61 of its width (27 targets), a far stronger target than within one night. The resulting model was 1--7\% narrower than v3 in the full chain, with no extra invented peaks, but 11--24\% more sky noise; brought to v3's noise it was wider (0.892 against 0.868).
+\item \textbf{More capacity.} Base widths of 24, 32 and 48 filters (0.27, 0.47 and 1.06\,M parameters) reached slightly lower validation losses but were no sharper at equal noise (0.856, 0.877 and 0.871).
+\item \textbf{Inference tricks.} Averaging over the eight flips and rotations lowered the survey-truth error on 16 of 27 crops by a median of 1.0\%, inside the run-to-run spread, for eight times the run time.
+\end{itemize}
+
+Every model whose target was an Origin stack lies between 0.856 and 0.892. Neither more capacity nor a different selection of the same photons moves the curve. A sharper and cleaner target does.
+
+\section{Survey truth}\label{sec:survey}
+
+Pan-STARRS1 DR1 \citep{chambers2016,flewelling2020} images the three-quarters of the sky north of declination $-30^\circ$ at 0.25$''$ per pixel; it is about eight times deeper than a typical Origin stack and about six times sharper. All 83 sessions were restacked with the current defaults, and three 600\,px crops were cut from each stack (those of the nine held-out sessions only for evaluation), and the PS1 g, r and i stack cutouts fetched as linear counts (the HiPS versions are asinh-compressed and unusable). Each Origin pixel averages a $6\times6$ grid of PS1 samples. The target is built in five steps:
+
+\begin{enumerate}
+\item \textbf{Colour.} One non-negative $3\times3$ matrix with rows summing to one maps g, r, i to Origin R, G, B, with a per-crop, per-channel scale, fitted on the aperture fluxes of isolated unsaturated stars. Crops whose colour scatter exceeds 0.25\,dex (nebula-dominated photometry) are left out.
+\item \textbf{Resolution.} The survey image is blurred to a Gaussian FWHM of 2.0\,px.
+\item \textbf{Large scales.} Everything above 16\,px comes from the Origin input, because PS1 is sky-subtracted on arcminute scales.
+\item \textbf{Detection gate.} PS1's depth is a hazard: the raw target holds thousands of real faint stars that the input cannot show, and a first model (v1) learnt to put one on noise bumps (1.7 times v3's invented peaks against the truth). The survey target is therefore used only where the input's matched-filter signal-to-noise exceeds 3--6$\sigma$, and the denoiser's output elsewhere.
+\item \textbf{Bright stars.} Stars saturated in PS1 have no truth. Masked out, they were never seen in training, and v1 improvised donut rings and bloated discs; they are trained toward v3's output instead.
+\end{enumerate}
+
+The loss weight is the inverse of the input variance, floored and with a 5\% systematic term, so that a few star cores do not carry it. v4 was fine-tuned from v3 for 15{,}000 steps on 3{,}887 patches. Against held-out PS1 truth (27 crops) its error was 5.18 against v3's 5.41, its stars 1.41 times the truth's width against 1.79, and its invented peaks 321 per megapixel against 419 (Table~\ref{tab:survey}). At equal noise its stars are 0.581 of the input width against v3's 0.868 (Figure~\ref{fig:curve}).
+
+\begin{table}
+\centering
+\caption{Seeing-pair and survey-truth models against 27 held-out Pan-STARRS crops (medians). Error is squared fine-scale error in units of the input noise variance; invented peaks are output peaks with no counterpart in the truth.}\label{tab:survey}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Model & Error & Signal & Width / & Invented & Noise / \\
+ & & error & truth & per Mpx & input \\
+\midrule
+v3 (seeing pairs) & 5.41 & 6.55 & 1.79 & 419 & 0.231 \\
+v1 (PS1, no gate) & 5.21 & 5.42 & 1.24 & 352 & 0.258 \\
+v4 (PS1, S/N gate) & 5.18 & 6.24 & 1.41 & 321 & 0.256 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three times the data (738 crops) changed nothing beyond the noise, and weighting the sky in the loss only slid the model along the same width-for-noise line that blending with the denoiser gives. What did help was the provenance of the input: fine-tuning v4 for 15{,}000 steps on 4{,}340 patches from stacks made by the current pipeline (v4.1) lowered the error against SDSS and Legacy Surveys truth on 43 held-out crops by 2.6\%, star width relative to truth by 4.1\% and invented peaks by 13\% (medians of the ratios). The same refresh did not help the pipeline's denoiser or its star remover, whose targets are made by the pipeline itself; the deconvolver's target is independent of it.
+
+\textbf{Blending.} Alone, v4 left 30--36\% more sky noise than v3 on galaxies and lost faint contrast. The shipped step blends its output with the denoiser's: 75\% deconvolver by default, 35\% when the pipeline's automatic settings classify the target as a galaxy. At 0.35 the Sunflower and Sculptor galaxies' stars are 0.640 and 0.643 of their linear width (v3: 0.750 and 0.753) with equal or lower sky noise, equal or better faint contrast, and a Gaia colour correlation within 0.01 of v3's or better. On the Orion nebula, the Pleiades and the Omega nebula at 0.75, stars are 0.696, 0.730 and 0.905 of their linear width against 1.067, 1.078 and 1.061 with the denoiser alone, at lower sky noise and with linear star colours closer to Gaia (rank correlation 0.959 to 0.978, 0.968 to 0.993, 0.987 to 0.990).
+
+\textbf{Another instrument.} On a mono Las Cumbres Observatory image of M51 (0.74$''$ per pixel, 14 frames), the network alone took mid-brightness stars from 4.03 to 3.01\,px against Pan-STARRS truth at 1.76\,px, i.e.\ not past the truth, with no negative ring around stars.
+
+\section{Measuring invented detail}\label{sec:eval}
+
+A deconvolver that shows more faint peaks may be recovering real sources or inventing them, and the answer depends on the reference. We used four checks, each with a reference that shares no photons with the model's training target.
+
+\textbf{Confirmation by an independent stack.} Faint output peaks above $2\sigma$ are confirmed when a PSF-matched filter on the reference exceeds $2.5\sigma$ within 2\,px. With the session's sharp stack as the reference, the synthetic-blur models had about twice v3's unconfirmed peaks (10.0 against 4.8 per megapixel). But the sharp stack holds only 30\% of the frames. Against the \emph{other} night of the same target (its full stack, mapped by a star-matched affine fit with 0.14--0.21\,px residual, no resampling), the excess of the best synthetic model over v3 fell from 2.1 to 1.3 times (2.9 against 2.3 per megapixel), and on the two deepest references every peak the sharp stack had missed was confirmed. A shallow reference overstates a sharper model's invention: most of its ``unconfirmed'' peaks were real faint sources. A reference is valid only if it confirms the unprocessed input's own peaks at least as well as the sharp stack does; three of eight directions failed that test because the other night was shallower.
+
+\textbf{Survey truth.} Peaks with no counterpart in SDSS DR9 \citep{ahn2012} or Legacy Surveys DR10 \citep{dey2019} imaging, which neither trained the model nor served as its prior.
+
+\textbf{Gaia splits.} On the held-out linear stacks (with the WCS refined first: one header was off by (3.9, $-7.9$)\,px), v3 and the synthetic-blur models split none of 53--149 single Gaia stars per target into two, except one variant with an unmasked peak penalty, which split one of 50; no model resolved any Gaia pair closer than 3.5\,px.
+
+\textbf{Injection.} Faint discs and point sources injected into the input, to measure kept flux; and, for the survey fusion, point sources injected into the stack but not the prior (transients) and stars erased from the prior (Section~\ref{sec:fusion}).
+
+\section{Calibrated uncertainty}\label{sec:uncertainty}
+
+The deconvolved fine-scale luminance (scales below 16\,px; larger scales come from the stack unchanged) gets a per-pixel half-width
+\begin{equation}
+h = \lambda\,\sigma\sqrt{1 + b\,G\!\left[\left(\tfrac{o-i}{\sigma}\right)^{2}\right] + \left(a\,\max\!\left[G\!\left(\tfrac{o}{\sigma}\right),0\right]\right)^{2}},
+\end{equation}
+with $i$ and $o$ the fine-scale luminance before and after the step, $\sigma$ the stack's fine-scale sky noise and $G$ a 3\,px Gaussian. The interval grows where the network changed the image and where there is signal, using only quantities a run has. Following \citet{angelopoulos2022}, the per-image score is the 90th percentile of $|t-o|/h$ over an image's pixels, with $t$ the survey truth at the 2\,px target resolution, and $\lambda$ is the conformal quantile of these scores over a calibration set at risk level $\beta=0.1$. Pixels within an image are not exchangeable, so the conformal unit is the image: for a new image like the calibration set, with probability at least 90\%, at least 90\% of its pixels are covered. Saturated cores are excluded.
+
+The shape parameters $a$ and $b$ were chosen on 89 crops of 15 training targets, $\lambda$ on 93 crops of 12 others, all with SDSS or Legacy truth; the test used 43 crops of five held-out targets (Sunflower, Sculptor, Sombrero, Antennae, Cetus~A). At the default blend (0.75), 93\% of the test images reached 90\% pixel coverage, with a mean half-width of 1.02 sky $\sigma$, against 1.13 for the narrowest constant width that achieves the same; the worst image (Sculptor) reached 87.6\%. At the galaxy blend (0.35), 95\%, 1.10 against 1.14, worst 88.0\%. Re-checked with the v4.1 weights on the same 43 crops, both blends reached 95\%. Because v4.1 was fine-tuned on sessions that had set $a$, $b$ and $\lambda$, these could not be refitted; the 14 reserved sessions are kept for that. The guarantee holds for stacks like the calibration set (Origin stacks, default call); the map's file header says so.
+
+Figure~\ref{fig:crops} shows the input, the deconvolved output, the survey truth and the half-width map on three held-out crops.
+
+\begin{figure*}
+\centering
+\includegraphics[width=\textwidth]{figures/crops.pdf}
+\caption{Three held-out crops ($200\times200$\,px, 4.9$'$ across), luminance with one arcsinh stretch per row. From left: the Origin stack; the shipped learned deconvolution (v4.1, blend 0.75); the opt-in survey fusion (Section~\ref{sec:fusion}); the survey truth at the 2\,px target resolution, whose scales above 16\,px come from the stack; and the conformal half-width of the deconvolved output in units of the stack's sky noise. The fusion follows the survey, including halos and bloated cores around bright stars (bottom row), which are refilled from the deconvolver where the survey saturates.}\label{fig:crops}
+\end{figure*}
+
+\section{Fusion with the field's own survey image}\label{sec:fusion}
+
+v4 learns from Pan-STARRS in general. A second network can use the PS1 image of the \emph{same} field as a run-time prior: its inputs are the stack and the prior (each in the stack's noise units, scales above 16\,px removed) and a prior-quality channel; its output is a correction added to the prior. It is trained against a third survey, SDSS or Legacy Surveys, with stars saturated in either survey masked, and with augmentation that teaches it to follow the stack where the two disagree: point sources injected into stack and target but not the prior (transients, 3--20$\sigma$), stars erased from the prior, and prior colour, scale and sub-pixel offset jitter. Saturated or missing prior cores are refilled from the learned deconvolver's output, carrying the fusion-minus-deconvolver offset across each hole.
+
+On held-out fields the fusion is much closer to the survey truth than v4 (median error 0.50 against 1.06 on the Sunflower galaxy, 0.47 against 1.01 on Cetus~A), recovers 82--93\% of injected 8$\sigma$ transients and 76--141\% of stars erased from the prior, and shows fewer invented peaks than v4 on four of five fields. Its error follows the prior's (Spearman 0.95 over 43 crops): on the Sculptor galaxy, where the PS1 prior is worse than v4, the fusion is worse too, and no run-time measure predicts that. Nor does it agree as well with the stack's own data. In an odd/even split test that fits each method's output on one half-stack to the other half and measures $\chi^2$ in that half's noise units, v4.1 scores 1.02--1.11 on every field and the fusion 1.02--2.85, worse on 43 of 47 crops. The survey truth itself scores up to 2.4: part of the fusion's lead against survey truth is the survey's appearance, not recovered detail.
+
+The fusion therefore ships only as an option (\texttt{-{}-deconvolve survey}), off by default, never applied to the linear stack used for measurement, and marked in the headers of every output it touches. On the 43 held-out crops, run on whole stacks as the pipeline does, its error is 0.943 of v4.1's (median), better on 31. Figure~\ref{fig:crops} shows why a user might want it and why it should be disclosed: its stars look like the survey's, because many of them are.
+
+\section{Negative results}\label{sec:negative}
+
+Table~\ref{tab:negative} lists what was measured and not adopted, beyond Section~\ref{sec:curve}. Several followed from the measured properties of the data: the stacked noise is Gaussian and uniform, so a physical sensor noise model adds nothing \citep{wei2020}, and at the measured 2.6--6.5\,px frame FWHM at most 1.8\% of the red and blue signal power lies above the Bayer sampling limit, leaving burst super-resolution nothing to recover \citep{bhat2021}.
+
+\begin{table}
+\centering
+\caption{Approaches measured and not adopted.}\label{tab:negative}
+\small
+\begin{tabularx}{\textwidth}{@{}p{0.33\textwidth}X@{}}
+\toprule
+Approach & Measurement \\
+\midrule
+Width-conditioned network (local FWHM as an input, the information MultiWienerNet \citep{yanny2022} uses) & Against survey truth the 8--18\% left--right width gradient stayed; a control trained without the width channel flattened it as much. \\
+Second network pass per field strip to equalise widths & Never worse against truth (error 0.992) but flattened the gradient only for wide stars (Sombrero, 6\,px); at $\sim$2\,px it removed noise rather than sharpening. Kept as an opt-in. \\
+Unrolled plug-and-play ADMM with the measured PSF \citep{li2023} & Error 0.999 of v4.1's on 43 held-out crops, stars 10\% wider, 26\% more invented peaks, 5$\times$ the run time; with the pixel scale changed by 0.6--2.2$\times$, a fixed 2\,px target did as well as the measured PSF. \\
+Diffusion posterior reference \citep{adam2023,spagnoletti2024} & Not needed as an evaluation reference: survey truth covers 304 of 306 solved archive sessions. \\
+Distilling the galaxy blend into one network & Reproduced the blend to 0.07--0.09\,$\sigma$ RMS, but 8--9\% more sky noise for 8\,s saved. \\
+Chroma noise reduction before or after the network & Before: gave back most of the sharpening. After: little gain, worse colour on Orion. \\
+Per-session SURE fine-tuning of the denoiser & Its ceiling, fine-tuning on the session's own Noise2Noise pairs, removes 3--5\% of the residual error. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Limitations}\label{sec:limits}
+
+The training data come from one Origin unit, one observer and one city site; the network was checked, not trained, on one other camera (a mono LCO image). The full network is not flux-conserving on undersampled stars without the star-aware restore, and its output is a picture: photometry in the pipeline reads the linear stack, never the deconvolved image. Survey truth exists only where Pan-STARRS covers the sky (north of declination $-30^\circ$) and saturates near $r\approx14$ (SDSS) and 13 (PS1), so bright stars and galaxy cores are not scored; the colour model that maps g, r, i to Origin colour is a fitted matrix, not a spectral response. The uncertainty guarantee is for stacks like its calibration set and was not refitted after the last fine-tune. Every model was trained once or twice, and differences of 1--3\% between models are within the measured run-to-run spread.
+
+\section{Availability}\label{sec:availability}
+
+{\sloppy All of the following are part of OriginStack \citep{originstack_software}, GPL-3.0:
+\begin{itemize}
+\item the network and its call: \texttt{src/nn\_denoise.py}, \texttt{src/nn\_uncertainty.py}, \texttt{src/survey\_fusion.py};
+\item the weights: \texttt{src/data/nn\_deconv.npz} (v4.1) and \texttt{src/data/nn\_fusion.npz};
+\item the training tools: \texttt{gen\_n2n\_pairs.py}, \texttt{fetch\_ps1\_truth.py}, \texttt{gen\_survey\_pairs.py}, \texttt{train\_nn\_denoise.py}, \texttt{train\_survey\_fusion.py};
+\item the evaluation tools: \texttt{eval\_nn\_deconv.py}, \texttt{eval\_nn\_faint.py}, \texttt{eval\_peaks\_second\_night.py}, \texttt{eval\_nn\_matched\_noise.py}, \texttt{eval\_ps1\_truth.py}, \texttt{eval\_survey\_prior.py}, \texttt{eval\_uncertainty.py}, \texttt{prior\_quality.py} (all in \texttt{tools/}).
+\end{itemize}
+Fifteen raw Origin sessions are public under CC BY 4.0 \citep{samples}; the internal training sessions are not, for privacy. The figure script is in \texttt{paper/deconvolution/figures/}.\par}
+\fillin{Version and DOI of the software release cited.}
+
+\section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
+During the preparation of this work the author used Claude (Anthropic), through Claude Code, to draft text from the development records and to check the numbers in the text against them. After using this tool, the author reviewed and edited the content as needed and takes full responsibility for the content of the published article.
+
+\section*{Acknowledgements}
+This work has made use of data from the European Space Agency (ESA) mission \emph{Gaia} (\url{https://www.cosmos.esa.int/gaia}), processed by the \emph{Gaia} Data Processing and Analysis Consortium (DPAC, \url{https://www.cosmos.esa.int/web/gaia/dpac/consortium}). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the \emph{Gaia} Multilateral Agreement.
+
+The Pan-STARRS1 Surveys (PS1) and the PS1 public science archive have been made possible through contributions by the Institute for Astronomy, the University of Hawaii, the Pan-STARRS Project Office, the Max-Planck Society and its participating institutes, the Max Planck Institute for Astronomy, Heidelberg and the Max Planck Institute for Extraterrestrial Physics, Garching, The Johns Hopkins University, Durham University, the University of Edinburgh, the Queen's University Belfast, the Harvard-Smithsonian Center for Astrophysics, the Las Cumbres Observatory Global Telescope Network Incorporated, the National Central University of Taiwan, the Space Telescope Science Institute, the National Aeronautics and Space Administration under Grant No. NNX08AR22G issued through the Planetary Science Division of the NASA Science Mission Directorate, the National Science Foundation Grant No. AST-1238877, the University of Maryland, Eotvos Lorand University (ELTE), the Los Alamos National Laboratory, and the Gordon and Betty Moore Foundation.
+
+This research made use of hips2fits,\footnote{\url{https://alasky.cds.unistra.fr/hips-image-services/hips2fits}} a service provided by CDS.
+
+Funding for SDSS-III has been provided by the Alfred P. Sloan Foundation, the Participating Institutions, the National Science Foundation, and the U.S. Department of Energy Office of Science. The SDSS-III web site is \url{http://www.sdss3.org/}. SDSS-III is managed by the Astrophysical Research Consortium for the Participating Institutions of the SDSS-III Collaboration including the University of Arizona, the Brazilian Participation Group, Brookhaven National Laboratory, Carnegie Mellon University, University of Florida, the French Participation Group, the German Participation Group, Harvard University, the Instituto de Astrofisica de Canarias, the Michigan State/Notre Dame/JINA Participation Group, Johns Hopkins University, Lawrence Berkeley National Laboratory, Max Planck Institute for Astrophysics, Max Planck Institute for Extraterrestrial Physics, New Mexico State University, New York University, Ohio State University, Pennsylvania State University, University of Portsmouth, Princeton University, the Spanish Participation Group, University of Tokyo, University of Utah, Vanderbilt University, University of Virginia, University of Washington, and Yale University.
+
+The Legacy Surveys consist of three individual and complementary projects: the Dark Energy Camera Legacy Survey (DECaLS; Proposal ID \#2014B-0404; PIs: David Schlegel and Arjun Dey), the Beijing-Arizona Sky Survey (BASS; NOAO Prop. ID \#2015A-0801; PIs: Zhou Xu and Xiaohui Fan), and the Mayall z-band Legacy Survey (MzLS; Prop. ID \#2016A-0453; PI: Arjun Dey). DECaLS, BASS and MzLS together include data obtained, respectively, at the Blanco telescope, Cerro Tololo Inter-American Observatory, NSF's NOIRLab; the Bok telescope, Steward Observatory, University of Arizona; and the Mayall telescope, Kitt Peak National Observatory, NOIRLab. Pipeline processing and analyses of the data were supported by NOIRLab and the Lawrence Berkeley National Laboratory (LBNL). The Legacy Surveys project is honored to be permitted to conduct astronomical research on I'oligam Du'ag (Kitt Peak), a mountain with particular significance to the Tohono O'odham Nation . NOIRLab is operated by the Association of Universities for Research in Astronomy (AURA) under a cooperative agreement with the National Science Foundation. LBNL is managed by the Regents of the University of California under contract to the U.S. Department of Energy. This project used data obtained with the Dark Energy Camera (DECam), which was constructed by the Dark Energy Survey (DES) collaboration. Funding for the DES Projects has been provided by the U.S. Department of Energy, the U.S. National Science Foundation, the Ministry of Science and Education of Spain, the Science and Technology Facilities Council of the United Kingdom, the Higher Education Funding Council for England, the National Center for Supercomputing Applications at the University of Illinois at Urbana-Champaign, the Kavli Institute of Cosmological Physics at the University of Chicago, Center for Cosmology and Astro-Particle Physics at the Ohio State University, the Mitchell Institute for Fundamental Physics and Astronomy at Texas A\&M University, Financiadora de Estudos e Projetos, Fundacao Carlos Chagas Filho de Amparo, Financiadora de Estudos e Projetos, Fundacao Carlos Chagas Filho de Amparo a Pesquisa do Estado do Rio de Janeiro, Conselho Nacional de Desenvolvimento Cientifico e Tecnologico and the Ministerio da Ciencia, Tecnologia e Inovacao, the Deutsche Forschungsgemeinschaft and the Collaborating Institutions in the Dark Energy Survey. The Collaborating Institutions are Argonne National Laboratory, the University of California at Santa Cruz, the University of Cambridge, Centro de Investigaciones Energeticas, Medioambientales y Tecnologicas-Madrid, the University of Chicago, University College London, the DES-Brazil Consortium, the University of Edinburgh, the Eidgenossische Technische Hochschule (ETH) Zurich, Fermi National Accelerator Laboratory, the University of Illinois at Urbana-Champaign, the Institut de Ciencies de l'Espai (IEEC/CSIC), the Institut de Fisica d'Altes Energies, Lawrence Berkeley National Laboratory, the Ludwig Maximilians Universitat Munchen and the associated Excellence Cluster Universe, the University of Michigan, NSF's NOIRLab, the University of Nottingham, the Ohio State University, the University of Pennsylvania, the University of Portsmouth, SLAC National Accelerator Laboratory, Stanford University, the University of Sussex, and Texas A\&M University. BASS is a key project of the Telescope Access Program (TAP), which has been funded by the National Astronomical Observatories of China, the Chinese Academy of Sciences (the Strategic Priority Research Program ``The Emergence of Cosmological Structures'' Grant \# XDB09000000), and the Special Fund for Astronomy from the Ministry of Finance. The BASS is also supported by the External Cooperation Program of Chinese Academy of Sciences (Grant \# 114A11KYSB20160057), and Chinese National Natural Science Foundation (Grant \# 12120101003, \# 11433005). The Legacy Survey team makes use of data products from the Near-Earth Object Wide-field Infrared Survey Explorer (NEOWISE), which is a project of the Jet Propulsion Laboratory/California Institute of Technology. NEOWISE is funded by the National Aeronautics and Space Administration. The Legacy Surveys imaging of the DESI footprint is supported by the Director, Office of Science, Office of High Energy Physics of the U.S. Department of Energy under Contract No. DE-AC02-05CH11231, by the National Energy Research Scientific Computing Center, a DOE Office of Science User Facility under the same contract; and by the U.S. National Science Foundation, Division of Astronomical Sciences under Contract No. AST-0950945 to NOAO.
+
+\bibliographystyle{elsarticle-harv}
+\bibliography{references}
+
+\end{document}
