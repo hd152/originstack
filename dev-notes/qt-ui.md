@@ -20,7 +20,7 @@ window used. The tkinter window was removed (it had been kept as `--tk` for one 
 | `stretch_panel.py`, `levels.py` | The stretch editor (below). |
 | `post_panel.py` | Phase 4 step boxes (debounced re-run, or *Update as I tick* off + *Apply*), starless view, before/after of one step in a dialog. |
 | `camera_dialog.py` | The first-run camera question (`qt_app.main` opens it when `camera_choice.asked()` is false; *File > My camera*). Closing or skipping it on first run stores `''`, so it is not asked again. The table, tips and `ORIGIN_ONLY_DESTS` live in toolkit-free `src/camera_choice.py` (scanned by `tools/i18n_strings.py`). The answer only changes Setup: `SetupForm.refresh_camera_label` (tip + guide link while no folder is chosen; the scan's camera note wins) and `refresh_visibility` (Origin-only fields hidden unless changed or searched for). It is never passed to a run: runs identify the camera from headers. |
-| `main_window.py` | Header, left column (form / run controls / pipeline / log), right column (picture over tabbed tools, then the run summary), poll timer, drag and drop, update download, report menu. |
+| `main_window.py` | Header in the menu bar's corners, left column (Setup form; the run's activity -- pipeline, diagnostics, log -- from a run's start; the fixed run bar with Start), right column (picture over tabbed tools, *This run* among them), poll timer, drag and drop, update download, report menu. |
 
 Worker threads (`threading.Thread`) emit Qt signals; widgets are only touched on the GUI thread.
 
@@ -159,6 +159,36 @@ the run's own process only the message; the window's flag stays clear, so it doe
 `_load_named` showed (`_shown_named_ver`), never over the stretch editor's render.
 Cost: the full run reads every frame again after the live pass (~2.7 s a frame live on an
 Origin frame, so the live pass keeps up with 10 s subs).
+
+### Layout redesign (2026-12-15)
+
+What each state of the window shows, and why:
+
+- **Before a run** the left column is the Setup form alone, over a fixed *run bar*: the readiness
+  line, the preflight checks (only once there is a folder to check; one line when all pass), the
+  run options, then a large Start. Start never scrolls out of view. Pipeline, diagnostics and the
+  log (`activity`) appear when a run starts and stay until *Start another run*; before that they
+  were three empty boxes taking 60% of the column.
+- **Picture area**: with no picture an empty state offers the two ways to begin (folder, stacked
+  image); the zoom toolbar and the Milestone/Compare rows (`view_bar`) appear only with something
+  to act on. While a run goes the empty state is off and the painted "waiting" hint shows.
+- ***This run*** is a tab of the tools (always present, the only one before a run), not a box under
+  them: the box squeezed the picture to ~220 px once the stretch editor opened. The plan stays
+  during the run until the run's summary replaces it. The result actions (open folder, copy CLI,
+  start another) sit in the run bar under the status, shown after any successful run -- they used
+  to need a summary, which a `--from-stack` run does not publish, so they never appeared there.
+- **Header**: brand and status in `QMenuBar` corner widgets (one bar, not two; macOS keeps a
+  strip, its menu bar is the system's). PySide does not take ownership of corner widgets: keep a
+  reference (`_brand`, `_header_right`) or they are collected. The bar lays its corners out once,
+  so the status pill is as wide as its longest text from the start. Language moved to
+  *View > Language*.
+- **Theme**: layered surfaces BG < PANEL < RAISED (+ WELL for inputs and the picture),
+  `ACCENT_SOFT`/`SUCCESS_SOFT`/`BAD_SOFT` tints for selection and status; 4 px spacing grid, radii
+  4/6/8 px; group boxes are rounded sections with an eyebrow title; underline tabs. Plain
+  containers are transparent (no global `QWidget { background }`: it painted dark bands behind
+  every row inside a panel), and `theme.palette()` covers what the stylesheet does not reach.
+  Inline `setStyleSheet` calls became roles (`cardTitle`, `cardText`, `pill`, `status`, `check`,
+  `link[alert]`).
 
 ### Not done
 

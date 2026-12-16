@@ -102,6 +102,7 @@ class ImageView(QGraphicsView):
         self.inspect = False
         self.show_minimap = True
         self.empty_hint = ''
+        self.hint_covered = False
         self._fit_scale = 1.0
         self._fitted = True
         self._wipe_drag = False
@@ -469,9 +470,10 @@ class ImageView(QGraphicsView):
         p = QPainter(self.viewport())
         vp = self.viewport().rect()
         if self._item is None:
-            p.setPen(QColor(theme.TEXT_FAINT))
-            hint = self.empty_hint or _('Waiting for the first stack preview…')
-            p.drawText(vp, Qt.AlignmentFlag.AlignCenter, '◆ ORIGINSTACK\n\n' + hint)
+            if not self.hint_covered:            # the pane's empty-state widget is on top
+                p.setPen(QColor(theme.TEXT_FAINT))
+                hint = self.empty_hint or _('Waiting for the first stack preview…')
+                p.drawText(vp, Qt.AlignmentFlag.AlignCenter, '◆\n\n' + hint)
             p.end()
             return
         if self.compare_on and self._pix_b is not None:
@@ -552,7 +554,13 @@ class PreviewPane(QWidget):
         self._img_a: Optional[QImage] = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        tools = QHBoxLayout()
+        lay.setSpacing(6)
+        self._empty: Optional[QWidget] = None
+        self._empty_enabled = True
+        self.toolbar = QWidget()
+        tools = QHBoxLayout(self.toolbar)
+        tools.setContentsMargins(0, 0, 0, 0)
+        tools.setSpacing(6)
         fit = QPushButton(_('Fit'))
         fit.clicked.connect(self.fit)
         one = QPushButton('1:1')
@@ -599,7 +607,7 @@ class PreviewPane(QWidget):
         tools.addWidget(self.detail_all_box)
         tools.addWidget(self.inspect_box)
         tools.addWidget(self.hist_box)
-        lay.addLayout(tools)
+        lay.addWidget(self.toolbar)
         self.view = ImageView()
         self.view.setMinimumHeight(220)
         self.view.zoom_changed.connect(lambda _pct: self.zoom_label.setText(self._zoom_text))
@@ -625,6 +633,7 @@ class PreviewPane(QWidget):
         self._findings_caption = ''
         self._findings_kinds: list = []
         self._detail_caption = ''
+        self._sync_empty()
         QShortcut(QKeySequence('I'), self, activated=lambda: self.inspect_box.toggle(),
                   context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
         QShortcut(QKeySequence('D'), self, activated=self._toggle_detail_key,
@@ -655,6 +664,39 @@ class PreviewPane(QWidget):
         self.view.empty_hint = text
         self.view.viewport().update()
 
+    def set_empty_widget(self, widget: QWidget) -> None:
+        """Lay ``widget`` over the picture area while there is no picture (and it is enabled):
+        the window's ways to begin, in place of the painted hint."""
+        self._empty = widget
+        widget.setParent(self.view)
+        self.view.installEventFilter(self)
+        widget.setGeometry(self.view.rect())
+        self._sync_empty()
+
+    def set_empty_enabled(self, on: bool) -> None:
+        """Off while a run goes: the painted 'waiting for the first stack' hint shows instead."""
+        if on != self._empty_enabled:
+            self._empty_enabled = on
+            self._sync_empty()
+
+    def eventFilter(self, obj, event):
+        if obj is self.view and event.type() == QEvent.Type.Resize and self._empty is not None:
+            self._empty.setGeometry(self.view.rect())
+        return super().eventFilter(obj, event)
+
+    def _sync_empty(self) -> None:
+        """The zoom toolbar and the caption belong to a picture; the empty state to none."""
+        has = self.view.has_image()
+        covered = self._empty is not None and self._empty_enabled and not has
+        self.toolbar.setVisible(has)
+        self.caption_label.setVisible(not covered)
+        self.view.hint_covered = covered
+        if self._empty is not None:
+            self._empty.setVisible(covered)
+            if covered:
+                self._empty.raise_()
+        self.view.viewport().update()
+
     def load_slot(self, jpeg_bytes: bytes, slug: str, caption: str, logical_size=None) -> None:
         """Show a JPEG. ``logical_size``: the real image's pixels when the JPEG is a reduced
         copy (so 1:1 and the zoom percentage mean real pixels)."""
@@ -668,6 +710,7 @@ class PreviewPane(QWidget):
         self.current_slug = slug
         self.view.set_image(img, logical_size)
         self.set_caption(caption)
+        self._sync_empty()
         self._update_histogram()
         if self.detail_box.isChecked():
             self._toggle_detail(True)            # the layer fits only the finished picture
@@ -706,6 +749,7 @@ class PreviewPane(QWidget):
         self.set_caption(_('Waiting for the first stack…'))
         self.hist.set_array(None)
         self.pixel_label.setText('')
+        self._sync_empty()
 
     def fit(self) -> None:
         self.view.fit()

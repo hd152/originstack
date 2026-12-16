@@ -28,6 +28,7 @@ def main(argv=None) -> int:
     app.setApplicationName('OriginStack')
     from src.desktop_control import load_app_setting
     theme.apply_mode(theme.resolve_mode(str(load_app_setting('theme', 'auto'))))
+    app.setPalette(theme.palette())
     app.setStyleSheet(theme.stylesheet(theme.sans_for(language)))
     try:
         from src.qt_app.main_window import MainWindow

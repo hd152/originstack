@@ -170,9 +170,21 @@ class MainWindow(QMainWindow):
         outer = QVBoxLayout(central)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        outer.addWidget(self._build_header())
+        # Kept on the window: PySide does not take ownership of a menu bar's corner widgets.
+        self._brand, self._header_right = brand, header_right = self._build_header()
+        if sys.platform == 'darwin':          # the menu bar is the system's: keep a header strip
+            header = QFrame()
+            header.setObjectName('header')
+            header.setFixedHeight(40)
+            hrow = QHBoxLayout(header)
+            hrow.setContentsMargins(0, 0, 0, 0)
+            hrow.addWidget(brand)
+            hrow.addStretch(1)
+            hrow.addWidget(header_right)
+            outer.addWidget(header)
         split = self.main_split = QSplitter(Qt.Orientation.Horizontal)
-        split.setContentsMargins(10, 4, 10, 10)
+        split.setContentsMargins(0, 0, 0, 0)
+        split.setObjectName('mainSplit')
         split.addWidget(self._build_left())
         split.addWidget(self._build_right())
         split.setStretchFactor(0, 1)
@@ -191,6 +203,17 @@ class MainWindow(QMainWindow):
         self._tools_collapsed = False
         self._shortcuts()
         self._build_menus()
+        if sys.platform != 'darwin':
+            # A corner widget is placed at the top of the bar: as tall as the bar, it centres.
+            for w in (self.menuBar(), brand, header_right):
+                w.ensurePolished()           # the stylesheet's paddings count in the sizes
+            bar_h = max(self.menuBar().sizeHint().height(), brand.sizeHint().height(),
+                        header_right.sizeHint().height())
+            for w in (brand, header_right):
+                w.setFixedHeight(bar_h)
+                w.setMinimumWidth(w.sizeHint().width())
+            self.menuBar().setCornerWidget(brand, Qt.Corner.TopLeftCorner)
+            self.menuBar().setCornerWidget(header_right, Qt.Corner.TopRightCorner)
         self._setup_tray()
         self._restore_state()
         self._start_update_check()
@@ -201,75 +224,93 @@ class MainWindow(QMainWindow):
 
     # ── header ──────────────────────────────────────────────────────────
 
-    def _build_header(self) -> QFrame:
+    def _build_header(self) -> Tuple[QFrame, QFrame]:
+        """The brand (left of the menus) and the links and run status (right). On Windows and
+        Linux they sit in the menu bar's corners, one bar instead of two; ``__init__`` places
+        them."""
         from src.utils import read_version
-        header = QFrame()
-        header.setObjectName('header')
-        header.setFixedHeight(44)
-        row = QHBoxLayout(header)
-        row.setContentsMargins(16, 0, 16, 0)
+        brand = QFrame()
+        brand.setObjectName('brand')
+        row = QHBoxLayout(brand)
+        row.setContentsMargins(12, 0, 8, 0)
+        row.setSpacing(6)
         mark = QLabel('◆')
-        mark.setStyleSheet(f'color: {theme.ACCENT}; font-size: 13pt;')
+        mark.setStyleSheet(f'color: {theme.ACCENT}; font-size: 12pt;')
         row.addWidget(mark)
-        name = QLabel('ORIGINSTACK')
-        name.setStyleSheet('font-weight: bold; font-size: 12pt;')
-        row.addWidget(name)
-        ver = set_role(QLabel(f'v{read_version()}'), 'mono')
-        ver.setStyleSheet(f'color: {theme.TEXT_FAINT};')
-        row.addWidget(ver)
+        row.addWidget(set_role(QLabel('ORIGINSTACK'), 'brand'))
+        row.addWidget(set_role(QLabel(f'v{read_version()}'), 'version'))
         self.update_label = set_role(ClickableLabel(''), 'update')
         self.update_label.clicked.connect(self._open_update_url)
         row.addWidget(self.update_label)
-        row.addStretch(1)
 
+        right = QFrame()
+        right.setObjectName('headerRight')
+        row = QHBoxLayout(right)
+        row.setContentsMargins(8, 0, 12, 0)
+        row.setSpacing(16)
         support = set_role(ClickableLabel(_('Support OriginStack')), 'link')
         support.setToolTip(_('OriginStack is free. If it saves you time, a tip on Ko-fi helps '
                              'keep it going. Opens in your browser.'))
         support.clicked.connect(self._open_support)
-        row.addWidget(support)
-        row.addSpacing(12)
+        row.addWidget(support, 0, Qt.AlignmentFlag.AlignVCenter)
         self.report_label = set_role(ClickableLabel(_('Report a problem')), 'link')
         self.report_label.setToolTip(_(
             'Opens a new GitHub issue in your browser, or copies the same report '
             'for an email or a forum post, with the version, system and the end of '
             'the log filled in. Nothing is sent until you send it yourself.'))
         self.report_label.clicked.connect(self._report_menu)
-        row.addWidget(self.report_label)
-        row.addSpacing(12)
-        self._build_language_menu(row)
-        row.addSpacing(12)
-        self.header_status = set_role(QLabel(_('Idle')), 'mono')
-        self.header_status.setStyleSheet(f'color: {theme.TEXT_DIM};')
-        row.addWidget(self.header_status)
-        return header
+        row.addWidget(self.report_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.header_status = set_role(QLabel(_('Idle')), 'pill', state='idle')
+        self.header_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        # As wide as its longest status from the start: the menu bar lays its corners out once,
+        # so a pill that grew later would squeeze the links beside it.
+        self.header_status.ensurePolished()
+        fm = self.header_status.fontMetrics()
+        widest = max(fm.horizontalAdvance(t) for t in (
+            _('Idle'), _('Running…'), _('Live stacking…'), _('Waiting for you'), _('Cancelling…'),
+            _('Cancelled'), _('Complete'), _('Failed')))
+        self.header_status.setMinimumWidth(widest + 28)
+        row.addWidget(self.header_status, 0, Qt.AlignmentFlag.AlignVCenter)
+        return brand, right
 
-    def _build_language_menu(self, row: QHBoxLayout) -> None:
+    def _set_header_status(self, text: str, state: str) -> None:
+        """The pill at the top right: idle, running, waiting, done or failed."""
+        self.header_status.setText(text)
+        if self.header_status.property('state') != state:
+            self.header_status.setProperty('state', state)
+            repolish(self.header_status)
+
+    def _build_language_menu(self, menu: QMenu) -> None:
         """Automatic (the system language) or a fixed language. The choice is saved and applies
         from the next start: rebuilding every widget mid-session would drop a run's state."""
         from src.i18n import LANGUAGES, save_choice, saved_choice, system_language
         options = [('auto', _('Automatic ({language})', language=LANGUAGES[system_language()]))]
         options += list(LANGUAGES.items())
         current = saved_choice()
-        self.lang_note = QLabel('')
-        self.lang_note.setStyleSheet(f'color: {theme.ACCENT3};')
-        row.addWidget(self.lang_note)
-        combo = NoWheelComboBox()
-        for code, text in options:
-            combo.addItem(text, code)
-        combo.setCurrentIndex(max(0, next((i for i, (c, _t) in enumerate(options) if c == current), 0)))
+        group = QActionGroup(self)
 
-        def picked(_i: int) -> None:
-            code = combo.currentData()
+        def picked(code: str) -> None:
             save_choice(code)
-            self.lang_note.setText(_('Restart OriginStack to change the language.')
-                                   if code != current else '')
-        combo.activated.connect(picked)
-        row.addWidget(combo)
+            if code != current:
+                QMessageBox.information(self, 'OriginStack',
+                                        _('Restart OriginStack to change the language.'))
+        for code, text in options:
+            a = QAction(text, self, checkable=True, checked=(code == current))
+            a.triggered.connect(lambda _c=False, c=code: picked(c))
+            group.addAction(a)
+            menu.addAction(a)
 
     # ── left column ─────────────────────────────────────────────────────
 
     def _build_left(self) -> QWidget:
+        """The Setup form over the run's activity (pipeline, diagnostics, log: shown once a run
+        has started), and under both the run bar with Start, which never scrolls away."""
+        host = QWidget()
+        col = QVBoxLayout(host)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
         self.vsplit = QSplitter(Qt.Orientation.Vertical)
+        self.vsplit.setChildrenCollapsible(False)
         self.form = SetupForm(self.model)
         self.setup_scroll = QScrollArea()
         self.setup_scroll.setWidgetResizable(True)
@@ -278,78 +319,21 @@ class MainWindow(QMainWindow):
         self.form.expanded.connect(lambda w: self.setup_scroll.ensureWidgetVisible(w, 0, 20))
         self.vsplit.addWidget(self.setup_scroll)
 
-        run = QWidget()
-        lay = QVBoxLayout(run)
-        lay.setContentsMargins(0, 6, 0, 0)
-
-        row = QHBoxLayout()
-        self.start_btn = QPushButton(_('Start'))
-        set_role(self.start_btn, 'accent')
-        self.start_btn.clicked.connect(self._on_start)
-        self.cancel_btn = QPushButton(_('Cancel'))
-        self.cancel_btn.setEnabled(False)
-        self.cancel_btn.clicked.connect(self._on_cancel)
-        self.status_label = set_role(QLabel(_('Idle')), 'dim')
-        self.status_label.setWordWrap(True)
-        self.open_when_done = QCheckBox(_('Open folder when done'))
-        open_btn = QPushButton(_('Open Folder'))
-        open_btn.clicked.connect(self._open_output_folder)
-        for w in (self.start_btn, self.cancel_btn, self.status_label, self.open_when_done, open_btn):
-            row.addWidget(w)
-        row.addStretch(1)
-        lay.addLayout(row)
-
-        from src.desktop_control import load_app_setting
-        save_row = QHBoxLayout()
-        save_row.addWidget(set_role(QLabel(_('Also save:')), 'dim'))
-        self.export_boxes: Dict[str, QCheckBox] = {}
-        for fmt, text, tip in (
-                ('png', _('Lossless PNG'), _('The final image without JPEG compression.')),
-                ('png16', _('16-bit PNG for editing'),
-                 _('The final image in 16 bits per channel: further curves or levels '
-                   'adjustments in another editor do not band.'))):
-            cb = QCheckBox(text)
-            cb.setToolTip(tip)
-            cb.setChecked(bool(load_app_setting(f'export_{fmt}', False)))
-            save_row.addWidget(cb)
-            self.export_boxes[fmt] = cb
-        self.review_box = QCheckBox(_('Review frames before stacking'))
-        self.review_box.setToolTip(_('Pause after the quality analysis so you can look at every frame on a '
-                                     'graph, leave out the bad ones, and then continue.'))
-        self.review_box.setChecked(bool(load_app_setting('review_frames', False)))
-        save_row.addWidget(self.review_box)
-        save_row.addStretch(1)
-        lay.addLayout(save_row)
-
-        self.readiness = set_role(QLabel(_('Choose a light-frame folder to begin.')), 'dim')
-        self.readiness.setWordWrap(True)
-        lay.addWidget(self.readiness)
-
-        self.preflight_group = QGroupBox(_('PREFLIGHT'))
-        pg = QGridLayout(self.preflight_group)
-        self.preflight_ok = set_role(QLabel(''), 'dim')
-        self.preflight_ok.setWordWrap(True)
-        pg.addWidget(self.preflight_ok, 0, 0, 1, 2)
-        self.preflight_labels: Dict[str, QLabel] = {}
-        self._preflight_titles = {
-            'frames': _('Light frames'), 'calibration': _('Calibration frames'),
-            'target': _('Target detected'), 'space': _('Temporary disk space'),
-            'output': _('Output location')}
-        for i, (key, text) in enumerate(self._preflight_titles.items()):
-            lbl = set_role(QLabel(f'○ {text}'), 'dim')
-            lbl.setWordWrap(True)        # a long message must not widen the whole left pane
-            pg.addWidget(lbl, 1 + i // 2, i % 2)
-            self.preflight_labels[key] = lbl
-        lay.addWidget(self.preflight_group)
-
+        self.activity = QWidget()
+        lay = QVBoxLayout(self.activity)
+        lay.setContentsMargins(12, 6, 12, 8)
+        lay.setSpacing(8)
         phase_group = QGroupBox(_('PIPELINE'))
         pl = QGridLayout(phase_group)
+        pl.setHorizontalSpacing(6)
+        pl.setVerticalSpacing(8)
         self.phase_labels: List[QLabel] = []
         for i, name in enumerate((_('Quality'), _('Registration'), _('Stacking'),
                                   _('Post-process')), start=1):
             lbl = set_role(QLabel(f'{i} · {name}'), 'phase', state='')
-            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             pl.addWidget(lbl, 0, i - 1)
+            pl.setColumnStretch(i - 1, 1)
             self.phase_labels.append(lbl)
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
@@ -377,29 +361,152 @@ class MainWindow(QMainWindow):
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(20000)
         ll.addWidget(self.log)
-        lay.addWidget(log_group, 1)
-
         diag_btn = QPushButton(_('Show diagnostics'))
         diag_btn.setProperty('role', 'flat')
         diag_btn.clicked.connect(self._toggle_diagnostics)
-        lay.addWidget(diag_btn, 0, Qt.AlignmentFlag.AlignLeft)
-        self.vsplit.addWidget(run)
+        ll.addWidget(diag_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        lay.addWidget(log_group, 1)
+        self.vsplit.addWidget(self.activity)
+        self.activity.hide()                 # until a run starts: the form has the column
         self.vsplit.setStretchFactor(0, 1)
         self.vsplit.setStretchFactor(1, 1)
-        self.vsplit.setSizes([450, 450])
-        return self.vsplit
+        col.addWidget(self.vsplit, 1)
+        col.addWidget(self._build_run_bar())
+        return host
+
+    def _build_run_bar(self) -> QFrame:
+        """What Start will do (the readiness line and the preflight checks), the run options,
+        then Start, Cancel and the run's status; after a run, what to do with the result."""
+        from src.desktop_control import load_app_setting
+        bar = QFrame()
+        bar.setObjectName('runBar')
+        lay = QVBoxLayout(bar)
+        lay.setContentsMargins(16, 10, 16, 12)
+        lay.setSpacing(8)
+
+        self.readiness = set_role(QLabel(_('Choose a light-frame folder to begin.')), 'readiness')
+        self.readiness.setWordWrap(True)
+        lay.addWidget(self.readiness)
+        self.preflight_group = QWidget()
+        pg = QGridLayout(self.preflight_group)
+        pg.setContentsMargins(0, 0, 0, 0)
+        pg.setHorizontalSpacing(16)
+        pg.setVerticalSpacing(2)
+        self.preflight_ok = set_role(QLabel(''), 'check', state='ok')
+        self.preflight_ok.setWordWrap(True)
+        pg.addWidget(self.preflight_ok, 0, 0, 1, 2)
+        self.preflight_labels: Dict[str, QLabel] = {}
+        self._preflight_titles = {
+            'frames': _('Light frames'), 'calibration': _('Calibration frames'),
+            'target': _('Target detected'), 'space': _('Temporary disk space'),
+            'output': _('Output location')}
+        for i, (key, text) in enumerate(self._preflight_titles.items()):
+            lbl = set_role(QLabel(f'○ {text}'), 'check', state='')
+            lbl.setWordWrap(True)        # a long message must not widen the whole left pane
+            pg.addWidget(lbl, 1 + i // 2, i % 2)
+            self.preflight_labels[key] = lbl
+        pg.setColumnStretch(0, 1)
+        pg.setColumnStretch(1, 1)
+        lay.addWidget(self.preflight_group)
+
+        opts = QGridLayout()
+        opts.setContentsMargins(0, 2, 0, 2)
+        opts.setHorizontalSpacing(16)
+        opts.setVerticalSpacing(4)
+        opts.addWidget(set_role(QLabel(_('Also save:')), 'dim'), 0, 0)
+        self.export_boxes: Dict[str, QCheckBox] = {}
+        for col, (fmt, text, tip) in enumerate((
+                ('png', _('Lossless PNG'), _('The final image without JPEG compression.')),
+                ('png16', _('16-bit PNG for editing'),
+                 _('The final image in 16 bits per channel: further curves or levels '
+                   'adjustments in another editor do not band.'))), start=1):
+            cb = QCheckBox(text)
+            cb.setToolTip(tip)
+            cb.setChecked(bool(load_app_setting(f'export_{fmt}', False)))
+            opts.addWidget(cb, 0, col)
+            self.export_boxes[fmt] = cb
+        self.review_box = QCheckBox(_('Review frames before stacking'))
+        self.review_box.setToolTip(_('Pause after the quality analysis so you can look at every frame on a '
+                                     'graph, leave out the bad ones, and then continue.'))
+        self.review_box.setChecked(bool(load_app_setting('review_frames', False)))
+        opts.addWidget(self.review_box, 1, 1)
+        self.open_when_done = QCheckBox(_('Open folder when done'))
+        opts.addWidget(self.open_when_done, 1, 2)
+        opts.setColumnStretch(3, 1)
+        lay.addLayout(opts)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.start_btn = QPushButton(_('Start'))
+        set_role(self.start_btn, 'accent', size='large')
+        self.start_btn.setMinimumWidth(150)
+        self.start_btn.setToolTip('Ctrl+Enter')
+        self.start_btn.clicked.connect(self._on_start)
+        self.cancel_btn = QPushButton(_('Cancel'))
+        set_role(self.cancel_btn, '', size='large')
+        self.cancel_btn.setToolTip('Esc')
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.clicked.connect(self._on_cancel)
+        self.status_label = set_role(QLabel(_('Idle')), 'status', state='')
+        self.status_label.setWordWrap(True)
+        row.addWidget(self.start_btn)
+        row.addWidget(self.cancel_btn)
+        row.addSpacing(6)
+        row.addWidget(self.status_label, 1)
+        lay.addLayout(row)
+
+        self.result_actions = QWidget()
+        rv = QVBoxLayout(self.result_actions)
+        rv.setContentsMargins(0, 2, 0, 0)
+        rv.setSpacing(6)
+        ra = QHBoxLayout()
+        ra.setSpacing(8)
+        for text, fn in ((_('Open output folder'), self._open_output_folder),
+                         (_('Copy CLI command'), self._copy_cli_command),
+                         (_('Start another run'), self._reset_run_view)):
+            b = QPushButton(text)
+            b.clicked.connect(fn)
+            ra.addWidget(b)
+        ra.addStretch(1)
+        rv.addLayout(ra)
+        links = QHBoxLayout()
+        links.setSpacing(16)
+        support = set_role(ClickableLabel(_('Like the result? Support OriginStack')), 'link',
+                           alert='true')
+        support.clicked.connect(self._open_support)
+        links.addWidget(support)
+        report = set_role(ClickableLabel(_('Result not right? Report it')), 'link')
+        report.clicked.connect(self._report_menu)
+        links.addWidget(report)
+        links.addStretch(1)
+        rv.addLayout(links)
+        lay.addWidget(self.result_actions)
+        self.result_actions.hide()
+        return bar
+
+    def _set_status_state(self, state: str) -> None:
+        """Colour of the status beside Start: '' (neutral), 'done' or 'failed'."""
+        if self.status_label.property('state') != state:
+            self.status_label.setProperty('state', state)
+            repolish(self.status_label)
 
     # ── right column ────────────────────────────────────────────────────
 
     def _build_right(self) -> QWidget:
         host = QWidget()
         lay = QVBoxLayout(host)
-        lay.setContentsMargins(6, 0, 0, 0)
+        lay.setContentsMargins(8, 12, 12, 12)
 
         group = QGroupBox(_('PREVIEW'))
         gl = QVBoxLayout(group)
+        gl.setSpacing(8)
+        # Milestone and compare rows: only once a run has published pictures to pick from.
+        self.view_bar = QWidget()
+        vb = QVBoxLayout(self.view_bar)
+        vb.setContentsMargins(0, 0, 0, 0)
+        vb.setSpacing(6)
         vt = QHBoxLayout()
-        vt.addWidget(QLabel(_('Milestone')))
+        vt.addWidget(set_role(QLabel(_('Milestone')), 'dim'))
         self.view_combo = NoWheelComboBox()
         self.view_combo.setSizeAdjustPolicy(NoWheelComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.view_combo.activated.connect(lambda _i: self._on_view_selected())
@@ -407,7 +514,7 @@ class MainWindow(QMainWindow):
         full = QPushButton(_('Full screen'))
         full.clicked.connect(self._preview_fullscreen)
         vt.addWidget(full)
-        gl.addLayout(vt)
+        vb.addLayout(vt)
         ct = QHBoxLayout()
         self.compare_box = QCheckBox(_('Compare'))
         self.compare_box.toggled.connect(self._on_compare_toggled)
@@ -420,9 +527,12 @@ class MainWindow(QMainWindow):
         self.stars_box.setToolTip(_('Show the picture without its stars (also saves a _starless JPEG)'))
         self.stars_box.setEnabled(False)
         ct.addWidget(self.stars_box)
-        gl.addLayout(ct)
+        vb.addLayout(ct)
+        gl.addWidget(self.view_bar)
+        self.view_bar.hide()
 
         self.preview = PreviewPane()
+        self.preview.set_empty_widget(self._build_empty_state())
         gl.addWidget(self.preview, 1)
         self.wipe = HSlider()
         self.wipe.moved.connect(self.preview.set_wipe)
@@ -453,9 +563,6 @@ class MainWindow(QMainWindow):
         self._findings_version = -1
         self._animation_version = -1
         self.preview.wipe_dragged.connect(self.wipe.set_fraction)
-        self.preview.set_empty_hint(_('Drop a folder of light frames on the window, or press Ctrl+O.')
-                                    + ' ' + _('To post-process a finished stack, drop it or press '
-                                              'Ctrl+Shift+O.'))
         self.frames_group = QWidget()
         fl = QVBoxLayout(self.frames_group)
         fl.setContentsMargins(0, 0, 0, 0)
@@ -486,10 +593,29 @@ class MainWindow(QMainWindow):
         self._reviewing = False
         self.model.value_changed.connect(self._on_exclusions_edited)
         self.frames_panel.set_excluded(setting_to_names(self.model.get('exclude_frames')))
+        self.summary_group = QGroupBox(_('THIS RUN'))
+        self.summary_group.setObjectName('inTab')
+        sl = QVBoxLayout(self.summary_group)
+        self.plan_grid = QGridLayout()
+        self.plan_grid.setColumnStretch(1, 1)
+        self.plan_grid.setHorizontalSpacing(16)
+        self.plan_grid.setVerticalSpacing(6)
+        sl.addLayout(self.plan_grid)
+        self.summary_text = label('', wrap=True)
+        self.summary_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.summary_text.hide()
+        sl.addWidget(self.summary_text)
+        sl.addStretch(1)
+        summary_scroll = QScrollArea()
+        summary_scroll.setWidgetResizable(True)
+        summary_scroll.setWidget(self.summary_group)
+        summary_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._tab_index = {}
         for key, widget, title in (('stretch', self.editor, _('Stretch and levels')),
                                    ('steps', self.post, _('Post-processing steps')),
-                                   ('frames', self.frames_group, _('Frames'))):
+                                   ('frames', self.frames_group, _('Frames')),
+                                   ('summary', summary_scroll, _('This run'))):
+            widget.setContentsMargins(12, 10, 12, 10)
             self._tab_index[key] = self.tools.addTab(widget, title)
         self._frames_visible = False
         self.collapse_btn = QToolButton()
@@ -505,48 +631,53 @@ class MainWindow(QMainWindow):
         self.tools_split.addWidget(self.tools)
         self.tools_split.setStretchFactor(0, 3)
         self.tools_split.setStretchFactor(1, 2)
-        lay.addWidget(self.tools_split, 1)
+        self.tools_split.setSizes([560, 300])
 
-        self.summary_group = QGroupBox(_('THIS RUN'))
-        sl = QVBoxLayout(self.summary_group)
-        self.plan_grid = QGridLayout()
-        self.plan_grid.setColumnStretch(1, 1)
-        sl.addLayout(self.plan_grid)
-        self.summary_text = label('', wrap=True)
-        self.summary_text.hide()
-        sl.addWidget(self.summary_text)
-        self.result_actions = QWidget()
-        rv = QVBoxLayout(self.result_actions)
-        rv.setContentsMargins(0, 0, 0, 0)
-        ra = QHBoxLayout()
-        for text, fn in ((_('Copy CLI command'), self._copy_cli_command),
-                         (_('Open output folder'), self._open_output_folder),
-                         (_('Start another run'), self._reset_run_view)):
-            b = QPushButton(text)
-            b.clicked.connect(fn)
-            ra.addWidget(b)
-        ra.addStretch(1)
-        rv.addLayout(ra)
-        links = QHBoxLayout()
-        support = ClickableLabel(_('Like the result? Support OriginStack'))
-        support.setStyleSheet(f'color: {theme.ACCENT};')
-        support.clicked.connect(self._open_support)
-        links.addWidget(support)
-        report = ClickableLabel(_('Result not right? Report it'))
-        report.setStyleSheet(f'color: {theme.TEXT_DIM};')
-        report.clicked.connect(self._report_menu)
-        links.addWidget(report)
-        links.addStretch(1)
-        rv.addLayout(links)
-        sl.addWidget(self.result_actions)
-        self.result_actions.hide()
-        lay.addWidget(self.summary_group)
+        lay.addWidget(self.tools_split, 1)
         # On a short window the column scrolls instead of squeezing the controls.
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(host)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         return scroll
+
+    def _build_empty_state(self) -> QFrame:
+        """What the picture area shows before there is a picture: the two ways to begin."""
+        box = QFrame()
+        box.setObjectName('emptyState')
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(24, 24, 24, 24)
+        lay.setSpacing(10)
+        lay.addStretch(1)
+        mark = set_role(QLabel('◆'), 'emptyMark')
+        lay.addWidget(mark, 0, Qt.AlignmentFlag.AlignHCenter)
+        title = set_role(QLabel(_('Stack a night of light frames')), 'emptyTitle')
+        lay.addWidget(title, 0, Qt.AlignmentFlag.AlignHCenter)
+        text = set_role(QLabel(_('Drop a folder of light frames on the window, or press Ctrl+O.')
+                               + ' ' + _('To post-process a finished stack, drop it or press '
+                                         'Ctrl+Shift+O.')), 'emptyText')
+        text.setWordWrap(True)
+        text.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        text.setMaximumWidth(460)
+        wrap = QHBoxLayout()                 # no alignment flag: it would break the word wrap
+        wrap.addStretch(1)
+        wrap.addWidget(text, 100)
+        wrap.addStretch(1)
+        lay.addLayout(wrap)
+        lay.addSpacing(6)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch(1)
+        folder = set_role(QPushButton(_('Choose light-frames folder…')), 'accent')
+        folder.clicked.connect(self._choose_folder)
+        row.addWidget(folder)
+        stack = QPushButton(_('Open a stacked image…'))
+        stack.clicked.connect(self._choose_stack)
+        row.addWidget(stack)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addStretch(1)
+        return box
 
     # ── menus, remembered state, tools panel, tray ──────────────────────
 
@@ -581,6 +712,7 @@ class MainWindow(QMainWindow):
         view.addAction(self.act_hist)
         view.addAction(_('Full screen picture'), self._preview_fullscreen)
         view.addSeparator()
+        self._build_language_menu(view.addMenu(_('Language')))
         theme_menu = view.addMenu(_('Theme'))
         from src.desktop_control import load_app_setting
         current = load_app_setting('theme', 'auto')
@@ -946,7 +1078,9 @@ class MainWindow(QMainWindow):
         result = self.rm.start(form)
         if not result.get('ok'):
             self.status_label.setText(_('Error: {error}', error=result.get('error')))
+            self._set_status_state('failed')
             return
+        self._set_status_state('')
         self.start_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self._live_stopping = False
@@ -959,8 +1093,7 @@ class MainWindow(QMainWindow):
         self.summary_text.setText('')
         self._show_plan = False
         self.summary_group.setTitle(_('COMPLETE'))
-        self._set_plan_visible(False)
-        self.summary_text.show()
+        self.summary_text.show()             # the plan stays until the run's summary replaces it
         self.result_actions.hide()
 
     def _on_cancel(self) -> None:
@@ -1064,10 +1197,17 @@ class MainWindow(QMainWindow):
         self._show_preflight_summary()
 
     def _show_preflight_summary(self) -> None:
-        """One line once every check passes; the full grid as soon as one needs attention."""
-        ok = all(lbl.text().startswith('✓') for lbl in self.preflight_labels.values())
+        """One line once every check passes; the full grid as soon as one needs attention;
+        nothing before there is a folder to check (the readiness line asks for one)."""
+        texts = [lbl.text() for lbl in self.preflight_labels.values()]
+        ok = all(t.startswith('✓') for t in texts)
+        unchecked = all(t.startswith('○') for t in texts)
         for lbl in self.preflight_labels.values():
-            lbl.setVisible(not ok)
+            state = 'ok' if lbl.text().startswith('✓') else 'warn' if lbl.text().startswith('⚠') else ''
+            if lbl.property('state') != state:
+                lbl.setProperty('state', state)
+                repolish(lbl)
+            lbl.setVisible(not ok and not unchecked)
         self.preflight_ok.setVisible(ok)
         if ok:
             summary = self.model.data_summary
@@ -1129,6 +1269,9 @@ class MainWindow(QMainWindow):
     def _reset_run_view(self) -> None:
         if self.rm.is_running():
             return
+        self.activity.hide()
+        self._set_status_state('')
+        self.status_label.setText(_('Idle'))
         self.preview.clear()
         self._clear_frames_table()
         self.summary_text.setText('')
@@ -1244,11 +1387,13 @@ class MainWindow(QMainWindow):
         """Show the tool tabs that have something to show; none at all hides the tool area."""
         shown = {'stretch': self.editor.available,
                  'steps': not self.post.pp_group.isHidden() and self.editor.available,
-                 'frames': self._frames_visible or self._reviewing}
+                 'frames': self._frames_visible or self._reviewing,
+                 'summary': True}
         for key, idx in self._tab_index.items():
             self.tools.setTabVisible(idx, shown[key])
         any_tab = any(shown.values())
         self.stars_box.setEnabled(shown['steps'])
+        self.view_bar.setVisible(self.view_combo.count() > 0)
         self.tools.setVisible(any_tab and not self._picture_max)
         want = getattr(self, '_wanted_tab', '')
         if want:
@@ -1377,7 +1522,7 @@ class MainWindow(QMainWindow):
             self._sync_tabs()
             self.tools.setCurrentIndex(self._tab_index['frames'])
             self.status_label.setText(_('Paused: review the frames'))
-            self.header_status.setText(_('Waiting for you'))
+            self._set_header_status(_('Waiting for you'), 'waiting')
             if not self.isActiveWindow():
                 QApplication.alert(self)
             self.activateWindow()
@@ -1542,12 +1687,14 @@ class MainWindow(QMainWindow):
                 self._load_named(slot['slug'])
 
         if snap['summary'] and not self._show_plan:
+            self._set_plan_visible(False)
             lines = [f'{k}: {v}' for k, v in snap['summary'].items()]
             times = self._phase_times(snap)
             if times:
                 lines.append(_('Time per phase: {times}', times=times))
             self.summary_text.setText('\n'.join(lines))
-            self.result_actions.show()
+        if snap['run_status'] == 'ok' and not self._show_plan:
+            self.result_actions.show()       # also after a stacked image's run (no summary)
         if snap['run_status'] in ('ok', 'error', 'cancelled'):
             rejected = sum(1 for row in snap['frames'] if not row.get('ok', True))
             message = _('No warnings recorded.')
@@ -1559,8 +1706,8 @@ class MainWindow(QMainWindow):
                 message += '\n' + _('Report a problem (top right) opens a GitHub issue or copies '
                                     'the details, with the log, for an email or a forum post.')
             self.diagnostics_text.setText(message)
-            self.report_label.setStyleSheet(
-                f'color: {theme.ACCENT if snap["run_error"] else theme.TEXT_DIM};')
+            self.report_label.setProperty('alert', 'true' if snap['run_error'] else 'false')
+            repolish(self.report_label)
 
         self.post.sync(snap)
         self.editor.sync(snap)
@@ -1602,6 +1749,9 @@ class MainWindow(QMainWindow):
             return
         self._left_running = running
         self.preflight_group.setVisible(not running)
+        self.progress.setVisible(running)    # an empty bar says nothing once the run is over
+        if running:
+            self.activity.show()             # stays after the run, until Start another run
         h = self.vsplit.height()
         if h > 1:
             top = int(h * 0.28) if running else max(h // 2, h - 300)
@@ -1614,36 +1764,40 @@ class MainWindow(QMainWindow):
         snap = snap or self._last_snap
         running = self.rm.is_running()
         self._shape_left_for_run(running)
+        self.preview.set_empty_enabled(not running)
         if running:
             self.start_btn.setEnabled(False)
             if self._reviewing:
-                self.header_status.setText(_('Waiting for you'))
+                self._set_header_status(_('Waiting for you'), 'waiting')
             elif self.rm.is_cancelling():
-                self.header_status.setText(_('Cancelling…'))
+                self._set_header_status(_('Cancelling…'), 'waiting')
             elif self.rm.live and not self._live_stopping:
-                self.header_status.setText(_('Live stacking…'))
+                self._set_header_status(_('Live stacking…'), 'running')
             else:
-                self.header_status.setText(_('Running…'))
+                self._set_header_status(_('Running…'), 'running')
         else:
             self.start_btn.setEnabled(True)
             self.cancel_btn.setEnabled(False)
             self.cancel_btn.setText(_('Cancel'))
             if snap is not None and snap['run_status'] in ('ok', 'error', 'cancelled'):
                 done_ok = snap['run_status'] == 'ok'
+                self._set_status_state('' if snap['run_status'] == 'cancelled'
+                                       else 'done' if done_ok else 'failed')
                 if snap['run_status'] == 'cancelled':
                     self.status_label.setText(_('Cancelled'))
-                    self.header_status.setText(_('Cancelled'))
+                    self._set_header_status(_('Cancelled'), 'idle')
                 else:
                     self.status_label.setText(_('Done') if done_ok
                                               else _('Failed: {error}', error=snap['run_error']))
-                    self.header_status.setText(_('Complete') if done_ok else _('Failed'))
+                    self._set_header_status(_('Complete') if done_ok else _('Failed'),
+                                            'done' if done_ok else 'failed')
                 # Edge-triggered, so it opens once per completed run, not on every poll.
                 if self._last_run_status == 'running':
                     self._notify_done(snap['run_status'], snap['run_error'])
                 if done_ok and self._last_run_status != 'ok' and self.open_when_done.isChecked():
                     self._open_output_folder()
             elif snap is None or snap['run_status'] == 'idle':
-                self.header_status.setText(_('Idle'))
+                self._set_header_status(_('Idle'), 'idle')
             if self._close_when_run_finished:
                 self._close_when_run_finished = False
                 QTimer.singleShot(0, self.close)

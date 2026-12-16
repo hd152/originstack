@@ -860,6 +860,75 @@ class TestMainWindow:
             win._close_when_run_finished = False
 
 
+class TestRedesignedLayout:
+    """The window's states: Setup alone before a run, the run's activity from its start, the
+    picture's tools only with a picture, what to do with a result once it is ready."""
+
+    def test_activity_appears_with_a_run_and_leaves_with_start_another_run(self, win, monkeypatch):
+        assert not win.activity.isVisibleTo(win) and win.preflight_group.isVisibleTo(win)
+        running = {'on': True}
+        monkeypatch.setattr(win.rm, 'is_running', lambda: running['on'])
+        win.ui.run_started()
+        win._refresh()
+        assert win.activity.isVisibleTo(win) and not win.preflight_group.isVisibleTo(win)
+        assert win.header_status.property('state') == 'running'
+        win.ui.run_finished('ok')
+        running['on'] = False
+        win._refresh()
+        win._refresh()
+        assert win.activity.isVisibleTo(win)             # the log stays to be read
+        assert win.header_status.property('state') == 'done'
+        assert win.status_label.property('state') == 'done'
+        win._show_plan = False
+        win._last_version = -1
+        win._refresh()
+        assert win.result_actions.isVisibleTo(win)       # also without a summary (stacked image)
+        win._reset_run_view()
+        assert not win.activity.isVisibleTo(win) and not win.result_actions.isVisibleTo(win)
+        assert win.status_label.property('state') == ''
+
+    def test_empty_state_until_a_picture_then_the_zoom_toolbar(self, win):
+        p = win.preview
+        p.clear()
+        assert p._empty.isVisibleTo(win) and not p.toolbar.isVisibleTo(win)
+        p.load_slot(_jpeg(), 'final', 'Final')
+        assert not p._empty.isVisibleTo(win) and p.toolbar.isVisibleTo(win)
+        p.clear()
+        p.set_empty_enabled(False)                      # a run is going: the painted hint
+        assert not p._empty.isVisibleTo(win) and p.view.hint_covered is False
+        p.set_empty_enabled(True)
+
+    def test_milestone_bar_only_with_milestones(self, win):
+        win._fill_combo(win.view_combo, [])
+        win._sync_tabs()
+        assert not win.view_bar.isVisibleTo(win)
+        win._fill_combo(win.view_combo, [('Stack', 'stack')])
+        win._sync_tabs()
+        assert win.view_bar.isVisibleTo(win)
+        win._fill_combo(win.view_combo, [])
+
+    def test_this_run_is_a_tab_before_any_run(self, win):
+        win._sync_tabs()
+        assert win.tools.isVisibleTo(win)
+        assert win.tools.currentIndex() == win._tab_index['summary']
+
+    def test_header_sits_in_the_menu_bar_and_holds_every_status(self, win):
+        import sys
+
+        from PySide6.QtCore import Qt
+        if sys.platform != 'darwin':
+            assert win.menuBar().cornerWidget(Qt.Corner.TopRightCorner) is win._header_right
+        fm = win.header_status.fontMetrics()
+        for text in ('Idle', 'Running…', 'Live stacking…', 'Waiting for you', 'Cancelling…',
+                     'Cancelled', 'Complete', 'Failed'):
+            assert fm.horizontalAdvance(text) + 20 <= win.header_status.minimumWidth()
+
+    def test_language_is_chosen_from_the_view_menu(self, win):
+        view = next(a.menu() for a in win.menuBar().actions() if a.text().replace('&', '') == 'View')
+        lang = next(a.menu() for a in view.actions() if a.menu() and a.text() == 'Language')
+        assert sum(a.isChecked() for a in lang.actions()) == 1 and len(lang.actions()) > 3
+
+
 def test_done_status_is_applied_even_when_the_run_thread_outlives_the_snapshot(qapp, monkeypatch):
     """The finished snapshot can arrive while the run thread still counts as running; the
     window must show Done on a later poll, not stay on Running."""
