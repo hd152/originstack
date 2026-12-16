@@ -62,15 +62,18 @@ def processing_scale(processed: np.ndarray, raw: np.ndarray, pattern: str, pedes
 
 
 def measure_noise_model(mem_rgb, frame_indices: Sequence[int], raw_paths: Sequence[str],
-                        pattern: str, raw_gain: float, pedestal: float,
-                        max_frames: int = 6) -> Optional[dict]:
+                        pattern: str, raw_gain, pedestal: float,
+                        max_frames: int = 6, min_signal: float = 500.0) -> Optional[dict]:
     """Per-channel Poisson coefficient ``k`` (ADU^2 per ADU of processed signal) from a
-    raw gain (e- per raw ADU) and the processing scale measured on up to ``max_frames``
+    raw gain (e- per raw ADU; one number, or R/G/B when the camera's firmware scaled
+    channels before writing the raw FITS) and the processing scale measured on up to ``max_frames``
     frames spread through the session. ``raw_paths[j]`` is the raw light behind
     ``mem_rgb[frame_indices[j]]``. None when the pattern, the gain or the scale is
-    unusable."""
+    unusable. ``min_signal``: least raw ADU above the pedestal a pixel needs (a 12-bit
+    camera's night sky is below the Origin's 500: the camera profile's ``min_signal_adu``)."""
     from src.io_fits import load_frame
-    if not pattern or len(pattern.strip()) != 4 or not raw_gain or raw_gain <= 0:
+    g = np.atleast_1d(np.asarray(raw_gain if raw_gain is not None else np.nan, dtype=np.float64))
+    if not pattern or len(pattern.strip()) != 4 or g.size not in (1, 3) or not np.all(g > 0):
         return None
     idx = list(frame_indices)
     if not idx or len(raw_paths) != len(idx):
@@ -82,13 +85,14 @@ def measure_noise_model(mem_rgb, frame_indices: Sequence[int], raw_paths: Sequen
             raw = load_frame(raw_paths[j])[0]
         except Exception:
             continue
-        sc = processing_scale(mem_rgb[idx[j]], raw, pattern, pedestal)
+        sc = processing_scale(mem_rgb[idx[j]], raw, pattern, pedestal, min_signal=min_signal)
         if sc is not None:
             scales.append(sc)
     if not scales:
         return None
     scale = np.median(np.array(scales), axis=0)
-    return {'k': scale / float(raw_gain), 'scale': scale, 'gain': float(raw_gain),
+    # one gain, or per channel (R, G, B) when the camera's firmware scaled R and B
+    return {'k': scale / g, 'scale': scale, 'gain': float(g[0]) if g.size == 1 else g,
             'frames': len(scales)}
 
 
@@ -143,7 +147,9 @@ def corr_factor_at(rs: dict, ap_radius: float):
 
 def format_noise_model(nm: dict, source: str = "") -> str:
     k = nm['k']
-    return ("  Noise model ({src}raw gain {g:.4f} e-/ADU, processing scale from {n} frames): "
+    g = np.atleast_1d(nm['gain'])
+    g_txt = (f"{g[0]:.4f}" if g.size == 1 else f"R {g[0]:.4f} G {g[1]:.4f} B {g[2]:.4f}")
+    return ("  Noise model ({src}raw gain {g} e-/ADU, processing scale from {n} frames): "
             "effective gain R {r:.4f}  G {gg:.4f}  B {b:.4f} e-/ADU of this image").format(
-                src=f"{source}, " if source else "", g=nm['gain'], n=nm['frames'],
+                src=f"{source}, " if source else "", g=g_txt, n=nm['frames'],
                 r=1 / k[0], gg=1 / k[1], b=1 / k[2])

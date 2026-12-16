@@ -661,6 +661,19 @@ def _shared_crop(a: np.ndarray, crop_a, b: np.ndarray, crop_b):
     return (a[t - ta:bt - ta, lft - la:rt - la], b[t - tb:bt - tb, lft - lb:rt - lb])
 
 
+def _noise_model_min_signal(args) -> float:
+    """Least raw ADU above the pedestal the noise model's processing scale reads: the
+    camera profile's ``min_signal_adu`` when it sets one (a 12-bit camera's night sky is
+    100-300 ADU over its pedestal, so the Origin's 500 left no pixels: no model), else 500."""
+    from src import camera_profile as cp
+    cam = getattr(args, '_camera', None) or {}
+    prof = cp.load_profile(cam['model']) if cam.get('model') else None
+    try:
+        return float(prof['min_signal_adu']) if prof and 'min_signal_adu' in prof else 500.0
+    except (TypeError, ValueError):
+        return 500.0
+
+
 def _raw_gain_for_noise_model(args, lights, masters):
     """(gain e- per raw ADU, source label, pedestal ADU) for src/noise_model.py, or
     (None, None, None). The camera profile's gain when this session agreed with it;
@@ -682,6 +695,10 @@ def _raw_gain_for_noise_model(args, lights, masters):
     if ped is None:
         return None, None, None
     if cam and cam.get('gain'):
+        if cam.get('gain_rgb'):
+            # the firmware scales R and B before writing the raw FITS (Seestar >= 7.75)
+            return (np.asarray(cam['gain_rgb'], dtype=np.float64),
+                    f"camera profile {cam['label']}, per channel", ped)
         return float(cam['gain']), f"camera profile {cam['label']}", ped
     pattern = getattr(args, '_session_bayer', None) or 'RGGB'
     g = cp.measure_raw_gain([f.path for f in lights], pattern, ped,
@@ -1493,8 +1510,9 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                     from src.noise_model import format_noise_model, measure_noise_model
                     _g, _src, _ped = _raw_gain_for_noise_model(args, lights, masters)
                     _nm = (measure_noise_model(mem_rgb, final_indices, [f.path for f in final],
-                                               args._session_bayer, _g, _ped)
-                           if _g else None)
+                                               args._session_bayer, _g, _ped,
+                                               min_signal=_noise_model_min_signal(args))
+                           if _g is not None else None)
                     if _nm is not None:
                         args._noise_model_k = [float(v) for v in _nm['k']]
                         safe_print(format_noise_model(_nm, _src))

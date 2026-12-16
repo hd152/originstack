@@ -102,14 +102,14 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `nn_uncertainty.py` | `--nn-uncertainty`: conformal per-pixel half-width map of `--deconvolve nn`; `CALIBRATION` per blend. Recalibrate when the NN weights or the Phase 4 call change |
 | `psf_field.py` / `psf_deconvolution.py` | PSF across the field, `equalise_tilt` ([psf-tilt-equalise](dev-notes/psf-tilt-equalise.md)); RL / RL-SV / TV / FISTA |
 | `sky_model.py` | EXPERIMENTAL `--bg-method physical`; declines on narrow fields -> DBE |
-| `star_removal.py` / `star_repair.py` / `star_n2n.py` | `--remove-stars` (`<stem>_starless.fits` + `.jpg`; nn: a quiet second Phase 4 on the starless linear stack, `postprocess._postprocess_starless`), `--starless-process`, `--layered-stretch`; `--repair-stars`; EXPERIMENTAL `--remove-stars-method nn` (removes galaxy nuclei too) ([star-n2n runbook](dev-notes/star-n2n-runbook.md)) |
+| `star_removal.py` / `star_repair.py` / `star_n2n.py` | `--remove-stars` (`<stem>_starless.fits` + `.jpg`; nn: a quiet second Phase 4 on the starless linear stack, `postprocess._postprocess_starless`), `--starless-process`, `--layered-stretch`; `--repair-stars`; `--remove-stars-method nn` (removes galaxy nuclei too) (removes galaxy nuclei too) ([star-n2n runbook](dev-notes/star-n2n-runbook.md)) |
 | `source_separation.py` / `exposure_fusion.py` / `atmospheric_dispersion.py` | `--nmf-separate`; `--hdr-blend-mode fusion`; EXPERIMENTAL `--fix-atmospheric-dispersion` |
 | `uncertainty.py` | Monte Carlo Phase 4 uncertainty, confidence map, `--error-aware-stretch` |
 | `color_calibrate.py` / `photometric_calibration.py` | Gaia colour calibration on the linear stack (default, `--no-color-calibrate`) |
 | `channel_combine.py` | `combine` subcommand: LRGB/SHO/HOO, SCNR, `--continuum` |
 | `difference_imaging.py` / `transient_triage.py` / `transient_crossmatch.py` | ZOGY (`--transient-detect`; each epoch's sky surface removed, `_sky_surface`); CNN triage (numpy ONNX reader; native kernel behind the `triage` feature); catalogue labels per candidate (SkyBoT in the epoch the change points to, VSX, Gaia), advisory |
 | `photometry_core.py` | `aperture_photometry_batch`, shared WCS helpers |
-| `camera_profile.py` | Camera from `CAMERA` (DWARFLAB: `INSTRUME` + lens, keyed by `GAIN`); `src/data/camera_profiles/<model>.json` (Origin178, DWARFminiTele; `min_signal_adu` for 12-bit data); `resolve_camera`, `verify_gain` ([camera-profile](dev-notes/camera-profile.md)) |
+| `camera_profile.py` | Camera from `CAMERA` (DWARFLAB: `INSTRUME` + lens, keyed by `GAIN`; Seestar: `CREATOR`/`TELESCOP`, keyed by `GAIN`); `src/data/camera_profiles/<model>.json` (Origin178, DWARFminiTele, SeestarS50: gain is G's, firmware >= 7.75 scales R/B (`channel_scale`); `min_signal_adu` for 12-bit data); `resolve_camera`, `verify_gain` ([camera-profile](dev-notes/camera-profile.md)) |
 | `halo_model.py` | Gaia-anchored halo subtraction ([halo-model](dev-notes/halo-model.md)) |
 | `photometry.py` / `photometry_timeseries.py` / `lightcurve_analysis.py` / `gain_ptc.py` | Photometry, time series, light curves, PTC gain |
 | `observing_geometry.py` | Alt/az, airmass, parallactic angle (closed forms, no IERS) |

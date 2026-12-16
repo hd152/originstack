@@ -54,7 +54,7 @@ Ranked by what each does for users now. **Verified** means checked on 2026-12-15
 
 ### 8. Make the docs, and other people's tables, match the code
 
-- **What:** stop calling learned star removal experimental in the README, then ask comparison sites to update once 2.32.0 ships.
+- **What:** ~~stop calling learned star removal experimental in the README~~ (done 2026-12-16, with the stale SER line), then ask comparison sites to update once 2.32.0 ships.
 - **Why (verified):** the December 15 docs refresh (PR #421) fixed the stretch default, the denoiser row and the camera guide. The README's defaults table still calls learned star removal EXPERIMENTAL, though the maintainer reports it is fixed, and `docs/other-cameras.html` still says SER has no multi-point alignment. SkyStacker's comparison table (edited November 22, 2026) lists OriginStack with no distortion correction, no bad-pixel map and FITS or JPG output only, which is out of date (December 13 review).
 - **Judgment:** people judge parity from those tables, so a correct one is worth as much as a feature.
 - **Effort:** S. **Risk:** Low.
