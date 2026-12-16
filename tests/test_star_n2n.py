@@ -231,7 +231,7 @@ def _phase4(tmp_path, monkeypatch, method, available=True):
     monkeypatch.setattr(sn, 'remove_stars_nn', fake_nn)
     monkeypatch.setattr(sn, 'model_available', lambda path=None: available)
     monkeypatch.setattr('src.star_removal.remove_stars', fake_inpaint)
-    monkeypatch.setattr(pp, '_save_sidecar_fits', lambda img, out, suffix: calls['sidecar'].append(suffix))
+    monkeypatch.setattr(pp, '_save_sidecar_fits', lambda img, out, suffix, **k: calls['sidecar'].append(suffix))
     img = _synthetic(seed=8)
     args = parse_args(['-d', '.', '-o', str(tmp_path / 's.fits'), '--remove-stars',
                        '--remove-stars-method', method, '--skip-step', 'background'])

@@ -157,19 +157,94 @@ def _diag_save(img: np.ndarray, diag_dir: Optional[str], counter: list, slug: st
 # External tool helpers
 # ---------------------------------------------------------------------------
 
-def _save_sidecar_fits(img: np.ndarray, output_path: str, suffix: str) -> None:
-    """Save a (H, W, 3) or (H, W) float32 array as a sidecar FITS file."""
+def _save_sidecar_fits(img: np.ndarray, output_path: str, suffix: str, header=None) -> str:
+    """Save a (H, W, 3) or (H, W) float32 array as a sidecar FITS file; returns its path.
+    ``header`` (optional) supplies the cards; the data's own structure cards win."""
     from astropy.io import fits as _fits
     path = os.path.splitext(output_path)[0] + suffix + ".fits"
     if img.ndim == 3:
         data_out = np.transpose(img.astype(np.float32), (2, 0, 1))
     else:
         data_out = img.astype(np.float32)
-    hdu = _fits.PrimaryHDU(data=data_out)
-    hdu.header["CREATOR"] = "originstack.py postprocess"
-    hdu.header["COMBINED"] = (True, "Sidecar output")
+    hdu = _fits.PrimaryHDU(data=data_out, header=header)
+    if header is None:
+        hdu.header["CREATOR"] = "originstack.py postprocess"
+        hdu.header["COMBINED"] = (True, "Sidecar output")
     hdu.writeto(path, overwrite=True)
     safe_print(f"  Saved: {os.path.basename(path)}")
+    return path
+
+
+# Cards a copied header must not carry onto new float32 data (astropy writes the structure)
+_STRUCTURE_CARDS = ('SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'NAXIS3', 'EXTEND',
+                    'BZERO', 'BSCALE', 'BLANK', 'DATAMIN', 'DATAMAX', 'CHECKSUM', 'DATASUM')
+
+
+def starless_linear_header(args, base=None):
+    """Header of the nn starless sidecar. That file is the linear stack with the stars taken
+    out, so it is written as one: ``RAWSTACK`` (``--from-stack`` opens it), ``STARLESS``, the
+    stack's WCS and its colour-calibration scales (``--from-stack`` must not calibrate a
+    starless image again: it has no stars to calibrate on). ``base`` is the stack's own
+    header when known (``--from-stack``'s input; a full run completes the file from its main
+    FITS header afterwards, ``complete_starless_header``)."""
+    from astropy.io import fits as _fits
+    if base is None:
+        try:
+            from src.pipeline import stack_header_for_phase4
+            base = stack_header_for_phase4(args)
+        except Exception:
+            _log.debug("starless sidecar: no stack header", exc_info=True)
+            base = None
+    hdr = base.copy() if base is not None else _fits.Header()
+    for key in _STRUCTURE_CARDS:
+        hdr.remove(key, ignore_missing=True, remove_all=True)
+    hdr['CREATOR'] = ('originstack.py starless', 'Software that created this file')
+    hdr['RAWSTACK'] = (True, 'Linear stack (before post-processing)')
+    hdr['STARLESS'] = (True, 'Stars removed (--remove-stars-method nn)')
+    scales = getattr(args, '_colcal_scales', None)
+    if scales and not hdr.get('COLCAL', False):
+        from src.pipeline import _colcal_header
+        _colcal_header(hdr, scales)
+    return hdr
+
+
+def complete_starless_header(path: str, main_header) -> None:
+    """Add the main FITS's cards (frames, exposure, camera, ...) that ``path``'s header lacks:
+    a full run writes the nn starless sidecar in Phase 4, before its main header exists. Its
+    own cards (``CREATOR``, ``STARLESS``) are kept. Never fails the run."""
+    try:
+        from astropy.io import fits as _fits
+        with _fits.open(path, mode='update') as hdul:
+            hdr = hdul[0].header
+            for card in main_header.cards:
+                key = card.keyword
+                if (not key or key in _STRUCTURE_CARDS or key in ('COMMENT', 'HISTORY')
+                        or key in hdr):
+                    continue
+                hdr[key] = (card.value, card.comment)
+    except Exception:
+        _log.debug("starless sidecar: header not completed", exc_info=True)
+
+
+def _postprocess_starless(starless: np.ndarray, args, final, stats) -> np.ndarray:
+    """Phase 4 on the nn starless linear stack, with this run's settings, so a starless
+    *picture* exists (``<stem>_starless.jpg``), not only linear data. Side-effect-free like the
+    Monte Carlo uncertainty's re-runs (``uncertainty._quiet_args``): no files, no network, its
+    log swallowed, its live previews muted, no desktop step snapshots, no early-step cache."""
+    import copy
+    import io
+    from contextlib import redirect_stdout
+
+    from src.ui_events import get_ui_events
+    from src.uncertainty import _quiet_args
+    quiet = _quiet_args(args)
+    quiet.starless_process = False      # nothing left to split off
+    quiet._pp_snaps = None
+    quiet._pp_early_cache = None
+    with get_ui_events().muted_previews(), redirect_stdout(io.StringIO()):
+        out = postprocess_stack(np.array(starless, dtype=np.float32, copy=True), quiet,
+                                final, copy.copy(stats))
+    return np.asarray(out, dtype=np.float32)
 
 
 def _write_nn_uncertainty(args, before: np.ndarray, after: np.ndarray, blend: float,
@@ -965,6 +1040,8 @@ def postprocess_stack(
     _mono = is_mono_rgb(stacked)
     _cancel_event = getattr(args, '_cancel_event', None)
     check_cancel(_cancel_event, "cancelled during Phase 4")
+    args._starless_final = None          # set by --remove-stars below
+    args._starless_linear_path = None
     _apply_auto_nn_guard(stacked, args)
     skip_steps = set(getattr(args, 'skip_step', []) or [])
     if (getattr(args, 'deconvolve_nn', False) and getattr(args, 'deconvolve_survey', False)
@@ -1580,6 +1657,8 @@ def postprocess_stack(
     # deliverable keeps stars, the starless image is for downstream
     # nebula/background work. Wrapped so a failure here (inpaint blow-up,
     # sidecar write error) can never cost the caller the main stack.
+    # The starless picture (``args._starless_final``, post-processed like the main image):
+    # save_final_preview writes it as <stem>_starless.jpg and the desktop shows it.
     if _rs_linear is not None:
         try:
             from src import star_n2n
@@ -1587,13 +1666,29 @@ def postprocess_stack(
                 safe_print("\n  Removing stars (nn, linear stack)...")
                 _rs_start = time.time()
                 starless, _ = star_n2n.remove_stars_nn(_rs_linear)
+                _rs_linear = starless      # still not None (nn ran); drops the input copy
                 _output_path_rs = getattr(args, 'output', None)
                 if _output_path_rs:
-                    _save_sidecar_fits(starless, _output_path_rs, '_starless')
+                    args._starless_linear_path = _save_sidecar_fits(
+                        starless, _output_path_rs, '_starless', header=starless_linear_header(args))
                 safe_print(f"  ✓ Star removal, nn ({format_time(time.time() - _rs_start)})")
+                _rs_start = time.time()
+                check_cancel(_cancel_event, "cancelled during Phase 4")
+                safe_print("  Post-processing the starless stack for its picture...")
+                try:
+                    args._starless_final = _postprocess_starless(starless, args, final, stats)
+                    safe_print(f"  ✓ Starless picture ({format_time(time.time() - _rs_start)})")
+                except RunCancelled:
+                    raise
+                except Exception as _sp_exc:
+                    _log.debug("starless post-processing failed", exc_info=True)
+                    safe_print(f"  ⚠ Starless picture failed ({_sp_exc}); the starless FITS "
+                               f"is saved -- open it with --from-stack")
             else:
                 safe_print("  ⚠ Star removal: nn model not found — falling back to inpaint")
                 _rs_linear = None
+        except RunCancelled:
+            raise
         except Exception as _rs_exc:
             safe_print(f"  ⚠ Star removal (nn) failed ({_rs_exc}) — falling back to inpaint")
             _rs_linear = None
@@ -1611,6 +1706,7 @@ def postprocess_stack(
                     _output_path_rs = getattr(args, 'output', None)
                     if _output_path_rs:
                         _save_sidecar_fits(starless, _output_path_rs, '_starless')
+                    args._starless_final = starless     # already post-processed
                     safe_print(f"  ✓ Star removal ({format_time(time.time() - _rs_start)})")
                 else:
                     safe_print("  ⚠ Star removal: no stars removed (mask empty or tripped safety cap)")

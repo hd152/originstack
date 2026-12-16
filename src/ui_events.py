@@ -513,12 +513,15 @@ class UIEvents:
             self._frame_thumbs_version += 1
             self._bump()
 
-    def remember_final_preview(self, rgb, path: str, args=None, starless=None) -> None:
+    def remember_final_preview(self, rgb, path: str, args=None, starless=None,
+                               starless_img=None) -> None:
         """Keep the image ``path`` (the run's preview JPEG) was just stretched
         from, with the settings used, so ``restretch`` can redo it with another
         stretch. Holds a full-resolution float image until the next run starts,
         so it is only kept while the desktop app is attached. The last call
-        wins: in a multi-target run that is the last JPEG written."""
+        wins: in a multi-target run that is the last JPEG written. ``starless``
+        is the layered stretch's layer; ``starless_img`` the run's own starless
+        picture (``--remove-stars``), which ``starless_view`` then shows."""
         if not self.active:
             return
         kw = self._stretch_kw(args)
@@ -527,12 +530,17 @@ class UIEvents:
         if self._sink is not None:       # the window needs its own copy of the pixels
             rgb = np.asarray(rgb)
             starless = None if starless is None else np.asarray(starless)
-        self._deliver('_apply_final_src', rgb, starless, os.path.abspath(path), kw, exports)
+            starless_img = None if starless_img is None else np.asarray(starless_img)
+        self._deliver('_apply_final_src', rgb, starless, os.path.abspath(path), kw, exports,
+                      starless_img)
 
-    def _apply_final_src(self, rgb, starless, path: str, kw: dict, exports) -> None:
+    def _apply_final_src(self, rgb, starless, path: str, kw: dict, exports,
+                         starless_img=None) -> None:
         with self._lock:
             self._final_src = {'rgb': rgb, 'starless': starless, 'path': path,
                                'kw': kw, 'kw0': dict(kw), 'exports': exports}
+            if starless_img is not None:
+                self._final_src['starless_img'] = starless_img
             self._bump()
 
     def _apply_pp_remote(self) -> None:
@@ -705,9 +713,10 @@ class UIEvents:
 
     def starless_view(self, on: bool) -> bytes:
         """Show the final image without its stars (``on``) or with them again, in the
-        viewer's 'final' slot. Stars come out with the remover ``--remove-stars-method
-        inpaint`` uses, on the finished image, so it matches the starless sidecar of an
-        inpaint run; the nn method works on the linear stack and cannot be applied here.
+        viewer's 'final' slot. A run with ``--remove-stars`` brought its own starless
+        picture (with nn: the starless linear stack post-processed like the main image);
+        otherwise stars come out with the remover ``--remove-stars-method inpaint`` uses, on
+        the finished image (the nn method works on the linear stack, not here).
         Switching on also writes ``<preview stem>_starless.jpg`` (and the run's PNG exports)
         next to the preview; the stars-in files are left alone. The first switch after a
         run or a re-run detects and removes the stars, so call it off the GUI thread.
