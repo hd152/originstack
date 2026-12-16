@@ -1,6 +1,6 @@
 \documentclass[preprint,12pt,authoryear]{elsarticle}
 % Learned deconvolution for smart-telescope stacks. Astronomy and Computing (research paper).
-% Build: see README.md in this folder. Text in red (\fillin) is for the author to complete.
+% Build: see README.md in this folder.
 
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
@@ -13,9 +13,12 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{xurl}
 \renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
-\newcommand{\fillin}[1]{\textcolor{red}{\textbf{[#1]}}}
 
 \journal{Astronomy and Computing}
+% Preprint footer without a journal name (arXiv version).
+\makeatletter
+\def\ps@pprintTitle{\let\@oddhead\@empty\let\@evenhead\@empty\def\@oddfoot{\footnotesize\itshape Preprint\hfill\today}\let\@evenfoot\@oddfoot}
+\makeatother
 
 \begin{document}
 
@@ -217,7 +220,7 @@ The training data come from one Origin unit, one observer and one city site; the
 
 \section{Availability}\label{sec:availability}
 
-{\sloppy All of the following are part of OriginStack \citep{originstack_software}, GPL-3.0:
+{\raggedright All of the following are part of OriginStack \citep{originstack_software}, GPL-3.0:
 \begin{itemize}
 \item the network and its call: \texttt{src/nn\_denoise.py}, \texttt{src/nn\_uncertainty.py}, \texttt{src/survey\_fusion.py};
 \item the weights: \texttt{src/data/nn\_deconv.npz} (v4.1) and \texttt{src/data/nn\_fusion.npz};
@@ -225,7 +228,7 @@ The training data come from one Origin unit, one observer and one city site; the
 \item the evaluation tools: \texttt{eval\_nn\_deconv.py}, \texttt{eval\_nn\_faint.py}, \texttt{eval\_peaks\_second\_night.py}, \texttt{eval\_nn\_matched\_noise.py}, \texttt{eval\_ps1\_truth.py}, \texttt{eval\_survey\_prior.py}, \texttt{eval\_uncertainty.py}, \texttt{prior\_quality.py} (all in \texttt{tools/}).
 \end{itemize}
 Fifteen raw Origin sessions are public under CC BY 4.0 \citep{samples}; the internal training sessions are not, for privacy. The figure script is in \texttt{paper/deconvolution/figures/}.\par}
-\fillin{Version and DOI of the software release cited.}
+The results in this paper were produced with release 2.32.0, the first to contain all of the above.
 
 \section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
 During the preparation of this work the author used Claude (Anthropic), through Claude Code, to draft text from the development records and to check the numbers in the text against them. After using this tool, the author reviewed and edited the content as needed and takes full responsibility for the content of the published article.

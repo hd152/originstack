@@ -41,15 +41,26 @@ cd paper/instrument && tectonic -X compile manuscript.tex
 The public sample sessions have location and serial number removed, so the manuscript gives neither the
 unit identifier nor the site, and the CSVs carry no session names, dates or coordinates.
 
+## arXiv
+
+```bash
+python paper/make_arxiv.py instrument --out <dir>   # <dir>/instrument_arxiv.zip + instrument_abstract.txt
+```
+Upload the zip as the source (arXiv uses the shipped `.bbl`; it does not run BibTeX) and paste the
+abstract file into the form. Category `astro-ph.IM`. A first-time submitter needs an arXiv endorsement.
+Tectonic cannot check the zip on its own (it reruns BibTeX and finds no `.bib`): unzip it beside
+`references.bib` and `aasjournalv7.bst` and compile; the `.bbl` it writes must equal the shipped one.
+
 ## Submitting to PASP
 
 Upload `manuscript.tex`, `references.bib` (or the `.bbl` from `tectonic --keep-intermediates`), the three
 figure PDFs and the two `.cls`/`.bst` files through the submission link on PASP's author page. The
-manuscript states the journal (`\submitjournal{PASP}`), every author's email, UAT keywords, the software
+manuscript states every author's email, UAT keywords, the software
 DOI (OriginStack 2.30.0, 10.5281/zenodo.25176340, which contains every tool named) and the AI-use statement
 in the acknowledgements.
 
 Left for the author:
+- Add `\submitjournal{PASP}` after `\shortauthors` (taken out for the arXiv version).
 - PASP's publication charges: not checked; see the journal's author page.
 - The data-availability URL points at `paper/instrument/data/` on `main` of github.com/hd152/originstack:
   merge this branch first. AAS prefers a DOI for data; a Zenodo deposit of `data/` (with the figure script)

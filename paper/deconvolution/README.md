@@ -35,10 +35,22 @@ cd paper/deconvolution && tectonic -X compile manuscript.tex
   ```
   It runs the shipped weights of the checkout (v4.1, `nn_fusion.npz`). Needs matplotlib.
 
+## arXiv
+
+```bash
+python paper/make_arxiv.py deconvolution --out <dir>   # <dir>/deconvolution_arxiv.zip + deconvolution_abstract.txt
+```
+Upload the zip as the source (arXiv uses the shipped `.bbl`; it does not run BibTeX) and paste the
+abstract file into the form. Category `astro-ph.IM`. A first-time submitter needs an arXiv endorsement.
+Tectonic cannot check the zip on its own (it reruns BibTeX and finds no `.bib`): unzip it beside
+`references.bib` and compile; the `.bbl` it writes must equal the shipped one.
+
 ## Before submission
 
-- `\fillin`: the software version and DOI cited in Availability (the paper describes the weights shipped since
-  2.29/2.32; archive the release on Zenodo first).
+- Software is cited as release 2.32.0 by its GitHub tag (the first release with `survey_fusion.py`; its
+  weights equal `main`'s on 2026-12-16). Swap in the Zenodo DOI once 2.32.0 is archived.
+- The footer reads "Preprint" (a `\ps@pprintTitle` override after `\journal`); delete the override when
+  submitting to Astronomy and Computing, whose footer names the journal.
 - The companion instrument paper is cited as "in preparation"; update once it has a DOI.
 - Naming BlurXTerminator: approved by the author (2026-12-16). The sentence about it ("no peer-reviewed
   description of its training data") should still be true at submission.
