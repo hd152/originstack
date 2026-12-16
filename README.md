@@ -30,7 +30,7 @@ From a night of raw frames to a finished image on your own computer: no account,
 2. **Copy a session folder off the Origin** to your computer: the folder the telescope saved for one target, with its FITS frames, kept as it is ([what's in a session folder](https://originstack.site/stack-celestron-origin.html)).
 3. **Open OriginStack, pick that folder, press Start.** It calibrates, aligns and stacks, then removes gradients, sets colour from Gaia stars, reduces noise and stretches the result, with settings chosen for your target.
 
-No Origin session to hand? [Try the free sample](https://originstack.site/try-sample-data.html): 41 frames of the Whirlpool Galaxy, with the steps and the result to expect. Want more to practise on or test with? [Twelve free raw sample sessions](https://originstack.site/sample-sessions.html), one of each kind of target (galaxies, nebulae, a comet, clusters, a narrowband OIII session), 42 to 45 frames each, on Zenodo under CC BY 4.0.
+No Origin session to hand? [Try the free sample](https://originstack.site/try-sample-data.html): 41 frames of the Whirlpool Galaxy, with the steps and the result to expect. Want more to practise on or test with? [Fourteen free raw sample sessions](https://originstack.site/sample-sessions.html), one of each kind of target (galaxies, nebulae, two comets, clusters, a narrowband OIII session), 42 to 45 frames each, plus a longer 130-frame Orion Nebula session, on Zenodo under CC BY 4.0.
 
 ## Profiling
 
@@ -116,7 +116,7 @@ Closing the window while a run is in progress cancels it and waits up to 15 seco
 ## Sample Output
 
 <details>
-<summary>Click to expand — a default run on 81 Black Eye Galaxy frames (excerpts)</summary>
+<summary>Click to expand — a default run on 81 Black Eye Galaxy frames (excerpts from an earlier version; current versions run the learned deconvolver in place of the wavelet denoise step on Origin galaxies)</summary>
 
 ```
 Input:  C:/source/Astrophotography/Black_Eye_Galaxy_2026-03-14_21-20-36
@@ -262,13 +262,13 @@ Applied in order after stacking. Steps marked ✅ are on by default; ❌ must be
 5. ✅ Sky floor normalisation (per-channel pedestal removal)
 6. ✅ Sky residual correction (second pass after background extraction)
 7. ✅ Sky pedestal — lift the background off zero before the non-negativity clips (prevents black-hole clipping)
-8. ✅ Wavelet denoising — curvelet-inspired directional BayesShrink (`--denoiser wavelet`; `--wavelet-protect 0` turns the structure protection off; `--denoiser curvelet` is an alias)
+8. ✅ Wavelet denoising — curvelet-inspired directional BayesShrink (`--denoiser wavelet`; `--wavelet-protect 0` turns the structure protection off; `--denoiser curvelet` is an alias). Under `--auto` (the default) the learned deconvolver (`--deconvolve nn`) takes its place on Origin data and on galaxies; on other cameras it does so only when the stack passes its star checks
 9. ❌ Bilateral filter — `--denoiser bilateral`
 10. ❌ ACDNR adaptive contrast denoising — `--denoiser acdnr`
 11. ❌ Perona-Malik anisotropic diffusion — `--denoiser aniso` (native/Rust accelerated)
 12. ❌ Subtractive Chromatic Noise Reduction — `--scnr`
 13. ❌ Photometric colour calibration — `--photometric-calibration` (gray-locus; skipped when the stack was already calibrated against Gaia, see below)
-14. ❌ Deconvolution — `--deconvolve rl|tv|rl-sv|sparse` (RL is GPU-accelerated with `--use-gpu`; `rl-sv` is spatially-variant, `sparse` is FISTA in this project's wavelet basis)
+14. ❌ Deconvolution — `--deconvolve rl|tv|rl-sv|sparse|nn|survey` (RL is GPU-accelerated with `--use-gpu`; `rl-sv` is spatially-variant, `sparse` is FISTA in this project's wavelet basis; `nn` is the learned deconvolver, which `--auto` turns on as described in step 8; `survey` is opt-in)
 15. ✅ Star reduction (narrows each star's profile, keeping its peak, colour and the surrounding noise) — `--no-star-reduce` to disable
 16. ✅ Multiscale local contrast enhancement (MLCE) — `--no-local-contrast` to disable
 17. ✅ Edge-band correction (`--skip-step edge_bands`) — removes the sky excess that rises toward the frame edges, then the final sky flattening + neutralisation (masked large-scale per-channel background → neutral grey)
@@ -276,7 +276,8 @@ Applied in order after stacking. Steps marked ✅ are on by default; ❌ must be
 Opt-in variants of the chain: `--starless-process` runs the denoisers and local contrast (and deconvolution, if enabled) on a starless copy and adds the stars back untouched; `--layered-stretch` takes the preview's black/white points from a starless copy so a faint galaxy or nebula owns the tonal range instead of being squeezed under the stars' white point. `--stretch masked` blends a stronger shadow stretch into faint, above-sky structure using a smoothed luminance mask, while tapering the boost out toward bright highlights. `--stretch multiscale` uses separate broad and fine-scale luminance masks to enhance diffuse emission and filament ridges with different strengths. Both are preview-only; neither changes the FITS.
 
 > The auto-advisor enforces a **single primary luma denoiser** (the curvelet
-> wavelet, with ACDNR only as the fallback sky smoother) — layering several
+> wavelet, or the learned deconvolver in its place as described in step 8, with
+> ACDNR only as the fallback sky smoother) — layering several
 > full-frame smoothers erodes faint structure without adding selectivity. Pick
 > explicitly with `--denoiser`. NLM, BM3D and MMT were removed after a
 > ground-truth benchmark (`tools/bench_denoise_quality.py`): NLM damaged star
@@ -306,10 +307,10 @@ Eight built-in presets set a group of parameters at once (any flag you pass stil
 - **Comparison with the Origin's own stack** (on by default when the session holds `FinalStackedMaster.tiff`; `--no-origin-compare`) — star width on the same stars and noise at star scale, `<output>_vs_origin.jpg`, and Compare entries in the desktop app
 - **Animation** (`--animate`) — a comet or asteroid moving past the stars, ~30 frames each averaging several subs, one stretch for all frames; `<output>_animation.webp` and `.gif`
 - **Colour calibration against Gaia DR3** — on by default when the stack has a sky position (the session solve, refined against Gaia) and the run is online: each star's measured colour is fitted against its Gaia BP-RP on the linear stack, and the channels scaled so a Sun-like (G2V) star is white. `--no-color-calibrate` turns it off; the gray-locus method (`--photometric-calibration`) is the fallback
-- **Colour-preserving stretch** (`--stretch-color preserve`) — the preview curve is applied to brightness only, so stars and galaxy cores keep their colour instead of washing out to white; the default, `--stretch-color channel`, applies the curve to each channel separately
+- **Colour-preserving stretch** (`--stretch-color preserve`, the default) — the preview curve is applied to brightness only, so stars and galaxy cores keep their colour instead of washing out to white; `--stretch-color channel` applies the curve to each channel separately, the look of earlier versions
 - **Masked preview stretch** (`--stretch masked`) — softly boosts faint above-sky detail while tapering back toward sky noise and bright highlights; preview JPEG only
 - **Multi-scale masked stretch** (`--stretch multiscale`) — separately weights broad diffuse emission and fine positive filament ridges; preview JPEG only
-- **SETI Astro statistical stretch** (`--stretch seti`) — maps the normalized image median to a target display median of 0.20, with a sigma-based black point; `--stretch-color channel` (the default) applies it independently per channel, while `preserve` keeps pixel colour ratios
+- **SETI Astro statistical stretch** (`--stretch seti`) — maps the normalized image median to a target display median of 0.20, with a sigma-based black point; `--stretch-color preserve` (the default) keeps pixel colour ratios, while `channel` applies it independently per channel
 - **Noise-limited stretch** (`--stretch noisefloor`) — solves the GHS strength so the sky noise shows at a fixed size (about 4 of 255 display levels), so a short and a long integration get a curve suited to each instead of the preset's fixed one; preview JPEG only
 - **Perceptual stretch** (`--stretch oklab`) — the GHS curve applied to OKLab lightness: mid-tones keep the usual preview colour, while saturated star cores render bright and still coloured instead of being dimmed to fit; preview JPEG only
 - **Local-contrast stretch** (`--stretch clahe`) — the GHS preview plus contrast-limited adaptive histogram equalisation, blended in only on extended signal (not sky, not stars) to bring out dust lanes and arms; preview JPEG only
@@ -615,7 +616,7 @@ A saved config fixes `--auto`'s choices for the session it came from; re-running
 
 ## Folder Organization Modes
 
-OriginStack supports three ways of organizing your input files. Single folder and multiple sessions are auto-detected; mosaic needs a flag. Different targets go in separate runs.
+OriginStack supports three ways of organizing your input files. All three are detected automatically (`--mosaic` forces mosaic mode). Different targets go in separate runs.
 
 ---
 
@@ -740,11 +741,11 @@ Most post-processing is **on by default**. Here are the disable flags:
 |---------|---------|-------------|
 | Background extraction (DBE) | ✅ on | `--no-background-extraction` |
 | Proper image coaddition | ✅ on | `--no-proper-coadd` |
-| Luma denoising (wavelet) | ✅ on | `--denoiser none` |
+| Luma denoising (wavelet, or the learned deconvolver under `--auto`, see below) | ✅ on | `--denoiser none` |
 | Chroma noise reduction | ✅ on | `--no-chroma-nr` |
 | Star reduction | ✅ on | `--no-star-reduce` |
 | Colour calibration against Gaia (online, needs a sky position) | ✅ on | `--no-color-calibrate` |
-| Colour-preserving stretch | ❌ off | `--stretch-color preserve` |
+| Colour-preserving stretch | ✅ on | `--stretch-color channel` |
 | Star removal (writes a `_starless.fits` sidecar; main output keeps stars) | ❌ off | `--remove-stars` |
 | ↳ learned star removal instead of the inpaint (EXPERIMENTAL; sidecar = starless linear stack) | ❌ off | `--remove-stars-method nn` |
 | Local contrast enhancement | ✅ on | `--no-local-contrast` |
@@ -755,8 +756,9 @@ Most post-processing is **on by default**. Here are the disable flags:
 | Elastic local registration (keeps the common crop: no full-field extension where a field is fitted) | ✅ where it helps | `--no-elastic-registration`, `--elastic-registration` (always) |
 | Session distortion model (runs where elastic registration does not) | ✅ on | `--no-distortion-model` |
 | Local normalization (per-frame background match before the rejection combine) | ✅ where frame gradients differ | `--no-local-normalize`, `--local-normalize` (always) |
-| Primary denoiser choice | auto (wavelet) | `--denoiser {wavelet,acdnr,bilateral,aniso,none}` |
-| Deconvolution | ❌ off | `--deconvolve {rl,rl-sv,tv,sparse}` |
+| Primary denoiser choice | auto (wavelet) | `--denoiser {wavelet,acdnr,bilateral,aniso,nn,none}` |
+| Learned deconvolution in place of the wavelet denoiser (under `--auto`: Origin data and galaxies; other cameras only when the stack passes its star checks) | ✅ on | `--deconvolve off`, or pick a `--denoiser` |
+| Other deconvolution | ❌ off | `--deconvolve {rl,rl-sv,tv,sparse,survey}` |
 
 ---
 
@@ -790,7 +792,7 @@ python originstack.py -d <dir> -o <output.fits> [options]
 | `--session-report` | Write `<output>_session.png` / `.csv` diagnostics |
 | `--lightcurve-analysis` | Period + transit analysis of `--photometry-timeseries` light curves |
 | `--aavso-report` | AAVSO Extended Format report of the target's light curve (`--aavso-star`, `--aavso-obscode`, `--aavso-bin`) |
-| `--denoiser NAME` | Primary luma denoiser (auto — wavelet unless overridden —, wavelet, acdnr, bilateral, aniso, none; `curvelet` is an alias for `wavelet`) |
+| `--denoiser NAME` | Primary luma denoiser (auto — wavelet unless overridden; under `--auto` the learned deconvolver often takes its place —, wavelet, acdnr, bilateral, aniso, nn, none; `curvelet` is an alias for `wavelet`) |
 | `--wavelet-protect 0-1` | Structure protection for the wavelet denoiser (default 0.6; 0 = plain BayesShrink) |
 | `--starless-process` | Denoise / local-contrast / deconvolve a starless copy, add the stars back untouched |
 | `--layered-stretch` | Preview stretch points taken from a starless copy (preview JPEG only) |
@@ -993,6 +995,8 @@ originstack.py                  ← thin backward-compatibility entry point
     ├── quality.py              ← star detection, FWHM, quality metrics
     ├── background.py           ← DBE, mesh sky extraction, floor normalisation
     ├── denoising.py            ← curvelet wavelet, bilateral, ACDNR, aniso, stretch
+    ├── nn_denoise.py           ← learned denoiser and deconvolver (--denoiser nn, --deconvolve nn)
+    ├── survey_fusion.py        ← survey-assisted deconvolution (--deconvolve survey, opt-in)
     ├── psf_deconvolution.py    ← PSF estimation, Richardson-Lucy
     ├── io_fits.py              ← FITS load/save, master frame creation
     ├── frame_discovery.py      ← automatic frame classification
@@ -1076,7 +1080,7 @@ OriginStack works entirely on your machine. It goes online in these cases only, 
 
 Pass **`--offline`** (a checkbox in the desktop app's Core options) to make no network requests at all: the target lookup is skipped, and the features in the table that need the network are turned off with a note in the log. Everything else is computed locally; colour falls back to the field's own star colours (white balance and, where a preset enables it, the gray-locus calibration). This is enforced where the requests are made rather than caller by caller, and a test counts real connection attempts.
 
-**The self-update check** is the one thing that isn't gated by `--offline` itself (it runs before a run's settings are even read), but it never blocks anything and fails silently: a background thread checks GitHub once, and if a newer release exists, the CLI prints one line at the end of the run and the desktop app shows a small clickable "Update available" note in the header (not a system notification). The desktop app passes the result to its Tkinter main-thread poll, so the check can finish without touching UI widgets from the worker thread. Set `ORIGINSTACK_NO_UPDATE_CHECK` (to anything) to disable it outright; it's also skipped automatically whenever `--offline` was used in the same process.
+**The self-update check** is the one thing that isn't gated by `--offline` itself (it runs before a run's settings are even read), but it never blocks anything and fails silently: a background thread checks GitHub once, and if a newer release exists, the CLI prints one line at the end of the run and the desktop app shows a small clickable "Update available" note in the header (not a system notification). The desktop app passes the result to its window through a Qt signal, so the check can finish without touching UI widgets from the worker thread. Set `ORIGINSTACK_NO_UPDATE_CHECK` (to anything) to disable it outright; it's also skipped automatically whenever `--offline` was used in the same process.
 
 ---
 

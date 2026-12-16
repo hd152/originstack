@@ -9,8 +9,8 @@ python originstack.py -d lights/ -o stacked.fits
 # With verbose per-frame output
 python originstack.py -d lights/ -o stacked.fits -v
 
-# Auto target detection (no API key needed)
-python originstack.py -d lights/ -o stacked.fits -v --auto
+# Auto target detection is on by default (no API key needed); --no-auto turns it off
+python originstack.py -d lights/ -o stacked.fits -v --no-auto
 
 # Specific target preset
 python originstack.py -d lights/ -o stacked.fits --preset galaxy
@@ -28,10 +28,13 @@ python originstack.py -d lights/ --health-check
 python originstack.py -d lights/ -o stacked.fits --dry-run
 
 # Iterate fast on the SAME output — re-runs skip Phases 1-3 (redo post only)
-python originstack.py -d lights/ -o stacked.fits --auto --keep-checkpoint
+python originstack.py -d lights/ -o stacked.fits --keep-checkpoint
+
+# Redo post-processing on an earlier run's linear stack (no light frames needed)
+python originstack.py --from-stack stacked.fits -o restyled.fits --stretch-color channel
 
 # Incremental stacking — fold a previous night's saved stack into this run
-python originstack.py -d tonight/ -o m51_v2.fits --auto --merge m51.fits
+python originstack.py -d tonight/ -o m51_v2.fits --merge m51.fits
 
 # Prefer a GUI? python desktop_app.py opens a native window with live
 # progress, log, and an interactive preview instead of the command line.
@@ -43,7 +46,7 @@ python originstack.py --sweep-undo -d collection/                # restore every
 ```
 
 ### Optional native (Rust) acceleration
-40+ hot-path kernels run in Rust when the `astro_native` module is built
+80+ hot-path kernels run in Rust when the `astro_native` module is built
 (stacking combines ~4–100×, Lanczos warp for alignment and drizzle ~5–26×,
 L.A.Cosmic, median filters, DBE sampling+fit,
 anisotropic diffusion ~37×); otherwise a numpy fallback is used. Build once:
@@ -61,20 +64,24 @@ The startup banner shows `Native accel: … ACTIVE`; accelerated steps log `[rus
 
 ### Quality Metrics
 
+With `-v`, each frame gets two lines:
+
 ```
-light_001.fit: brightness=18.2, contrast=12.1, stars=156, snr=42.1, score=0.87
-               ↑                ↑               ↑          ↑         ↑
-        Exposure level    Detail/dynamic    Star count   Signal   Composite
-                          range indicator               to noise  quality
+    light_001.fit: score=87  SNR=42.1  stars=156  FWHM=3.4  sharpness=120
+      bg=512.3  noise=8.41  brightness=18.2  contrast=12.1  dynamic_range=4200
 ```
 
-**Healthy ranges:**
-| Metric | Good | Investigate |
-|--------|------|-------------|
-| Brightness | 15–22 | < 10 or > 28 |
-| Contrast | 8–20 | < 5 |
-| Stars | > 80 | < 30 |
-| SNR | > 20 | < 10 |
+| Metric | Meaning |
+|--------|---------|
+| score | Composite quality; the quality filter compares it with the session's reference score (the 90th percentile) |
+| SNR | Signal to noise |
+| stars | Detected star count (drops with cloud, haze or bad focus) |
+| FWHM | Median star width in pixels (rises with bad seeing, focus or tracking) |
+| sharpness | Fine-detail measure |
+| bg / noise | Sky background level and its noise |
+| brightness / contrast / dynamic_range | Exposure level and tonal spread |
+
+Compare a frame with its neighbours rather than with fixed values: the numbers depend on the camera, the target and the exposure. By default a frame is rejected when its score falls more than 50% below the reference (`--quality-threshold`).
 
 ### Shift Output
 
@@ -112,13 +119,13 @@ light_001.fit: shift=(+0.1, +2.1) px, magnitude=2.10 px
 
 **Scenario: One frame has low contrast AND a large shift**
 ```
-light_001.fit: brightness=18.2, contrast=12.1, stars=156, shift=0.22 px  ← normal
-light_002.fit: brightness=18.3, contrast=11.9, stars=163, shift=0.22 px  ← normal
-light_003.fit: brightness=17.2, contrast= 8.3, stars= 87, shift=6.60 px  ← PROBLEM
-light_004.fit: brightness=18.1, contrast=12.0, stars=161, shift=0.30 px  ← normal
+light_001.fit: score=88  stars=156  contrast=12.1  shift=0.22 px  ← normal
+light_002.fit: score=87  stars=163  contrast=11.9  shift=0.22 px  ← normal
+light_003.fit: score=41  stars= 87  contrast= 8.3  shift=6.60 px  ← PROBLEM
+light_004.fit: score=86  stars=161  contrast=12.0  shift=0.30 px  ← normal
 ```
 
-Frame 003 likely had a focus adjustment or brief cloud. The quality filter rejects it automatically.
+Frame 003 likely had a focus adjustment or brief cloud. The quality filter rejects it automatically. (The quality and shift values come from separate log lines; they are lined up here for comparison.)
 
 ---
 
@@ -127,25 +134,30 @@ Frame 003 likely had a focus adjustment or brief cloud. The quality filter rejec
 | Feature | On by default | Disable |
 |---------|:---:|---------|
 | Background extraction (DBE) | ✅ | `--no-background-extraction` |
+| Proper image coaddition | ✅ | `--no-proper-coadd` |
 | Luma denoising (wavelet, curvelet-inspired) | ✅ | `--denoiser none` |
+| Learned deconvolution in place of the wavelet denoiser (under `--auto`: Origin data and galaxies; other cameras only when the stack passes its star checks) | ✅ | `--deconvolve off`, or pick a `--denoiser` |
+| Colour calibration against Gaia (online, needs a sky position) | ✅ | `--no-color-calibrate` |
+| Colour-preserving stretch | ✅ | `--stretch-color channel` |
 | Chroma noise reduction | ✅ | `--no-chroma-nr` |
 | Star reduction | ✅ | `--no-star-reduce` |
-| Star removal (`<output>_starless.fits` sidecar) | ❌ | `--remove-stars` |
 | Local contrast enhancement | ✅ | `--no-local-contrast` |
 | CA correction | ✅ | `--no-ca-correction` |
 | Cosmic ray rejection | auto | `--no-cosmic-ray-rejection` (auto-skipped on deep rejection stacks) |
 | Quality filtering | ✅ | `--no-quality-filter` |
 | Affine registration | ✅ | `--no-affine` |
+| Elastic (non-rigid) local registration | where it helps | `--no-elastic-registration` (`--elastic-registration` = always) |
+| Session-wide radial distortion model | ✅ (not where elastic registration fits a field) | `--no-distortion-model` |
+| Local normalization before the rejection combine | where frame gradients differ | `--no-local-normalize` (`--local-normalize` = always) |
 
 | Feature | Off by default | Enable |
 |---------|:---:|---------|
-| Alternative primary denoiser | ❌ | `--denoiser {acdnr,bilateral,aniso}` (default `auto` = wavelet; `--wavelet-protect 0-1` tunes it, `curvelet` is an alias) |
-| Deconvolution | ❌ | `--deconvolve {rl,rl-sv,tv,sparse}` (RL on GPU with `--use-gpu`) |
+| Alternative primary denoiser | ❌ | `--denoiser {acdnr,bilateral,aniso,nn}` (default `auto` = wavelet; `--wavelet-protect 0-1` tunes it, `curvelet` is an alias) |
+| Other deconvolution | ❌ | `--deconvolve {rl,rl-sv,tv,sparse,survey}` (RL on GPU with `--use-gpu`; `survey` uses the field's Pan-STARRS image) |
+| Star removal (`<output>_starless.fits` sidecar) | ❌ | `--remove-stars` (`--remove-stars-method nn` for the learned method) |
 | Coarse chroma-NR (colour blotches) | auto | config key `chroma_nr_large_sigma` |
-| Preview black point (sky-σ) | auto | `--preview-black-sigma 3` |
+| Preview black point (sky-σ) | -0.0868, set per target by `--auto` | `--preview-black-sigma 2` |
 | Drizzle super-resolution | ❌ | `--drizzle-scale 2.0` |
-| Elastic (non-rigid) local registration | ❌ | `--elastic-registration` |
-| Session-wide radial distortion model | ❌ | `--distortion-model` |
 | Frame transparency gate (cloud/haze) | ❌ (measured always) | `--transparency-min 0.8` |
 | Row/column banding removal | ❌ | `--banding-removal` |
 | Session diagnostics plots + CSV | ❌ | `--session-report` |
@@ -164,14 +176,16 @@ Frame 003 likely had a focus adjustment or brief cloud. The quality filter rejec
 
 ```bash
 --preset quick        # Fastest: mean stack, minimal post-processing
---preset quality      # Best output: sigma_clip, all denoisers, deconvolution
---preset galaxy       # GHS stretch, star reduction, bilateral
+--preset quality      # sigma_clip 2.5, wavelet + ACDNR, deconvolution, cosmic-ray rejection (slower, not better than the defaults)
+--preset galaxy       # GHS stretch, deconvolution, star reduction, wavelet + bilateral
 --preset nebula       # GHS stretch, curvelet + ACDNR
 --preset narrowband   # Tuned for Ha/OIII/SII data
 --preset starfield    # No star reduction, minimal processing
 --preset planetary    # No background, with deconvolution
 --preset lunar        # Linear stretch, no star reduction
 ```
+
+`--auto` (on by default) tunes the rest for the detected target, so a preset is rarely needed.
 
 ---
 
@@ -193,10 +207,10 @@ The `diagnostic.log` file contains:
 ## Common Questions
 
 **Q: How do I know which frames were rejected?**  
-Run with `-v`. Each rejected frame will show `[REJECTED]` with the reason.
+Each rejected frame is logged as `REJECT <frame>: <reason>`. `--frame-report` also writes the reasons per frame.
 
 **Q: Can I re-run post-processing without re-stacking?**  
-Yes. Use `--keep-checkpoint` on the first run, then on subsequent runs the raw stack is loaded from the checkpoint automatically.
+Yes. `--from-stack STACK.fits` runs Phase 4 on an earlier run's linear stack with that run's saved settings; any flag you add changes just that setting. Or use `--keep-checkpoint` on the first run, and later runs with the same output load the raw stack from the checkpoint automatically.
 
 **Q: My shifts are all > 10 px — is that a problem?**  
 Not necessarily. Registration will correct them. Large shifts only matter if they exceed the image border (> ~50 px for typical setups), which would cause the valid crop to cut off too much. Use `--debug registration` to inspect.

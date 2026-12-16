@@ -35,10 +35,11 @@
       </nav>
     </div>
     <h1>Other cameras</h1>
-    <p class="lede">OriginStack was built for the Celestron Origin and is tested mostly on its data, but nothing in the stacking itself is specific to it. The ZWO Seestar S50 and S50 Pro have been tested too. Frames from other one-shot-colour cameras, dedicated astro cameras and DSLRs alike, go through the same pipeline. This page says what works, how to set up the folder, and where the limits are today.</p>
+    <p class="lede">OriginStack was built for the Celestron Origin and is tested mostly on its data, but nothing in the stacking itself is specific to it. The ZWO Seestar S50 and S50 Pro, the DWARF mini and DWARF 3, a Vaonis Stellina and a Canon EOS 40D DSLR have been tested too. Frames from other one-shot-colour cameras, dedicated astro cameras and DSLRs alike, go through the same pipeline. This page says what works, how to set up the folder, and where the limits are today.</p>
     <p class="toc">
       <a href="#seestar">Seestar S50 and S50 Pro</a>
-      <a href="#dwarf">DWARF mini</a>
+      <a href="#dwarf">DWARF mini and DWARF 3</a>
+      <a href="#stellina">Vaonis Stellina</a>
       <a href="#formats">File formats</a>
       <a href="#folder">The folder</a>
       <a href="#colour">Colour sensors</a>
@@ -69,7 +70,7 @@
 
 <section id="dwarf">
   <div class="wrap">
-    <h2>DWARF mini</h2>
+    <h2>DWARF mini and DWARF 3</h2>
     <p class="intro measure">The DWARF mini saves the raw frames of each session in a folder whose name starts with <code>DWARF_RAW_TELE</code>. Copy that folder and choose it in OriginStack. The scope's own stacked file in the same folder (<code>stacked-&hellip;.fits</code>) is recognised and left out.</p>
     <dl class="feat">
       <div><dt>The scope's calibration frames</dt>
@@ -79,8 +80,15 @@
       <div><dt>Sky position and colour</dt>
         <dd><p>The frames record where the scope pointed, the focal length and the pixel size, so the first frame is plate-solved against Gaia and the colours are set from Gaia stars.</p></dd></div>
       <div><dt>Tested on</dt>
-        <dd><p>NGC 869 (45 frames of 30 s at GAIN 60, equatorial mode, with the scope's calibration library), and twilight and dawn series for the gain, all from the <a href="https://github.com/tepliyk/dwarf-mini-aavso">tepliyk/dwarf-mini-aavso</a> dataset. Less tested than the Seestar; see <a href="#limits">Limits</a>.</p></dd></div>
+        <dd><p>NGC 869 (45 frames of 30 s at GAIN 60, equatorial mode, with the scope's calibration library), and twilight and dawn series for the gain, all from the <a href="https://github.com/tepliyk/dwarf-mini-aavso">tepliyk/dwarf-mini-aavso</a> dataset. A DWARF 3 Rosette Nebula (three sessions, 651 frames, no darks) stacks since 2.32, which keeps the sensor's hot pixels out of the star matching. Less tested than the Seestar; see <a href="#limits">Limits</a>.</p></dd></div>
     </dl>
+  </div>
+</section>
+
+<section id="stellina">
+  <div class="wrap">
+    <h2>Vaonis Stellina</h2>
+    <p class="intro measure">Choose the folder of the session's raw frames. Since 2.32 they get a sky position even though their headers record no pointing: the target is read from the folder name (for example <code>IC4756-20220715</code>) and looked up online, and the first frame is plate-solved around it with the Stellina's known plate scale (400 mm, 2.4 &micro;m pixels, 1.24 arcseconds per pixel). That also gives Gaia colour calibration. The Stellina's <code>EXPOSURE</code> keyword, in milliseconds, is read as the exposure time. Tested on a 72-frame session of IC 4756.</p>
   </div>
 </section>
 
@@ -92,7 +100,7 @@
       <thead><tr><th>Format</th><th>Extensions</th><th>Notes</th></tr></thead>
       <tbody>
         <tr><td>FITS</td><td><code>.fit</code> <code>.fits</code></td><td>The usual astro-camera format (N.I.N.A., SharpCap, ASIAIR, the Origin). Raw colour mosaics, or already debayered RGB.</td></tr>
-        <tr><td>Camera RAW</td><td><code>.cr2</code> <code>.cr3</code> <code>.nef</code> <code>.arw</code> <code>.dng</code> <code>.orf</code> <code>.rw2</code> <code>.raf</code> <code>.pef</code> and more</td><td>Canon, Nikon, Sony, Olympus/OM System, Panasonic, Fujifilm, Pentax and others. The undemosaiced sensor data is read, so RAW frames are calibrated and debayered like FITS; exposure time and ISO come from the file.</td></tr>
+        <tr><td>Camera RAW</td><td><code>.cr2</code> <code>.cr3</code> <code>.nef</code> <code>.arw</code> <code>.dng</code> <code>.orf</code> <code>.rw2</code> <code>.raf</code> <code>.pef</code> and more</td><td>Canon, Nikon, Sony, Olympus/OM System, Panasonic, Fujifilm, Pentax and others. The undemosaiced sensor data is read, so RAW frames are calibrated and debayered like FITS; exposure time and ISO come from the file. Since 2.32 the data is read in the camera's own units with its offset, as a FITS camera delivers it; earlier versions did not stack RAW frames correctly. Tested on a Canon EOS 40D.</td></tr>
         <tr><td>TIFF</td><td><code>.tif</code> <code>.tiff</code></td><td>16- or 32-bit linear TIFF from capture or other stacking software. A colour TIFF is taken as debayered RGB; a single-channel TIFF as a colour mosaic (see <a href="#colour">below</a>).</td></tr>
         <tr><td>XISF</td><td><code>.xisf</code></td><td>PixInsight's format: uncompressed, mono or RGB. Compressed files are refused with a clear message.</td></tr>
         <tr><td>SER</td><td><code>.ser</code></td><td>Video from FireCapture, SharpCap and similar. Each frame in the file becomes one light frame.</td></tr>
@@ -106,6 +114,8 @@
     <h2>Setting up the folder</h2>
     <p class="intro measure">Put the light frames and any calibration frames in one folder and choose that folder, or keep a calibration library elsewhere and point <code>--cal-dir</code> at it: the best-matching frames of each type are picked from it by ISO, sensor temperature, exposure, filter and frame size. A folder whose subfolders each hold a night is stacked as several sessions. A subfolder named <code>calibration</code>, or one holding only <code>bias</code>, <code>dark(s)</code> and <code>flat(s)</code> folders, is a calibration library: it is used for every session, for the kinds of calibration frame a session does not have itself. Other subfolders of a single night are not searched.</p>
     <dl class="feat">
+      <div><dt>Siril and DeepSkyStacker projects</dt>
+        <dd><p>A project folder laid out with <code>lights</code>, <code>darks</code>, <code>flats</code> and <code>biases</code> folders stacks <code>lights</code> with the other folders as its calibration (2.32 and later). That program's own results beside them are left out, and the target name comes from the project folder.</p></dd></div>
       <div><dt>How frames are sorted</dt>
         <dd><p>A file whose name contains <code>dark</code>, <code>flat</code> or <code>bias</code> is that kind of calibration frame; otherwise the <code>IMAGETYP</code> header decides, in any of the usual spellings (<code>DARK</code>, <code>Dark Frame</code>, <code>Flat Field</code>, <code>Bias Frame</code>, <code>Offset</code>...), and a zero-length exposure is a bias. Everything else is a light.</p></dd></div>
       <div><dt>Darks</dt>
