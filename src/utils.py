@@ -321,7 +321,7 @@ def disable_astropy_network() -> None:
     a multi-second socket timeout per mirror, inside functions that then fail
     soft and report nothing -- and it fires during a stack, not at startup.
     This project's ephemeris math is closed-form precisely to avoid depending
-    on those tables (see ``sky_model``), so there is nothing to refresh.
+    on those tables (see ``observing_geometry``), so there is nothing to refresh.
 
     No-op when astropy is absent.
     """
@@ -342,8 +342,9 @@ def parse_timestamp(when: str):
     ``-0700`` puts the timestamp seven hours out, which moves the moon most of
     the way across the sky. A naive timestamp is assumed to already be UTC.
 
-    Serves both ``sky_model.julian_date`` and ``observing_geometry``, which
-    each carried their own copy of this normalisation.
+    Serves ``observing_geometry.julian_date`` and the rest of
+    ``observing_geometry``, which each carried their own copy of this
+    normalisation.
     """
     import datetime as _dt
 

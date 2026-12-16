@@ -1,7 +1,7 @@
 """Origin lights stamp DATE-OBS in local time with the offset in a separate
 TIMEZONE keyword. Reading DATE-OBS alone (parse_timestamp treats an
 offset-less time as UTC) put every time-dependent result seven hours out:
-a --fix-atmospheric-dispersion zenith angle of 150 deg (below the horizon,
+a dispersion-correction zenith angle of 150 deg (below the horizon,
 so the correction went the wrong way) and light-curve MJDs/airmasses off."""
 import types
 

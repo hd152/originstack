@@ -13,12 +13,30 @@ from src.utils import safe_print
 
 _log = logging.getLogger('originstack')
 
-try:
-    import cupy as cp
-    HAS_CUPY = True
-except Exception:
-    cp = None
-    HAS_CUPY = False
+# cupy is imported only when --use-gpu asks for it (``_import_cupy``). Importing
+# it at module load put a ~1.5 s import (and, on a pip-installed CUDA toolkit, a
+# "CUDA path could not be detected" warning) into every Phase 1 worker process of
+# a CPU-only run as soon as cupy was installed: Black Eye's Phase 1 went 19.0 s ->
+# 28.5 s with 16 workers.
+cp = None
+
+
+def _import_cupy():
+    """The cupy module, or None when it is missing or broken."""
+    global cp
+    if cp is None:
+        try:
+            import warnings
+            with warnings.catch_warnings():
+                # A CUDA toolkit from pip wheels (cupy-cuda12x[ctk]) works but has no
+                # CUDA_PATH, and cupy warns about that on import.
+                warnings.filterwarnings('ignore', message='CUDA path could not be detected')
+                import cupy as _cupy
+            cp = _cupy
+        except Exception as exc:
+            _log.debug("cupy unavailable: %s", exc)
+            return None
+    return cp
 
 
 def _looks_like_cuda_oom(exc: BaseException) -> bool:
@@ -84,7 +102,7 @@ class GpuContext:
         self.vram_total_mb = 0.0
         self.vram_free_mb = 0.0
 
-        if use_gpu and HAS_CUPY:
+        if use_gpu and _import_cupy() is not None:
             _install_cuda_unraisablehook()
             try:
                 _ = cp.cuda.Device(0).compute_capability  # probe: raises if no usable device

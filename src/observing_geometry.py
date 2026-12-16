@@ -2,8 +2,10 @@
 angle) from an observation time.
 
 One place for the "lat/long + RA/Dec + UTC -> where is it on the sky" math
-that both the photometry airmass term and (optionally) the atmospheric
-dispersion corrector need. astropy is imported lazily; every function
+that the photometry airmass term and the field-rotation prediction need.
+The closed forms (``julian_date``, ``gmst_deg``, ``altaz_from_equatorial``)
+need no IERS tables, which the packaged app does not ship. astropy is
+imported lazily; every function
 returns None rather than raising when inputs are missing or unparseable,
 so callers can fall back cleanly.
 """
@@ -12,7 +14,63 @@ from __future__ import annotations
 import math
 from typing import Optional, Tuple
 
+import numpy as np
+
 from src.utils import parse_timestamp
+
+_DEG = math.pi / 180.0
+_J2000 = 2451545.0
+
+
+def julian_date(when: str) -> Optional[float]:
+    """Julian Date from an ISO-8601 timestamp, or None if unparseable.
+
+    Timezone offsets are honoured, not stripped: a Celestron Origin
+    ``info.json`` records local time with an offset
+    (``2026-08-31T20:40:32-0700``), and dropping the ``-0700`` puts the
+    timestamp seven hours out. Offsets are converted to UTC; a naive
+    timestamp is assumed to already be UTC.
+    """
+    dt = parse_timestamp(when)
+    if dt is None:
+        return None
+
+    y, m = dt.year, dt.month
+    if m <= 2:
+        y -= 1
+        m += 12
+    a = y // 100
+    b = 2 - a + a // 4          # Gregorian calendar correction
+    day_frac = (dt.hour + dt.minute / 60.0
+                + (dt.second + dt.microsecond * 1e-6) / 3600.0) / 24.0
+    return (math.floor(365.25 * (y + 4716))
+            + math.floor(30.6001 * (m + 1))
+            + dt.day + day_frac + b - 1524.5)
+
+
+def gmst_deg(jd: float) -> float:
+    """Greenwich mean sidereal time in degrees."""
+    return (280.46061837 + 360.98564736629 * (jd - _J2000)) % 360.0
+
+
+def altaz_from_equatorial(ra_deg, dec_deg, lat_deg: float, lst_deg: float):
+    """Equatorial -> (altitude, azimuth) in degrees. Array-safe.
+
+    Azimuth is measured from north through east, matching ``altaz``. The
+    RA/Dec are taken as of date: J2000 input carries the ~0.35 deg
+    precession offset (irrelevant to airmass and field rotation).
+    """
+    ra = np.asarray(ra_deg, dtype=np.float64)
+    dec = np.asarray(dec_deg, dtype=np.float64) * _DEG
+    ha = (lst_deg - ra) * _DEG
+    phi = lat_deg * _DEG
+
+    sin_alt = np.sin(dec) * np.sin(phi) + np.cos(dec) * np.cos(phi) * np.cos(ha)
+    alt = np.arcsin(np.clip(sin_alt, -1.0, 1.0))
+    az = np.arctan2(-np.sin(ha) * np.cos(dec),
+                    np.sin(dec) * np.cos(phi) - np.cos(dec) * np.sin(phi) * np.cos(ha))
+    return np.degrees(alt), np.degrees(az) % 360.0
+
 
 
 def _as_utc_iso(when_iso: str) -> Optional[str]:
@@ -22,8 +80,7 @@ def _as_utc_iso(when_iso: str) -> Optional[str]:
     (``2026-08-31T20:40:35-0700``), which is exactly the format a Celestron
     Origin ``info.json`` and its FITS headers use. Every function in this
     module then returned None on that data, silently dropping the airmass
-    extinction term from --photometry and the auto-derived zenith angle from
-    --fix-atmospheric-dispersion. Because they all fail soft by design,
+    extinction term from --photometry. Because they all fail soft by design,
     nothing errored -- the pipeline just quietly did less on the one camera
     this project was written for.
     """
@@ -39,10 +96,6 @@ def _altaz_closed_form(ra_deg: float, dec_deg: float, lat_deg: float,
                        lon_deg: float,
                        when_iso: str) -> Optional[Tuple[float, float]]:
     """(alt, az) with no astropy and no IERS tables -- see ``altaz``."""
-    try:
-        from src.sky_model import altaz_from_equatorial, gmst_deg, julian_date
-    except Exception:  # pragma: no cover - sky_model is not optional
-        return None
     jd = julian_date(when_iso)
     if jd is None:
         return None
@@ -61,11 +114,9 @@ def altaz(ra_deg: float, dec_deg: float, lat_deg: float, lon_deg: float,
     its IERS tables are -- which is the case inside the packaged app, where
     ``packaging/originstack.spec`` strips ``astropy_iers_data``. Without the
     fallback every caller here returned None in the frozen build: --photometry
-    silently dropped its airmass extinction term and
-    --fix-atmospheric-dispersion silently lost its auto-derived zenith angle.
-    The fallback works in mean equinox of date against J2000 input, so it
-    carries the ~0.35 deg precession offset documented in ``sky_model`` --
-    irrelevant to airmass, which varies on degree scales.
+    silently dropped its airmass extinction term. The fallback works in mean
+    equinox of date against J2000 input, so it carries a ~0.35 deg precession
+    offset -- irrelevant to airmass, which varies on degree scales.
     """
     try:
         import astropy.units as u
@@ -115,9 +166,7 @@ def zenith_angle_deg(ra_deg: float, dec_deg: float, lat_deg: float,
                      lon_deg: float, height_m: float,
                      when_iso: str) -> Optional[float]:
     """Zenith angle (90 - altitude), or None -- also None when the target is
-    at or below the horizon, which only happens with a wrong time or site
-    (tan(z) changes sign past 90 deg, so a dispersion correction built on it
-    would shift the channels the wrong way)."""
+    at or below the horizon, which only happens with a wrong time or site."""
     aa = altaz(ra_deg, dec_deg, lat_deg, lon_deg, height_m, when_iso)
     if aa is None or aa[0] <= 0.0:
         return None
@@ -132,7 +181,7 @@ def parallactic_angle_deg(ra_deg: float, dec_deg: float, lat_deg: float,
     "toward zenith" direction; the caller must still add the image's
     north position angle. None on failure.
 
-    Local sidereal time comes from ``sky_model.gmst_deg`` (closed form), not
+    Local sidereal time comes from ``gmst_deg`` (closed form), not
     ``astropy.time.Time.sidereal_time``. That is deliberate and load-bearing:
     apparent sidereal time needs UT1-UTC from the IERS earth-orientation
     tables, which ``packaging/originstack.spec`` strips from the frozen build
@@ -145,10 +194,6 @@ def parallactic_angle_deg(ra_deg: float, dec_deg: float, lat_deg: float,
     Mean rather than apparent sidereal time costs at most the equation of the
     equinoxes (~18 arcsec), far below anything either caller resolves.
     """
-    try:
-        from src.sky_model import gmst_deg, julian_date
-    except Exception:  # pragma: no cover - sky_model is not optional
-        return None
     try:
         jd = julian_date(when_iso)
         if jd is None:

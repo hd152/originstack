@@ -779,7 +779,7 @@ python originstack.py -d <dir> -o <output.fits> [options]
 | `--stack-method METHOD` | Stacking algorithm (auto, mean, median, sigma_clip, percentile, esd, winsorized, linear_fit, ivw, wavelet) |
 | `--debayer-method METHOD` | Debayer algorithm: rcd (default), malvar, menon2007 |
 | `--white-balance METHOD` | White balance (grayworld, whitepatch, none) |
-| `--bg-method METHOD` | Background extraction (dbe, mesh, wavelet; physical is experimental) |
+| `--bg-method METHOD` | Background extraction (dbe, mesh, wavelet) |
 | `--drizzle-scale N` | Super-resolution scale (1.0 = off, 2.0 = 2×) |
 | `--no-elastic-registration` | Never use the local (non-rigid) displacement correction on top of the global affine (by default used where it helps) |
 | `--no-distortion-model` | Turn off the session-wide radial distortion model (on by default; not run where elastic registration fits a field) |
@@ -819,7 +819,7 @@ python originstack.py -d <dir> -o <output.fits> [options]
 | `--dry-run` | Discover frames, show parameters, estimate resources — no processing |
 | `--health-check` | Analyse calibration and frames without stacking |
 | `--debug KIND[,..]` | Debug artefacts: registration, diagnostic, intermediates, masks |
-| `--use-gpu` | Enable CuPy GPU acceleration |
+| `--use-gpu` | Enable CuPy GPU acceleration (bit-identical stack; RL deconvolution ~4x faster) |
 | `-j N, --parallel N` | Worker count (0 = auto-detect) |
 | `-v, --verbose` | Detailed per-frame output |
 
@@ -1121,16 +1121,24 @@ GPU acceleration uses CuPy and is opt-in (`--use-gpu`).
 
 1. Install the CuPy wheel for your CUDA version, e.g.:
    ```bash
-   pip install cupy-cuda12x   # or cupy-cuda11x
+   pip install "cupy-cuda12x[ctk]"   # [ctk] brings the CUDA libraries as wheels; or cupy-cuda11x
    ```
-2. Ensure your system has a compatible NVIDIA GPU and CUDA drivers installed.
+2. Ensure your system has a compatible NVIDIA GPU and an NVIDIA driver installed.
 
 ```bash
 python originstack.py -d lights/ -o stacked.fits --use-gpu
 ```
 
-Notes:
-- On a 4 GB card, `--use-gpu` measured *slower* than CPU-only on a real session, because most of Phase 1 is CPU work and the GPU path limited the worker count. Phase 1 therefore runs on the CPU process pool unless the card can host one GPU worker per CPU core (`--gpu-phase1 on` forces it); later phases still use the GPU.
+What it does, measured on an RTX 3050 laptop GPU (4 GB) with a 26-frame Origin session:
+- The stack is bit-identical to a CPU-only run, with Phase 1 on the CPU pool (the default on cards
+  this size) or on the GPU (`--gpu-phase1 on`: only the bias/dark/flat calibration runs on the card;
+  Phase 1 8.6 s against 9.3 s).
+- `--deconvolve rl`: the Richardson-Lucy step 8.5 s -> 2.2 s. Its result differs from the CPU one
+  by floating-point rounding (FFT convolution on the card), not bit-identical.
+- Little else runs on the GPU by default: alignment and stacking use the native warps, which are
+  faster. The whole run took about as long as without `--use-gpu` (1m08s against 1m02s).
+- The first run compiles CuPy's kernels (up to a minute or two); later runs use its cache.
+- Installing CuPy does not slow down a run without `--use-gpu`: it is only imported when asked for.
 - Not available in the packaged desktop app (it would need your own CUDA install).
 - Falls back to CPU automatically if no GPU is available.
 

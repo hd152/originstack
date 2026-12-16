@@ -49,7 +49,7 @@ from src.postprocess import postprocess_stack
 from src.quality import complete_quality_metrics
 from src.registration import run_registration_phase, select_reference_frame
 from src.stacking import run_stacking_phase
-from src.utils import format_time, get_memory_usage_mb, obs_time_utc_iso, print_phase, safe_print
+from src.utils import format_time, get_memory_usage_mb, print_phase, safe_print
 
 _log = logging.getLogger("originstack")
 
@@ -1932,61 +1932,6 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
             safe_print(f"  WARNING: could not write matched filter output: {e}")
     elif want_matched_filter:
         safe_print("  Matched filter: skipped (PSF estimation failed)")
-
-    if getattr(args, 'fix_atmospheric_dispersion', False):
-        _ps = getattr(args, 'plate_scale', None)
-        _za = getattr(args, 'zenith_angle', None)
-        _pa = getattr(args, 'parallactic_angle', None)
-        _si_disp = getattr(args, '_session_info', None)
-        # Auto-fill the two unambiguous parameters when not given: plate
-        # scale from the header WCS, zenith angle from the site GPS + time.
-        # Parallactic angle is left manual -- a wrong value shifts colour
-        # channels the wrong way, and mapping it onto the detector needs the
-        # image's north position angle, which isn't reliably known here.
-        if _ps is None:
-            from src.photometry_core import _field_centre_and_radius
-            _c = _field_centre_and_radius(hdu.header, stacked.shape)
-            if _c is not None:
-                _ps = _c[3]
-                safe_print(f"  [dispersion] plate scale {_ps:.3f} arcsec/px from the WCS")
-        if (_za is None and _si_disp is not None
-                and getattr(_si_disp, 'has_gps', False)
-                and getattr(_si_disp, 'has_wcs', False)):
-            from src.observing_geometry import zenith_angle_deg
-            _t = obs_time_utc_iso(hdu.header, fallback=_si_disp.date_time)
-            if _t:
-                _za = zenith_angle_deg(
-                    math.degrees(_si_disp.ra_rad), math.degrees(_si_disp.dec_rad),
-                    _si_disp.latitude, _si_disp.longitude,
-                    _si_disp.altitude or 0.0, _t)
-                if _za is not None:
-                    safe_print(f"  [dispersion] zenith angle {_za:.1f} deg "
-                               "from site GPS + observation time")
-        if _ps is None or _za is None or _pa is None:
-            _missing = [nm for nm, v in (('--plate-scale', _ps),
-                                         ('--zenith-angle', _za),
-                                         ('--parallactic-angle', _pa)) if v is None]
-            safe_print("  WARNING: --fix-atmospheric-dispersion still missing "
-                       f"{', '.join(_missing)} -- skipping (parallactic angle is "
-                       "not auto-derived; see --help)")
-        else:
-            try:
-                from src.atmospheric_dispersion import correct_atmospheric_dispersion
-                corrected = correct_atmospheric_dispersion(
-                    stacked, plate_scale_arcsec_px=_ps, zenith_angle_deg=_za,
-                    parallactic_angle_deg=_pa)
-                disp_path = os.path.splitext(output_path)[0] + '_dispersion_corrected.fits'
-                disp_hdu = fits.PrimaryHDU(
-                    data=np.transpose(corrected, (2, 0, 1)).astype(np.float32))
-                disp_hdu.header['COMMENT'] = ('EXPERIMENTAL atmospheric dispersion '
-                                              'correction (standard-atmosphere model, '
-                                              'first-principles derivation -- see '
-                                              'src/atmospheric_dispersion.py)')
-                disp_hdu.writeto(disp_path, overwrite=True)
-                safe_print(f"  Atmospheric dispersion correction: "
-                          f"{os.path.basename(disp_path)} (experimental)")
-            except Exception as e:
-                safe_print(f"  WARNING: atmospheric dispersion correction failed: {e}")
 
     # The output header already carries a WCS from the session info.json when the
     # capture app (e.g. Celestron Origin) plate-solved the session — written by

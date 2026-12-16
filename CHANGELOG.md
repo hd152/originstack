@@ -25,6 +25,26 @@ match the `VERSION` file and `v*` git tags.
   used by colour calibration and the other sky-position steps. On Stephan's Quintet
   2025-10-30 the scope was pointed 5.4 degrees off its solve; colour calibration had fitted
   8 chance matches.
+- `--use-gpu` no longer marked experimental. On a real session its stack is bit-identical to a CPU
+  run. Fixed on the way:
+  - With CuPy installed, every Phase 1 worker imported it (and printed a CUDA warning), with or
+    without `--use-gpu`: Phase 1 of a 26-frame session took 28.5 s instead of 19.0 s. CuPy is now
+    imported only for `--use-gpu`.
+  - The GPU Phase 1 path (`--gpu-phase1 on`, or `-j 1`) skipped the hot-pixel pass on the mosaic,
+    the session CFA equalisation and the native white balance: star FWHM 4.0 px instead of 3.8, a
+    stack that differed from the CPU one, and Phase 1 in 2m09s instead of 9.3 s (part of that CuPy
+    compiling its kernels on a first run). Now 8.6 s, bit-identical.
+    Frames now return to the host right after the GPU calibration.
+
+### Removed
+- `--bg-method physical` (the physical sky model). It declined on every field narrower than 5
+  degrees, which is every Origin field, and fell back to DBE. A saved config that asks for it
+  now runs DBE and says so. `--light-pollution-azimuth` went with it.
+- `--fix-atmospheric-dispersion` (with `--plate-scale`, `--zenith-angle`, `--parallactic-angle`).
+  The chromatic aberration correction in Phase 1, on by default, already moves R and B onto G
+  using the session's own stars, which takes out the mean atmospheric dispersion too, so this
+  post-stack shift corrected it a second time. The drift during a session is a fraction of a
+  pixel at Origin's 1.48"/px. The old flags are still accepted and ignored, with a notice.
 
 ## [2.32.0] - 2026-12-15
 

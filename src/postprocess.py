@@ -282,69 +282,6 @@ def _write_nn_uncertainty(args, before: np.ndarray, after: np.ndarray, blend: fl
         safe_print(f"    NN uncertainty map: skipped ({e})")
 
 
-def _apply_physical_sky(stacked: np.ndarray, args, star_mask, exclusion_mask):
-    """Fit and subtract the physical sky model.
-
-    Returns ``(result, reason)``: ``result`` is the ``remove_physical_sky_with_reason``
-    dict, or None with ``reason`` explaining which of the two very different
-    failure modes occurred. Distinguishing them matters -- "your session has
-    no GPS" and "this model cannot help at this field size" call for opposite
-    responses from the user, and reporting the first when the second happened
-    (as an earlier version did on a session that had full GPS and a solve)
-    sends people looking for missing metadata that is already present.
-    """
-    from src.sky_model import remove_physical_sky_with_reason
-
-    session = getattr(args, '_session_info', None)
-    if session is None or not getattr(session, 'has_gps', False):
-        return None, 'no site coordinates in the session info.json'
-    # Background extraction runs before --plate-solve, so the only WCS
-    # available here is the session's own (a Celestron Origin info.json
-    # solve). That is the same constraint --photometry-timeseries lives with.
-    if not getattr(session, 'has_wcs', False):
-        return None, 'no session WCS (background extraction runs before --plate-solve)'
-
-    try:
-        from astropy.wcs import WCS
-
-        from src.session_info import build_wcs_keywords
-        _sw = getattr(args, '_stack_wcs', None)    # mapped onto this stack's grid
-        wcs = WCS({k: v for k, (v, _c) in _sw.items()} if _sw else build_wcs_keywords(session))
-        if not wcs.has_celestial:
-            return None, 'session WCS has no celestial axes'
-    except Exception:
-        return None, 'session WCS could not be built'
-
-    lat, lon = session.latitude, session.longitude
-    when = getattr(session, 'date_time', None)
-    if lat is None or lon is None or not when:
-        return None, 'session info.json lacks GPS or a timestamp'
-
-    # Stars and any extended-source exclusion region are kept out of the fit:
-    # the model describes sky, and the upward-only clipping inside
-    # fit_sky_model is a second line of defence, not the first.
-    mask = None
-    if star_mask is not None:
-        mask = np.asarray(star_mask) > 0
-    if exclusion_mask is not None:
-        excl = np.asarray(exclusion_mask) > 0
-        mask = excl if mask is None else (mask | excl)
-
-    try:
-        result, reason = remove_physical_sky_with_reason(
-            stacked, wcs, float(lat), float(lon), str(when), mask=mask,
-            lp_source_az_deg=float(
-                getattr(args, 'light_pollution_azimuth', 0.0) or 0.0))
-    except Exception as exc:
-        return None, f'the fit raised: {exc}'
-
-    # The model reports its own reason for declining. A single fixed sentence
-    # here used to stand in for four different causes -- bad geometry, a field
-    # too narrow, a failed fit, a fit that did not help -- and only one of them
-    # is "at this field size".
-    return (result, '') if result is not None else (None, reason)
-
-
 def _aniso_kappa(img: np.ndarray, kappa_sigma: Optional[float]) -> float:
     """Perona-Malik edge threshold in ADU: ``kappa_sigma`` (default
     ``Config.ANISO_KAPPA_SIGMA``) times the image's sky sigma, so the filter
@@ -662,39 +599,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
         else:
             _bg_excl_mask = _coma_excl_mask if _coma_excl_mask is not None else _galaxy_excl_mask
 
-        # Background extraction runs exactly once. The physical model is tried
-        # first when asked for, and either succeeds (nothing else may run -- a
-        # blind surface fit on top of it would re-introduce the nebula-eating
-        # behaviour the model exists to avoid, silently, since both steps
-        # report success) or falls back to DBE with a reason.
-        #
-        # `_bg_done` rather than letting 'physical' flow into the chain below:
-        # that structure needed an `elif bg_method == 'physical': pass` branch
-        # to stop the final `else` catching it, i.e. it created the hazard and
-        # then documented it. A guard cannot be fallen through by accident.
-        _bg_done = False
-
-        if bg_method == 'physical':
-            safe_print("\n  Applying physical sky model (moon + airglow + zodiacal + "
-                       "light pollution)...")
-            _phys, _phys_reason = _apply_physical_sky(
-                stacked, args, pp_star_mask, _bg_excl_mask)
-            if _phys is None:
-                safe_print(f"  Physical sky model not used: {_phys_reason}")
-                safe_print("    Falling back to Dynamic Background Extraction")
-                bg_method = 'dbe'
-            else:
-                stacked = _phys['image']
-                safe_print(f"    {_phys['description']}")
-                if _phys['moon_altitude_deg'] > 0:
-                    safe_print(f"    moon: {_phys['moon_altitude_deg']:.0f} deg altitude, "
-                               f"{100.0 * _phys['moon_illuminated_fraction']:.0f}% illuminated")
-                safe_print(f"  ✓ Physical sky model ({format_time(time.time() - bg_start)})")
-                _bg_done = True
-
-        if _bg_done:
-            pass
-        elif bg_method == 'dbe':
+        if bg_method == 'dbe':
             dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
             safe_print(f"\n  Applying Dynamic Background Extraction "
                        f"(patch={dbe_patch}px, robust local regression, sigma={args.bg_clip_sigma})...")
