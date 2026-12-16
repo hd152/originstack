@@ -1,5 +1,7 @@
 # Instrument manuscript (PASP, AASTeX 6.31)
 
+Target journal: *Publications of the Astronomical Society of the Pacific* (decided by the author 2026-12-16).
+
 "The Celestron Origin as a measuring instrument": gain, calibration frames, colour response, the
 'Nebula' filter, optics, field derotation and stacked noise of one Origin unit, plus the same checks
 on the DWARF mini. It draws on [dev-notes/camera-profile.md](../../dev-notes/camera-profile.md),
@@ -45,5 +47,7 @@ unit identifier nor the site, and the CSVs carry no session names, dates or coor
   back as a short section (dev-notes/camera-profile.md section 8) once the terms allow it. The deconvolution
   paper's Seestar M101 check was taken out for the same reason.
 - Unified Astronomy Thesaurus identifiers for the keywords.
+- PASP's current author instructions: publication charges, data-availability statement and the AASTeX
+  version they ask for (the draft uses 6.31).
 - `\fillin`: the software version and DOI the tools are cited from.
 - Everything is one unit; the paper asks for data from other units.
