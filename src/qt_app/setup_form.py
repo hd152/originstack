@@ -54,21 +54,19 @@ class Card(ClickableFrame):
         super().__init__(parent)
         set_role(self, 'card', selected='false')
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 6, 6, 6)
-        lay.setSpacing(3)
+        lay.setContentsMargins(8, 8, 8, 10)
+        lay.setSpacing(4)
         if pixmap is not None:
             lay.addWidget(PixmapLabel(pixmap))
         row = QHBoxLayout()
-        self.title = QLabel(title)
-        self.title.setStyleSheet('font-weight: bold;')
+        self.title = set_role(QLabel(title), 'cardTitle')
         row.addWidget(self.title)
         row.addStretch(1)
         self.badge = set_role(QLabel(''), 'badge')
         self.badge.hide()
         row.addWidget(self.badge)
         lay.addLayout(row)
-        self.text = label(text, 'dim', wrap=True)
-        self.text.setStyleSheet('font-size: 8pt;')
+        self.text = label(text, 'cardText', wrap=True)
         lay.addWidget(self.text)
 
     def set_state(self, selected: bool) -> None:
@@ -89,7 +87,8 @@ class GoalPicker(QWidget):
         super().__init__(parent)
         self.model = model
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 8, 0, 0)
+        lay.setContentsMargins(0, 12, 0, 0)
+        lay.setSpacing(6)
         head = QHBoxLayout()
         self.cards_toggle = ClickableLabel('')
         set_role(self.cards_toggle, 'section')
@@ -103,7 +102,7 @@ class GoalPicker(QWidget):
         self.cards_box = QWidget()
         grid = QGridLayout(self.cards_box)
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(6)
+        grid.setSpacing(8)
         self.cards: Dict[str, Card] = {}
         from src.desktop_common import _EXAMPLES_DIR
         for i, card in enumerate(_TARGET_CARDS):
@@ -116,9 +115,10 @@ class GoalPicker(QWidget):
             grid.setColumnStretch(col, 1)
         lay.addWidget(self.cards_box)
         self.cards_open = True
-        lay.addSpacing(6)
+        lay.addSpacing(8)
         lay.addWidget(set_role(QLabel(_('HOW SHOULD IT RUN?')), 'section'))
         modes = QHBoxLayout()
+        modes.setSpacing(8)
         self.modes: Dict[str, Card] = {}
         for key, title, text, _preset in _RUN_MODES:
             m = Card(_(title), _(text))
@@ -316,12 +316,15 @@ class SetupForm(QWidget):
         all_fields = self.model.fields
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 6, 0)
+        root.setContentsMargins(16, 14, 14, 16)
+        root.setSpacing(0)
 
         # ── common fields, with the cards after the temp folder ──
         common = QWidget()
         cgrid = QGridLayout(common)
         cgrid.setContentsMargins(0, 0, 0, 0)
+        cgrid.setHorizontalSpacing(8)
+        cgrid.setVerticalSpacing(4)
         cgrid.setColumnStretch(2, 1)
         row = 0
         goal_row = 0
@@ -351,7 +354,8 @@ class SetupForm(QWidget):
 
         # ── saved settings ──
         prow = QHBoxLayout()
-        prow.setContentsMargins(0, 10, 0, 0)
+        prow.setContentsMargins(0, 16, 0, 0)
+        prow.setSpacing(8)
         prow.addWidget(set_role(QLabel(_('My settings')), 'dim'))
         self.preset_combo = NoWheelComboBox()
         self.preset_combo.setMinimumWidth(180)
@@ -369,8 +373,9 @@ class SetupForm(QWidget):
 
         # ── additional options: toggle, search, only-changed ──
         bar = QHBoxLayout()
-        bar.setContentsMargins(0, 10, 0, 0)
-        self.toggle_btn = QPushButton('')
+        bar.setContentsMargins(0, 12, 0, 0)
+        bar.setSpacing(8)
+        self.toggle_btn = set_role(QPushButton(''), 'disclosure')
         self.toggle_btn.clicked.connect(self.toggle_advanced)
         bar.addWidget(self.toggle_btn, 1)
         self.changed_only = QCheckBox(_('Only changed'))
@@ -379,6 +384,7 @@ class SetupForm(QWidget):
         bar.addWidget(set_role(QLabel(_('Search settings')), 'dim'))
         self.search = QLineEdit()
         self.search.setMinimumWidth(160)
+        self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._on_search)
         bar.addWidget(self.search)
         self.bar = QWidget()
@@ -410,6 +416,8 @@ class SetupForm(QWidget):
             page = QWidget()
             grid = QGridLayout(page)
             grid.setContentsMargins(0, 0, 0, 0)
+            grid.setHorizontalSpacing(8)
+            grid.setVerticalSpacing(4)
             grid.setColumnStretch(2, 1)
             grid.setAlignment(Qt.AlignmentFlag.AlignTop)
             self.pages[group] = page
