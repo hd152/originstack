@@ -270,3 +270,73 @@ so the profile is refused there -- cautious, and not a night-sky case; not chang
 _camera_subfolders`; only the tele camera is profiled), a type folder holding only the
 camera folders counts as a library, and `DWARF_DARK` is a dark type folder. Not seen on
 real data yet: built from the documented layout.
+
+## 8. ZWO Seestar S50 (2026-12-16)
+
+**Identification.** A Seestar writes no `CAMERA`: `CREATOR = 'ZWO Seestar S50'` (and
+`INSTRUME = 'Seestar S50'`; the S50 Pro writes only `CREATOR` and `TELESCOP`), the unit in
+`TELESCOP` ('S50_cf12e54d'), the firmware in `PROGRAM` ('4.70'), and `GAIN` (80; 200 on the
+S50 Pro) is the scope's setting. Before this, every Seestar was an unknown camera, and
+photometry took `GAIN = 80` as 80 e-/ADU (~1000x the real value) when no noise model ran
+(`setting_is_not_gain`). The Pro's wide camera (`WIDECAM = 1`) is its own model.
+
+**Data.** The volunteer sessions under `D:/astro/S50` (not redistributable): two S50 units,
+`cf12e54d` (M 101, M 13 x2 nights, M 27 on 4.70; M 63 on 4.43) and `0ec34802` (m17 x2 nights,
+Omega OIII on 7.75; IC 1396 on 8.46), plus two S50 Pro units (GAIN 200, 3840x2160). No darks or
+bias anywhere. m17's first night runs into dawn: sky 560 -> 54000 ADU over frames 0-300.
+
+**Method.** Per consecutive pair, per CFA plane: 32 px block-median background removed from the
+difference, stars and structure masked (> 5 sigma above the local smooth level), signal bins of the
+pair mean against clipped var / 2. The Seestar's field drifts between subs, so static structure does
+not always cancel: a pair is used only when its masked difference's same-site correlation is
+< 0.05 (M 31, IC 1396, m17 night 2 read 0.3-0.5 in whole frames before the mask). The subs carry no
+vignetting (corner/centre 0.98-1.02 through the dawn): the firmware flat-fields them, so a pedestal
+cannot come from vignetting.
+
+**Result (GAIN 80).** Dawn, 94 of 108 pairs, 500-20000 ADU (the curve bends above ~20000):
+
+| | gain (e-/ADU) | C = floor - pedestal / g |
+|---|---|---|
+| R | 0.0497 | -7720 |
+| G | **0.0813 +- 0.0001** (bootstrap over pairs) | -5113 |
+| B | 0.0508 | -7587 |
+
+A sensor has one gain: **firmware 7.75 multiplies R by 1.635 and B by 1.600** before writing the
+"raw" FITS. With one pedestal for all channels and the read noise scaled with them, R+G give pedestal
+465.6 +- 1.1 ADU and G read variance 616 ADU^2 (24.8 ADU, 2.0 e-); B alone gives 465.5. That model
+predicts the night pairs' R/B variance at 1.87-1.97x G's (measured 1.78-2.05 on m17 night 2 and
+IC 1396). On 4.43/4.70 the three channels share G's gain (R/B 0.92-1.14 of G's model). **Confound:**
+each unit ran one firmware generation only, so the R/B scale may belong to the unit, not the
+firmware; the profile keys it by firmware (`channel_scale`), unknown between 4.70 and 7.75.
+
+Shipped `SeestarS50.json`: GAIN 80, **0.0813 e-/ADU for G** (`gain_channel`), pedestal 466, floor
+616 ADU^2 per unscaled channel (times the scale squared), `min_signal_adu` 60 (night skies are
+80-1000 ADU above the pedestal). `verify_gain` checks G alone; with the firmware's scale known
+`resolve_camera` sets `gain_rgb` and the noise model uses a raw gain per channel (one gain would
+put R/B shot noise 1.6x off on 7.75+).
+
+**Check on every night** (`resolve_camera(verify=True)`, middle pair): G 0.0757 (IC 1396),
+0.0840 (M 101), 0.0838 / 0.0746 (M 13), 0.0765 (M 27), 0.0704 (M 63, -13%: closest to the 15%
+limit), 0.0811 / 0.0850 (m17): all accepted. Omega OIII (sky 20-70 ADU above the pedestal)
+cannot be measured and uses the profile unchecked. R/B on 7.75+ measured 0.044-0.051 against
+0.0497 / 0.0508.
+
+**Noise model on 12-bit skies.** `noise_model.processing_scale` read only pixels >= 500 raw ADU
+over the pedestal (the Origin's sky is thousands); an S50 night sky is 100-300, so no pixel
+passed and photometry silently fell back to one gain. It now takes the profile's
+`min_signal_adu` (`pipeline._noise_model_min_signal`; DWARF mini 150, S50 60, Origin 500 as
+before). The ratio it reads is processed / (raw - pedestal) of the same pixel, so a low
+threshold costs no precision. End to end on m17 night 2 (160 subs, firmware 7.75,
+`--photometry --plate-solve`): gain check G 0.0849, noise model per channel, 415 Gaia matches,
+ZP +-0.003-0.013 mag. Without `--plate-solve` photometry skips non-Origin sessions even
+though `_settle_stack_wcs` solved the first sub (roadmap).
+
+**Colour slopes — not shipped.** On IRCUT stacks (the S50's 'LP' filter is dual-band, so its
+sessions cannot give a broadband slope): M 101 (102 stars) B-R 0.517 +- 0.030, G-R 0.223 +-
+0.016; M 63 (38 stars) B-R 0.766 +- 0.073, G-R 0.328 +- 0.051 (bootstrap over stars); M 13 has
+no WCS. Two nights 3 sigma apart cannot carry the prior (the Origin's needed 31 nights and a
+held-out test). `colour_slopes` honours a profile's `colour.filters` list, ready for more IRCUT
+sessions.
+
+**S50 Pro — not shipped.** No twilight series; its night skies sit 70-300 ADU above
+`BIAS = 2064`, too narrow a range for photon transfer. Named, no gain.

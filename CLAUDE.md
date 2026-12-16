@@ -109,7 +109,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `channel_combine.py` | `combine` subcommand: LRGB/SHO/HOO, SCNR, `--continuum` |
 | `difference_imaging.py` / `transient_triage.py` / `transient_crossmatch.py` | ZOGY (`--transient-detect`; each epoch's sky surface removed, `_sky_surface`); CNN triage (numpy ONNX reader; native kernel behind the `triage` feature); catalogue labels per candidate (SkyBoT in the epoch the change points to, VSX, Gaia), advisory |
 | `photometry_core.py` | `aperture_photometry_batch`, shared WCS helpers |
-| `camera_profile.py` | Camera from `CAMERA` (DWARFLAB: `INSTRUME` + lens, keyed by `GAIN`); `src/data/camera_profiles/<model>.json` (Origin178, DWARFminiTele; `min_signal_adu` for 12-bit data); `resolve_camera`, `verify_gain` ([camera-profile](dev-notes/camera-profile.md)) |
+| `camera_profile.py` | Camera from `CAMERA` (DWARFLAB: `INSTRUME` + lens, keyed by `GAIN`; Seestar: `CREATOR`/`TELESCOP`, keyed by `GAIN`); `src/data/camera_profiles/<model>.json` (Origin178, DWARFminiTele, SeestarS50: gain is G's, firmware >= 7.75 scales R/B (`channel_scale`); `min_signal_adu` for 12-bit data); `resolve_camera`, `verify_gain` ([camera-profile](dev-notes/camera-profile.md)) |
 | `halo_model.py` | Gaia-anchored halo subtraction ([halo-model](dev-notes/halo-model.md)) |
 | `photometry.py` / `photometry_timeseries.py` / `lightcurve_analysis.py` / `gain_ptc.py` | Photometry, time series, light curves, PTC gain |
 | `observing_geometry.py` | Alt/az, airmass, parallactic angle (closed forms, no IERS) |

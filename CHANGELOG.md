@@ -6,6 +6,21 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- A measured camera profile for the ZWO Seestar S50 at its usual GAIN 80: 0.0813 e-/ADU,
+  from a dawn twilight series and checked on nine nights from two units. Photometry runs use
+  it after checking it on the session's own frames, as for the Origin and DWARF mini.
+  Seestar firmware 7.75 and later scale red and blue by about 1.6 before writing the raw
+  subs; the noise model now takes that into account. The S50 Pro is recognised but not yet
+  profiled.
+
+### Fixed
+- Seestar photometry no longer reads the header's `GAIN = 80` (a camera setting) as
+  80 electrons per ADU.
+- Photometry's noise model now runs on cameras with faint raw skies (Seestar, DWARF mini);
+  it needed more sky than their 12-bit data has, and the error bars fell back to a single
+  gain without saying so.
+
 ## [2.32.0] - 2026-12-15
 
 ### Changed
