@@ -691,6 +691,45 @@ def select_by_setting(lights: List[FrameInfo], frames: List[FrameInfo],
     return [f for f in frames if _setting(f) is None or _setting(f) == want]
 
 
+def _is_raw_frame(f: FrameInfo) -> bool:
+    """A DSLR / mirrorless RAW file (by extension, so it holds without rawpy too)."""
+    from src.io_raw import RAW_EXTENSIONS
+    return os.path.splitext(str(getattr(f, 'path', '') or ''))[1].lower() in RAW_EXTENSIONS
+
+
+def drop_raw_darks_of_another_setting(lights: List[FrameInfo],
+                                      darks: List[FrameInfo]) -> List[FrameInfo]:
+    """With DSLR / mirrorless RAW lights, drop darks taken at another ISO than the lights.
+
+    A Canon EOS 40D set (PR #397) had ISO 1600 darks only; used on its ISO 640 lights they
+    left dark streaks, because a RAW dark's pattern scales with the ISO and the dark is
+    scaled by exposure only. Calibrating without a dark is then the better choice; hot
+    pixels are still removed later. Origin and other FITS cameras are left alone: on three
+    Origin sessions with ISO 500 lights and the scope's ISO 200 dark, leaving the dark out
+    was worse on two (``cli._warn_dark_iso_mismatch``, dev-notes/camera-profile.md).
+    Darks with no recorded setting are kept: nothing says they differ."""
+    if not lights or not darks:
+        return darks
+    if sum(_is_raw_frame(f) for f in lights) * 2 <= len(lights):
+        return darks
+    light_settings = [v for v in (_setting(f) for f in lights) if v is not None]
+    if not light_settings:
+        return darks
+    want = Counter(light_settings).most_common(1)[0][0]
+    kept = [d for d in darks if _setting(d) is None or _setting(d) == want]
+    if len(kept) < len(darks):
+        other = sorted({_setting(d) for d in darks if _setting(d) is not None and _setting(d) != want})
+        other_str = ', '.join(f'{v:g}' for v in other)
+        if kept:
+            safe_print(f"  Dark selection: dropped {len(darks) - len(kept)}/{len(darks)} darks taken "
+                       f"at ISO {other_str}; the lights are ISO {want:g}")
+        else:
+            safe_print(f"  WARNING: the darks were taken at ISO {other_str} but the lights at ISO "
+                       f"{want:g}. A RAW dark from another ISO leaves dark streaks, so these lights "
+                       f"are calibrated without a dark. Take darks at ISO {want:g} to use them.")
+    return kept
+
+
 def select_matching_bias(lights: List[FrameInfo], bias: List[FrameInfo]) -> List[FrameInfo]:
     """Bias frames that fit the lights: the lights' frame size and binning (a binned
     bias cannot be subtracted, and a median of mixed sizes fails), then one camera
