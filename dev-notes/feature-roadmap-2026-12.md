@@ -4,12 +4,12 @@ An outside review of what to build next, written for the maintainer on 2026-12-1
 
 ## The 8 most important items
 
-Ranked by what each does for users now. **Verified** means checked on 2026-12-15 against this repository (main at 653e6f4) or the page named; **maintainer** means the maintainer reported it on 2026-12-15 and it was not re-run for this review; **judgment** is the reviewer's reasoning. Sizes use the maintainer's scale in `dev-notes/ROADMAP.md`: S is a day or less, M a few days, L a week or more. Competitor facts come from the parity table further down.
+Ranked by what each does for users now. **Verified** means checked on 2026-12-15 against this repository (main at c523f2c) or the page named; **maintainer** means the maintainer reported it on 2026-12-15 and it was not re-run for this review; **judgment** is the reviewer's reasoning. Sizes use the maintainer's scale in `dev-notes/ROADMAP.md`: S is a day or less, M a few days, L a week or more. Competitor facts come from the parity table further down.
 
 ### 1. Ship 2.32.0, Store package included
 
-- **What:** tag v2.32.0 so the release workflow builds it, add a Store check so Store users are not offered the GitHub installer, and install the Store package on a clean PC before submitting it.
-- **Why (verified):** `VERSION`, `CHANGELOG.md` and the what's-new page say 2.32.0 (December 13), but the newest git tag is v2.31.0. 2.32.0 is the release that turns on distortion correction, local normalization and desktop live stacking by default, three gaps the December 13 review found against the main desktop stackers, so shipping it closes parity gaps that are already built. In the Store app, `should_check_for_update()` has no Store check and the update button downloads the GitHub installer.
+- **What:** tag v2.32.0 so the release workflow builds it, and install the Store package on a clean PC before submitting it.
+- **Why (verified):** `VERSION`, `CHANGELOG.md` and the what's-new page say 2.32.0 (December 13), but the newest git tag is still v2.31.0. 2.32.0 is the release that turns on distortion correction, local normalization and desktop live stacking by default, three gaps the December 13 review found against the main desktop stackers, so shipping it closes parity gaps that are already built. The Store app's update check was fixed on December 15 (PR #422), so Store users are no longer offered the GitHub installer.
 - **Effort:** S. **Risk:** Low.
 
 ### 2. Test on more cameras and on Mac and Linux
@@ -19,12 +19,12 @@ Ranked by what each does for users now. **Verified** means checked on 2026-12-15
 - **Judgment:** a raw mono session is what item 4 needs first.
 - **Effort:** S per camera and per platform, plus waiting for data. **Risk:** Low.
 
-### 3. Fix the bugs the December 15 review found
+### 3. Fix the last bug the December 15 review found
 
-- **What:** fix the three small open bugs that the maintainer's December 15 roadmap review lists.
-- **Why (verified):** `ROADMAP.md` lists them: DSLR darks taken at another ISO or exposure leave dark streaks (the Canon 40D set, PR #397); `--from-stack` drops `--export` when the stack's saved `_config.toml` is present; and the Gaia position refinement missed by about 10 px on Stephan's Quintet from October 30, 2025, a night whose `info.json` also reports a different Bayer pattern from the target's other nights. Each is marked code, S.
-- **Judgment:** each gives a wrong or missing result rather than a slow one, and they are already found, so they come before new features.
-- **Effort:** S each. **Risk:** Low.
+- **What:** find why the Gaia position refinement missed by about 10 px on Stephan's Quintet from October 30, 2025, a night whose `info.json` also reports a different Bayer pattern from the target's other nights.
+- **Why (verified):** `ROADMAP.md` still lists it as code, S. The other two bugs from that review were fixed on December 15: RAW sessions now drop darks taken at another ISO (PR #424), and `--from-stack` keeps the formats given with `--export` (PR #423).
+- **Judgment:** it gives a wrong result rather than a slow one, so it comes before new features.
+- **Effort:** S. **Risk:** Low.
 
 ### 4. Stack mono cameras and filter sets
 
@@ -54,8 +54,8 @@ Ranked by what each does for users now. **Verified** means checked on 2026-12-15
 
 ### 8. Make the docs, and other people's tables, match the code
 
-- **What:** fix the README and website, then ask comparison sites to update once 2.32.0 ships.
-- **Why (verified):** README calls `--stretch-color channel` the default, but `src/cli.py` defaults to `preserve`. SkyStacker's comparison table (edited November 22, 2026) lists OriginStack with no distortion correction, no bad-pixel map and FITS or JPG output only, which is out of date (December 13 review). OriginStack's own docs lag too: the README's defaults table lists wavelet denoising and calls learned star removal experimental, though the learned denoiser has been the automatic choice on Origin data since 2.14.0 (October 23) and the maintainer reports star removal is fixed; the camera guide lists only the Seestar and DWARF mini as tested.
+- **What:** stop calling learned star removal experimental in the README, then ask comparison sites to update once 2.32.0 ships.
+- **Why (verified):** the December 15 docs refresh (PR #421) fixed the stretch default, the denoiser row and the camera guide. The README's defaults table still calls learned star removal EXPERIMENTAL, though the maintainer reports it is fixed, and `docs/other-cameras.html` still says SER has no multi-point alignment. SkyStacker's comparison table (edited November 22, 2026) lists OriginStack with no distortion correction, no bad-pixel map and FITS or JPG output only, which is out of date (December 13 review).
 - **Judgment:** people judge parity from those tables, so a correct one is worth as much as a feature.
 - **Effort:** S. **Risk:** Low.
 
@@ -79,12 +79,12 @@ OriginStack as of 2.32.0 on main. Other cells come from a 2026-12-13 competitor 
 | Mono and filter sets (**behind**) | No; mono frames come out wrong | Yes | Yes | Not stated | Yes, per filter | Not applicable |
 | AI denoise (**even**) | Learned denoiser, automatic on Origin data since 2.14.0 | GraXpert and others via scripts | MLDenoise; RC Astro tools paid extra | Cosmic Clarity | GraXpert AI | Built into all three |
 | Star removal (**even**) | Learned method, opt-in; fixed (maintainer) | StarNet, separate install | RC Astro StarXTerminator, paid extra | Remove Stars | StarNet2 | Seestar AI Enhance; DWARF 3 Stellar Studio |
-| Planetary (**behind**) | SER, whole-frame alignment only | Multi-point only in development docs | No | Planetary stacker for SER and AVI | No, deep sky only | Not stated |
+| Planetary (**even**) | SER, multi-point opt-in since December 15; tested on simulated video so far | Multi-point only in development docs | No | Planetary stacker for SER and AVI | No, deep sky only | Not stated |
 | Straight from the telescope (**behind the phone apps**) | No; copy folders off the scope | Not checked | Not checked | Not checked | Not checked | Yes |
 
 **Where OriginStack already leads:** raw smart-telescope frames to a finished picture in one run, native Origin support that no desktop rival has, comets, and science outputs (photometry, AAVSO and MPC reports) in the same app.
 
-**Gaps left out of the 8:** multi-point planetary. The camera guide already sends planetary users to a dedicated lucky-imaging stacker, Siril only has it in development docs, and smart-telescope owners mostly shoot deep sky. Astro Pixel Processor, DeepSkyStacker and ASTAP are in the December 13 review; they would add no gap that this table misses.
+**Gaps left out of the 8:** none beyond the table. Multi-point planetary stacking landed on December 15 as an opt-in mode (`--planetary-align multipoint`, PR #426); the pull request says it has not yet been tried on real Jupiter or Saturn video, and derotation and AVI are not covered. Astro Pixel Processor, DeepSkyStacker and ASTAP are in the December 13 review; they would add no gap that this table misses.
 
 ## Not checked
 
@@ -97,7 +97,7 @@ OriginStack as of 2.32.0 on main. Other cells come from a 2026-12-13 competitor 
 
 ## Sources
 
-**This repository** (main at 653e6f4, read 2026-12-15):
+**This repository** (main at c523f2c, read 2026-12-15):
 
 - [README.md](../README.md), [CHANGELOG.md](../CHANGELOG.md), [VERSION](../VERSION), [CLAUDE.md](../CLAUDE.md)
 - [dev-notes/ROADMAP.md](ROADMAP.md), [dev-notes/maintenance.md](maintenance.md)
