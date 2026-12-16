@@ -151,6 +151,29 @@ class TestStackSer(unittest.TestCase):
             planetary.stack_ser(p, workers=1)
 
 
+class TestAviInput(unittest.TestCase):
+    """Uncompressed AVI goes through the same stacker as SER."""
+
+    def test_mono_and_colour_avi(self):
+        from src.debayer import debayer
+        from src.io_avi import write_avi
+        _truth, frames = sim.simulate(n_frames=24, size=128, radius=30, seed=5)
+        mosaics = list(frames)
+        with tempfile.TemporaryDirectory() as d:
+            mono = os.path.join(d, 'mono.avi')
+            write_avi(mono, mosaics, 128, 128, 'mono8')
+            colour = os.path.join(d, 'colour.avi')
+            rgb = [np.clip(debayer(m.astype(np.float32), 'RGGB', 'bilinear'), 0, 255)
+                   .astype(np.uint8) for m in mosaics]
+            write_avi(colour, rgb, 128, 128, 'rgb24')
+            for path in (mono, colour):
+                r = planetary.stack_ser(path, mode='multipoint', workers=1)
+                self.assertEqual(r.n_frames, 24)
+                self.assertEqual(r.stack.shape[2], 3)
+                self.assertTrue(np.all(np.isfinite(r.stack)))
+            self.assertEqual(planetary.video_files_in(d), [colour, mono])
+
+
 class TestCli(unittest.TestCase):
     def test_flags_parse_with_off_default(self):
         from src.cli import build_parser
@@ -182,7 +205,7 @@ class TestCli(unittest.TestCase):
                 self.assertEqual(hdul[0].data.shape[0], 3)
                 self.assertTrue(h['RAWSTACK'])
                 self.assertEqual(h['PLANALGN'], 'multipoint')
-                self.assertEqual(h['SERNFRM'], 30)
+                self.assertEqual(h['VIDNFRM'], 30)
 
     def test_folder_without_ser_exits(self):
         with tempfile.TemporaryDirectory() as d:

@@ -2573,8 +2573,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Number of clipping iterations for sigma_clip stacking (default: 3)')
     g_stack.add_argument('--planetary-align', choices=['off', 'frame', 'multipoint'],
                    default='off',
-                   help='Opt-in lucky-imaging stacker for planetary SER video (Jupiter, '
-                        'Saturn, Mars...). Each .ser file in the input folder is stacked '
+                   help='Opt-in lucky-imaging stacker for planetary video (Jupiter, '
+                        'Saturn, Mars...) in SER or uncompressed AVI (Y800, 8/24-bit RGB, '
+                        'Y16; compressed AVI is refused). Each .ser/.avi file in the input '
+                        'folder is stacked '
                         'on its own: frames are ranked by sharpness and the best '
                         '--planetary-keep fraction is aligned and averaged. frame: one '
                         'shift per frame. multipoint: a grid of alignment points over the '

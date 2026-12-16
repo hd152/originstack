@@ -61,7 +61,8 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `utils.py` | `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `disable_astropy_network`, `embed_to_shape`, `native_status`, `read_version`, `tqdm` (the one guarded import) |
 | `io_fits.py` | FITS I/O, `load_frame` (the format dispatcher), `make_master`, `populate_fits_header`, preview rendering (`render_preview_float`; stretches linear/arcsinh/ghs/masked/multiscale/seti/noisefloor/oklab/clahe), `preview_stretch_kw(args)` |
 | `io_raw.py` / `io_tiff.py` / `io_xisf.py` / `io_ser.py` / `xisf_writer.py` | RAW (rawpy), TIFF, XISF read/write, SER video (virtual frames `path::index`; `open_ser` memmaps a whole file) |
-| `planetary.py` | `--planetary-align frame/multipoint` (opt-in, default off): lucky-imaging stacker for planetary SER video, run per SER file outside Phases 1-4; multi-point alignment points with per-AP frame selection. Tools: `tools/simulate_planetary_ser.py`, `tools/compare_planetary_modes.py` |
+| `io_avi.py` | Uncompressed AVI reader (`open_avi`: Y800/8-bit/24-bit BI_RGB/Y16, no video library; compressed AVI refused), used by `planetary.py` |
+| `planetary.py` | `--planetary-align frame/multipoint` (opt-in, default off): lucky-imaging stacker for planetary SER or uncompressed AVI video, run per SER file outside Phases 1-4; multi-point alignment points with per-AP frame selection. Tools: `tools/simulate_planetary_ser.py`, `tools/compare_planetary_modes.py` |
 | `frame_discovery.py` | `discover_frames`, `classify_frame`, `select_matching_darks`; calibration libraries beside the sessions (`discover_calibration_tree`, `cli._split_off_calibration_dirs`); DWARF calibration names |
 | `robust_pca.py` | `--master-method robust_pca`, `--flat-from-lights` |
 | `dark_scale.py` | Per-session dark glow scale (`--config session_dark_scale`) |
