@@ -6,37 +6,7 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
-### Added
-- `--transient-detect` labels each candidate with the catalogue that explains it, in new
-  `catalog_match` / `catalog_name` / `catalog_sep_arcsec` / `gaia_g` columns of
-  `<output>_transients.csv`: `asteroid` (a known solar-system object from SkyBoT, looked up
-  in the epoch the change points to: a brightening in this stack, a fading in the
-  reference), `variable` (VSX), `star` (Gaia DR3), `bright_star` (within a bright star's
-  halo), or `none`. The log prints the counts. Like the triage score it is advisory and
-  never drops a candidate. It needs a WCS and the network (Gaia cones are cached); with
-  `--offline` and no cached cone the candidates read `unchecked`. On two M33 nights, 491 of
-  500 candidates were on Gaia stars and 9 had no counterpart, 8 of them in the galaxy's
-  core.
-
-### Fixed
-- The Microsoft Store version no longer shows the update notice or offers to download the
-  GitHub installer. The Store updates its own copies, so the check is skipped when the app runs
-  from a Store (MSIX) package.
-- `--transient-detect` removes each epoch's sky gradient, not just its level. When the two
-  nights' gradients differed, the leftover slope was read as change along one edge of the
-  frame: on M33 (2026-02-07 against 2025-09-19), 466 of the 500 candidates were "fading"
-  along the right edge, and the significance image ran from +9 to -27 sigma across the
-  frame. It now stays within about +/-3 sigma.
-- `--from-stack` keeps the formats given with `--export`. The earlier run's saved
-  `_config.toml` records which formats that run wrote, and it overrode the command line, so
-  `--from-stack stack.fits --export xisf` wrote no XISF file.
-- DSLR and mirrorless RAW sessions no longer use darks taken at another ISO than the lights.
-  The dark is scaled by exposure only, so an ISO 1600 dark on ISO 640 lights left dark streaks
-  (a Canon EOS 40D set). Such darks are now dropped with a warning, and the lights are
-  calibrated without a dark if none match. FITS cameras, the Origin included, keep their darks
-  as before: leaving the Origin's ISO 200 dark out of ISO 500 sessions measured worse.
-
-## [2.32.0] - 2026-12-13
+## [2.32.0] - 2026-12-15
 
 ### Changed
 - Elastic registration, the session distortion model and local normalization are used by
@@ -104,6 +74,25 @@ match the `VERSION` file and `v*` git tags.
   stars went from uniformly blue-white to their real colours (247 Gaia stars).
 - A frame's `EXPOSURE` keyword stands in for a missing `EXPTIME`, in seconds, except on a
   Stellina, which writes milliseconds. The stack's `INTGTIME`/`TOTEXP` were empty on such data.
+- The Microsoft Store version no longer shows the update notice or offers to download the
+  GitHub installer. The Store updates its own copies, so the check is skipped when the app runs
+  from a Store (MSIX) package.
+- `--transient-detect` removes each epoch's sky gradient, not just its level. When the two
+  nights' gradients differed, the leftover slope was read as change along one edge of the
+  frame: on M33 (2026-02-07 against 2025-09-19), 466 of the 500 candidates were "fading"
+  along the right edge, and the significance image ran from +9 to -27 sigma across the
+  frame. It now stays within about +/-3 sigma.
+- `--from-stack` keeps the formats given with `--export`. The earlier run's saved
+  `_config.toml` records which formats that run wrote, and it overrode the command line, so
+  `--from-stack stack.fits --export xisf` wrote no XISF file.
+- DSLR and mirrorless RAW sessions no longer use darks taken at another ISO than the lights.
+  The dark is scaled by exposure only, so an ISO 1600 dark on ISO 640 lights left dark streaks
+  (a Canon EOS 40D set). Such darks are now dropped with a warning, and the lights are
+  calibrated without a dark if none match. FITS cameras, the Origin included, keep their darks
+  as before: leaving the Origin's ISO 200 dark out of ISO 500 sessions measured worse.
+- `--field-check` skips itself when the stack's WCS misses the stars (fewer than half of the
+  100 brightest detections have a Gaia star within max(2, FWHM/2) px), instead of reporting
+  bright "new sources": a Stephan's Quintet night with an unrefined WCS listed 12 of G 9-10.
 
 ### Added
 - Frames with neither pointing nor optics in their headers (a DSLR on a telescope records a
@@ -125,6 +114,40 @@ match the `VERSION` file and `v*` git tags.
   holding several sessions, is stacked as usual straight away, and Setup says so before Start
   (for example "no new frame for 3 days, so the session looks finished"). The command line
   keeps `--live` off by default, and a saved `_config.toml` never turns it on.
+- `--transient-detect` labels each candidate with the catalogue that explains it, in new
+  `catalog_match` / `catalog_name` / `catalog_sep_arcsec` / `gaia_g` columns of
+  `<output>_transients.csv`: `asteroid` (a known solar-system object from SkyBoT, looked up
+  in the epoch the change points to: a brightening in this stack, a fading in the
+  reference), `variable` (VSX), `star` (Gaia DR3), `bright_star` (within a bright star's
+  halo), or `none`. The log prints the counts. Like the triage score it is advisory and
+  never drops a candidate. It needs a WCS and the network (Gaia cones are cached); with
+  `--offline` and no cached cone the candidates read `unchecked`. On two M33 nights, 491 of
+  500 candidates were on Gaia stars and 9 had no counterpart, 8 of them in the galaxy's
+  core.
+- `--deconvolve survey` (opt-in): the learned deconvolver, then a fusion network that uses the
+  field's own Pan-STARRS DR1 g, r, i image as a prior. On 8 held-out stacks (43 crops scored
+  against SDSS/Legacy) its error was 0.94 of `--deconvolve nn`'s, better on 31 of 43, about even
+  on Sculptor where Pan-STARRS is shallow. It stays opt-in because part of the detail comes from
+  the survey, not your data: an odd/even split-stack test agreed with the stack's own data less
+  than `nn` does on 43 of 47 crops. The outputs say so (`SURVFUSE`/`SURVSRC`/`SURVMODL`/`SURVFRAC`
+  in the FITS header, TIFF description and XISF keywords); the linear data is never changed. The
+  first run on a field downloads 160-290 MB (3-4 min, cached in `ps1_cutouts/`, then ~15 s). It
+  falls back to `nn` with a log note without a WCS, south of Dec -30, offline and uncached, on a
+  failed download, with too few matched stars, or on a mono stack.
+- `--field-check` measures each moving object for its MPC ADES report instead of listing points
+  on its fitted track: windows along the track are stacked in up to 3 time segments (at least 5
+  frames each), centroided, and measured in G with Gaia-based astrometric and photometric errors;
+  segments below SNR 8 or blended with a star are left out. The report follows ADES 2022 PSV
+  (mid-exposure UTC times, decimals by the ADES rule, comment lines of at most 100 characters)
+  and passes the IAU ADES validator. New `--mpc-observer` (required for a report) and
+  `--mpc-measurer`; the telescope block comes from the camera profile (Origin, DWARF mini).
+- `--planetary-align multipoint|frame` (opt-in, default `off`): a lucky-imaging stacker for
+  planetary SER video. `multipoint` covers the disk with alignment points, each with its own
+  shift and its own sharpest frames (`--planetary-keep`, default 0.25; `--planetary-ap-size`,
+  default about a quarter of the disk); `frame` uses one shift per frame. On simulated 400-frame
+  videos the equivalent blur went from 2.50 px (`--preset planetary`) to 1.45 px, and from 3.10
+  to 1.75 px under strong distortion. Not yet tried on real Jupiter or Saturn video; no
+  derotation, drizzle or dispersion correction.
 
 ## [2.31.0] - 2026-12-12
 

@@ -42,9 +42,9 @@
 <main>
 <section id="v2-32">
   <div class="wrap">
-    <h2>2.32 <small class="when">13 December 2026</small></h2>
+    <h2>2.32 <small class="when">15 December 2026</small></h2>
     <div class="releases">
-      <article id="v2-32-0"><h3>2.32.0 <span>13 Dec</span></h3>
+      <article id="v2-32-0"><h3>2.32.0 <span>15 Dec</span></h3>
         <ul>
           <li><strong>Live stacking at the telescope.</strong> Press Start while the scope is still taking pictures and the desktop app watches the folder, adding each new frame to the stack as it arrives and showing the stack as it grows. <em>Stop and finish</em> then stacks every frame with the full pipeline, so the result is the same as a normal run. It is on by default in the desktop app (<em>Live stacking</em> in Setup); a folder with no new frame for 10 minutes is stacked as usual straight away.</li>
           <li><strong>Which camera do you use?</strong> On first launch the app asks which camera took your pictures and shows a tip for it in Setup (which folder to choose, what to turn on). <em>File &gt; My camera</em> changes the answer.</li>
@@ -52,7 +52,11 @@
           <li><strong>DSLR and mirrorless RAW files stack.</strong> Canon and other camera RAW files with their darks, flats and bias now calibrate correctly (before, every light was rejected), and a folder laid out the Siril or DeepSkyStacker way (<code>lights/</code>, <code>darks/</code>, <code>flats/</code>, <code>biases/</code>) is understood.</li>
           <li><strong>Colour calibration for more cameras.</strong> Frames that do not record where the scope pointed (Vaonis Stellina, a DSLR on a telescope) now find their place on the sky from the target name, so their stars get their real colours.</li>
           <li><strong>Sessions without darks keep their frames.</strong> Hot pixels in frames taken without darks could make the alignment stick to the sensor instead of the stars. On a three-night DWARF 3 session, 2 of 651 frames are now left out instead of 157.</li>
-          <li><strong>Smaller fixes.</strong> A bright sensor edge or hot pixels in the master dark no longer leave dark rows or streaks; a run resumed after an interruption aligns exactly as an uninterrupted one; folder names like <code>RosetteNebula</code> are recognised.</li>
+          <li><strong>Planetary video, point by point.</strong> A new opt-in stacker for Jupiter, Saturn or Mars SER video (<code>--planetary-align multipoint</code>) aligns each part of the planet on its own and keeps only the sharpest frames for each part, so detail the atmosphere smeared comes back. It has been measured on simulated video only so far.</li>
+          <li><strong>Survey-assisted sharpening (opt-in).</strong> <code>--deconvolve survey</code> sharpens with the help of the Pan-STARRS sky survey's own image of the field. It is measurably closer to the truth, but part of the detail comes from the survey rather than your pictures, so it is off by default and the saved files say when it was used.</li>
+          <li><strong>Asteroid reports for the Minor Planet Center.</strong> The field check now measures each moving object on stacked slices of the session and writes a report in the MPC's ADES format; give your name with <code>--mpc-observer</code>.</li>
+          <li><strong>Transient candidates, explained.</strong> Each candidate found by <code>--transient-detect</code> now says what probably explains it: a known asteroid, a variable star, a star, a bright star's halo, or nothing known. Sky gradients that differ between the two nights no longer show up as false changes along an edge.</li>
+          <li><strong>Smaller fixes.</strong> A bright sensor edge or hot pixels in the master dark no longer leave dark rows or streaks; a run resumed after an interruption aligns exactly as an uninterrupted one; folder names like <code>RosetteNebula</code> are recognised; DSLR darks at another ISO than the lights are left out; <code>--from-stack</code> keeps the formats given with <code>--export</code>; the Microsoft Store version no longer offers to download updates itself.</li>
         </ul>
       </article>
     </div>
