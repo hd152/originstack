@@ -99,19 +99,24 @@ def tertiles(frac: np.ndarray, flux: np.ndarray) -> dict:
     return out
 
 
+HOLE_BIN = 3   # annulus width (px) of the hole profile
+
+
 def hole_depths(o0: np.ndarray, ys, xs, r: int = sn.STAMP_R) -> list:
     """Per star, the deepest azimuthal-mean dip of o0 (luminance) below the stamp-border
-    sky, in sky sigma."""
+    sky, in sky sigma, over ``HOLE_BIN`` px annuli: with 1 px bins the innermost (one to
+    eight pixels) measured the fill's noise, and a fill raised above the sky scored better
+    than a level one."""
     lum = o0.mean(-1)
     yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
-    rad = np.rint(np.hypot(yy, xx)).astype(int)
+    rad = (np.hypot(yy, xx) // HOLE_BIN).astype(int)
     out = []
     for y, x in zip(ys, xs):
         if not (r <= y < lum.shape[0] - r and r <= x < lum.shape[1] - r):
             continue
         cut = lum[y - r:y + r + 1, x - r:x + r + 1]
         border = np.concatenate([cut[0], cut[-1], cut[1:-1, 0], cut[1:-1, -1]])
-        prof = ndi.mean(cut - np.median(border), rad, index=np.arange(r))
+        prof = ndi.mean(cut - np.median(border), rad, index=np.arange(r // HOLE_BIN))
         out.append(float(np.min(prof)))
     return out
 

@@ -44,6 +44,9 @@ match the `VERSION` file and `v*` git tags.
 - Blue 16 px squares around small, strongly coloured sources after the wavelet denoiser (most
   visible in the starless picture). Its colour planes are now averaged over 8 grid shifts: sky
   colour noise about 15% lower, about 1.7 s more on a 5 MP stack.
+- `--remove-stars-method nn`: a removed saturated star no longer leaves a dark disc with a bright
+  crescent (Origin's off-centre reflection rings and lopsided halos). The rings are fitted and
+  subtracted, the fill grows over a leftover crescent, and it carries the surrounding sky's noise.
 
 ### Removed
 - `--bg-method physical` (the physical sky model). It declined on every field narrower than 5

@@ -490,3 +490,44 @@ stretched starless pictures.
 at the gate (-4.0 smoothed sigma); saturated stars in bright nebula are still kept whole; spikes and
 reflection rings.
 
+
+## Reflection rings and the saturated-star fill (2026-12-16)
+
+On the Pleiades (Origin, 339 frames) each removed saturated star left a darker disc with a bright
+crescent on one side: the radial halo model cannot describe an off-centre reflection ring or a
+lopsided halo, and the fill's edge showed. Inference only; in `fill_saturated`:
+- **Ring / lopsided halo** (`_subtract_asymmetry`): in polar coordinates, after a 15 deg angular
+  median (drops stars and spikes), each radius is fitted with harmonics 1-2, smoothed along the
+  radius, out to the lit halo's radius. A nebula gradient is also a first harmonic but grows with
+  radius: its slope is taken from 1.0-1.3 x that radius and only the excess subtracted. Skipped with
+  another saturated star inside the fit (beside Alcyone it subtracted a 250 px arc).
+- **Halo at each pixel's own radius** (`_subtract_halo`): one value per 2 px ring left a
+  +40 / 0 ADU sawtooth 40-70 px out. Interpolated between ring centres, each ring then shifted back
+  to its own median: plain interpolation of a convex halo over-subtracted (Lagoon `sat_hole`
+  -0.05 -> -0.32).
+- **Crescent** (`_crescent_radius`): a sharp bright residual touching the core grows the fill over
+  it (at most 60 px); not beside another saturated star (Lagoon's 26 px pair became a -3 sigma disc).
+- **Band**: the feather band takes the fill's level but keeps its own texture (a smooth band halved
+  the noise and outlined the disc). Its level is a 3 px blur of the pixels outside the core only;
+  with the core in the blur the star's leftover pushed the band dark (Lagoon worst -3.0).
+- **Fill noise**: the statistics of a 10 px ring outside the band (sigma, lag-1 and channel
+  correlation, `_ring_noise`), high-passed at 3 px and capped at the fill's photon noise. White
+  noise was denoised smoother than the sky (a dark disc after the black point); unfiltered halo
+  residue read as correlation (coarse blotches the denoiser kept).
+
+`tools/eval_star_n2n.py`'s hole profile now uses 3 px annuli: with 1 px bins the innermost (1-8
+pixels) measured the fill's noise, and the old fill, raised +0.5-0.7 sigma above the sky over its
+inner 8 px (median of 70 Lagoon stars), scored better than a level one. Before -> after, both with
+3 px annuli:
+
+| | Eagle | Lagoon | Black Eye | Pleiades |
+|---|---|---|---|---|
+| sat_hole | 0.05 -> -0.04 | -0.05 -> -0.08 | -0.08 -> -0.08 | -0.08 -> -0.12 |
+| sat_hole_worst | -0.22 -> -0.13 | -0.92 -> -0.99 | -0.31 -> -0.50 | -0.47 -> -0.53 |
+| hole | -0.03 -> -0.03 | -0.10 -> -0.08 | -0.09 -> -0.09 | -0.18 -> -0.13 |
+| faint_kept | 0.945 -> 0.945 | 0.903 -> 0.899 | 0.926 -> 0.926 | 0.927 -> 0.926 |
+
+Angular non-uniformity of the halo region (33 isolated saturated Pleiades stars, median) 0.32 ->
+0.27. Fill noise / sky noise within 6 px of Lagoon's saturated cores: median 0.88 -> 0.77, 90th
+percentile 3.5 -> 1.2. Diffraction spikes were already subtracted (`_subtract_spikes`). Left:
+saturated stars in bright emission (`SAT_SKIP_BG`) are kept whole, rings and all.
