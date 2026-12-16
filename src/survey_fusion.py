@@ -93,7 +93,7 @@ def _get(url: str, timeout: float = 120.0) -> bytes:
 def _skycell_files(ra: float, dec: float) -> Dict[str, str]:
     """{'g': filename, 'r': ..., 'i': ...} of the PS1 stack skycell holding (ra, dec); the
     answer is cached on disk (the lookup takes 1-4 s)."""
-    key = hashlib.sha1(f"{ra:.6f}|{dec:.6f}".encode()).hexdigest()[:20]
+    key = hashlib.sha1(f"{ra:.6f}|{dec:.6f}".encode(), usedforsecurity=False).hexdigest()[:20]
     path = os.path.join(cache_dir(), 'lookup_' + key + '.txt')
     txt = None
     if os.path.exists(path):
@@ -119,7 +119,7 @@ def _cutout(ra: float, dec: float, size: int, out_size: int, filename: str):
     """A (out_size, out_size) block-averaged cutout and its WCS, from the disk cache when present."""
     from astropy.io import fits
     from astropy.wcs import WCS
-    key = hashlib.sha1(f"{filename}|{ra:.6f}|{dec:.6f}|{size}|{out_size}".encode()).hexdigest()[:20]
+    key = hashlib.sha1(f"{filename}|{ra:.6f}|{dec:.6f}|{size}|{out_size}".encode(), usedforsecurity=False).hexdigest()[:20]
     path = os.path.join(cache_dir(), key + '.fits')
     data = None
     if os.path.exists(path):
