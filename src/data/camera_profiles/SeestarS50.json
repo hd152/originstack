@@ -1,0 +1,62 @@
+{
+  "model": "SeestarS50",
+  "description": "ZWO Seestar S50 (Sony IMX462 OSC, 50 mm f/5). FITS CREATOR = 'ZWO Seestar S50', INSTRUME = 'Seestar S50', TELESCOP = 'S50_<unit>', PROGRAM = firmware; the profile is keyed by the scope's GAIN setting (80), not an ISO. Firmware 7.75 and later scale R and B before writing the raw FITS: the gain is G's, the others follow channel_scale. The two units measured (cf12e54d on 4.43/4.70, 0ec34802 on 7.75/8.46) each ran one firmware generation only: the R/B scale may belong to the unit rather than the firmware",
+  "shape": [
+    1920,
+    1080
+  ],
+  "pixel_size_um": 2.9,
+  "bayer": "GRBG",
+  "min_signal_adu": 60,
+  "gain_channel": "G",
+  "channel_scale": [
+    {
+      "firmware_max": "4.70",
+      "rgb": [1.0, 1.0, 1.0],
+      "measured": "M 101, M 13, M 27 (4.70), M 63 (4.43): night-sky pair variance per channel against G's photon transfer at the same signal, R 0.93-1.14, B 0.92-1.11 of G"
+    },
+    {
+      "firmware_min": "7.75",
+      "rgb": [1.635, 1.0, 1.6],
+      "measured": "R and B gains of the m17 dawn series (7.75) against G: 0.0497 / 0.0508 e-/ADU against 0.0813. Night pairs of m17 (7.75) and IC 1396 (8.46) agree: R/B variance 1.78-2.05x G's model at the same signal, 1.87-1.97 predicted"
+    }
+  ],
+  "measured": {
+    "tool": "variance-vs-signal fit of consecutive raw pairs (scratch script: per CFA plane, 32 px block-median background removed from each difference, stars and structure masked, a pair kept only when its masked difference's same-site correlation is < 0.05), then camera_profile.raw_pair_gain on night sessions as the check",
+    "units": 2,
+    "sessions": {
+      "80": 7
+    },
+    "firmware": [
+      "Seestar 4.43",
+      "Seestar 4.70",
+      "Seestar 7.75",
+      "Seestar 8.46"
+    ],
+    "sensor_temp_c": [
+      19.4,
+      32.6
+    ],
+    "data": "Volunteer S50 sessions (not redistributable): m17 (950 x 20 s, LP filter, firmware 7.75, 2026-06-15/16: the first night runs into dawn, sky 560 -> 54000 ADU over frames 0-300), M 101, M 13, M 27, M 63, IC 1396, Omega (OIII). No darks or bias in any of them",
+    "method": "Dawn series, 94 of 108 pairs, signal 500-20000 ADU (above ~20000 the curve bends): var = S/g + C per channel, G 0.0813 +- 0.0001 e-/ADU (bootstrap over pairs), R 0.0497, B 0.0508, residual 1-2% rms. A raw sensor has one gain: the firmware multiplies R by 1.635 and B by 1.600. Pedestal and read noise are not separable in one channel (C = floor - pedestal/g); with one pedestal for all three channels and the read noise scaled with them, R+G give pedestal 465.6 ADU and G read variance 616 ADU^2 (24.8 ADU, 2.0 e-), and B alone gives 465.5. The subs carry no vignetting (corner/centre 0.98-1.02 through the dawn): the firmware flat-fields them. Night check (raw_pair_gain, this profile's pedestal and floors): see dev-notes/camera-profile.md",
+    "source": "volunteer sessions under D:/astro/S50 (2026-11); not the S50 Pro (3840x2160, GAIN 200: no twilight data, night skies only 70-300 ADU above its BIAS = 2064)"
+  },
+  "iso": {
+    "80": {
+      "gain_e_per_adu": 0.0813,
+      "noise_floor_var_adu2": [
+        616.0,
+        616.0,
+        616.0
+      ],
+      "pedestal_adu": 466
+    }
+  },
+  "telescope": {
+    "design": "refractor",
+    "aperture_m": 0.05,
+    "f_ratio": 5.0,
+    "detector": "CMOS",
+    "note": "50 mm f/5 apochromatic triplet (the MPC ADES telescope block)"
+  }
+}

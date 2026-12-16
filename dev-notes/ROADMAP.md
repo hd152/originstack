@@ -32,7 +32,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 | Ellipticity guard (0.35) against a real trailed-star session: Dumbbell 2026-09-01, Light0034 and Light0039 have every star trailed (found 2026-12-14; on the sample drive) | code | S |
 | Faint-source flux vs Pan-STARRS truth on S50 data (only Origin has it) | code | S |
 | ~~Narrowband workflow end to end~~: done 2026-12-05 on Soul Nebula Ha / OIII / SII (3 x 120 x 300 s, ZWO ASI294MM Pro, 416 mm, 1.15"/px; Siril stacks, not redistributable): `--from-stack FILTER --export tiff` per filter (solved, learned deconvolver ran, ~3 min Phase 4 each at 44 MP), then `combine --mode sho --scnr 1` / `--mode hoo`. Both follow-ups done: `combine --mode sho` applies SCNR by default (a4f3b74, 2026-12-05); the stretch lifts a frame-filling diffuse nebula under a nebula preset (b0e2592, 2026-12-06: Soul faint L* 7.3 -> 10.6) | data | M |
-| Camera profiles for S50 / S30 / common DSLRs (gain per ISO, colour slopes) like Origin178 (`src/data/camera_profiles/`). ~~DWARF mini~~: done (GAIN 0 9.6 e-/ADU, GAIN 60 1.15 e-/ADU; PR #383/#384). DWARF layout leftovers (unnamed `flats/` beside sessions, a calibration-only root, unmapped `ir_N` flats): [camera-profile](camera-profile.md) | data | M |
+| Camera profiles for S50 / S30 / common DSLRs (gain per ISO, colour slopes) like Origin178 (`src/data/camera_profiles/`). ~~DWARF mini~~: done (GAIN 0 9.6 e-/ADU, GAIN 60 1.15 e-/ADU; PR #383/#384). DWARF layout leftovers (unnamed `flats/` beside sessions, a calibration-only root, unmapped `ir_N` flats): [camera-profile](camera-profile.md). ~~S50 gain~~: done 2026-12-16 (GAIN 80, 0.0813 e-/ADU for G; firmware 7.75+ scales R/B; camera-profile section 8). Open: S50 colour slopes (two IRCUT nights disagree), S50 Pro (needs a twilight series), S30, DSLRs (darktable noise profiles as a start, checked on the Canon 40D set) | data | M |
 | Wider-PSF fine-tuning of the network (decided not warranted; revisit only if a camera shows the rescale failing) | train | L |
 
 ## 2. Star removal and star handling
@@ -173,6 +173,11 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   asteroid) and not yet tried on the MPC (needs an observatory code: 10 numbered NEOs > mag 16 on two
   nights). Open: an observatory-code request mode (both nights in one `XXX` submission with the site
   line), DWARF's end-of-exposure `DATE-OBS`, and a comet (`--comet-mode`) report. **code**, M.
+
+- Photometry (`--photometry`, `--field-check`, `--annotate`) skips a non-Origin session
+  without `--plate-solve`, although `_settle_stack_wcs` already solved and mapped its first sub
+  into `args._stack_wcs` (found 2026-12-16 on Seestar S50 data). Let `_wcs_available` count that
+  solve. **code**, S.
 
 ## 7. Project and community
 

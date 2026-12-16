@@ -11,12 +11,13 @@ from src.debayer import _rcd_raw
 
 
 def _session(tmp_path, n=6, gain=0.02, wb=(1.6, 1.0, 1.5), pedestal=500.0, seed=0,
-             shape=(320, 400)):
+             shape=(320, 400), fw_scale=(1.0, 1.0, 1.0)):
     """Raw RGGB lights on disk (Poisson electrons / gain + pedestal, under 30%
     vignetting) and the processed frames Phase 1 would make of them: pedestal off,
     flat-fielded, white-balanced, RCD-debayered. The flat makes the sky uniform while
     its noise still grows toward the corners -- the case a variance-vs-signal slope on
-    processed frames got wrong."""
+    processed frames got wrong. ``fw_scale``: a digital scale the camera's firmware put on
+    each channel of the "raw" file (Seestar S50 firmware >= 7.75 scales R and B)."""
     from astropy.io import fits
     rng = np.random.default_rng(seed)
     H, W = shape
@@ -27,7 +28,7 @@ def _session(tmp_path, n=6, gain=0.02, wb=(1.6, 1.0, 1.5), pedestal=500.0, seed=
     paths, frames = [], []
     for j in range(n):
         e = rng.poisson((400.0 + 30 * j) * flat).astype(np.float64)
-        raw = e / gain + pedestal
+        raw = e / gain * np.asarray(fw_scale)[chan] + pedestal
         p = tmp_path / f"Light{j:04d}.fits"
         fits.PrimaryHDU(raw.astype(np.float32)).writeto(p)
         paths.append(str(p))
@@ -36,7 +37,7 @@ def _session(tmp_path, n=6, gain=0.02, wb=(1.6, 1.0, 1.5), pedestal=500.0, seed=
     # the coefficient varies across a flat-fielded frame (higher in the corners); the
     # model reports its median over the interior it samples (2 x the per-plane border)
     b = 2 * min(100, H // 16, W // 16)
-    want = np.array([np.median(wb[c] / flat[b:-b, b:-b]) for c in range(3)]) / gain
+    want = np.array([np.median(wb[c] / flat[b:-b, b:-b]) for c in range(3)]) / gain * np.asarray(fw_scale)
     return frames, paths, want
 
 
@@ -45,6 +46,20 @@ def test_noise_model_from_raw_gain_and_processing_scale(tmp_path):
     m = nm.measure_noise_model(frames, range(len(frames)), paths, 'RGGB', 0.02, 500.0)
     assert m is not None and m['frames'] >= 3
     np.testing.assert_allclose(m['k'], want, rtol=0.02)
+
+
+def test_noise_model_per_channel_raw_gain(tmp_path):
+    # the firmware scaled R and B: one raw gain would get their shot noise 1.6x wrong
+    fw = (1.635, 1.0, 1.6)
+    frames, paths, want = _session(tmp_path, gain=0.0813, fw_scale=fw)
+    m = nm.measure_noise_model(frames, range(len(frames)), paths, 'RGGB',
+                               [0.0813 / s for s in fw], 500.0)
+    np.testing.assert_allclose(m['k'], want, rtol=0.02)
+    one = nm.measure_noise_model(frames, range(len(frames)), paths, 'RGGB', 0.0813, 500.0)
+    assert one['k'][0] < want[0] / 1.5                    # the single gain's error
+    assert 'R 0.0497 G 0.0813 B 0.0508' in nm.format_noise_model(m)
+    assert nm.measure_noise_model(frames, range(2), paths[:2], 'RGGB', [0.05, 0.08], 500.0) is None
+    assert nm.measure_noise_model(frames, range(2), paths[:2], 'RGGB', [0.05, -1, 0.05], 500.0) is None
 
 
 def test_noise_model_declines_without_pattern_or_gain(tmp_path):
@@ -66,6 +81,12 @@ def test_raw_gain_source_order(monkeypatch):
                                        'iso': 200}, _session_bayer='RGGB')
     g, src, ped = _raw_gain_for_noise_model(args, lights, masters)
     assert g == pytest.approx(0.0165) and 'camera profile' in src and ped == pytest.approx(4990.0)
+    # a profile gain of one channel, the others scaled by the firmware: per channel
+    args._camera = dict(args._camera, gain=0.0813, gain_rgb=[0.0497, 0.0813, 0.0508],
+                        label='SeestarS50', model='SeestarS50')
+    g, src, _ = _raw_gain_for_noise_model(args, lights, masters)
+    np.testing.assert_allclose(g, [0.0497, 0.0813, 0.0508])
+    assert 'per channel' in src
     # no usable profile gain: measured on the session's raw lights
     monkeypatch.setattr(cp, 'measure_raw_gain', lambda *a, **k: np.array([0.031, 0.030, 0.032]))
     args._camera = None
@@ -131,3 +152,31 @@ def test_proper_coadd_poisson_factor_equal_frames():
     out = pc.proper_coadd(np.ascontiguousarray(A), A.mean(0), fwhm=3.5, verbose=False, stats=stats)
     assert out is not None
     np.testing.assert_allclose(stats['poisson_factor'], 1.0 / stats['frames'], rtol=0.15)
+
+
+def test_noise_model_min_signal_follows_the_profile():
+    # a Seestar S50 night sky is 100-300 ADU over its pedestal: the Origin's 500 left the
+    # processing scale no pixels, so no noise model ran
+    import argparse
+
+    from src.pipeline import _noise_model_min_signal
+    assert _noise_model_min_signal(argparse.Namespace(_camera={'model': 'SeestarS50'})) == 60.0
+    assert _noise_model_min_signal(argparse.Namespace(_camera={'model': 'DWARFminiTele'})) == 150.0
+    assert _noise_model_min_signal(argparse.Namespace(_camera={'model': 'Origin178'})) == 500.0
+    assert _noise_model_min_signal(argparse.Namespace(_camera=None)) == 500.0
+    assert _noise_model_min_signal(argparse.Namespace()) == 500.0
+
+
+def test_dim_sky_noise_model_needs_the_lower_threshold(tmp_path):
+    # ~200 ADU of sky over the pedestal, as on a Seestar: none at 500, a model at 60
+    f = 0.04
+    frames, paths, want = _session(tmp_path, gain=0.0813, fw_scale=(1.635, 1.0, 1.6))
+    frames = [x * f for x in frames]
+    from astropy.io import fits
+    for p in paths:
+        d = fits.getdata(p, memmap=False)
+        fits.writeto(p, ((d - 500.0) * f + 500.0).astype(np.float32), overwrite=True)
+    g = [0.0813 / 1.635 / f, 0.0813 / f, 0.0813 / 1.6 / f]
+    assert nm.measure_noise_model(frames, range(len(frames)), paths, 'RGGB', g, 500.0) is None
+    m = nm.measure_noise_model(frames, range(len(frames)), paths, 'RGGB', g, 500.0, min_signal=60.0)
+    np.testing.assert_allclose(m['k'], want * f, rtol=0.03)

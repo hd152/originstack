@@ -215,3 +215,96 @@ def test_dark_iso_note_ignores_frames_without_headers(capsys):
     from src.cli import _warn_dark_iso_mismatch
     _warn_dark_iso_mismatch({'light': [object()], 'dark': [object()]})
     assert capsys.readouterr().out == ''
+
+
+def _seestar_hdr(**kw):
+    """A ZWO Seestar S50 raw sub's header as the scope writes it (firmware 7.75)."""
+    h = {'CREATOR': 'ZWO Seestar S50', 'INSTRUME': 'Seestar S50', 'TELESCOP': 'S50_0ec34802',
+         'PROGRAM': '7.75    ', 'GAIN': 80, 'BAYERPAT': 'GRBG', 'FILTER': 'IRCUT',
+         'NAXIS1': 1080, 'NAXIS2': 1920, 'XBINNING': 1, 'YBINNING': 1}
+    h.update(kw)
+    return h
+
+
+def test_identify_seestar():
+    cam = cp.identify(_seestar_hdr())
+    assert cam.model == 'SeestarS50' and cam.unit == '0ec34802'
+    assert cam.iso == 80 and cam.setting == 'gain' and cam.firmware == 'Seestar 7.75'
+    # the S50 Pro writes no INSTRUME; its wide camera is another sensor
+    pro = cp.identify({'CREATOR': 'ZWO Seestar S50 Pro', 'TELESCOP': 'S50 Pro_b884f566',
+                       'PROGRAM': '9.31', 'GAIN': 200, 'WIDECAM': 0})
+    assert pro.model == 'SeestarS50Pro' and pro.unit == 'b884f566' and pro.iso == 200
+    assert cp.identify({'CREATOR': 'ZWO Seestar S50 Pro', 'WIDECAM': 1}).model == 'SeestarS50ProWide'
+    assert cp.identify({'TELESCOP': 'S30_12ab34cd', 'GAIN': 80}).model == 'SeestarS30'
+    assert cp.identify(_seestar_hdr(PROGRAM='')).firmware is None
+    # GAIN is the setting, never e-/ADU (photometry read 80 e-/ADU from it)
+    assert cp.setting_is_not_gain(_seestar_hdr())
+    args = argparse.Namespace(photometry_gain=None, _ptc_gain_e_per_adu=None, _camera=None)
+    assert _read_gain(_seestar_hdr(), args) is None
+    assert not cp.setting_is_not_gain(_hdr())
+
+
+def test_seestar_channel_scale_by_firmware():
+    prof = cp.load_profile('SeestarS50')
+    assert cp.gain_channel(prof) == 1
+    np.testing.assert_allclose(cp.channel_scale(prof, 'Seestar 7.75'), [1.635, 1.0, 1.6])
+    np.testing.assert_allclose(cp.channel_scale(prof, 'Seestar 8.46'), [1.635, 1.0, 1.6])
+    np.testing.assert_allclose(cp.channel_scale(prof, 'Seestar 4.43'), [1.0, 1.0, 1.0])
+    assert cp.channel_scale(prof, 'Seestar 6.10') is None        # between: not measured
+    assert cp.channel_scale(prof, None) is None
+    assert cp.channel_scale(cp.load_profile('Origin178'), 'Origin 1.4.6084') is None
+    np.testing.assert_allclose(cp.table_gain_rgb(prof, 80, 'Seestar 7.75'),
+                               [0.0813 / 1.635, 0.0813, 0.0813 / 1.6])
+    assert cp.table_gain_rgb(prof, 80, 'Seestar 6.10') is None
+    assert cp.table_gain_rgb(prof, 100, 'Seestar 7.75') is None   # no gain at GAIN 100
+    np.testing.assert_allclose(cp.table_floor(prof, 80, 'Seestar 7.75'),
+                               [616 * 1.635 ** 2, 616, 616 * 1.6 ** 2])
+    np.testing.assert_allclose(cp.table_floor(prof, 80), [616, 616, 616])
+
+
+def test_seestar_gain_is_checked_on_green(monkeypatch):
+    prof = cp.load_profile('SeestarS50')
+    # firmware 7.75: R and B read 1.6x lower per ADU; the median of the three would fail
+    monkeypatch.setattr(cp, 'measure_raw_gain', lambda *a, **k: np.array([0.0504, 0.0811, 0.0508]))
+    g_tab, g_meas, ok = cp.verify_gain(prof, 80, ['a', 'b'], 'GRBG', firmware='Seestar 7.75')
+    assert g_meas == pytest.approx(0.0811) and ok
+    monkeypatch.setattr(cp, 'measure_raw_gain', lambda *a, **k: np.array([0.0504, np.nan, 0.0508]))
+    assert cp.verify_gain(prof, 80, ['a', 'b'], 'GRBG')[1:] == (None, True)
+    # the floor handed to the measurement carries the firmware's scale
+    seen = {}
+    monkeypatch.setattr(cp, 'measure_raw_gain',
+                        lambda *a, **k: seen.update(k) or np.array([0.05, 0.08, 0.05]))
+    cp.verify_gain(prof, 80, ['a', 'b'], 'GRBG', firmware='Seestar 7.75')
+    assert seen['floor_var'][0] == pytest.approx(616 * 1.635 ** 2)
+    assert seen['min_signal'] == pytest.approx(60.0)
+
+
+def test_resolve_seestar(monkeypatch, capsys):
+    args = argparse.Namespace()
+    info = cp.resolve_camera([_F(_seestar_hdr())], args)
+    assert info['profiled'] and info['gain'] == pytest.approx(0.0813)
+    np.testing.assert_allclose(info['gain_rgb'], [0.0813 / 1.635, 0.0813, 0.0813 / 1.6])
+    assert info['filter'] == 'IRCUT' and info['firmware'] == 'Seestar 7.75'
+    assert 'SeestarS50 #0ec348, gain 80' in capsys.readouterr().out
+    info = cp.resolve_camera([_F(_seestar_hdr(PROGRAM='6.10'))], args)
+    assert info['gain'] == pytest.approx(0.0813) and info['gain_rgb'] is None
+    assert 'G only' in capsys.readouterr().out
+    # the Pro has no profile: named, no gain
+    pro = cp.resolve_camera([_F({'CREATOR': 'ZWO Seestar S50 Pro', 'TELESCOP': 'S50 Pro_b884f566',
+                                 'GAIN': 200, 'NAXIS1': 2160, 'NAXIS2': 3840})], args)
+    assert pro['model'] == 'SeestarS50Pro' and pro['gain'] is None and not pro['profiled']
+    # a contradicted check leaves no per-channel gains either
+    monkeypatch.setattr(cp, 'verify_gain', lambda *a, **k: (0.0813, 0.060, False))
+    info = cp.resolve_camera([_F(_seestar_hdr()), _F(_seestar_hdr())], args, verify=True)
+    assert info['gain'] is None and info['gain_rgb'] is None
+
+
+def test_colour_slopes_only_through_their_filter(monkeypatch):
+    prof = {'colour': {'slope_br': 0.8, 'slope_gr': 0.4, 'filters': ['IRCUT']}}
+    monkeypatch.setitem(cp._PROFILE_CACHE, 'TestCam', prof)
+    assert cp.colour_slopes({'model': 'TestCam', 'filter': 'IRCUT'}) == (0.8, 0.4)
+    assert cp.colour_slopes({'model': 'TestCam', 'filter': 'LP'}) is None      # dual-band
+    assert cp.colour_slopes({'model': 'TestCam'}) is None
+    # a profile without a filter list keeps its slopes for every session (Origin178)
+    monkeypatch.setitem(cp._PROFILE_CACHE, 'TestCam2', {'colour': {'slope_br': 0.8, 'slope_gr': 0.4}})
+    assert cp.colour_slopes({'model': 'TestCam2', 'filter': 'LP'}) == (0.8, 0.4)
