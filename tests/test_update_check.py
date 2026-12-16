@@ -55,6 +55,51 @@ class TestShouldCheckForUpdate:
         assert utils.should_check_for_update() is True
 
 
+class TestStorePackage:
+    """A Microsoft Store (MSIX) install is updated by the Store, so it must not be offered the
+    GitHub installer: the gate stays off there."""
+
+    @staticmethod
+    def _fake_kernel32(monkeypatch, result):
+        import ctypes
+        kernel32 = mock.MagicMock()
+        if isinstance(result, Exception):
+            kernel32.GetCurrentPackageFullName.side_effect = result
+        else:
+            kernel32.GetCurrentPackageFullName.return_value = result
+        monkeypatch.setattr(ctypes, 'windll', mock.MagicMock(kernel32=kernel32), raising=False)
+        monkeypatch.setattr(utils.sys, 'platform', 'win32')
+
+    def test_false_off_windows(self, monkeypatch):
+        monkeypatch.setattr(utils.sys, 'platform', 'linux')
+        assert utils.running_from_store_package() is False
+
+    def test_true_inside_a_package(self, monkeypatch):
+        # A packaged process gets ERROR_INSUFFICIENT_BUFFER (122) for a zero-length buffer.
+        self._fake_kernel32(monkeypatch, 122)
+        assert utils.running_from_store_package() is True
+
+    def test_false_for_an_unpackaged_install(self, monkeypatch):
+        self._fake_kernel32(monkeypatch, 15700)  # APPMODEL_ERROR_NO_PACKAGE
+        assert utils.running_from_store_package() is False
+
+    def test_falls_back_to_the_install_path(self, monkeypatch):
+        self._fake_kernel32(monkeypatch, OSError('no such API'))
+        monkeypatch.setattr(utils.sys, 'executable',
+                            'C:\\Program Files\\WindowsApps\\OriginStack_2.32.0.0_x64\\OriginStack.exe')
+        assert utils.running_from_store_package() is True
+        monkeypatch.setattr(utils.sys, 'executable', 'C:\\Program Files\\OriginStack\\OriginStack.exe')
+        assert utils.running_from_store_package() is False
+
+    def test_gate_off_in_a_store_install(self, monkeypatch):
+        monkeypatch.setattr(utils, 'running_from_store_package', lambda: True)
+        assert utils.should_check_for_update() is False
+
+    def test_gate_on_outside_the_store(self, monkeypatch):
+        monkeypatch.setattr(utils, 'running_from_store_package', lambda: False)
+        assert utils.should_check_for_update() is True
+
+
 class TestCliWiring:
     def test_no_thread_started_when_disabled(self, monkeypatch):
         import sys

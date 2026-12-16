@@ -19,6 +19,9 @@ match the `VERSION` file and `v*` git tags.
   core.
 
 ### Fixed
+- The Microsoft Store version no longer shows the update notice or offers to download the
+  GitHub installer. The Store updates its own copies, so the check is skipped when the app runs
+  from a Store (MSIX) package.
 - `--transient-detect` removes each epoch's sky gradient, not just its level. When the two
   nights' gradients differed, the leftover slope was read as change along one edge of the
   frame: on M33 (2026-02-07 against 2025-09-19), 466 of the 500 candidates were "fading"
