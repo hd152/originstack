@@ -20,6 +20,11 @@ match the `VERSION` file and `v*` git tags.
 - Photometry's noise model now runs on cameras with faint raw skies (Seestar, DWARF mini);
   it needed more sky than their 12-bit data has, and the error bars fell back to a single
   gain without saying so.
+- A session whose own plate solve (Origin `info.json`) is for another part of the sky is
+  detected and its position dropped, with a warning, instead of being written to the output and
+  used by colour calibration and the other sky-position steps. On Stephan's Quintet
+  2025-10-30 the scope was pointed 5.4 degrees off its solve; colour calibration had fitted
+  8 chance matches.
 
 ## [2.32.0] - 2026-12-15
 

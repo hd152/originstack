@@ -206,7 +206,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Calibration is `light - bias - scale * dark + scale * bias` (dark holds the bias; `cli._reconcile_dark_pedestal`). `--dark-temp-model` fits darks of one exposure, refuses beyond `MAX_EXTRAPOLATION_C`; `cli._guard_dark_calibration` drops a dark that would change a light by more than it holds ([tests/test_dark_calibration.py](tests/test_dark_calibration.py)).
 - Wavelet and NN denoisers assume one noise sigma: with `--full-field` they flatten by `args._noise_rel` (`--from-stack` reads `<stem>_coverage.fits`). The wavelet denoiser uses each band's own sigma.
 - Phase 4 steps needing sky position read `pipeline.stack_header_for_phase4(args)` and fall back with a note.
-- Origin FITS have RA increasing with +x; `info.json`'s solve is the *first* sub's. `pipeline._settle_stack_wcs` maps and refines it (`local_solve`, `--no-wcs-refine`) into `args._stack_wcs`. A WCS on the `(3, H, W)` cube uses `naxis=2`.
+- Origin FITS have RA increasing with +x; `info.json`'s solve is the *first* sub's. `pipeline._settle_stack_wcs` maps and refines it (`local_solve`, `--no-wcs-refine`) into `args._stack_wcs`; one the refine cannot fix is checked against Gaia and, when for another field, rejected (`SessionInfo.wcs_rejected` makes `has_wcs` false everywhere). A WCS on the `(3, H, W)` cube uses `naxis=2`.
 - Catalogue TAP queries need `ORDER BY phot_g_mean_mag` (`TOP n` alone is arbitrary).
 - Origin `EGAIN` is ~5x too high; photometry uses the measured gain (`noise_model` / PTC / camera profile).
 - Registration RANSAC is seeded (`_RANSAC_SEED`); session reports use the frame centre's displacement.

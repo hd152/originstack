@@ -60,9 +60,17 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   vignette-map library beyond Origin. **data**, M.
 - Meridian-flip and field-rotation aware session splitting on non-Origin mounts (rotation
   prediction is Origin-header based). **code**, M.
-- The Gaia WCS refine failed on Stephan's Quintet 2025-10-30 (stack ~10 px off; `--field-check` now
-  skips itself there, PR #410). Find why; the night's info.json also reports `bayer=RGGB` where the
-  target's other nights report GBRG. **code**, S.
+- ~~The Gaia WCS refine failed on Stephan's Quintet 2025-10-30~~: done 2026-12-16. The scope was
+  pointed 5.4 deg off its info.json solve (the stack solves at RA 345.13 Dec +32.32 with a 5 deg
+  search; neither the Quintet nor NGC 7331 is in the frame, also in the Origin's own stack), so the
+  0.6 deg refine could not match. An unrefined session solve is now checked against Gaia
+  (`local_solve.header_wcs_agreement`, shift-tolerant) and dropped below 0.2
+  (`pipeline._session_wcs_misses_stars`): 0.06 there, 0.40-1.00 on six correctly pointed stacks with
+  the refine disabled. RGGB is not a clue: every session from firmware 1.2.5282 on reports RGGB, the
+  Quintet's other 2025 nights predate it.
+- Stephan's Quintet 2025-09-15 (26 frames) has every star trailed ~2:1 and stacks anyway; the local
+  solver cannot match it even at 5 deg (its info.json solve is kept). Another real case for the
+  ellipticity guard in section 1.
 
 ## 4. Quality and speed
 

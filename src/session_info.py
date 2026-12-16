@@ -47,10 +47,13 @@ class SessionInfo:
     date_time: Optional[str] = None
     stretch_background: Optional[float] = None
     stretch_strength: Optional[float] = None
+    # Set by pipeline._settle_stack_wcs when the session solve does not match the stack's
+    # stars (the scope pointed elsewhere): every consumer then treats it as absent.
+    wcs_rejected: bool = False
 
     @property
     def has_wcs(self) -> bool:
-        return all(v is not None for v in (
+        return not self.wcs_rejected and all(v is not None for v in (
             self.ra_rad, self.dec_rad,
             self.fov_x_rad, self.fov_y_rad,
             self.image_width, self.image_height,

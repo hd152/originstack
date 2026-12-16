@@ -609,6 +609,80 @@ _WCS_KEYS_TO_CLEAR = ('CDELT1', 'CDELT2', 'CROTA1', 'CROTA2', 'PC1_1', 'PC1_2', 
                       'PC2_2', 'ORIENTAT', 'A_ORDER', 'B_ORDER', 'AP_ORDER', 'BP_ORDER')
 
 
+WCS_CHECK_STARS = 50          # brightest image stars checked against the header WCS
+WCS_CHECK_MAX_SHIFT_PX = 600.0  # unrefined Origin session solves: 0-48 px off, a comet session 370 px
+WCS_CHECK_BIN_PX = 12.0         # shift vote bins; wide enough for a ~1 deg rotation error
+WCS_CHECK_MATCH_PX = 16.0       # after the common shift (trailed stars centroid loosely)
+WCS_CHECK_DEPTH = 3             # catalogue stars per image star, counted on the image footprint
+WCS_CHECK_MIN_COVERAGE = 0.9
+
+
+def header_wcs_agreement(lum: np.ndarray, header, fetch: bool = False,
+                         root: Optional[str] = None) -> Optional[float]:
+    """Share of *lum*'s brightest stars that land on an index star once one common shift
+    (up to ``WCS_CHECK_MAX_SHIFT_PX``) is applied to where *header*'s WCS puts them; None
+    when the index or the image cannot judge.
+
+    Checks a WCS the solver could not refine (``pipeline._settle_stack_wcs``). An unrefined
+    Origin session solve mapped onto the stack is a shift (and at most ~1 deg) away from the
+    truth: 0.40-1.00 on six real stacks, 0.40 on one with 2:1 trailed stars the solver could
+    not match. One for another part of the sky (Stephan's Quintet 2025-10-30, pointed 5.4 deg
+    off its info.json solve) gets 0.06: no shift matches more than chance."""
+    from astropy.wcs import WCS
+    h, w = lum.shape
+    try:
+        wcs = WCS(header, naxis=2)
+        if not wcs.has_celestial:
+            return None
+        ra0, dec0 = (float(v) for v in wcs.all_pix2world([[(w - 1) / 2.0, (h - 1) / 2.0]], 0)[0])
+        scale = float(np.sqrt(abs(np.linalg.det(wcs.pixel_scale_matrix))))   # deg/px
+    except Exception as e:
+        _log.debug("header WCS check: unusable WCS: %s", e)
+        return None
+    if not (np.isfinite(ra0) and np.isfinite(dec0) and scale > 0):
+        return None
+    img = _image_stars(lum)[:WCS_CHECK_STARS, :2]
+    if len(img) < MIN_INLIERS:
+        return None
+    m = WCS_CHECK_MAX_SHIFT_PX
+    cat, cov = cone_catalog(ra0 % 360.0, dec0,
+                            (0.5 * math.hypot(w, h) + m) * scale * 1.05, fetch=fetch, root=root)
+    if cov < WCS_CHECK_MIN_COVERAGE or len(cat) < MIN_INLIERS:
+        return None
+    try:
+        xy = np.asarray(wcs.all_world2pix(cat[:, :2], 0), float)
+    except Exception as e:
+        _log.debug("header WCS check: projection failed: %s", e)
+        return None
+    fin = np.all(np.isfinite(xy), axis=1)
+
+    def _within(pad):
+        return (fin & (xy[:, 0] >= -pad) & (xy[:, 0] < w + pad)
+                & (xy[:, 1] >= -pad) & (xy[:, 1] < h + pad))
+    on_img = _within(0.0)
+    if on_img.sum() < MIN_INLIERS:
+        return None
+    # as deep as the image stars, judged on the footprint (brightest first), then every
+    # star that bright out to the largest shift
+    k = int(min(WCS_CHECK_DEPTH * len(img), on_img.sum()))
+    mag_cut = float(cat[on_img, 2][k - 1])
+    xy = xy[_within(m) & (cat[:, 2] <= mag_cut)]
+    # the common shift: the peak of the catalogue-minus-image offset votes
+    dv = (xy[None, :, :] - img[:, None, :]).reshape(-1, 2)
+    dv = dv[np.all(np.abs(dv) <= m, axis=1)]
+    if len(dv) == 0:
+        return 0.0
+    b = WCS_CHECK_BIN_PX
+    votes, xe, ye = np.histogram2d(dv[:, 0], dv[:, 1], bins=int(2 * m / b), range=[[-m, m], [-m, m]])
+    i, j = np.unravel_index(int(votes.argmax()), votes.shape)
+    near = dv[(np.abs(dv[:, 0] - 0.5 * (xe[i] + xe[i + 1])) <= b)
+              & (np.abs(dv[:, 1] - 0.5 * (ye[j] + ye[j + 1])) <= b)]
+    shift = np.median(near, axis=0)
+    from scipy.spatial import cKDTree
+    d, _ = cKDTree(xy).query(img + shift, distance_upper_bound=WCS_CHECK_MATCH_PX)
+    return float(np.isfinite(d).mean())
+
+
 def solve_header(lum: np.ndarray, header, verbose: bool = False,
                  hint: Optional[SolveHint] = None, fetch: bool = True) -> bool:
     """Solve *lum* and write a TAN WCS into *header*. Returns success."""

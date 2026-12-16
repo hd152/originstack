@@ -834,10 +834,37 @@ def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
                          if k not in ('PLTSOLVD', 'PLTSOLVR')}
                 how = (f"refined against Gaia ({hdr.get('PLTNSTAR')} stars, "
                        f"rms {hdr.get('PLTRMS')} px)")
+            elif _session_wcs_misses_stars(lum, hdr, si):
+                return
         args._stack_wcs = cards
         safe_print(f"  WCS: {source} {how}")
     except Exception as e:
         _log.debug("settling the stack WCS failed: %s", e)
+
+
+# Below this local_solve.header_wcs_agreement an unrefined session solve is for another part
+# of the sky: Stephan's Quintet 2025-10-30 (pointed 5.4 deg off its info.json solve) 0.06,
+# six correctly pointed stacks with the refine disabled 0.40-1.00.
+SESSION_WCS_MIN_AGREEMENT = 0.2
+
+
+def _session_wcs_misses_stars(lum: np.ndarray, hdr, si) -> bool:
+    """True (and the session WCS rejected on *si*) when the info.json solve, which the local
+    solver could not refine, does not put the stack's bright stars on Gaia stars. Without the
+    check every WCS step ran on the wrong sky: colour calibration fitted chance matches and
+    --field-check listed every star as new. Undecidable (no index tiles) keeps the WCS."""
+    from src.local_solve import WCS_CHECK_MAX_SHIFT_PX, header_wcs_agreement
+    agree = header_wcs_agreement(lum, hdr, fetch=False)
+    _log.debug("session WCS check: agreement %s", agree)
+    if agree is None or agree >= SESSION_WCS_MIN_AGREEMENT:
+        return False
+    si.wcs_rejected = True
+    safe_print(f"  WARNING: the session's own plate solve (info.json) does not match the stars: "
+               f"no shift of up to {WCS_CHECK_MAX_SHIFT_PX:.0f} px puts more than {agree:.0%} of "
+               "the brightest on a Gaia star. "
+               "The scope was probably pointed elsewhere; the stack gets no WCS, so colour "
+               "calibration and the other sky-position steps are skipped.")
+    return True
 
 
 def _solve_first_sub(frame: Optional[FrameInfo], args) -> dict:
