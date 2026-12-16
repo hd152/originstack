@@ -24,6 +24,7 @@ from src.frame_discovery import (
     _combined_count,
     differing_settings,
     discover_frames,
+    drop_raw_darks_of_another_setting,
     group_lights_by_filter,
     is_os_metadata,
     select_by_setting,
@@ -803,6 +804,7 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
         # (DWARF) was fitted across them
         # (prefer_common: with the lights' setting absent, still one setting, not all)
         frames['dark'] = select_by_setting(lights, frames['dark'], prefer_common=True)
+        frames['dark'] = drop_raw_darks_of_another_setting(lights, frames['dark'])
         _use_dark_model = getattr(args, 'dark_temp_model', False)
         if not _use_dark_model and getattr(args, 'auto', False) and \
                 'dark_temp_model' not in getattr(args, '_explicit_cli_dests', set()):

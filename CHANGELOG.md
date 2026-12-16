@@ -24,6 +24,11 @@ match the `VERSION` file and `v*` git tags.
   frame: on M33 (2026-02-07 against 2025-09-19), 466 of the 500 candidates were "fading"
   along the right edge, and the significance image ran from +9 to -27 sigma across the
   frame. It now stays within about +/-3 sigma.
+- DSLR and mirrorless RAW sessions no longer use darks taken at another ISO than the lights.
+  The dark is scaled by exposure only, so an ISO 1600 dark on ISO 640 lights left dark streaks
+  (a Canon EOS 40D set). Such darks are now dropped with a warning, and the lights are
+  calibrated without a dark if none match. FITS cameras, the Origin included, keep their darks
+  as before: leaving the Origin's ISO 200 dark out of ISO 500 sessions measured worse.
 
 ## [2.32.0] - 2026-12-13
 
