@@ -482,3 +482,71 @@ def test_elongated_detections_are_kept_only_as_close_pairs(monkeypatch):
     assert seen['rmax'] == sn.PAIR_ROUNDNESS_MAX
     got = sorted(zip(st['ycentroid'].astype(int), st['xcentroid'].astype(int)))
     assert got == [(40, 120), (69, 85), (80, 80), (130, 130)]
+
+
+def _polar(h=260, w=260, y=130, x=130):
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    return np.hypot(yy - y, xx - x), np.arctan2(yy - y, xx - x), yy, xx
+
+
+def test_asymmetry_removes_a_lopsided_ring_and_keeps_a_gradient():
+    """A reflection ring brighter on one side (first and second harmonics, 30-60 px) on top of
+    a nebula gradient across the star: the ring goes, the gradient stays."""
+    rr, aa, yy, xx = _polar()
+    rng = np.random.default_rng(1)
+    ring = np.exp(-(rr - 45) ** 2 / (2 * 6.0 ** 2)) * (4.0 * np.cos(aa - 0.7) + 2.0 * np.cos(2 * aa))
+    grad = 0.05 * (xx - 130)
+    noise = rng.normal(0, 1, rr.shape)
+    out = np.repeat((ring + grad + noise)[..., None], 3, -1).astype(np.float32)
+    sn._subtract_asymmetry(out, 130, 130, 20.0, 70.0)
+    left = out.mean(-1) - grad - noise
+    m = (rr > 25) & (rr < 65)
+    assert np.abs(left[m]).mean() < 0.25 * np.abs(ring[m]).mean()
+    # the gradient (a first harmonic growing with radius) is not taken for the halo
+    assert abs(np.polyfit(xx[m], (out.mean(-1) - noise)[m], 1)[0] - 0.05) < 0.01
+
+
+def test_asymmetry_is_skipped_beside_another_saturated_star():
+    """Another saturated star inside the fit: its light would be fitted as a harmonic."""
+    rr, aa, _, _ = _polar()
+    out = np.repeat((3.0 * np.cos(aa) * (rr < 60))[..., None], 3, -1).astype(np.float32)
+    before = out.copy()
+    sn._subtract_asymmetry(out, 130, 130, 20.0, 60.0, np.array([[130.0, 200.0]]))
+    np.testing.assert_array_equal(out, before)
+
+
+def test_halo_is_subtracted_at_each_pixels_own_radius():
+    """A steep halo: one value per 2 px ring left a concentric sawtooth (the Pleiades' rim)."""
+    rr, _, _, _ = _polar()
+    halo = 400.0 * np.exp(-rr / 8.0)
+    out = np.repeat(halo[..., None], 3, -1).astype(np.float32)
+    sn._subtract_halo(out, 130, 130)
+    lum = out.mean(-1)
+    prof = ndi.mean(lum, np.rint(rr).astype(int), index=np.arange(6, 40))
+    assert np.abs(np.diff(prof)).max() < 3.0                 # was ~40 ADU per ring step
+
+
+def test_crescent_grows_the_fill_over_a_residual_arc_only():
+    """A bright arc touching the core grows the fill radius over it; noise alone does not."""
+    rr, aa, _, _ = _polar(200, 200, 100, 100)
+    rng = np.random.default_rng(2)
+    noise = rng.normal(0, 1, rr.shape).astype(np.float32)
+    out = np.repeat(noise[..., None], 3, -1)
+    assert sn._crescent_radius(out, 100, 100, 20) == 20
+    arc = 8.0 * ((rr > 18) & (rr < 38) & (np.cos(aa) > 0.7))
+    out = np.repeat((noise + arc)[..., None], 3, -1).astype(np.float32)
+    r = sn._crescent_radius(out, 100, 100, 20)
+    assert 38 <= r <= sn.SAT_CRESCENT_R_MAX - sn.SAT_NOISE_RING
+
+
+def test_saturated_fill_noise_matches_the_sky(field_and_z):
+    """The core fill carries the surrounding sky's noise: a smoother (white, denoised away)
+    fill read as a dark disc after the stretch, a noisier one as speckle."""
+    field, z, _ = field_and_z
+    (y, x), = zip(field.det_y[field.saturated], field.det_x[field.saturated])
+    got = sn.fill_saturated(z, z, field).mean(-1)
+    rr = np.hypot(*np.mgrid[0:z.shape[0], 0:z.shape[1]] - np.array([y, x])[:, None, None])
+    core = got[rr < 5]
+    zl = z.mean(-1)
+    sky = 1.4826 * np.median(np.abs(np.diff(zl, axis=1))) / np.sqrt(2)   # pixel-to-pixel noise
+    assert 0.6 < 1.4826 * np.median(np.abs(core - np.median(core))) / sky < 1.4

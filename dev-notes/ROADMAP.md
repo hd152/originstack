@@ -46,9 +46,9 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   as the NN denoiser does (`nn_denoise.scale_factor`). Stacks outside 2.3-5.2 px to score with
   `tools/eval_star_n2n.py`: a 4784x3194 Ha/RGB (1.7 px), a 1920x1080 duo-band (1.2 px), result_26400s
   (5.6 px), all under OtherCameras. Not measured yet. **code**, M.
-- Saturated stars are left in place by design; their diffraction spikes and reflection rings
-  remain. A spike/ring model (symmetric halo is already subtracted) would let `--remove-stars`
-  finish the job. **code**, L.
+- ~~Spikes and reflection rings of removed saturated stars~~: done 2026-12-16 (ring/lopsided-halo
+  harmonics, crescent, fill noise; [star-n2n runbook](star-n2n-runbook.md)). Saturated stars in
+  bright emission are still kept whole, rings and all.
 - Stars below detection are not injected in training, so they stay. **train**, M. Not started: a star under the
   detection limit cannot be a donor (no clean stamp), and removing them risks eating faint real structure;
   the faint-kept check (0.93-0.96) is the guard against that.

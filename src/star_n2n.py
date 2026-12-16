@@ -75,13 +75,22 @@ HALO_FLOOR = 0.3              # ...or to where it first drops below this (sky si
 # levels up to 1343), a dark teal hole in M43 (46). Isolated saturated stars on the five
 # held-out stacks measure -21..+1.3; the nebula-embedded ones 22 (Pleiades) and up.
 SAT_SKIP_BG = 10.0
-SAT_FEATHER = 0.5             # the core fill is blended into the data over r..(1 + this) r
+SAT_FEATHER = 0.5             # the core fill is blended into the data over r..(1 + this) r...
+SAT_BAND_SIGMA = 3.0          # ...its level only: the data's texture (above this low-pass, px) is kept
+SAT_NOISE_RING = 10           # px; the fill's noise statistics come from this wide a ring outside the band...
+SAT_NOISE_HP = 3.0            # ...high-passed at this sigma (px)
+SAT_CRESCENT_K = 3.0          # the fill grows over a bright residual this many ring sigmas up, touching it...
+SAT_CRESCENT_R_MAX = 70       # ...out to this radius at most (px)
 SAT_RESTORE_R_MAX = 60         # px; the data is put back around a saturated star at most this far out
 PAIR_ROUNDNESS_MAX = 0.75     # an elongated detection is a star of a close pair (``nd_detect``)...
 PAIR_R = 20.0                 # ...when another detection lies within this many px (~3.5 FWHM)
 SPIKE_RADIAL_PX = 21          # spikes: median along the radius over this many px (drops stars, noise)...
 SPIKE_ANGLE_DEG = 30.0        # ...minus the median over this wide an angle (keeps what is narrow in angle)
 SPIKE_FLOOR = 0.5             # soft threshold on the spike model (sky sigma): noise is not subtracted
+ASYM_ORDER = 2                # a saturated star's lopsided halo / off-centre rings: harmonics in angle...
+ASYM_ANGLE_DEG = 15.0         # ...fitted after a median over this much angle (drops stars and spikes)...
+ASYM_RADIAL_SIGMA = 2.0       # ...their coefficients smoothed this much along the radius (px)...
+ASYM_EXT = 1.3               # ...a gradient's slope measured out to this x the lit halo's radius
 CORE_R = 12                   # px; residual cores: a donor's core is searched and refilled within this radius...
 CORE_RING = 5                 # ...against the ring this wide just outside it (median level, MAD noise)
 CORE_GATE = 8.0               # a star has a residual core when its 1.5 px-smoothed luminance peak is this many ring sigmas up
@@ -543,7 +552,8 @@ def _ring_noise(res: np.ndarray, ring: np.ndarray, rng: np.random.Generator) -> 
     a, b = res[:, :-1][pair] / sg, res[:, 1:][pair] / sg
     rho = float(np.clip(np.mean(a * b), 0.0, 0.9))
     sp = 1.0 / (2.0 * np.sqrt(-np.log(rho))) if rho > 0.05 else 0.0
-    cor = np.corrcoef((r / sg).T) if len(r) > 2 and c > 1 else np.eye(c)
+    with np.errstate(invalid='ignore', divide='ignore'):     # a constant channel: NaN, zeroed below
+        cor = np.corrcoef((r / sg).T) if len(r) > 2 and c > 1 else np.eye(c)
     try:
         chol = np.linalg.cholesky(np.nan_to_num(cor) + 1e-3 * np.eye(c))
     except np.linalg.LinAlgError:
@@ -647,7 +657,16 @@ def _subtract_halo(out: np.ndarray, y: int, x: int) -> np.ndarray:
         low = np.flatnonzero(halo < HALO_FLOOR)
         if len(low):
             halo[low[0]:] = 0.0
-        v -= np.where(inside, halo[np.minimum(ri, nb - 1)], 0.0).astype(np.float32)
+        # at each pixel's own radius (ring centres 2 i + 1): one value per 2 px ring left a
+        # concentric sawtooth where the halo is steep (+40 / 0 ADU on alternate radii 40-70 px
+        # out on the Pleiades), which outlined the core fill as a rim. Each ring is then shifted
+        # back to its own median: a halo is convex, so the straight segments alone subtracted
+        # more than the rings measured (Lagoon saturated stars -0.05 -> -0.32 sigma)
+        prof_r = np.interp(rr, 2.0 * np.arange(nb) + 1.0, halo)
+        sel = inside & (ri < nb)
+        mean_i = ndi.mean(prof_r, np.where(sel, ri, nb), index=np.arange(nb))
+        prof_r = prof_r + np.where(sel, (halo - np.nan_to_num(mean_i))[np.minimum(ri, nb - 1)], 0.0)
+        v -= np.where(inside, prof_r, 0.0).astype(np.float32)
         lum += halo / c
     return lum
 
@@ -707,6 +726,75 @@ def _subtract_spikes(out: np.ndarray, y: int, x: int, r_in: float, r_out: float,
         out[y0:y1, x0:x1, k] -= (model * taper).astype(np.float32)
 
 
+def _subtract_asymmetry(out: np.ndarray, y: int, x: int, r_in: float, r_out: float,
+                        others: Optional[np.ndarray] = None) -> None:
+    """Subtract the part of a saturated star's halo that the radial (ring-median) model cannot
+    describe, between ``r_in`` and ``r_out`` (in place): reflection rings off the star's centre
+    and a lopsided halo. Around an Origin star they read as a bright arc on one side and a dark
+    one on the other at the ring's radius (~55 px on the Pleiades), which bounded the core fill as
+    a visible circle. Both are slow in angle, so in polar coordinates each radius is fitted with
+    ``ASYM_ORDER`` harmonics (after a ``ASYM_ANGLE_DEG`` angular median, which drops the stars
+    left and the spikes), the coefficients smoothed along the radius. A nebula gradient across
+    the star is a first harmonic too, but one that grows linearly with radius; its slope is taken
+    from ``r_out``..``ASYM_EXT`` x ``r_out`` and only the excess is subtracted. ``others``: the
+    other saturated stars, masked as in ``_subtract_spikes``."""
+    h, w, c = out.shape
+    r_ext = ASYM_EXT * r_out
+    if r_out - r_in < 10 or r_ext - r_out < 10:
+        return
+    if others is not None and len(others) and np.hypot(others[:, 0] - y, others[:, 1] - x).min() < r_ext:
+        # another saturated star's halo is in the fit: its own light, seen from here, is a
+        # strong harmonic (a 250 px bright arc subtracted beside the Pleiades' Alcyone)
+        return
+    n_ang = 360
+    rad = np.arange(max(r_in, 1.0), r_ext + 1.0)
+    ang = np.linspace(0, 2 * np.pi, n_ang, endpoint=False)
+    rr, aa = np.meshgrid(rad, ang, indexing='ij')
+    py, px = y + rr * np.sin(aa), x + rr * np.cos(aa)
+    ok = (py >= 0) & (py <= h - 1) & (px >= 0) & (px <= w - 1)
+    if others is not None and len(others):
+        for oy, ox in others:
+            ok &= np.hypot(py - oy, px - ox) > SAT_R_MAX
+    basis = [np.ones(n_ang)]
+    for m in range(1, ASYM_ORDER + 1):
+        basis += [np.cos(m * ang), np.sin(m * ang)]
+    basis = np.stack(basis, 1)                                     # (n_ang, 1 + 2 order)
+    win = max(3, int(round(ASYM_ANGLE_DEG / 360.0 * n_ang)) | 1)
+    R = int(np.ceil(r_out)) + 1
+    y0, y1, x0, x1 = max(0, y - R), min(h, y + R + 1), max(0, x - R), min(w, x + R + 1)
+    yy, xx = np.mgrid[y0 - y:y1 - y, x0 - x:x1 - x]
+    pr = np.hypot(yy, xx)
+    pa = np.arctan2(yy, xx)
+    taper = np.clip(np.minimum(pr - r_in, r_out - pr) / 5.0, 0.0, 1.0)
+    if others is not None and len(others):
+        for oy, ox in others:
+            taper = taper * (np.hypot(yy + y - oy, xx + x - ox) > SAT_R_MAX)
+    inner = rad <= r_out
+    outer = ~inner
+    for k in range(c):
+        pol = ndi.map_coordinates(out[..., k], [py, px], order=1, mode='nearest')
+        pol = ndi.median_filter(pol, size=(1, win), mode='wrap')
+        coef = np.zeros((len(rad), basis.shape[1]))
+        for i in range(len(rad)):
+            g = ok[i]
+            if g.sum() < 0.75 * n_ang:          # too much masked to fit a ring's shape
+                continue
+            coef[i] = np.linalg.lstsq(basis[g], pol[i, g], rcond=None)[0]
+        coef = ndi.gaussian_filter1d(coef, ASYM_RADIAL_SIGMA, axis=0, mode='nearest')
+        # linear-in-radius part of the first harmonic (a gradient), from outside the halo
+        slope = np.zeros(basis.shape[1])
+        if outer.any():
+            slope[1:3] = np.median(coef[outer, 1:3] / rad[outer, None], axis=0)
+        bump = coef[:, 1:] - slope[None, 1:] * rad[:, None]
+        bump[~inner] = 0.0
+        def at(j):
+            return np.interp(pr, rad, bump[:, j], left=0.0, right=0.0)
+        model = np.zeros_like(pr)
+        for m in range(1, ASYM_ORDER + 1):
+            model += at(2 * m - 2) * np.cos(m * pa) + at(2 * m - 1) * np.sin(m * pa)
+        out[y0:y1, x0:x1, k] -= (model * taper).astype(np.float32)
+
+
 def _restore_saturated(out: np.ndarray, z: np.ndarray, y: int, x: int,
                        field: Optional['StarField'] = None) -> None:
     """Put the data ``z`` back into ``out`` (in place) around a saturated star at (y, x),
@@ -740,6 +828,39 @@ def _restore_saturated(out: np.ndarray, z: np.ndarray, y: int, x: int,
     cut += wgt[..., None] * (z[y0:y1, x0:x1] - cut)
 
 
+def _crescent_radius(out: np.ndarray, y: int, x: int, r: int,
+                     others: Optional[np.ndarray] = None) -> int:
+    """The core fill's radius, grown over a lopsided bright residual touching it: after the
+    radial halo and the harmonics are subtracted, a reflection's sharp crescent at the core's
+    edge is left (Pleiades: 35-50 px out on one side), and blended into the fill's edge it showed
+    as a bright arc beside a darker disc. Pixels whose 2 px-smoothed luminance is ``SAT_CRESCENT_K``
+    ring sigmas over the ring at ``SAT_CRESCENT_R_MAX``, connected to the disc, set the radius
+    (at most ``SAT_CRESCENT_R_MAX`` - ``SAT_NOISE_RING``). Not grown with another saturated star
+    (``others``) within that reach: its light is "hot" and touching, and the fill swallowed it
+    (Lagoon's 26 px pair: a -3 sigma disc)."""
+    h, w = out.shape[:2]
+    R = SAT_CRESCENT_R_MAX
+    if others is not None and len(others) and np.hypot(others[:, 0] - y, others[:, 1] - x).min() < R:
+        return r
+    y0, y1, x0, x1 = max(0, y - R), min(h, y + R + 1), max(0, x - R), min(w, x + R + 1)
+    yy, xx = np.mgrid[y0 - y:y1 - y, x0 - x:x1 - x]
+    rr = np.hypot(yy, xx)
+    lum = out[y0:y1, x0:x1].mean(-1)
+    ring = (rr > R - SAT_NOISE_RING) & (rr <= R)
+    if ring.sum() < 16:
+        return r
+    sm = ndi.gaussian_filter(lum - np.median(lum[ring]), 2.0, mode='nearest')
+    sl = 1.4826 * np.median(np.abs(sm[ring] - np.median(sm[ring]))) + 1e-3
+    hot = (sm > SAT_CRESCENT_K * sl) & (rr <= R - SAT_NOISE_RING)
+    hot |= rr <= r
+    lab, _ = ndi.label(hot)
+    core = np.unique(lab[rr <= r])
+    grown = np.isin(lab, core[core > 0]) & (rr > r)
+    if not grown.any():
+        return r
+    return int(min(max(r, np.ceil(rr[grown].max()) + 2), R - SAT_NOISE_RING))
+
+
 def fill_saturated(x: np.ndarray, z: np.ndarray, field: 'StarField', seed: int = 0) -> np.ndarray:
     """Remove each saturated star (never injected, so the network leaves it) from the
     starless estimate ``x``, whose other stars are already gone: subtract its radial halo
@@ -770,8 +891,11 @@ def fill_saturated(x: np.ndarray, z: np.ndarray, field: 'StarField', seed: int =
         hi = np.flatnonzero(lum >= SAT_CORE_LEVEL)
         r = int(np.clip(2 * (hi[-1] + 1) + 2 if len(hi) else SAT_R_MIN, SAT_R_MIN, SAT_R_MAX))
         lit = np.flatnonzero(lum >= HALO_FLOOR)
+        r_lit = 2 * (lit[-1] + 1) if len(lit) else 0.0
+        _subtract_asymmetry(out, y, xc, r, r_lit, np.delete(sat, j, axis=0))
         _subtract_spikes(out, y, xc, r, 2.0 * 2 * (lit[-1] + 1) if len(lit) else 0.0,
                          np.delete(sat, j, axis=0))
+        r = _crescent_radius(out, y, xc, r, np.delete(sat, j, axis=0))
         sig = max(4.0, 0.5 * r)
         rf = r * (1.0 + SAT_FEATHER)
         R = int(rf + 3 * sig)
@@ -787,12 +911,38 @@ def fill_saturated(x: np.ndarray, z: np.ndarray, field: 'StarField', seed: int =
         band = (rr > r) & (rr < rf)
         wb = np.clip((rf - rr) / max(rf - r, 1e-6), 0.0, 1.0)
         cut = out[y0:y1, x0:x1]
+        # noise with the surroundings' statistics (sigma, lag-1 and channel correlation): white
+        # noise is what the wavelet denoiser removes best, so a white-noise fill came out
+        # smoother than the correlated sky around it and read as a dark disc after the
+        # stretch's black point (Pleiades)
+        ring = (rr > rf) & (rr <= rf + SAT_NOISE_RING)
+        # high-passed first: halo residue in the ring read as pixel-to-pixel correlation and the
+        # fill came out in coarse blotches the denoiser kept (Pleiades)
+        rnoise = (_ring_noise(cut - ndi.gaussian_filter(cut, (SAT_NOISE_HP, SAT_NOISE_HP, 0), mode='nearest'),
+                              ring, rng) if ring.sum() >= 16 else None)
         for k in range(c):
             fill = ndi.gaussian_filter(cut[..., k] * keep, sig, mode='nearest') / den
-            noise = rng.standard_normal(fill.shape).astype(np.float32) * np.sqrt(
-                1.0 + np.maximum(fill, 0.0) / np.float32(max(field.B[k], 1e-6)))
+            expect = np.sqrt(1.0 + np.maximum(fill, 0.0) / np.float32(max(field.B[k], 1e-6)))
+            if rnoise is not None:
+                # the ring's texture, but no more than the photon noise of the fill's level: a
+                # ring holding halo residue read 2-3x noisier and the fill came out speckled
+                sd = float(np.std(rnoise[..., k])) + 1e-6
+                noise = rnoise[..., k] * np.minimum(1.0, expect / sd).astype(np.float32)
+            else:
+                noise = rng.standard_normal(fill.shape).astype(np.float32) * expect
             v = cut[..., k]
-            v[band] = (wb * fill + (1.0 - wb) * v)[band]
+            # the band's level moves to the fill's, its texture stays: blending the smooth fill
+            # into the data halved the noise there, a smooth ring that outlined the disc
+            # (Pleiades: 15-20 against 35-45 ADU around it)
+            if SAT_BAND_SIGMA > 0:
+                # the level from outside the core only: the core still holds the star's leftover
+                # light, which raised the band's level and pushed it dark (Lagoon: -3 sigma)
+                low = (ndi.gaussian_filter(np.where(disk, 0.0, v), SAT_BAND_SIGMA, mode='nearest')
+                       / np.maximum(ndi.gaussian_filter((~disk).astype(np.float32), SAT_BAND_SIGMA,
+                                                        mode='nearest'), 1e-3))
+                v[band] = (v + wb * (fill - low))[band]
+            else:
+                v[band] = (wb * fill + (1.0 - wb) * v)[band]
             v[disk] = (fill + noise)[disk]
     return out
 
