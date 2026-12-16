@@ -27,6 +27,9 @@ match the `VERSION` file and `v*` git tags.
   frame: on M33 (2026-02-07 against 2025-09-19), 466 of the 500 candidates were "fading"
   along the right edge, and the significance image ran from +9 to -27 sigma across the
   frame. It now stays within about +/-3 sigma.
+- `--from-stack` keeps the formats given with `--export`. The earlier run's saved
+  `_config.toml` records which formats that run wrote, and it overrode the command line, so
+  `--from-stack stack.fits --export xisf` wrote no XISF file.
 
 ## [2.32.0] - 2026-12-13
 
