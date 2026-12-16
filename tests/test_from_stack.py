@@ -59,6 +59,30 @@ def test_uses_the_earlier_runs_config_with_cli_overrides(tmp_path):
     assert args.stretch == 'ghs'                      # explicit flag wins
 
 
+def test_explicit_export_wins_over_the_earlier_runs_config(tmp_path):
+    """The saved config records the earlier run's derived export switches; an --export on
+    this run must win over them (output_xisf = false used to drop --export xisf)."""
+    src = str(tmp_path / 'm51.fits')
+    _linear_stack(src)
+    with open(str(tmp_path / 'm51_config.toml'), 'w') as fh:
+        fh.write('output_tiff = true\noutput_xisf = false\noutput_png = false\n'
+                 'output_png16 = false\nlocal_contrast = false\n')
+    args = _args(['--from-stack', src, '--export', 'xisf,png'])
+    assert args.config.endswith('m51_config.toml')
+    assert args.local_contrast is False                 # the rest of the config still loads
+    assert args.output_xisf is True and args.output_png is True
+    assert args.output_tiff is False and args.output_png16 is False
+
+
+def test_saved_export_switches_apply_without_export(tmp_path):
+    src = str(tmp_path / 'm51.fits')
+    _linear_stack(src)
+    with open(str(tmp_path / 'm51_config.toml'), 'w') as fh:
+        fh.write('output_tiff = true\noutput_xisf = false\n')
+    args = _args(['--from-stack', src])
+    assert args.output_tiff is True and args.output_xisf is False
+
+
 def test_config_key_value_overrides_keep_the_earlier_runs_config(tmp_path, capsys):
     """--config KEY=VALUE (as the CHANGELOG documents) sets that one setting on top of the
     earlier run's config; it used to be taken as a missing file's name, which set nothing

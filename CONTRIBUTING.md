@@ -20,8 +20,7 @@ git clone https://github.com/hd152/originstack
 cd originstack
 python -m venv .venv && .venv\Scripts\activate    # or: source .venv/bin/activate
 pip install -r requirements.txt
-pip install -r requirements-dev.txt    # ruff + test tooling
-pip install pytest
+pip install -r requirements-dev.txt    # ruff, pytest and other dev tooling
 ```
 
 The native (Rust) extension is optional for development — everything has a NumPy fallback. If you're
@@ -41,8 +40,8 @@ read the message rather than working around it.
 
 ## Conventions
 
-- **Branch:** work happens on `develop`; it's merged into `main` for releases. A small fix can go
-  straight to `develop`.
+- **Branch:** open pull requests against `main` from a branch of your own (`fix/...`, `feat/...`,
+  `docs/...`); releases are tagged from `main`.
 - **Commit messages:** a one-line summary, then (for anything non-trivial) a paragraph explaining
   *why*, not just what changed — see recent commits in `git log` for the house style. Include
   measurements for anything performance-related (this repo cares a lot about "measured, not assumed").

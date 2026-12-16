@@ -5,7 +5,7 @@ Working list of what could make OriginStack better. Not a promise. Each item say
 **code** = can start now) and a rough size (S: a day or less, M: a few days, L: a week or more).
 "Tried and reverted" in CLAUDE.md lists what not to retry blind.
 
-Last reviewed 2026-12-15. Done items are listed at the bottom so they are not proposed again.
+Last reviewed 2026-12-15 (docs pass 2026-12-16). Done items are listed at the bottom so they are not proposed again.
 
 An outside feature review with a competitor parity table (2026-12-15): [feature-roadmap-2026-12](feature-roadmap-2026-12.md).
 
@@ -165,8 +165,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   of section 1 and is the highest-value, lowest-effort item.
 - Reviewed translations: the 8 languages are machine-drafted. Ask native speakers to review the home page
   and desktop app strings. **data**, S each.
-- Code-signing for the Windows installer (policy page exists) to remove the SmartScreen warning; needs a
-  certificate.
+- Code-signing for the Windows installer (policy page exists) to remove the SmartScreen warning: the
+  SignPath Foundation application was sent on 2026-12-15, and `release.yml` already has the signing
+  steps. Once approved, set the repo variable `SIGNPATH_ORGANIZATION_ID` and the secret
+  `SIGNPATH_API_TOKEN`; each release then needs two approvals in SignPath.
 
 ## Done (do not propose again)
 

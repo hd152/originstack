@@ -37,7 +37,7 @@
       </nav>
     </div>
     <h1>The desktop app</h1>
-    <p class="lede">Everything the command line does, in one window: choose a folder, say what you imaged, press Start. This page walks through the app screen by screen. It applies to version 2.11 on Windows, macOS and Linux.</p>
+    <p class="lede">Everything the command line does, in one window: choose a folder, say what you imaged, press Start. This page walks through the app screen by screen. It applies to version 2.32 on Windows, macOS and Linux.</p>
     <p class="toc">
       <a href="#install">Install</a>
       <a href="#setup">Set up a run</a>
@@ -58,6 +58,8 @@
     <dl class="feat">
       <div><dt>Language<code>top right</code></dt>
         <dd><p>The app follows your system language, in English, Dutch, French, German, Italian, Japanese, Brazilian Portuguese, Spanish or Simplified Chinese. The menu in the top-right corner changes it; restart the app for the change to take effect. The log stays in English so it can be shared when asking for help.</p></dd></div>
+      <div><dt>Your camera<code>File &gt; My camera</code></dt>
+        <dd><p>On first launch the app asks which camera or telescope took your pictures: Celestron Origin, Seestar, DWARF, a DSLR or mirrorless camera, an astronomy camera, or something else. Until you choose a folder, Setup shows a tip for that camera (which folder to choose, what to turn on) with a link to its guide, and options that only apply to the Origin are hidden for other cameras. Runs still read the camera from the frames themselves. <em>File &gt; My camera</em> changes the answer.</p></dd></div>
       <div><dt>Updates</dt>
         <dd><p>When a newer release is out, the header says so. Nothing is downloaded or installed automatically.</p></dd></div>
     </dl>
@@ -86,6 +88,8 @@
         <dd><p>Six cards: <strong>Auto-detect</strong>, <strong>Galaxy</strong>, <strong>Nebula</strong>, <strong>Star cluster</strong>, <strong>Star field</strong> and <strong>Comet</strong>. Each changes how the image is finished: a galaxy keeps its faint halo out of background removal and gets smaller stars, a nebula a gentler stretch, a comet a second stack aligned on the moving nucleus. Auto-detect starts from the suggested card and then checks the frames themselves. Before a run, the preview shows an example result for the card you picked.</p></dd></div>
       <div><dt>5. How should it run?</dt>
         <dd><p><strong>Full quality</strong> runs every step that measured as an improvement. <strong>Quick look</strong> is a faster check: no outlier rejection and lighter processing, for seeing whether a session is worth a full run.</p></dd></div>
+      <div><dt>Live stacking<code>on by default</code></dt>
+        <dd><p>Press Start while the telescope is still saving frames to the folder and the app watches it, stacking each new frame as it lands and showing the growing stack and its signal-to-noise. <em>Stop and finish</em> then stacks every frame in the folder with the full pipeline, so the result is the same as a normal run; pressing it again cancels. A folder with no new frame for 10 minutes, or one holding several sessions, is stacked as usual straight away, and Setup says so before you press Start. The command line keeps live stacking off unless you ask for it (<code>--live</code>).</p></dd></div>
       <div><dt>6. This run</dt>
         <dd><p>The panel at the bottom right sums it up before you commit: the frames, the target and where the guess came from, the mode, every setting you changed, and the output file.</p></dd></div>
       <div><dt>Preflight</dt>
@@ -139,7 +143,7 @@
       <div><dt>Frames</dt>
         <dd><p>A table of the most recent frames with their quality score, signal-to-noise, star count and star width (FWHM), so a run of bad frames from cloud or wind is easy to spot. Click a row (or step through with the arrow keys) to see that frame in the preview; pick a stage from the drop-down to go back to the stack.</p></dd></div>
       <div><dt>Cancel</dt>
-        <dd><p>Stops the run at the next safe point and removes its temporary files. Closing the window during a run does the same.</p></dd></div>
+        <dd><p>Stops the run at the next safe point and removes its temporary files. During live stacking the button reads <em>Stop and finish</em> (see Live stacking above). Closing the window during a run cancels it too and waits up to 15 seconds for it to stop; closing again quits at once.</p></dd></div>
       <div><dt>Keyboard shortcuts</dt>
         <dd><p><kbd>Ctrl</kbd>+<kbd>Enter</kbd> starts a run, <kbd>Esc</kbd> cancels, <kbd>F</kbd> fits the preview, <kbd>1</kbd> shows actual pixels and <kbd>C</kbd> toggles compare mode. After a run, <kbd>D</kbd> shows the real-detail outlines and <kbd>M</kbd> the field-check marks (click the picture first). <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> opens a stacked image.</p></dd></div>
     </dl>

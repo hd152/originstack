@@ -19,11 +19,17 @@ match the `VERSION` file and `v*` git tags.
   core.
 
 ### Fixed
+- The Microsoft Store version no longer shows the update notice or offers to download the
+  GitHub installer. The Store updates its own copies, so the check is skipped when the app runs
+  from a Store (MSIX) package.
 - `--transient-detect` removes each epoch's sky gradient, not just its level. When the two
   nights' gradients differed, the leftover slope was read as change along one edge of the
   frame: on M33 (2026-02-07 against 2025-09-19), 466 of the 500 candidates were "fading"
   along the right edge, and the significance image ran from +9 to -27 sigma across the
   frame. It now stays within about +/-3 sigma.
+- `--from-stack` keeps the formats given with `--export`. The earlier run's saved
+  `_config.toml` records which formats that run wrote, and it overrode the command line, so
+  `--from-stack stack.fits --export xisf` wrote no XISF file.
 - DSLR and mirrorless RAW sessions no longer use darks taken at another ISO than the lights.
   The dark is scaled by exposure only, so an ISO 1600 dark on ISO 640 lights left dark streaks
   (a Canon EOS 40D set). Such darks are now dropped with a warning, and the lights are

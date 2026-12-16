@@ -3537,6 +3537,12 @@ def parse_args(argv=None):
             _explicit_dests.update({'denoise_acdnr', 'denoise_bilateral', 'denoise_aniso',
                                     'denoise_curvelet', 'denoise_nn'})
 
+    # --export sets output_tiff / output_xisf / output_png / output_png16; mark them explicit
+    # too, or a saved _config.toml (--from-stack loads the earlier run's) overrides the
+    # formats asked for here (its output_xisf = false dropped --export xisf).
+    if 'export' in _explicit_dests:
+        _explicit_dests.update({'output_tiff', 'output_xisf', 'output_png', 'output_png16'})
+
     _exp = [e.strip() for e in (args.export or '').split(',') if e.strip()]
     for e in _exp:
         if e not in ('tiff', 'xisf', 'png', 'png16'):
