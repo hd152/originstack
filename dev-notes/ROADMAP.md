@@ -7,6 +7,8 @@ Working list of what could make OriginStack better. Not a promise. Each item say
 
 Last reviewed 2026-12-15. Done items are listed at the bottom so they are not proposed again.
 
+An outside feature review with a competitor parity table (2026-12-15): [feature-roadmap-2026-12](feature-roadmap-2026-12.md).
+
 **Status 2026-12-15: paused for Origin-only work.** On Origin data the pipeline is at a plateau: the
 2026-11 and 2026-12 research rounds measured most remaining ideas and dropped them (a third pass on
 2026-12-14 dropped three more). Since 2026-12-10 the work has gone into other cameras (DSLR RAW,
