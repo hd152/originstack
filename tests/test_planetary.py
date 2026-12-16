@@ -38,6 +38,7 @@ class TestOpenSer(unittest.TestCase):
                 self.assertEqual(frames.shape, (3, 64, 64))
                 self.assertEqual(frames.dtype, np.dtype(dtype))
                 self.assertEqual(pattern, 'RGGB')
+                del frames  # Windows cannot delete a file a memmap still holds open
 
     def test_truncated_file_uses_whole_frames_only(self):
         with tempfile.TemporaryDirectory() as d:
@@ -47,6 +48,7 @@ class TestOpenSer(unittest.TestCase):
                 fh.truncate(178 + 64 * 64 * 2 + 100)
             frames, _info, _pattern = open_ser(p)
             self.assertEqual(frames.shape[0], 2)
+            del frames  # Windows cannot delete a file a memmap still holds open
 
 
 class TestPieces(unittest.TestCase):
