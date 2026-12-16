@@ -321,67 +321,14 @@ class TestOptionalFeatureSuggestions:
     """Advice only -- these cost runtime or extra outputs, so nothing here
     may actually mutate args."""
 
-    def _session(self, gps=True, wcs=True, fov_deg=10.0):
-        """A session solve. Defaults to a wide field: the physical sky model
-        declines anything under ~5 degrees, so suggesting it needs one."""
-        rad = None if fov_deg is None else math.radians(fov_deg)
-        return SimpleNamespace(has_gps=gps, has_wcs=wcs, fov_x_rad=rad, fov_y_rad=rad)
-
-    def test_extended_target_with_a_session_solve_suggests_the_physical_sky_model(self):
+    def test_no_physical_sky_model_suggestion(self):
+        """The physical sky model was removed; nothing may still suggest it."""
         args = _args(bg_method='dbe', merge=None, uncertainty_map=False)
-        out = a.suggest_optional_features(
-            args, {'emission_nebula': 0.8}, session_info=self._session())
-        assert any('--bg-method physical' in s for s in out)
+        session = SimpleNamespace(has_gps=True, has_wcs=True, fov_x_rad=0.2, fov_y_rad=0.2)
+        out = a.suggest_optional_features(args, {'emission_nebula': 0.8},
+                                          session_info=session)
+        assert not any('physical' in s for s in out)
         assert args.bg_method == 'dbe', "suggestions must not mutate args"
-
-    def test_not_suggested_without_gps_or_a_session_wcs(self):
-        args = _args(bg_method='dbe', merge=None, uncertainty_map=False)
-        for session in (self._session(gps=False), self._session(wcs=False), None):
-            out = a.suggest_optional_features(
-                args, {'emission_nebula': 0.8}, session_info=session)
-            assert not any('physical' in s for s in out)
-
-    def test_not_suggested_on_a_telescope_sized_field(self):
-        """The regression: an extended target with full GPS + solve is exactly
-        what gets imaged through a telescope, at ~1 degree -- where the model
-        is measured to fail and declines. Suggesting it there sent users to try
-        a flag that falls straight back to DBE."""
-        args = _args(bg_method='dbe', merge=None, uncertainty_map=False)
-        out = a.suggest_optional_features(
-            args, {'emission_nebula': 0.8}, session_info=self._session(fov_deg=1.2))
-        assert not any('physical' in s for s in out)
-
-    def test_the_field_size_cutoff_matches_the_models_own_gate(self):
-        """One threshold, not two that can drift apart."""
-        from src.sky_model import _MIN_FIELD_OF_VIEW_DEG as gate
-        args = _args(bg_method='dbe', merge=None, uncertainty_map=False)
-        just_under = a.suggest_optional_features(
-            args, {'emission_nebula': 0.8},
-            session_info=self._session(fov_deg=gate - 0.5))
-        at_gate = a.suggest_optional_features(
-            args, {'emission_nebula': 0.8},
-            session_info=self._session(fov_deg=gate + 0.01))
-        assert not any('physical' in s for s in just_under)
-        assert any('physical' in s for s in at_gate)
-
-    def test_an_unreadable_field_size_is_not_suggested(self):
-        args = _args(bg_method='dbe', merge=None, uncertainty_map=False)
-        out = a.suggest_optional_features(
-            args, {'emission_nebula': 0.8}, session_info=self._session(fov_deg=None))
-        assert not any('physical' in s for s in out)
-
-    def test_not_suggested_for_a_compact_target(self):
-        args = _args(bg_method='dbe', merge=None, uncertainty_map=False)
-        out = a.suggest_optional_features(
-            args, {'star_cluster': 0.9}, session_info=self._session())
-        assert not any('physical' in s for s in out)
-
-    def test_not_suggested_when_the_user_chose_bg_method(self):
-        args = _args(bg_method='dbe', merge=None, uncertainty_map=False,
-                     _explicit_cli_dests={'bg_method'})
-        out = a.suggest_optional_features(
-            args, {'emission_nebula': 0.8}, session_info=self._session())
-        assert not any('physical' in s for s in out)
 
     def test_merge_suggests_transient_detection_against_that_epoch(self):
         args = _args(bg_method='dbe', merge=['prev.fits'],

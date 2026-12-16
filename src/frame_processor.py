@@ -401,16 +401,12 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
                     return {'error': 'calibration produced non-finite values'}
                 data_g = xp.clip(data_g, 0, None)
 
-                # Hot-pixel map needs CPU; do a brief round-trip only when map exists.
-                # Statistical Bayer removal is skipped — _fix_hot_rgb catches hot pixels
-                # post-debayer without needing a separate Bayer-space pass.
-                hot_map = masters.get('hot_pixel_map')
-                if hot_map is not None and hot_map.shape == data_g.shape:
-                    _data_np = data_g.get()
-                    _data_np = apply_hot_pixel_map_bayer(_data_np, hot_map)
-                    data_g = xp.asarray(_data_np)
-
-                data = data_g  # CuPy; green_equalize + bilinear debayer consume it directly
+                # Back to the host: the hot-pixel passes, the session CFA probe and the
+                # RCD/Malvar debayer are host-native. Keeping the frame on the device and
+                # skipping the mosaic hot-pixel pass (the RGB pass after the debayer stood
+                # in) clipped star peaks and left the session CFA probe without a sample:
+                # Black Eye's stars went 3.8 -> 4.0 px against the CPU run.
+                data = data_g.get()
             except Exception as _gpu_exc:
                 # GPU calibration failed — disable for this shape and fall back to CPU
                 _gpu_calib_cache[data.shape] = False
@@ -460,16 +456,16 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
                 data, _finite = calibrate_frame(data, bias_arr, dark_arr, dark_scale, flat_norm)
             if not _finite:
                 return {'error': 'calibration produced non-finite values'}
-            if data.ndim == 2 and masters.get('hot_pixel_map') is not None:
-                hot_map = masters['hot_pixel_map']
-                if hot_map.shape == data.shape:
-                    data = (apply_hot_pixel_map_mono(data, hot_map) if _mono
-                            else apply_hot_pixel_map_bayer(data, hot_map))
-            if data.ndim == 2 and not _mono:
-                # in place unless `data` is still the caller's preloaded array
-                data = remove_hot_pixels_bayer(
-                    data, inplace=preloaded_data is None or data is not preloaded_data[0])
-                _bayer_hot_fixed = True
+        if data.ndim == 2 and masters.get('hot_pixel_map') is not None:
+            hot_map = masters['hot_pixel_map']
+            if hot_map.shape == data.shape:
+                data = (apply_hot_pixel_map_mono(data, hot_map) if _mono
+                        else apply_hot_pixel_map_bayer(data, hot_map))
+        if data.ndim == 2 and not _mono:
+            # in place unless `data` is still the caller's preloaded array
+            data = remove_hot_pixels_bayer(
+                data, inplace=preloaded_data is None or data is not preloaded_data[0])
+            _bayer_hot_fixed = True
     except Exception as e:
         return {'error': f'calibration error: {e}'}
     timings['calibrate'], _t = time.perf_counter() - _t, time.perf_counter()
@@ -921,11 +917,12 @@ def _pin_worker_to_single_thread(rayon_threads: int = _RAYON_WORKER_CAP) -> None
 def phase1_uses_gpu(args: argparse.Namespace) -> bool:
     """Whether Phase 1 runs its GPU thread path (vs the CPU process pool).
 
-    Only calibration, the hot-pixel map and white balance dispatch to the GPU;
-    debayer, star detection, lacosmic and CFA equalisation stay CPU-native. The
-    GPU thread path's worker count is capped by VRAM (``max_gpu_workers``: ~7
-    on a 4 GB card against 16 CPU workers), which measured 54 s against ~37 s
-    CPU-only on the same real session. ``auto`` therefore keeps the GPU path
+    Only the bias/dark/flat calibration runs on the GPU; the frame then returns
+    to the host for the hot-pixel passes, the debayer and everything after, so
+    the stack is bit-identical to the CPU pool's. The GPU thread path's worker
+    count is capped by VRAM (``max_gpu_workers``: 5 on a 4 GB RTX 3050 against
+    16 CPU workers): on Black Eye (26 frames) Phase 1 took 8.6 s against 9.3 s
+    on the pool, and an older build measured 54 s against ~37 s elsewhere. ``auto`` therefore keeps the GPU path
     only when VRAM is not the constraint -- at least one GPU worker per core --
     or when the run is sequential anyway (``-j 1``: one GPU-calibrated thread
     beats one CPU thread). Pool workers are spawned without a GPU context, so
@@ -1129,13 +1126,14 @@ def _measure_session_cfa(frames: List[FrameInfo], masters: Dict[str, Any],
     A few frames spread through the session go through the real calibration
     (masters, dark scaling, flat, hot pixels) and report what the per-frame
     equalisation would have measured; `combine_cfa_stats` takes the median and
-    refuses a session whose samples disagree. Malvar CPU path only, and not for
+    refuses a session whose samples disagree. Malvar/RCD only, and not for
     short sessions where the probe would not pay back.
     """
     if (not getattr(args, 'session_cfa_eq', True)
             or len(frames) < Config.SESSION_CFA_MIN_FRAMES
-            or getattr(args, 'debayer_method', 'rcd') not in ('malvar', 'rcd')
-            or phase1_uses_gpu(args)):
+            or getattr(args, 'debayer_method', 'rcd') not in ('malvar', 'rcd')):
+        # (GPU Phase 1 included: its frames return to the host after calibration
+        # and take the same RCD/Malvar debayer)
         return None
     n = len(frames)
     k = min(Config.SESSION_CFA_PROBE_FRAMES, n)

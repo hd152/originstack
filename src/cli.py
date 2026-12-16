@@ -193,6 +193,11 @@ def load_config_file(config_path: str, args: argparse.Namespace) -> list:
                 setattr(args, key, value)
                 changes.append(f"{key}={value}")
 
+        if flat.get('bg_method') == 'physical' and getattr(args, 'bg_method', None) == 'physical':
+            # Saved before the physical sky model was removed (after 2.32).
+            args.bg_method = 'dbe'
+            changes.append("bg_method=dbe (the physical sky model was removed after 2.32)")
+
         # Configs saved before 2.11.9 have no skip_step key (list settings were dropped),
         # so they lose the sky_residual skip --auto adds for extended targets, and a
         # --from-stack re-run fits a galaxy away as sky (a real Fireworks stack: the
@@ -2664,7 +2669,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'variant.' % (Config.DRIZZLE_PSF_WIENER_K, Config.DRIZZLE_PSF_KERNEL_SIZE,
                                       Config.DRIZZLE_PSF_KERNEL_SIZE))
     g_core.add_argument('--use-gpu', action='store_true',
-                   help='Use CuPy for available operations (experimental)')
+                   help='Use CuPy for available operations')
     g_stack.add_argument('--aligned-stack', choices=['half', 'full'], default='half',
                    help='How the aligned frames are held between alignment and the combine. '
                         'half (default): 16-bit floats relative to each frame\'s sky level -- '
@@ -2697,8 +2702,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help='With --use-gpu: where Phase 1 frame processing runs. '
                         '"auto" (default) keeps it on the CPU process pool unless the '
                         'card fits at least one GPU worker per CPU core -- only '
-                        'calibration/hot-pixel/white balance run on the GPU, and a '
-                        'VRAM-capped worker count measured slower than all CPU cores. '
+                        'calibration runs on the GPU, and a VRAM-capped worker count '
+                        'measured no faster than all CPU cores. '
                         'The GPU is still used for later phases (e.g. RL deconvolution).')
     g_out.add_argument('--plate-solve', action='store_true',
                    help='Plate-solve the stack and write a WCS (see --plate-solver; the default '
@@ -2716,7 +2721,7 @@ def build_parser() -> argparse.ArgumentParser:
     g_post.add_argument('--no-background-extraction', dest='background_extraction',
                    action='store_false',
                    help='Disable background extraction')
-    g_post.add_argument('--bg-method', choices=['mesh', 'dbe', 'wavelet', 'physical'],
+    g_post.add_argument('--bg-method', choices=['mesh', 'dbe', 'wavelet'],
                    default='dbe',
                    help='Background extraction method (default: dbe). '
                         'mesh: legacy polynomial grid (fastest). '
@@ -2725,21 +2730,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'wavelet: starlet (a-trous) low-pass fit on the same sky-patch '
                         'samples as dbe -- a hard pixel-scale cutoff instead of a blur '
                         'radius, better at leaving faint extended nebulosity alone while '
-                        'still flattening the sky (see --bg-wavelet-scales). '
-                        'physical: EXPERIMENTAL. Fits a first-principles sky model '
-                        '(moonlight via Krisciunas-Schaefer, van Rhijn airglow, zodiacal '
-                        'light, ground-source skyglow) whose spatial shapes are fixed by '
-                        'geometry, leaving one non-negative amplitude per component free, '
-                        'so unlike the surface fitters above it has nowhere to put a '
-                        'nebula. BUT on a typical ~1 deg deep-sky field the physical '
-                        'components are nearly constant across the frame and the model '
-                        'cannot fit the real gradient, which at that scale is mostly '
-                        'instrumental (vignetting, amp glow); measured on a real Lagoon '
-                        'session it made the gradient worse where dbe removed 68%% of it. '
-                        'It now measures whether it actually flattened the background and '
-                        'falls back to dbe when it did not, so expect it to engage only '
-                        'on wide fields. Needs a session info.json with a WCS, GPS and '
-                        'timestamp (it runs before --plate-solve).')
+                        'still flattening the sky (see --bg-wavelet-scales).')
     g_post.add_argument('--transient-detect', metavar='REF.fits', default=None,
                    help='Compare this stack against an earlier epoch of the same field '
                         'and report what changed -- novae, dwarf-nova outbursts, '
@@ -2819,12 +2810,6 @@ def build_parser() -> argparse.ArgumentParser:
     g_post.add_argument('--transient-triage-model', default=None, metavar='PATH',
                    help='Override the bundled transient-triage model '
                         '(src/data/transient_triage.onnx). Requires --transient-triage.')
-    g_post.add_argument('--light-pollution-azimuth', type=float, default=0.0,
-                   metavar='DEG',
-                   help='physical bg-method only: compass azimuth (degrees east of north) '
-                        'of the dominant ground light source, e.g. the town you are '
-                        'shooting away from. Shapes the skyglow term\'s azimuthal '
-                        'asymmetry (default: 0 = north).')
     g_post.add_argument('--bg-wavelet-scales', type=int, default=6, metavar='N',
                    help='wavelet bg-method only: starlet scale count -- background is '
                         'the coarsest approximation after N dyadic scales, i.e. structure '
@@ -2974,6 +2959,16 @@ def build_parser() -> argparse.ArgumentParser:
     # blend_comet_star_stacks); there is no blend radius any more.
     p.add_argument('--comet-blend-sigma', action=_RemovedFlag, nargs=1, default=None,
                    help=argparse.SUPPRESS)
+    # Removed after 2.32: the physical sky model (--bg-method physical; it declined on
+    # every ~1 deg field and fell back to dbe) and the post-stack atmospheric
+    # dispersion correction (Phase 1's CA correction already removes the mean
+    # dispersion, so it corrected it twice).
+    p.add_argument('--fix-atmospheric-dispersion', action=_RemovedFlag, nargs=0,
+                   default=False, help=argparse.SUPPRESS)
+    for _flag in ('--plate-scale', '--zenith-angle', '--parallactic-angle',
+                  '--light-pollution-azimuth'):
+        p.add_argument(_flag, action=_RemovedFlag, nargs=1, default=None,
+                       help=argparse.SUPPRESS)
     g_out.add_argument('--plate-solver', choices=['auto', 'local', 'astap', 'astrometry'],
                    default='auto',
                    help='Plate solver backend. auto (default): the built-in solver against a '
@@ -3112,31 +3107,6 @@ def build_parser() -> argparse.ArgumentParser:
                    help='--aavso-report: VSP chart field of view for the comparison stars.')
     g_out.add_argument('--aavso-maglimit', type=float, default=15.0, metavar='MAG',
                    help='--aavso-report: faintest VSP comparison star.')
-    g_out.add_argument('--fix-atmospheric-dispersion', action='store_true',
-                       help='EXPERIMENTAL: shift R/B channels back toward the green '
-                            'channel\'s position to correct chromatic atmospheric '
-                            'refraction, derived from first principles (Filippenko 1982\'s '
-                            'standard-atmosphere refractive-index formula) -- no established '
-                            'software reference implementation exists for this, unlike this '
-                            'pipeline\'s other corrections (real ADCs are physical prism '
-                            'hardware). --plate-scale and --zenith-angle are auto-derived '
-                            '(from the WCS, and from the info.json GPS + observation time) '
-                            'when not given; --parallactic-angle is still required -- a '
-                            'wrong value shifts colour channels the WRONG way, and mapping '
-                            'it onto the detector needs the image north angle, which is not '
-                            'reliably known here. Not wired into --auto. Most useful for '
-                            'low-altitude targets (zenith angle > ~40deg).')
-    g_out.add_argument('--plate-scale', type=float, default=None, metavar='ARCSEC/PX',
-                       help='Image plate scale for --fix-atmospheric-dispersion '
-                            '(auto-derived from the WCS when omitted).')
-    g_out.add_argument('--zenith-angle', type=float, default=None, metavar='DEG',
-                       help='Target zenith angle (90 - altitude) at capture time, for '
-                            '--fix-atmospheric-dispersion (auto-derived from the info.json '
-                            'GPS + observation time when omitted).')
-    g_out.add_argument('--parallactic-angle', type=float, default=None, metavar='DEG',
-                       help='On-detector direction of "toward zenith" (0=up/+y, 90=right/+x), '
-                            'for --fix-atmospheric-dispersion. Depends on site latitude, '
-                            'target RA/Dec, and capture time -- not derived by this tool.')
     g_out.add_argument('--matched-filter', action='store_true',
                        help='Write <stem>_matched_filter.fits: the stacked image correlated '
                             'with its own estimated PSF -- the matched filter theorem\'s '
@@ -3600,8 +3570,13 @@ def parse_args(argv=None):
     args.export_masks = 'masks' in _dbg
 
     if getattr(args, '_removed_flags', None):
+        _disp = ("the atmospheric dispersion correction was removed after 2.32 (the default "
+                 "CA correction already removes the mean dispersion)")
         _why = {'--comet-blend-sigma': "the comet + stars composite has no blend radius "
-                                       "since 2.13"}
+                                       "since 2.13",
+                '--fix-atmospheric-dispersion': _disp, '--plate-scale': _disp,
+                '--zenith-angle': _disp, '--parallactic-angle': _disp,
+                '--light-pollution-azimuth': "the physical sky model was removed after 2.32"}
         for _f in sorted(args._removed_flags):
             safe_print(f"  NOTE: ignoring {_f}: "
                        + _why.get(_f, "originvision scoring was removed in 2.6") + ".")

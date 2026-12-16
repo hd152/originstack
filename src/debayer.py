@@ -1,6 +1,7 @@
 """Debayering, white balance, and hot pixel removal."""
 from __future__ import annotations
 
+import sys
 import warnings
 from typing import Optional
 
@@ -52,6 +53,22 @@ _ROW_FLIP_ALTERNATE: dict[str, str] = {
 }
 
 
+
+def _array_module(arr):
+    """numpy, or cupy for a cupy array. Never imports cupy: a cupy array can only
+    exist once cupy is loaded, and importing it here put a ~1.5 s import into
+    every CPU Phase 1 worker whenever cupy was installed. A present-but-broken
+    cupy (or a stub a test left in sys.modules) falls back to numpy."""
+    if isinstance(arr, np.ndarray):
+        return np
+    _cp = sys.modules.get('cupy')
+    if _cp is None:
+        return np
+    try:
+        return _cp.get_array_module(arr)
+    except Exception:
+        return np
+
 def autodetect_bayer_orientation(raw, pattern: str, imbalance_threshold: float = 1.2) -> str:
     """Sanity-check a declared Bayer pattern against the actual raw mosaic and
     correct for a single-axis row-orientation mismatch some capture software
@@ -76,11 +93,7 @@ def autodetect_bayer_orientation(raw, pattern: str, imbalance_threshold: float =
     alt = _ROW_FLIP_ALTERNATE.get(pattern)
     if offsets is None or alt is None:
         return pattern
-    try:
-        import cupy as _cp
-        xp = _cp.get_array_module(raw)
-    except Exception:
-        xp = np
+    xp = _array_module(raw)
     (_, _), (g1_r, g1_c), (g2_r, g2_c), (_, _) = offsets
     g1 = raw[g1_r::2, g1_c::2]
     g2 = raw[g2_r::2, g2_c::2]
@@ -173,18 +186,7 @@ def green_equalize(raw, pattern: str = 'RGGB', inplace: bool = False):
             return work
         except Exception:
             _log.debug("green_equalize: ignored error", exc_info=True)
-    try:
-        import cupy as _cp
-        xp = _cp.get_array_module(raw)
-    except Exception:
-        # Broad on purpose: a present-but-broken cupy install (partial,
-        # mismatched CUDA build, or -- as originally caught this in CI --
-        # a fake/stub module a test left in sys.modules) must fall back to
-        # numpy the same as cupy being absent entirely, not crash
-        # debayering. Narrower ImportError-only handling let
-        # AttributeError (e.g. a stub with no get_array_module) escape
-        # uncaught.
-        xp = np
+    xp = _array_module(raw)
     (_, _), (g1_r, g1_c), (g2_r, g2_c), (_, _) = offsets
     raw_f = xp.array(raw, dtype=xp.float32)
     g1 = raw_f[g1_r::2, g1_c::2].ravel()
@@ -977,9 +979,12 @@ def _white_balance_native(xp, img, factors, divide: bool):
 
 def white_balance_grayworld(rgb: np.ndarray, inplace: bool = False) -> np.ndarray:
     """Gray-world white balance. ``inplace=True`` rewrites a writable C-contiguous float32
-    numpy image where it lies and returns it (native path; otherwise as usual)."""
-    gpu = get_gpu()
-    xp = gpu.xp
+    numpy image where it lies and returns it (native path; otherwise as usual).
+
+    Runs where ``rgb`` lies (``_array_module``): a host frame stays on the host with
+    --use-gpu too. Uploading it cost ~1.5 s/frame against ~0.1 s native, and the
+    device mean summed in another order, so the stack was not bit-identical."""
+    xp = _array_module(rgb)
     if (inplace and xp is np and _HAS_NATIVE and hasattr(_native, 'white_balance_grayworld_inplace')
             and isinstance(rgb, np.ndarray) and rgb.dtype == np.float32 and rgb.ndim == 3
             and rgb.shape[2] == 3 and rgb.flags['C_CONTIGUOUS'] and rgb.flags['WRITEABLE']):
@@ -1012,7 +1017,7 @@ def white_balance_grayworld_lum(rgb: np.ndarray):
     the same pass (bit-identical to the two calls, one fewer read of the image);
     anything it does not cover runs the two calls."""
     if (_HAS_NATIVE and hasattr(_native, 'white_balance_grayworld_lum_inplace')
-            and get_gpu().xp is np and isinstance(rgb, np.ndarray) and rgb.dtype == np.float32
+            and isinstance(rgb, np.ndarray) and rgb.dtype == np.float32
             and rgb.ndim == 3 and rgb.shape[2] == 3 and rgb.flags['C_CONTIGUOUS']
             and rgb.flags['WRITEABLE']):
         try:
@@ -1032,7 +1037,7 @@ def white_balance_grayworld_lum_into(rgb: np.ndarray, lum_out: np.ndarray):
     Bit-identical to ``white_balance_grayworld_lum``; None when the native kernel
     cannot take these arrays (the caller then runs ``white_balance_grayworld_lum``)."""
     if not (_HAS_NATIVE and hasattr(_native, 'white_balance_grayworld_lum_into')
-            and get_gpu().xp is np and isinstance(rgb, np.ndarray) and rgb.dtype == np.float32
+            and isinstance(rgb, np.ndarray) and rgb.dtype == np.float32
             and rgb.ndim == 3 and rgb.shape[2] == 3 and rgb.flags['C_CONTIGUOUS']
             and rgb.flags['WRITEABLE'] and isinstance(lum_out, np.ndarray)
             and lum_out.dtype == np.float32 and lum_out.shape == rgb.shape[:2]
@@ -1048,8 +1053,7 @@ def white_balance_grayworld_lum_into(rgb: np.ndarray, lum_out: np.ndarray):
 
 
 def white_balance_whitepatch(rgb: np.ndarray, pct: Optional[float] = None) -> np.ndarray:
-    gpu = get_gpu()
-    xp = gpu.xp
+    xp = _array_module(rgb)     # where rgb lies (see white_balance_grayworld)
     if pct is None:
         pct = Config.WHITE_PATCH_PERCENTILE
     img = xp.asarray(rgb, dtype=xp.float32)
@@ -1344,9 +1348,9 @@ def _fix_hot_rgb(rgb: np.ndarray, threshold: Optional[float] = _DETECT, inplace:
     gpu = get_gpu()
     if threshold is _DETECT:
         threshold = Config.HOT_PIXEL_THRESHOLD
-    if gpu.active:
+    if gpu.active and _array_module(rgb) is not np:     # on the device already
         try:
-            return _fix_hot_rgb_impl(gpu.xp.asarray(rgb), threshold, gpu.xp, gpu.xndimage)
+            return _fix_hot_rgb_impl(rgb, threshold, gpu.xp, gpu.xndimage)
         except Exception as exc:
             if gpu.is_oom(exc):
                 gpu.disable()
@@ -1384,9 +1388,9 @@ def _fix_hot_mono(img: np.ndarray, threshold: Optional[float] = _DETECT) -> np.n
     gpu = get_gpu()
     if threshold is _DETECT:
         threshold = Config.HOT_PIXEL_THRESHOLD
-    if gpu.active:
+    if gpu.active and _array_module(img) is not np:     # on the device already
         try:
-            return _fix_hot_mono_impl(gpu.xp.asarray(img), threshold, gpu.xp, gpu.xndimage)
+            return _fix_hot_mono_impl(img, threshold, gpu.xp, gpu.xndimage)
         except Exception as exc:
             if gpu.is_oom(exc):
                 gpu.disable()

@@ -153,16 +153,15 @@ a.datas = [d for d in a.datas if _keep(d[0])]
 # EarthLocation. Dropping the tables therefore made those calls raise
 # FileNotFoundError('finals2000A.all') inside the frozen app, where their
 # fail-soft `except Exception: return None` swallowed it: --photometry lost
-# its airmass extinction term and --fix-atmospheric-dispersion lost its
-# auto-derived zenith angle, silently and only in the packaged build. Once
+# its airmass extinction term, silently and only in the packaged build. Once
 # cli._predict_rotation_spread started calling parallactic_angle_deg on the
 # DEFAULT path, the exe and a source checkout began producing different
 # stacks from the same directory.
 #
 # The exclusion is kept, and is now safe, because observing_geometry no
 # longer needs the tables: parallactic_angle_deg computes sidereal time in
-# closed form via sky_model.gmst_deg, and altaz falls back to
-# sky_model.altaz_from_equatorial when astropy or its tables are missing.
+# closed form via observing_geometry.gmst_deg, and altaz falls back to
+# observing_geometry.altaz_from_equatorial when astropy or its tables are missing.
 # If anything in src/ ever needs *apparent* sidereal time, UT1-UTC or
 # sub-arcsecond frame conversion, delete this line rather than re-deriving
 # the claim -- and do not trust a grep alone, since every caller here fails

@@ -174,3 +174,96 @@ def test_phase1_layout_uses_three_quarters_of_physical_cores(monkeypatch, physic
 @pytest.mark.parametrize('parallel, expected', [(0, 16), (1, 1), (3, 3), (40, 20)])
 def test_phase1_thread_workers_honor_requested_parallelism(parallel, expected):
     assert fp.phase1_thread_workers(_args(parallel=parallel), 20, 16) == expected
+
+
+def test_cfa_probe_runs_when_phase1_uses_the_gpu(monkeypatch):
+    """GPU-calibrated frames return to the host and take the same RCD/Malvar
+    debayer, so the session CFA values apply to them too; skipping the probe left
+    the GPU path on per-frame medians and its stack differed from the CPU one."""
+    seen = []
+    monkeypatch.setattr(fp, '_process_single_frame',
+                        lambda *a, **k: seen.append(k.get('allow_gpu')) or {'error': 'x'})
+    monkeypatch.setattr(fp, 'phase1_uses_gpu', lambda a: True)
+    args = argparse.Namespace(session_cfa_eq=True, debayer_method='rcd',
+                              white_balance='none', _session_bayer='RGGB')
+    frames = [argparse.Namespace(path=f'f{i}.fits') for i in range(20)]
+    fp._measure_session_cfa(frames, {}, args)
+    assert seen and all(v is False for v in seen)
+
+
+class _ExplodingXp:
+    def __getattr__(self, name):
+        raise AssertionError(f'host frame sent to the device (xp.{name})')
+
+
+class _ActiveGpu:
+    active = True
+    xp = _ExplodingXp()
+    xndimage = _ExplodingXp()
+
+    def to_host(self, a):
+        return a
+
+    def is_oom(self, exc):
+        return False
+
+
+def test_host_frames_stay_on_the_host_with_an_active_gpu(monkeypatch):
+    """White balance and the RGB hot-pixel pass used the device whenever the GPU
+    was active: ~1.5 s/frame against ~0.1 s native, and a different sum order."""
+    import numpy as np
+
+    from src import debayer as db
+    monkeypatch.setattr(db, 'get_gpu', lambda: _ActiveGpu())
+    rgb = np.random.default_rng(0).random((32, 48, 3)).astype(np.float32) + 1.0
+    for out in (db.white_balance_grayworld(rgb.copy()),
+                db.white_balance_whitepatch(rgb.copy()),
+                db.remove_hot_pixels_rgb_with_lum(rgb.copy())[0]):
+        assert isinstance(out, np.ndarray)
+
+
+def test_gpu_calibrated_frame_is_bit_identical_to_the_cpu_one():
+    """On a real CUDA device: a frame through the GPU calibration path equals the
+    CPU path's (Black Eye, 26 frames: the stacks were 922 ADU apart before)."""
+    cp = pytest.importorskip('cupy')
+    try:
+        if cp.cuda.runtime.getDeviceCount() < 1:
+            pytest.skip('no CUDA device')
+    except Exception:
+        pytest.skip('no CUDA device')
+    import numpy as np
+
+    from src import gpu_context
+    rng = np.random.default_rng(3)
+    H, W = 256, 384
+    raw = (rng.random((H, W)) * 3000 + 600).astype(np.uint16)
+    raw[50, 60] = 60000                                   # a hot pixel
+    masters = {
+        'bias': (rng.random((H, W)) * 10 + 490).astype(np.float32),
+        'dark': (rng.random((H, W)) * 30 + 495).astype(np.float32),
+        '_flat_norm': (rng.random((H, W)) * 0.3 + 0.85).astype(np.float32),
+        'dark_exptime': 30.0,
+        'hot_pixel_map': np.zeros((H, W), dtype=bool),
+    }
+    masters['hot_pixel_map'][100, 200] = True
+    hdr = {'EXPTIME': 25.0, 'BAYERPAT': 'RGGB'}
+    old = gpu_context._gpu
+    try:
+        gpu_context.reset_gpu(True)
+        fp._gpu_calib_cache.clear()
+        fp._gpu_masters_sig = None
+        fp._gpu_calib_cache[(H, W)] = True                # skip the timing probe: force the GPU path
+        fp._ensure_gpu_masters(masters, gpu_context.get_gpu())
+        fp._gpu_calib_cache[(H, W)] = True
+        kw = dict(session_bayer='RGGB', skip_quality=True)
+        on = fp._process_single_frame('x.fits', {}, masters, 'rcd', 'grayworld',
+                                      preloaded_data=(raw.copy(), hdr), allow_gpu=True, **kw)
+        off = fp._process_single_frame('x.fits', {}, masters, 'rcd', 'grayworld',
+                                       preloaded_data=(raw.copy(), hdr), allow_gpu=False, **kw)
+    finally:
+        gpu_context.reset_gpu(False)
+        gpu_context._gpu = old
+        fp._gpu_calib_cache.clear()
+    assert on['error'] is None and off['error'] is None
+    assert isinstance(on['rgb'], np.ndarray)
+    np.testing.assert_array_equal(on['rgb'], off['rgb'])

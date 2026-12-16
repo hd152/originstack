@@ -16,13 +16,11 @@ apply_auto_settings(final, args) -> (target_type, label, signals, changes, weigh
 """
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 import numpy as np
 
 from src.models import Config
-from src.sky_model import _MIN_FIELD_OF_VIEW_DEG
 from src.utils import safe_print
 
 if TYPE_CHECKING:
@@ -1156,17 +1154,6 @@ def _apply_free_diagnostics(args) -> List[str]:
     return changes
 
 
-def _session_fov_deg(session_info) -> Optional[float]:
-    """Longest field-of-view axis, in degrees, from a session's own solve."""
-    try:
-        axes = [float(v) for v in (getattr(session_info, 'fov_x_rad', None),
-                                   getattr(session_info, 'fov_y_rad', None))
-                if v is not None]
-        return math.degrees(max(axes)) if axes else None
-    except (TypeError, ValueError):
-        return None
-
-
 def suggest_optional_features(args, weights: Optional[Dict[str, float]] = None,
                               session_info=None) -> List[str]:
     """Opt-in features this run looks like it would benefit from.
@@ -1178,29 +1165,6 @@ def suggest_optional_features(args, weights: Optional[Dict[str, float]] = None,
     suggestions: List[str] = []
     weights = weights or {}
     _explicit = getattr(args, '_explicit_cli_dests', set())
-
-    # The physical sky model needs a session solve + GPS + timestamp, AND a
-    # wide enough field. Below _MIN_FIELD_OF_VIEW_DEG it declines outright
-    # (the components are too collinear to separate), so suggesting it on a
-    # typical ~1 degree telescope field -- exactly where it is most likely to
-    # be suggested, since that is where extended targets get imaged -- would
-    # send the user to try a flag that falls straight back to DBE.
-    extended = (weights.get('galaxy', 0.0)
-                + weights.get('emission_nebula', 0.0)
-                + weights.get('reflection_nebula', 0.0))
-    has_geometry = bool(session_info is not None
-                        and getattr(session_info, 'has_gps', False)
-                        and getattr(session_info, 'has_wcs', False))
-    fov = _session_fov_deg(session_info) if has_geometry else None
-    if (extended > 0.3 and has_geometry
-            and fov is not None and fov >= _MIN_FIELD_OF_VIEW_DEG
-            and getattr(args, 'bg_method', 'dbe') != 'physical'
-            and 'bg_method' not in _explicit):
-        suggestions.append(
-            f"--bg-method physical   (extended target, {fov:.0f} deg field, with a "
-            "session solve + GPS: fits a geometry-constrained sky model that cannot "
-            "absorb nebulosity, instead of skipping the sky-residual passes to "
-            "avoid that)")
 
     # --merge already supplies a prior epoch of this exact field, which is
     # precisely what difference imaging needs.

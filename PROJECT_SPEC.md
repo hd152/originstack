@@ -25,7 +25,6 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 | `src/frame_discovery.py` | `discover_frames`, `classify_frame`, `select_matching_darks` |
 | `src/debayer.py` | Debayering (RCD default, Malvar, Menon2007), hot pixels, white balance, CA correction, `autodetect_bayer_orientation` |
 | `src/matched_filter.py` | Point-source matched filter (`--matched-filter`) — post-stack SNR-optimal detection map, see feature 28 |
-| `src/atmospheric_dispersion.py` | Software atmospheric dispersion correction (`--fix-atmospheric-dispersion`, experimental, not wired into `--auto`) |
 | `src/vignette_calib.py` | Per-instrument vignetting/background calibration map load + apply (`--vignette-map`; built offline by `tools/build_vignette_map.py`) |
 | `src/quality.py` | `compute_quality_metrics`, star detection, FWHM, `estimate_bortle` |
 | `src/star_detect.py` | `detect_stars_matched_filter` — default star detector, native Rust + numpy mirror |
@@ -192,7 +191,7 @@ Phase 4  ──  Post-Processing
 - Realigns red and blue channels to the green channel (sub-pixel phase correlation on a 2x-downsampled estimate)
 - **Session-constant**: CA is a property of the optics, so it is measured once on three sample frames and the median shifts applied to every frame; shifts below 0.25 px skip the warp entirely
 - Enabled by default; disable with `--no-ca-correction`
-- **Software atmospheric dispersion correction** (`--fix-atmospheric-dispersion`, experimental): a separate, unrelated effect — shifts R/B channels toward green's position to correct chromatic atmospheric refraction (worse at low altitude), derived from first principles (Filippenko 1982's refraction formula) since no established software reference implementation exists to port. Off by default, not wired into `--auto`. Needs `--observer-site`, `--parallactic-angle`/`--zenith-angle` or plate-solve-derived equivalents; see `--help` for the full flag set (`src/atmospheric_dispersion.py`)
+- Also removes the session's mean atmospheric dispersion (R/B displaced along the vertical at low altitude), which shows up as the same R/B-vs-G offset; the drift during a session is sub-pixel at Origin's 1.48"/px. The separate post-stack `--fix-atmospheric-dispersion` was removed after 2.32 because it corrected that mean a second time
 
 ### 7. Cosmic Ray Rejection (L.A.Cosmic)
 
@@ -650,7 +649,6 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--quality-threshold N` | 50 | Reject frames scoring below N% of the session reference |
 | `--no-quality-filter` | — | Keep every frame |
 | `--no-ca-correction` | — | Disable chromatic aberration correction |
-| `--fix-atmospheric-dispersion` | off | Experimental software ADC correction (feature 6); not wired into `--auto` |
 | `--cosmic-ray-rejection` / `--no-cosmic-ray-rejection` | auto | Force / disable L.A.Cosmic (auto: skipped on >=20-frame rejection stacks) |
 | `--master-method {median,mean,robust_pca}` | median | Master bias/dark/flat combine method (feature 35) |
 | `--flat-from-lights` | off | Derive a synthetic flat from the light frames via robust-PCA (feature 35) |

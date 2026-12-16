@@ -5,7 +5,16 @@ import math
 
 import pytest
 
-from src.observing_geometry import airmass, airmass_kasten_young, altaz, parallactic_angle_deg, zenith_angle_deg
+from src.observing_geometry import (
+    airmass,
+    airmass_kasten_young,
+    altaz,
+    altaz_from_equatorial,
+    gmst_deg,
+    julian_date,
+    parallactic_angle_deg,
+    zenith_angle_deg,
+)
 from src.utils import header_get_first
 
 # ---------------------------------------------------------------------------
@@ -115,7 +124,7 @@ def test_offset_timestamps_agree_with_their_utc_equivalent():
     info.json. Because this module fails soft by design, nothing errored --
     it silently dropped the airmass extinction term from --photometry (a real
     photometric error, absorbed into the zero point) and the auto-derived
-    zenith angle for --fix-atmospheric-dispersion, on the one camera this
+    zenith angle of the (since removed) dispersion correction, on the one camera this
     project was written for.
     """
     local = altaz(*_TZ_TARGET, *_TZ_SITE, 0.0, _ORIGIN_LOCAL)
@@ -168,7 +177,7 @@ def test_zenith_angle_accepts_an_offset_timestamp():
 # packaging/originstack.spec strips astropy_iers_data from the frozen app. Any
 # call that needs UT1-UTC then raises FileNotFoundError('finals2000A.all'),
 # which every function here swallows (fail-soft by design) and turns into None.
-# --photometry's airmass term, --fix-atmospheric-dispersion's zenith angle and
+# --photometry's airmass term, the (since removed) dispersion zenith angle and
 # the default-path rotation prediction all silently vanished in the exe while
 # working in a source checkout.
 
@@ -264,7 +273,7 @@ def test_garbage_time_still_returns_none_from_the_fallback(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# parse_timestamp (shared by observing_geometry and sky_model)
+# parse_timestamp (shared by observing_geometry and its callers)
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("text", [
@@ -283,3 +292,71 @@ def test_parse_timestamp_normalises_every_spelling_to_naive_utc(text):
 def test_parse_timestamp_returns_none_for_garbage(bad):
     from src.utils import parse_timestamp
     assert parse_timestamp(bad) is None
+
+
+# ---------------------------------------------------------------------------
+# Closed-form time and alt/az (moved from the removed sky_model)
+# ---------------------------------------------------------------------------
+
+def test_julian_date_at_the_j2000_epoch():
+    assert julian_date('2000-01-01 12:00:00') == pytest.approx(2451545.0, abs=1e-6)
+    assert julian_date('2000-01-01T12:00:00Z') == pytest.approx(2451545.0, abs=1e-6)
+
+
+def test_julian_date_advances_by_one_per_day():
+    a = julian_date('2026-03-15 00:00:00')
+    b = julian_date('2026-03-16 00:00:00')
+    assert b - a == pytest.approx(1.0, abs=1e-9)
+
+
+def test_julian_date_returns_none_on_garbage():
+    assert julian_date('not a timestamp') is None
+    assert julian_date('') is None
+
+
+def test_julian_date_converts_timezone_offsets_to_utc():
+    expected = julian_date('2026-09-01 03:40:32')
+    for text in ('2026-08-31T20:40:32-0700', '2026-08-31T20:40:32-07:00'):
+        assert julian_date(text) == pytest.approx(expected, abs=1e-9)
+    assert julian_date('2026-09-01T03:40:32') == pytest.approx(
+        julian_date('2026-09-01T03:40:32+00:00'), abs=1e-9)
+
+
+def test_gmst_is_in_range_and_advances_slightly_faster_than_solar_time():
+    jd = julian_date('2026-03-15 00:00:00')
+    assert 0.0 <= gmst_deg(jd) < 360.0
+    drift = (gmst_deg(jd + 1.0) - gmst_deg(jd)) % 360.0
+    assert drift == pytest.approx(0.9856, abs=1e-3)
+
+
+def test_object_on_the_meridian_is_due_south_from_mid_northern_latitudes():
+    alt, az = altaz_from_equatorial([100.0], [10.0], lat_deg=45.0, lst_deg=100.0)
+    assert float(az[0]) == pytest.approx(180.0, abs=1e-4)
+    assert float(alt[0]) == pytest.approx(55.0, abs=1e-4)
+
+
+def test_pole_star_sits_at_the_observer_latitude_due_north():
+    alt, az = altaz_from_equatorial([0.0], [90.0], lat_deg=47.6, lst_deg=123.0)
+    assert float(alt[0]) == pytest.approx(47.6, abs=1e-4)
+    assert min(float(az[0]), 360.0 - float(az[0])) == pytest.approx(0.0, abs=1e-3)
+
+
+def test_closed_form_altaz_matches_astropy():
+    pytest.importorskip('astropy')
+    import astropy.units as u
+    from astropy.coordinates import AltAz, EarthLocation, SkyCoord
+    from astropy.time import Time
+    lat, lon = 47.6, -122.3
+    when = '2026-03-15 04:30:00'
+    loc = EarthLocation(lat=lat * u.deg, lon=lon * u.deg, height=50 * u.m)
+    ra, dec = 83.82, -5.39
+    lst = (gmst_deg(julian_date(when)) + lon) % 360.0
+    alt, az = altaz_from_equatorial([ra], [dec], lat, lst)
+    try:
+        truth = SkyCoord(ra * u.deg, dec * u.deg).transform_to(
+            AltAz(obstime=Time(when), location=loc))
+    except Exception as exc:   # IERS tables unavailable offline
+        pytest.skip(f"astropy AltAz unavailable: {exc}")
+    # ~0.35 deg: J2000 input treated as of date.
+    assert abs(float(alt[0]) - truth.alt.deg) < 0.4
+    assert abs(float(az[0]) - truth.az.deg) < 0.4

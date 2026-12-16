@@ -101,9 +101,8 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `survey_fusion.py` | `--deconvolve survey` (opt-in): `--deconvolve nn`, then a fusion U-Net (`src/data/nn_fusion.npz`) with the field's Pan-STARRS g,r,i image as prior; PS1 cutouts binned on the server, cached in `ps1_cutouts/` (offline-capable once cached), fetched in the background from Phase 4's start (`prefetch`); prior gaps and saturated cores refilled from the deconvolver; not blended with the denoiser, skips `--nn-uncertainty`/local optics; falls back to nn with a note. Discloses itself (`header_cards`: linear FITS, TIFF/XISF exports). Agrees with the stack's own data less than v4.1 (split test): never the default. [survey-fusion-runbook](dev-notes/survey-fusion-runbook.md) |
 | `nn_uncertainty.py` | `--nn-uncertainty`: conformal per-pixel half-width map of `--deconvolve nn`; `CALIBRATION` per blend. Recalibrate when the NN weights or the Phase 4 call change |
 | `psf_field.py` / `psf_deconvolution.py` | PSF across the field, `equalise_tilt` ([psf-tilt-equalise](dev-notes/psf-tilt-equalise.md)); RL / RL-SV / TV / FISTA |
-| `sky_model.py` | EXPERIMENTAL `--bg-method physical`; declines on narrow fields -> DBE |
 | `star_removal.py` / `star_repair.py` / `star_n2n.py` | `--remove-stars` (`<stem>_starless.fits` + `.jpg`; nn: a quiet second Phase 4 on the starless linear stack, `postprocess._postprocess_starless`), `--starless-process`, `--layered-stretch`; `--repair-stars`; `--remove-stars-method nn` (removes galaxy nuclei too) (removes galaxy nuclei too) ([star-n2n runbook](dev-notes/star-n2n-runbook.md)) |
-| `source_separation.py` / `exposure_fusion.py` / `atmospheric_dispersion.py` | `--nmf-separate`; `--hdr-blend-mode fusion`; EXPERIMENTAL `--fix-atmospheric-dispersion` |
+| `source_separation.py` / `exposure_fusion.py` | `--nmf-separate`; `--hdr-blend-mode fusion` |
 | `uncertainty.py` | Monte Carlo Phase 4 uncertainty, confidence map, `--error-aware-stretch` |
 | `color_calibrate.py` / `photometric_calibration.py` | Gaia colour calibration on the linear stack (default, `--no-color-calibrate`) |
 | `channel_combine.py` | `combine` subcommand: LRGB/SHO/HOO, SCNR, `--continuum` |
@@ -180,7 +179,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Compare with Siril by shared-star widths, per channel, at matched resolution (`tools/bench_vs_siril.py`, `--os-args=...`); never single-frame FWHM against stack FWHM.
 
 **Packaged app / network**
-- The frozen exe has no IERS tables: the default path must not need `Time.sidereal_time("apparent")` or `AltAz` (use `sky_model`/`observing_geometry`).
+- The frozen exe has no IERS tables: the default path must not need `Time.sidereal_time("apparent")` or `AltAz` (use `observing_geometry`'s closed forms).
 - All HTTP goes through `net_query`'s `_http_*` helpers. The default run queries SIMBAD; keep README "Network use" accurate.
 - Every desktop failure path goes through `_fatal()` (no console in the windowed exe).
 
@@ -212,7 +211,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Registration RANSAC is seeded (`_RANSAC_SEED`); session reports use the frame centre's displacement.
 - A flat's `DATE-OBS` is `'0-00-00T00:00:00'`: take light headers from `discover_frames`. Validate `TIMEZONE` as `+/-HHMM`.
 - Mono SER/XISF become 3 channels at load; a mono TIFF is Bayer unless a `.json` sidecar gives `bayerPattern`.
-- `--use-gpu` stays opt-in; GPU arrays go through `to_host` before numpy-only calls.
+- `--use-gpu` stays opt-in; GPU arrays go through `to_host` before numpy-only calls. cupy is imported only for `--use-gpu` (`gpu_context._import_cupy`); host-array steps pick their module from the array (`debayer._array_module`), not from `gpu.active`: the stack must stay bit-identical to a CPU run.
 - Comet mode (`run_comet_registration_phase`, `blend_comet_star_stacks`): [module-notes](dev-notes/module-notes.md#detail-moved-out-of-claudemd).
 - Cancel is cooperative (`args._cancel_event`, checked at frame and phase boundaries through registration, stacking and Phase 4, and between targets; a running native/numerical operation is not preempted). Desktop close cancels and waits up to `MainWindow.CLOSE_GRACE_MS` (15 s; a second close quits at once), then leaves through `_shutdown_and_exit`. An `except Exception` around a cancellable loop (uncertainty realizations) re-raises `RunCancelled`.
 
@@ -221,7 +220,7 @@ Full entries: [module-notes](dev-notes/module-notes.md) (end of file) and the li
 branches are kept as `archive/*` tags (`git tag -l 'archive/*'`), not branches.
 - **Native/speed:** fused one-sort quality stats; sort-based MAD clip / u32 keys; neighbour-predicted selection, radix median; rustfft `rfft2_batch`, Moffat closed-form spectrum, batched/AVX2 coadd accumulate; `FILE_ATTRIBUTE_TEMPORARY`; Phase 1 arrays in RAM, write-behind, reused slots, faster compressed writes (memory-bandwidth bound); pre-touching frame-store pages; PSFs inside the alignment loop; AVX2 / two-pixel Lanczos warp; RCD per-site stages or without a buffer pool; subsampled medians for CFA equalisation; CPU/GPU split of the proper coadd; NN forward pass on wgpu; widening `--use-gpu`; `--stream` as the low-memory path.
 - **Calibration/optics:** `--cfa-drizzle` default, kernel-regression Bayer merge, demosaic-free luminance, ubercal flat; PSF-matched demosaic; more of the master dark's pattern; camera-wide CFA prior; per-unit bad-pixel/vignetting library; radial lateral-CA model; tile-aware proper coadd; per-tile transparency weights; flickering-pixel weights; `--flat-from-lights` under `--auto`; variance-vs-signal slope for raw gain (use `camera_profile.raw_pair_gain`); per-scale frame weights against haze; PSF-aware core rule in the proper coadd's cleaning; satellite trails as a PSF probe ([research-2026-12](dev-notes/research-2026-12.md) 9-11).
-- **Colour/background:** SPCC-style or reddening-aware colour calibration; DSS2 Red as a gradient reference; H-alpha/OIII unmixing (the 'Nebula' filter passes OIII only); physical sky model on ~1 deg fields.
+- **Colour/background:** SPCC-style or reddening-aware colour calibration; DSS2 Red as a gradient reference; H-alpha/OIII unmixing (the 'Nebula' filter passes OIII only); physical sky model on ~1 deg fields (removed); post-stack atmospheric dispersion correction (removed: Phase 1 CA correction already takes out the mean dispersion, the drift within a session is sub-pixel).
 - **Denoise/deconvolution:** wavelet cycle spinning (kept as `wavelet_cycle_spins`, default 1); per-frame lacosmic as a denoiser; proper coadd outside the core in `--full-field`; removed NLM/BM3D/MMT/Noise2Self; starless-layer deconvolution and separate-layer stretch; multi-exposure (ASTERIS-style) denoiser; sharper learned deconvolution from more of the same data (stricter cut, cross-night pairs, wider U-Net); column-adaptive RL after the NN (rang).
 
 ## Native (Rust) build

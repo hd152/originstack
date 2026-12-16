@@ -61,7 +61,7 @@ _FIELD_LABELS = {
 # found not to help on typical data. The CLI is unaffected.
 _EXPERT_GROUP_PREFIXES = ('Advanced', 'Diagnostics')
 _EXPERT_DESTS = {'cfa_drizzle', 'nmf_separate', 'starless_process', 'layered_stretch',
-                 'bg_method', 'fix_atmospheric_dispersion', 'distortion_model'}
+                 'bg_method', 'distortion_model', 'use_gpu'}
 
 
 def _is_expert_group(title: str) -> bool:

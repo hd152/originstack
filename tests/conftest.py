@@ -7,7 +7,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 # Never let a test reach for astropy's IERS tables over the network. Two tests
-# touch IERS-dependent astropy (AltAz in test_sky_model, sidereal_time in
+# touch IERS-dependent astropy (AltAz and sidereal_time in
 # test_observing_geometry); on a CI runner whose bundled table has gone stale
 # astropy tries to refresh it and the suite hangs on a socket timeout rather
 # than failing fast.
