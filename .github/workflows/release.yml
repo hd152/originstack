@@ -154,7 +154,13 @@ jobs:
           $zip = Get-ChildItem "packaging\dist\OriginStack-*-windows-x64.zip" | Select-Object -First 1
           $setup = Get-ChildItem "packaging\dist\OriginStack-*-setup.exe" | Select-Object -First 1
           $portable = Get-ChildItem "packaging\dist\OriginStack-*-windows-x64-portable.exe" | Select-Object -First 1
-          gh release upload "${{ github.ref_name }}" $zip.FullName $setup.FullName $portable.FullName --clobber
+          # Copies without the version in the name, so the website can link straight to the file
+          # (https://github.com/<repo>/releases/latest/download/OriginStack-setup.exe).
+          $stableSetup = Join-Path $setup.DirectoryName 'OriginStack-setup.exe'
+          $stablePortable = Join-Path $portable.DirectoryName 'OriginStack-windows-x64-portable.exe'
+          Copy-Item $setup.FullName $stableSetup -Force
+          Copy-Item $portable.FullName $stablePortable -Force
+          gh release upload "${{ github.ref_name }}" $zip.FullName $setup.FullName $portable.FullName $stableSetup $stablePortable --clobber
 
   # Linux bundle: built on the oldest runner still offered so the result runs on any glibc at
   # least as new (Ubuntu 22.04 / Debian 12 / Fedora 36 and later). The Windows job above signs;
@@ -212,7 +218,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${GITHUB_REF_NAME}"             packaging/dist/OriginStack-*-linux-x64.tar.gz             packaging/dist/OriginStack-*-linux-x64.tar.gz.sha256 --clobber
+          # A copy without the version in the name: the website links to releases/latest/download/<it>.
+          cp packaging/dist/OriginStack-*-linux-x64.tar.gz packaging/dist/OriginStack-linux-x64.tar.gz
+          gh release upload "${GITHUB_REF_NAME}"             packaging/dist/OriginStack-*-linux-x64.tar.gz             packaging/dist/OriginStack-*-linux-x64.tar.gz.sha256 packaging/dist/OriginStack-linux-x64.tar.gz --clobber
 
   # macOS .app, one per architecture, each built natively on its own runner (no cross-compile,
   # no universal2: every compiled wheel pip installs is single-arch anyway). Unsigned and not
@@ -284,4 +292,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "${GITHUB_REF_NAME}" packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip.sha256 --clobber
+          # A copy without the version in the name: the website links to releases/latest/download/<it>.
+          cp packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip packaging/dist/OriginStack-macos-${{ matrix.arch }}.zip
+          gh release upload "${GITHUB_REF_NAME}" packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip.sha256 packaging/dist/OriginStack-macos-${{ matrix.arch }}.zip --clobber
