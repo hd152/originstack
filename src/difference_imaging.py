@@ -80,6 +80,8 @@ class Transient(NamedTuple):
     significance: float          # S_corr value, in sigma
     kind: str                    # 'brightening' | 'fading'
     real_probability: Optional[float] = None  # --transient-triage; None if not scored
+    # transient_crossmatch.classify's dict (label, name, sep_arcsec, gaia_g); None if not run
+    catalog: Optional[dict] = None
 
 
 def _to_luminance(img: np.ndarray) -> np.ndarray:
@@ -379,11 +381,14 @@ def write_transient_catalog(path: str, transients: Sequence[Transient],
     n_failed = 0
     first_error = None
     has_triage = any(t.real_probability is not None for t in transients)
+    has_catalog = any(t.catalog is not None for t in transients)
     with open(path, 'w', newline='', encoding='utf-8') as fh:
         writer = csv.writer(fh)
         header = ['x', 'y', 'significance_sigma', 'kind']
         if has_triage:
             header += ['real_probability']
+        if has_catalog:
+            header += ['catalog_match', 'catalog_name', 'catalog_sep_arcsec', 'gaia_g']
         if has_wcs:
             header += ['ra_deg', 'dec_deg']
         writer.writerow(header)
@@ -392,6 +397,11 @@ def write_transient_catalog(path: str, transients: Sequence[Transient],
             row = [f"{t.x:.2f}", f"{t.y:.2f}", f"{t.significance:.2f}", t.kind]
             if has_triage:
                 row += [f"{t.real_probability:.3f}" if t.real_probability is not None else '']
+            if has_catalog:
+                c = t.catalog or {}
+                row += [c.get('label', ''), c.get('name', ''),
+                        '' if c.get('sep_arcsec') is None else f"{c['sep_arcsec']:.2f}",
+                        '' if c.get('gaia_g') is None else f"{c['gaia_g']:.2f}"]
             if has_wcs:
                 try:
                     ra, dec = wcs.all_pix2world(t.x, t.y, 0)
@@ -437,6 +447,75 @@ class EpochComparison(NamedTuple):
     flux_ratio: float
 
 
+# Sky surface mesh for each epoch (``_sky_surface``): coarse next to any PSF, so
+# a transient or a star cannot pull it (clipped cell medians); a galaxy it partly
+# takes is in both epochs, scaled by the flux ratio, and cancels. On the M33 pair
+# (see _compare_epochs) S_corr's block medians stayed within -2.2..+3.1 sigma; a
+# 128 px mesh took more of the galaxy and left 39 knots of its core as
+# candidates with no catalogue counterpart, against 8 at 256.
+_SKY_MESH_PX = 256
+
+
+def _axis_weights(n_px: int, n_cells: int, cell: float):
+    """Lower cell index and weight of the next for every pixel along one axis:
+    linear between cell centres, extended linearly past the outer ones."""
+    if n_cells < 2:
+        return np.zeros(n_px, dtype=np.intp), np.zeros(n_px)
+    t = (np.arange(n_px) + 0.5) / cell - 0.5          # in cell-centre units
+    i = np.clip(np.floor(t), 0, n_cells - 2).astype(np.intp)
+    return i, t - i
+
+
+def _sky_surface(lum: np.ndarray, mesh: int = None) -> np.ndarray:
+    """Smooth sky of ``lum``: 3-sigma-clipped medians of ``mesh``-pixel cells,
+    bilinear between cell centres and linear out to the frame's edges.
+
+    Not ``background.extract_background``: its final blur pulls a slope flat
+    within a cell of the borders (a 60-sigma ramp across a frame was left at
+    +/-10 sigma at its two edges), and an edge was where the M33 false
+    detections were. No blur here; a kink between cells is ~100x a PSF wide.
+    """
+    mesh = int(mesh or _SKY_MESH_PX)
+    H, W = lum.shape
+    ny, nx = max(1, H // mesh), max(1, W // mesh)
+    ch, cw = H / ny, W / nx
+    grid = np.full((ny, nx), np.nan)
+    for iy in range(ny):
+        y0, y1 = int(round(iy * ch)), int(round((iy + 1) * ch))
+        for ix in range(nx):
+            x0, x1 = int(round(ix * cw)), int(round((ix + 1) * cw))
+            v = lum[y0:y1, x0:x1]
+            v = v[np.isfinite(v)]
+            for _ in range(5):
+                if v.size < 16:
+                    break
+                med = np.median(v)
+                mad = 1.4826 * np.median(np.abs(v - med))
+                keep = np.abs(v - med) <= 3.0 * mad if mad > 0 else v == med
+                if keep.all():
+                    break
+                v = v[keep]
+            if v.size:
+                grid[iy, ix] = float(np.median(v))
+    if not np.isfinite(grid).any():
+        return np.zeros_like(lum)
+    grid = np.where(np.isfinite(grid), grid, np.nanmedian(grid))
+    iy, fy = _axis_weights(H, ny, ch)
+    ix, fx = _axis_weights(W, nx, cw)
+    if ny > 1:
+        rows = grid[iy] * (1.0 - fy)[:, None] + grid[iy + 1] * fy[:, None]
+    else:
+        rows = np.repeat(grid, H, axis=0)
+    if nx > 1:
+        return (rows[:, ix] * (1.0 - fx) + rows[:, ix + 1] * fx).astype(lum.dtype)
+    return np.repeat(rows, W, axis=1).astype(lum.dtype)
+
+
+def _subtract_sky(lum: np.ndarray) -> np.ndarray:
+    """``lum`` minus its smooth sky surface (``_sky_surface``)."""
+    return lum - _sky_surface(lum)
+
+
 def _compare_epochs(stacked: np.ndarray, ref: np.ndarray,
                     threshold: float = 5.0) -> Optional[EpochComparison]:
     """Align two RGB (or 2D) epochs, run ZOGY, and detect candidates.
@@ -468,8 +547,16 @@ def _compare_epochs(stacked: np.ndarray, ref: np.ndarray,
     # reference loaded from disk still carries one (observed: medians of 0.7
     # and 952 for the *same field*). Comparing those directly makes every
     # pixel read as "fading" and reports hundreds of spurious detections.
-    new_lum = new_lum - float(np.median(new_lum))
-    ref_lum = ref_lum - float(np.median(ref_lum))
+    # A level is not enough either: the two nights' sky *gradients* differ, and
+    # one number per epoch leaves that difference in D. On M33 (2026-02-07
+    # against 2025-09-19) the new sky fell ~1300 ADU across the frame (noise
+    # ~85) while the reference's was flat; S_corr's median ran from +9 to -27
+    # sigma across the frame, and 466 of the 500 candidates were "fading"
+    # along one edge. Each epoch's own smooth sky surface comes off instead:
+    # 9 of 500 candidates then had no catalogue counterpart (8 in M33's core),
+    # and none were at the edge.
+    new_lum = _subtract_sky(new_lum)
+    ref_lum = _subtract_sky(ref_lum)
 
     alignment = _align_reference(new_lum, ref_lum)
     if alignment is None:
@@ -516,12 +603,18 @@ def _compare_epochs(stacked: np.ndarray, ref: np.ndarray,
 def run_transient_detection(stacked: np.ndarray, reference_path: str,
                             output_path: str, threshold: float = 5.0,
                             wcs=None, triage: bool = False,
-                            triage_model_path: Optional[str] = None) -> Optional[dict]:
+                            triage_model_path: Optional[str] = None,
+                            header=None, crossmatch: bool = True) -> Optional[dict]:
     """Orchestrate a two-epoch comparison: align, subtract, detect, report.
 
     ``triage`` (``--transient-triage``) additionally scores each candidate
     with a small CNN (``src/transient_triage.py``) for a ``real_probability``
     -- advisory only, never drops a candidate.
+
+    ``crossmatch`` (with a ``wcs``) labels each candidate with the catalogue that explains
+    it -- a known asteroid in the epoch it points to, a VSX variable, a Gaia star -- or none
+    (``src/transient_crossmatch.py``); also advisory. ``header`` is this stack's header, for
+    its observation time; the reference's comes from its file.
 
     Returns a summary dict, or None when the comparison could not be set up
     (missing or non-linear reference, too few stars to estimate a PSF, no
@@ -588,6 +681,18 @@ def run_transient_detection(stacked: np.ndarray, reference_path: str,
         transients = [t._replace(real_probability=p) for t, p in zip(transients, probs)]
         n_triaged = sum(1 for p in probs if p is not None)
 
+    xmatch, xnotes = None, []
+    if crossmatch and wcs is not None and transients:
+        from src.transient_crossmatch import crossmatch as _crossmatch
+        try:
+            xmatch, xnotes = _crossmatch(transients, wcs, new_lum.shape, header, ref_header)
+        except Exception as exc:
+            # advisory, like the triage: a catalogue failure must not cost the catalogue
+            safe_print(f"    WARNING: catalogue cross-match failed: {exc}")
+            xmatch = None
+        if xmatch is not None:
+            transients = [t._replace(catalog=m) for t, m in zip(transients, xmatch)]
+
     stem = os.path.splitext(output_path)[0]
     _write_fits_plane(stem + '_difference.fits', difference,
                       'ZOGY optimal difference image (D); NaN outside the '
@@ -612,6 +717,9 @@ def run_transient_detection(stacked: np.ndarray, reference_path: str,
         else:
             safe_print("    triage: requested but unavailable (see warning above) "
                        "-- candidates left unscored")
+    if xmatch is not None or xnotes:
+        from src.transient_crossmatch import report as _xreport
+        _xreport(xmatch, xnotes)
     if measured_axis is None:
         reg = (f"registration residual not measurable -- assumed "
                f"{astro_sigma_px:.2f} px/axis")
