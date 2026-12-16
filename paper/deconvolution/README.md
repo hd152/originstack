@@ -1,5 +1,7 @@
 # Learned deconvolution manuscript (Astronomy and Computing)
 
+Published on Zenodo as a preprint on 2026-12-16: DOI 10.5281/zenodo.25306457 (record 25306457, version 1, CC BY 4.0). The PDF there is fixed; a corrected PDF needs a new Zenodo version (`tools/upload_zenodo.py --new-version`, dev-notes/maintenance.md).
+
 A research paper on the `--deconvolve nn` step: seeing pairs, the width-noise curve, survey truth,
 the invented-detail checks, the conformal uncertainty map and the opt-in survey fusion. It draws on
 [dev-notes/nn-deconv-runbook.md](../../dev-notes/nn-deconv-runbook.md),
