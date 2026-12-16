@@ -61,7 +61,8 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `utils.py` | `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `disable_astropy_network`, `embed_to_shape`, `native_status`, `read_version`, `tqdm` (the one guarded import) |
 | `io_fits.py` | FITS I/O, `load_frame` (the format dispatcher), `make_master`, `populate_fits_header`, preview rendering (`render_preview_float`; stretches linear/arcsinh/ghs/masked/multiscale/seti/noisefloor/oklab/clahe), `preview_stretch_kw(args)` |
 | `io_raw.py` / `io_tiff.py` / `io_xisf.py` / `io_ser.py` / `xisf_writer.py` | RAW (rawpy), TIFF, XISF read/write, SER video (virtual frames `path::index`; `open_ser` memmaps a whole file) |
-| `planetary.py` | `--planetary-align frame/multipoint` (opt-in, default off): lucky-imaging stacker for planetary SER video, run per SER file outside Phases 1-4; multi-point alignment points with per-AP frame selection. Tools: `tools/simulate_planetary_ser.py`, `tools/compare_planetary_modes.py` |
+| `io_avi.py` | Uncompressed AVI reader (`open_avi`: Y800/8-bit/24-bit BI_RGB/Y16, no video library; compressed AVI refused), used by `planetary.py` |
+| `planetary.py` | `--planetary-align frame/multipoint` (opt-in, default off): lucky-imaging stacker for planetary SER or uncompressed AVI video, run per SER file outside Phases 1-4; multi-point alignment points with per-AP frame selection. Tools: `tools/simulate_planetary_ser.py`, `tools/compare_planetary_modes.py` |
 | `frame_discovery.py` | `discover_frames`, `classify_frame`, `select_matching_darks`; calibration libraries beside the sessions (`discover_calibration_tree`, `cli._split_off_calibration_dirs`); DWARF calibration names |
 | `robust_pca.py` | `--master-method robust_pca`, `--flat-from-lights` |
 | `dark_scale.py` | Per-session dark glow scale (`--config session_dark_scale`) |
@@ -101,7 +102,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `nn_uncertainty.py` | `--nn-uncertainty`: conformal per-pixel half-width map of `--deconvolve nn`; `CALIBRATION` per blend. Recalibrate when the NN weights or the Phase 4 call change |
 | `psf_field.py` / `psf_deconvolution.py` | PSF across the field, `equalise_tilt` ([psf-tilt-equalise](dev-notes/psf-tilt-equalise.md)); RL / RL-SV / TV / FISTA |
 | `sky_model.py` | EXPERIMENTAL `--bg-method physical`; declines on narrow fields -> DBE |
-| `star_removal.py` / `star_repair.py` / `star_n2n.py` | `--remove-stars`, `--starless-process`, `--layered-stretch`; `--repair-stars`; EXPERIMENTAL `--remove-stars-method nn` ([star-n2n runbook](dev-notes/star-n2n-runbook.md)) |
+| `star_removal.py` / `star_repair.py` / `star_n2n.py` | `--remove-stars` (`<stem>_starless.fits` + `.jpg`; nn: a quiet second Phase 4 on the starless linear stack, `postprocess._postprocess_starless`), `--starless-process`, `--layered-stretch`; `--repair-stars`; EXPERIMENTAL `--remove-stars-method nn` (removes galaxy nuclei too) ([star-n2n runbook](dev-notes/star-n2n-runbook.md)) |
 | `source_separation.py` / `exposure_fusion.py` / `atmospheric_dispersion.py` | `--nmf-separate`; `--hdr-blend-mode fusion`; EXPERIMENTAL `--fix-atmospheric-dispersion` |
 | `uncertainty.py` | Monte Carlo Phase 4 uncertainty, confidence map, `--error-aware-stretch` |
 | `color_calibrate.py` / `photometric_calibration.py` | Gaia colour calibration on the linear stack (default, `--no-color-calibrate`) |

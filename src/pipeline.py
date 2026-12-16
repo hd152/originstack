@@ -221,11 +221,28 @@ def _export_frame_jpegs(final: List[FrameInfo], final_indices: List[int],
 def save_final_preview(rgb: np.ndarray, preview_path: str, args,
                        starless: Optional[np.ndarray] = None) -> None:
     """Write the run's preview JPEG with ``args``' stretch settings and keep
-    its source so the desktop app can re-stretch it after the run."""
+    its source so the desktop app can re-stretch it after the run. With
+    ``--remove-stars`` also write the starless picture (``args._starless_final``,
+    post-processed like ``rgb``) as ``<stem>_starless.jpg`` with the same settings."""
     from src.ui_events import get_ui_events
     save_preview_rgb(rgb, preview_path, starless=starless, exports=preview_exports(args),
                      **preview_stretch_kw(args))
-    get_ui_events().remember_final_preview(rgb, preview_path, args, starless=starless)
+    starless_img = getattr(args, '_starless_final', None)
+    if starless_img is not None and np.shape(starless_img) != np.shape(rgb):
+        safe_print("  WARNING: the starless image does not match the final image's size; "
+                   "no starless picture")
+        starless_img = None
+    if starless_img is not None:
+        sl_path = os.path.splitext(preview_path)[0] + '_starless.jpg'
+        try:
+            save_preview_rgb(starless_img, sl_path, exports=preview_exports(args),
+                             **preview_stretch_kw(args))
+            safe_print(f"  ✓ Starless picture: {os.path.basename(sl_path)}")
+        except Exception as e:
+            safe_print(f"  WARNING: starless picture not written: {e}")
+            starless_img = None
+    get_ui_events().remember_final_preview(rgb, preview_path, args, starless=starless,
+                                           starless_img=starless_img)
 
 
 
@@ -1800,6 +1817,9 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         from src.merge import apply_merge_header
         apply_merge_header(hdu.header, merge_info)
     hdu.writeto(output_path, overwrite=True)
+    if getattr(args, '_starless_linear_path', None):
+        from src.postprocess import complete_starless_header
+        complete_starless_header(args._starless_linear_path, hdu.header)
 
     _sigma_map = _sigma_out.get('sigma')
     if _sigma_map is not None:

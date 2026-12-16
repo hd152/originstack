@@ -410,3 +410,32 @@ excluded from the fit, everything inside the soft-saturated radius replaced), wi
 / 0.6 x the channel maximum: 1.96 / 1.08 / 1.10 / 1.70 / 1.91, colour not fixed (B-R MAD 0.23-0.69). Nothing
 recovers more than about half the lost flux, so a wider mask or a different wing fit is not the missing piece
 for stars brighter than G ~8 on the Pleiades; `--repair-stars` stays a cosmetic core fill, not photometry.
+
+## A starless picture, not only data (2026-12-15)
+
+`--remove-stars` wrote only a FITS: with nn the starless *linear* stack, which `--from-stack` refused
+(no `RAWSTACK`), so no starless picture could be made from it. Now:
+- The nn sidecar is written as a linear stack (`postprocess.starless_linear_header`: `RAWSTACK`,
+  `STARLESS`, the stack's WCS and `COLCAL` scales; a full run adds the main FITS's cards afterwards,
+  `complete_starless_header`), so `--from-stack <stem>_starless.fits` opens it.
+- Phase 4 runs a second time, quietly (`uncertainty._quiet_args`, previews muted, no step snapshots,
+  no early cache), on the starless linear stack (`postprocess._postprocess_starless`), and
+  `save_final_preview` writes `<stem>_starless.jpg` with the run's stretch. Inpaint's sidecar is
+  already post-processed and is only stretched. Eagle: +22 s; Black Eye (full run): +31 s.
+- The desktop *Show without stars* shows that image (`starless_img` on `remember_final_preview`)
+  instead of inpainting the finished picture and overwriting the JPEG.
+
+Seen in the pictures (Eagle, Black Eye): the starless output's known defects are much more visible
+once stretched -- dark discs and blue-rimmed crescents at bright stars on nebula, a blue square at a
+cluster star, faint stars left. **Galaxy nuclei are removed as stars**: Black Eye keeps 0.13 / 0.38 /
+0.62 of its light within 3 / 12 / 25 px of the nucleus (a dark, speckled core in the JPEG).
+
+No per-detection test separates a nucleus from a star (unsaturated detections, peak >= 30 sigma):
+- *Extendedness* (median of a 15 px box minus the 30-40 px ring, over the peak excess): nuclei
+  0.13-0.29 (Black Eye, Whirlpool, M51b, Sunflower), but faint detections reach 0.1-0.5 and
+  Orion's Trapezium stars on the bright nebula 0.9.
+- *Core width* (area above half the peak, ring at 11-15 px, x the field median): nuclei x1.22-1.63,
+  bright unsaturated Eagle stars x1.8-2.2, Andromeda field stars x1.6, nebula knots on Orion / Omega
+  x3-7.
+A fix needs another signal (the target's catalogue position and size, or training with galaxies'
+nuclei as non-stars), not a threshold on one of these.

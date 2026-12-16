@@ -1,4 +1,4 @@
-"""Lucky-imaging stacker for planetary SER video (``--planetary-align``, opt-in).
+"""Lucky-imaging stacker for planetary video, SER or uncompressed AVI (``--planetary-align``, opt-in).
 
 The deep-sky pipeline treats every frame of a SER file as a light and aligns whole
 frames. Planetary video needs something else: thousands of short frames, each blurred
@@ -27,7 +27,7 @@ This module stacks each SER file on its own, outside Phases 1-3:
 ``keep`` fraction of whole frames), which makes it the like-for-like comparison.
 
 Out of scope: derotation of long captures, drizzle, atmospheric dispersion
-correction, lunar/solar surface video (no disk on a dark sky to find), AVI input.
+correction, lunar/solar surface video (no disk on a dark sky to find), compressed AVI.
 Output stays linear and unsharpened like other lucky-imaging stackers; only the
 preview JPEG is sharpened.
 """
@@ -287,10 +287,9 @@ _STATE: dict = {}
 
 
 def _init_worker(state: dict) -> None:
-    from src.io_ser import open_ser
     _STATE.clear()
     _STATE.update(state)
-    _STATE['frames'] = open_ser(state['path'])[0]
+    _STATE['frames'] = open_video(state['path'])[0]
 
 
 def _binned_lum(frames, i: int) -> np.ndarray:
@@ -464,15 +463,14 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
               debayer_method: str = 'rcd', workers: int = 0,
               progress: Optional[Callable[[str, int, int], None]] = None,
               cancel: Optional[Callable[[], None]] = None) -> PlanetaryResult:
-    """Stack one SER file. ``mode`` 'frame' (whole-frame alignment) or 'multipoint'.
+    """Stack one SER or uncompressed AVI file. ``mode`` 'frame' (whole-frame alignment) or 'multipoint'.
     ``workers`` 0 = up to 8 processes, 1 = this process only."""
-    from src.io_ser import open_ser
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, not {mode!r}")
     if not 0.0 < keep <= 1.0:
         raise ValueError(f"keep must be in (0, 1], not {keep}")
     t0 = time.time()
-    frames, _info, pattern = open_ser(path)
+    frames, _info, pattern = open_video(path)
     n = int(frames.shape[0])
     fh, fw = int(frames.shape[1]), int(frames.shape[2])
     del frames
@@ -654,9 +652,22 @@ def sharpness_report(rgb: np.ndarray) -> float:
 
 # ── command line ──────────────────────────────────────────────────────────────────────
 
-def ser_files_in(directory: str) -> List[str]:
+VIDEO_EXTENSIONS = ('.ser', '.avi')
+
+
+def open_video(path: str):
+    """``(frames, info, pattern)`` for a SER or uncompressed AVI file."""
+    if path.lower().endswith('.avi'):
+        from src.io_avi import open_avi
+        return open_avi(path)
+    from src.io_ser import open_ser
+    return open_ser(path)
+
+
+def video_files_in(directory: str) -> List[str]:
     return sorted(os.path.join(directory, f) for f in os.listdir(directory)
-                  if f.lower().endswith('.ser') and os.path.isfile(os.path.join(directory, f)))
+                  if f.lower().endswith(VIDEO_EXTENSIONS)
+                  and os.path.isfile(os.path.join(directory, f)))
 
 
 def output_paths(sers: Sequence[str], output: str) -> List[str]:
@@ -666,7 +677,7 @@ def output_paths(sers: Sequence[str], output: str) -> List[str]:
     return [f"{stem}_{os.path.splitext(os.path.basename(s))[0]}{ext or '.fits'}" for s in sers]
 
 
-def save_result(res: PlanetaryResult, ser_path: str, output: str, args=None) -> None:
+def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -> None:
     from astropy.io import fits
 
     from src.utils import read_version
@@ -678,9 +689,9 @@ def save_result(res: PlanetaryResult, ser_path: str, output: str, args=None) -> 
     hdr['PLANKEEP'] = (round(res.n_keep / max(res.n_usable, 1), 4), 'fraction of frames kept')
     hdr['PLANAPS'] = (int(len(res.ap_centers)), 'alignment points')
     hdr['PLANAPSZ'] = (int(res.ap_size), 'alignment point box (px)')
-    hdr['SERFILE'] = os.path.basename(ser_path)[:68]
-    hdr['SERNFRM'] = (res.n_frames, 'frames in the SER file')
-    hdr['SERUSED'] = (res.n_usable, 'frames with the planet found and aligned')
+    hdr['VIDFILE'] = os.path.basename(video_path)[:68]
+    hdr['VIDNFRM'] = (res.n_frames, 'frames in the video file')
+    hdr['VIDUSED'] = (res.n_usable, 'frames with the planet found and aligned')
     try:
         hdr['SWCREATE'] = f'OriginStack {read_version()}'
     except Exception:
@@ -696,7 +707,7 @@ def save_result(res: PlanetaryResult, ser_path: str, output: str, args=None) -> 
 
 
 def run_planetary_directory(directory: str, output: str, args) -> List[str]:
-    """``--planetary-align``: stack every SER file in ``directory`` with this module.
+    """``--planetary-align``: stack every SER or AVI file in ``directory`` with this module.
     Returns the FITS paths written."""
     from src.models import check_cancel
     from src.utils import safe_print
@@ -704,9 +715,9 @@ def run_planetary_directory(directory: str, output: str, args) -> List[str]:
     keep = float(getattr(args, 'planetary_keep', 0.25))
     ap_size = int(getattr(args, 'planetary_ap_size', 0) or 0)
     method = getattr(args, 'debayer_method', 'rcd') or 'rcd'
-    sers = ser_files_in(directory)
+    sers = video_files_in(directory)
     if not sers:
-        safe_print(f"  ERROR: --planetary-align needs SER video; none in {directory}")
+        safe_print(f"  ERROR: --planetary-align needs SER or AVI video; none in {directory}")
         raise SystemExit(1)
     try:
         from src.ui_events import get_ui_events

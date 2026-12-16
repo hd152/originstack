@@ -561,7 +561,17 @@ def _postprocess_combined(combined, eff_args, output_path):
     eff._defer_phase4 = False
     eff._diagnostic_dir = None
     print_header("PHASE 4: POST-PROCESSING THE COMBINED STACK", "-")
-    return postprocess_stack(combined.copy(), eff, [], ProcessingStats())
+    out = postprocess_stack(combined.copy(), eff, [], ProcessingStats())
+    # --remove-stars: the starless picture goes to the caller's preview (save_final_preview
+    # reads eff_args), and the starless FITS takes the combined stack's header cards
+    eff_args._starless_final = getattr(eff, '_starless_final', None)
+    sl_path = getattr(eff, '_starless_linear_path', None)
+    if sl_path and os.path.isfile(output_path):
+        from astropy.io import fits
+
+        from src.postprocess import complete_starless_header
+        complete_starless_header(sl_path, fits.getheader(output_path))
+    return out
 
 
 def _unit_interval(text: str) -> float:
@@ -2575,8 +2585,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Number of clipping iterations for sigma_clip stacking (default: 3)')
     g_stack.add_argument('--planetary-align', choices=['off', 'frame', 'multipoint'],
                    default='off',
-                   help='Opt-in lucky-imaging stacker for planetary SER video (Jupiter, '
-                        'Saturn, Mars...). Each .ser file in the input folder is stacked '
+                   help='Opt-in lucky-imaging stacker for planetary video (Jupiter, '
+                        'Saturn, Mars...) in SER or uncompressed AVI (Y800, 8/24-bit RGB, '
+                        'Y16; compressed AVI is refused). Each .ser/.avi file in the input '
+                        'folder is stacked '
                         'on its own: frames are ranked by sharpness and the best '
                         '--planetary-keep fraction is aligned and averaged. frame: one '
                         'shift per frame. multipoint: a grid of alignment points over the '
@@ -3264,7 +3276,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'a real dense-star-field target) -- open the stacked preview, read '
                         'off the galaxy\'s pixel position, and pin it directly.')
     g_post.add_argument('--remove-stars', dest='remove_stars', action='store_true',
-                   help='Also write a starless sidecar (<output>_starless.fits). '
+                   help='Also write a starless sidecar (<output>_starless.fits, <output>_starless.jpg). '
                         'Off by default. Detected stars are inpainted with local '
                         'background (normalised-convolution fill, per-star radius '
                         'scaled to brightness); the main output is untouched. The '

@@ -48,6 +48,11 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   the faint-kept check (0.93-0.96) is the guard against that.
 - Star recolouring / per-star colour correction on the stretched image (Gaia colour is known).
   **code**, M.
+- Galaxy nuclei are removed as stars by `--remove-stars-method nn` (Black Eye keeps 0.13 / 0.38 / 0.62
+  of its light within 3 / 12 / 25 px of the nucleus; visible in `<stem>_starless.jpg`). Neither
+  extendedness nor core width separates nuclei from stars ([star-n2n runbook](star-n2n-runbook.md),
+  2026-12-15). Needs another signal: the target's catalogue position and size, or nuclei as non-stars in
+  training. **code** / **train**, M.
 
 ## 3. Calibration and robustness
 
@@ -72,6 +77,19 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   Lanczos path (Black Eye alignment 17 s -> 2 min 27 s when forced on; ~+15-20 min for 600 frames).
   Since PR #402 it runs only where it helps (`elastic_would_help`), so this costs only on those
   sessions. A native warp that takes the field would remove the penalty. **code**, M.
+- Mottled sky after the learned denoiser / deconvolver on short stacks (found 2026-12-15, Black Eye
+  2026-07-19, 25 x 25 s, Bortle 9). Switching Phase 4 steps off one at a time: only `nn` / `deconvolve`
+  (either alone) turn the grain into 8-16 px blotches (blotch score, block-8 std over the white-noise
+  expectation, in the JPEG's sky: 5.7 with the step, 1.5 without; every other step 5.5-5.8). Not the
+  stretch: rendering with `noise_scale` 1 is blotchier. The stack already holds the blotch-scale noise:
+  on the linear stack the block-mean std is 1.45 / 1.68 / 1.99 x white at 4 / 8 / 16 px; the network cuts
+  the sky sigma 7.5x (224 -> 30 ADU) but the 8 px noise only ~2x, so what is left is mostly blotches.
+  Open: (a) where the excess at 16 px comes from -- more than debayer + warp correlation; candidates are
+  calibration pattern not dithered out over 25 frames, and the proper coadd's weighting (compare the
+  block ratios per frame, on the plain mean stack and with `--no-proper-coadd`); (b) whether a
+  sky-masked 8-32 px smoothing after the learned step helps without flattening faint halos (score on
+  the held-out stacks, faint-structure check). Deeper stacks (Eagle, 228 frames) look clean.
+  Scratch outputs: `bisect/` under the 2026-12-15 session scratchpad (not kept). **code**, M.
 - `--gpu-coadd`: solved the mystery of the slow laptop GPU, not yet the speed. The RTX 3050 laptop ran its
   compute clock at 210 MHz of 2100 under the Windows "Balanced" plan; on Ultimate Performance it ran at
   800-1700 MHz and every stage dropped to GTX 1650 Ti speed (synthetic 48 frames: GPU 4.7 s vs CPU 8.3 s;
