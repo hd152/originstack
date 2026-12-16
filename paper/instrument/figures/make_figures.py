@@ -139,7 +139,10 @@ def gain(path, out, csv_out=None):
             continue
         sky = np.array([x["sky"] for x in r])
         gg = np.array([x["g"][1] for x in r])        # G channel
-        keep = gg < 0.05                              # two sessions of a few frames read nonsense
+        rb = np.array([0.5 * (x["g"][0] + x["g"][2]) for x in r])
+        # A G gain unrelated to the same session's R and B (two short ISO 500 sessions on the brightest
+        # skies) is dropped; firmware 1.2.5227's own G/RB ratio of 0.86 stays well inside this.
+        keep = (gg < 0.05) & (np.abs(gg / rb - 1) < 0.5)
         ax.scatter(sky[keep], gg[keep], s=6, color=col, marker=mk, lw=0, alpha=0.75,
                    label=f"{name} ({keep.sum()})")
         med = float(np.median(gg[keep]))

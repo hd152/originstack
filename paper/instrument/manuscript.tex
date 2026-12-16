@@ -53,7 +53,7 @@ where $g_\mathrm{meas}$ is the ratio computed with $\sigma_0^2 = 0$ and $S$ the 
 
 \subsection{Results}
 
-The gain was measured on every session of the archive whose bias was taken at the lights' ISO (the pedestal comes from the bias; Section~\ref{sec:calibration}); Figure~\ref{fig:gain} and Table~\ref{tab:gain} summarise it. At ISO 200, the 166 sessions under firmware 1.2.5282 to 1.4.6084 give a raw two-point gain (without the floor) of 0.0161\,\eadu{} in G, with a robust scatter of 1.1\% between sessions and no dependence on sensor temperature over 17.5--33.5$^\circ$C (correlation $-0.02$). The three channels agree (R 0.0160, B 0.0161). The fit of Equation~(\ref{eq:floor}) gives $g = 0.0164$ (G) to 0.0166\,\eadu{} (R), with a per-channel floor of 6--18$\times10^3$\,ADU$^2$. The header's \texttt{EGAIN} is 0.0742\,\eadu{}: 4.5 times too high. At ISO 500 the 15 sessions with an ISO 500 bias give a raw gain of 0.0063\,\eadu{} (robust scatter 1.9\%), and the fit on an earlier set of eight gave 0.0063--0.0066, against an \texttt{EGAIN} of 0.0297: 4.6 times too high. The ratio of the two gains, about 2.6, is the ISO step; the firmware converts the app's ISO to the sensor's analogue gain with a quadratic whose coefficients are stored on the telescope, not in the files.
+The gain was measured on every session of the archive whose bias was taken at the lights' ISO (the pedestal comes from the bias; Section~\ref{sec:calibration}); Figure~\ref{fig:gain} and Table~\ref{tab:gain} summarise it. At ISO 200, the 166 sessions under firmware 1.2.5282 to 1.4.6084 give a raw two-point gain (without the floor) of 0.0161\,\eadu{} in G, with a robust scatter of 1.1\% between sessions and no dependence on sensor temperature over 17.5--33.5$^\circ$C (correlation $-0.02$). The three channels agree (R 0.0160, B 0.0161). The fit of Equation~(\ref{eq:floor}) gives $g = 0.0164$ (G) to 0.0166\,\eadu{} (R), with a per-channel floor of 6--18$\times10^3$\,ADU$^2$. The header's \texttt{EGAIN} is 0.0742\,\eadu{}: 4.5 times too high. At ISO 500, 16 sessions with an ISO 500 bias give a gain; in two short ones (six and eight lights, on the brightest skies) the G gain, 0.015 and 3.6\,\eadu{}, is unrelated to the same session's R and B (0.0065) and is left out. The other 14 give a raw gain of 0.0063\,\eadu{} (robust scatter 1.7\%), and the fit on an earlier set of eight gave 0.0063--0.0066, against an \texttt{EGAIN} of 0.0297: 4.6 times too high. The ratio of the two gains, about 2.6, is the ISO step; the firmware converts the app's ISO to the sensor's analogue gain with a quadratic whose coefficients are stored on the telescope, not in the files.
 
 \textbf{Firmware 1.2.5227.} The 51 ISO 200 sessions recorded under the earliest firmware read a different gain, 0.0205\,\eadu{} in G (robust scatter 1.4\%) and 0.024 in R and B, with the same \texttt{EGAIN}. Their files differ in three other ways: the bias pedestal is 3887\,ADU instead of about 4995, the header labels the Bayer pattern GBRG instead of RGGB, and the raw values come in different steps. The difference is not an error of the pedestal: a pedestal off by the 1100\,ADU needed would make the apparent gain fall steeply with sky brightness, and across these sessions, whose skies span a factor of six, it does not (correlation with $1/S$: 0.13). The values written by that firmware are therefore scaled differently, and by colour; why is not known. For those files \texttt{EGAIN} is 3.6 times too high in G.
 
@@ -62,20 +62,20 @@ The gain was measured on every session of the archive whose bias was taken at th
 \tablehead{\colhead{} & \colhead{ISO 200} & \colhead{ISO 200} & \colhead{ISO 500}}
 \startdata
 Firmware & 1.2.5282--1.4.6084 & 1.2.5227 & 1.3.5343, 1.5.6240 \\
-Sessions & 166 & 51 & 15 \\
+Sessions & 166 & 51 & 14 \\
 Raw two-point gain, G (\eadu) & 0.0161 & 0.0205 & 0.0063 \\
-Robust scatter & 1.1\% & 1.4\% & 1.9\% \\
+Robust scatter & 1.1\% & 1.4\% & 1.7\% \\
 Gain with floor fit (\eadu) & 0.0164--0.0166 & --- & 0.0063--0.0066 \\
 Header \texttt{EGAIN} (\eadu) & 0.0742 & 0.0742 & 0.0297 \\
 Header / measured & 4.5 & 3.6 & 4.6 \\
 Bias pedestal (ADU) & $\sim$4995 & 3887 & $\sim$4975 \\
 \enddata
-\tablecomments{Sessions whose bias was taken at the lights' ISO only. The ISO 500 floor fit is from eight sessions measured in 2026 October; the census's fifteen span too narrow a sky range to constrain the floor.}
+\tablecomments{Sessions whose bias was taken at the lights' ISO only. The ISO 500 floor fit is from eight sessions measured in 2026 October; the census's fourteen span too narrow a sky range to constrain the floor.}
 \end{deluxetable*}
 
 \begin{figure}
 \plotone{figures/gain.pdf}
-\caption{Two-point gain of the G channel of every session (with a bias at the lights' ISO) against its sky level above the pedestal. The curve is the fit of Equation~(\ref{eq:floor}) to the ISO 200 sessions under firmware 1.2.5282 and later; sessions under 1.2.5227 (squares) read 27\% higher. Two ISO 500 sessions of a few frames, at 0.015 and 3.6\,\eadu{}, are off the plot.\label{fig:gain}}
+\caption{Two-point gain of the G channel of every session (with a bias at the lights' ISO) against its sky level above the pedestal. The curve is the fit of Equation~(\ref{eq:floor}) to the ISO 200 sessions under firmware 1.2.5282 and later; sessions under 1.2.5227 (squares) read 27\% higher. Left out: two short ISO 500 sessions whose G gain (0.015 and 3.6\,\eadu{}) is unrelated to their own R and B.\label{fig:gain}}
 \end{figure}
 
 \subsection{Consequences}
