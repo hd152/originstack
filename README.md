@@ -746,7 +746,7 @@ Most post-processing is **on by default**. Here are the disable flags:
 | Star reduction | ✅ on | `--no-star-reduce` |
 | Colour calibration against Gaia (online, needs a sky position) | ✅ on | `--no-color-calibrate` |
 | Colour-preserving stretch | ✅ on | `--stretch-color channel` |
-| Star removal (writes a `_starless.fits` sidecar; main output keeps stars) | ❌ off | `--remove-stars` |
+| Star removal (writes a `_starless.fits` sidecar and a `_starless.jpg` picture; main output keeps stars) | ❌ off | `--remove-stars` |
 | ↳ learned star removal instead of the inpaint (EXPERIMENTAL; sidecar = starless linear stack) | ❌ off | `--remove-stars-method nn` |
 | Local contrast enhancement | ✅ on | `--no-local-contrast` |
 | Chromatic aberration correction | ✅ on | `--no-ca-correction` |
