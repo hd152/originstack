@@ -222,6 +222,20 @@ def native_status() -> str:
                 "(build ext/astro_native for ~5-37x on stacking/registration)")
 
 
+def running_from_store_package() -> bool:
+    """True when this copy runs from an MSIX package (the Microsoft Store install). The Store
+    updates those copies itself, so the GitHub update notice stays off there."""
+    if sys.platform != 'win32':
+        return False
+    try:
+        import ctypes
+        length = ctypes.c_uint32(0)
+        # APPMODEL_ERROR_NO_PACKAGE (15700) means an ordinary, unpackaged process.
+        return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None) != 15700
+    except Exception:
+        return '\\WindowsApps\\' in sys.executable
+
+
 def should_check_for_update() -> bool:
     """Gate for the self-update check (CLI at startup, desktop app on launch): off
     if $ORIGINSTACK_NO_UPDATE_CHECK is set (any value), or if --offline already put
@@ -230,6 +244,8 @@ def should_check_for_update() -> bool:
     public releases API and fails silent on any error -- this only decides whether
     it's attempted at all, so a truly offline run never even tries the socket."""
     if os.environ.get('ORIGINSTACK_NO_UPDATE_CHECK'):
+        return False
+    if running_from_store_package():
         return False
     try:
         from src.net_query import is_offline

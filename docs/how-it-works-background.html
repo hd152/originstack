@@ -223,7 +223,7 @@
           <div><dt>The curves</dt>
             <dd><p><strong>Arcsinh</strong> is linear for faint values and logarithmic for bright ones, a natural fit for astronomical data. The <strong>midtones transfer function</strong> (the classic "screen transfer" curve) moves one chosen input level to the middle of the display. The <strong>generalised hyperbolic stretch</strong> (GHS, Cranfield &amp; Symons, 2021), OriginStack's default, is a family of curves with a stretch strength, a symmetry point where the stretch is concentrated, and protection for shadows and highlights, so the faint arms can be lifted without blowing out the core.</p></dd></div>
           <div><dt>Colour</dt>
-            <dd><p>Stretching red, green and blue separately with the same curve lifts each channel by a different amount, so bright star cores drift toward white. Stretching only the brightness and scaling the three channels together keeps each pixel's colour ratios (Lupton et al., 2004). OriginStack does the first by default and the second with <code>--stretch-color preserve</code>.</p></dd></div>
+            <dd><p>Stretching red, green and blue separately with the same curve lifts each channel by a different amount, so bright star cores drift toward white. Stretching only the brightness and scaling the three channels together keeps each pixel's colour ratios (Lupton et al., 2004). OriginStack does the second by default (since 2.23); <code>--stretch-color channel</code> gives the first.</p></dd></div>
           <div><dt>See them side by side</dt>
             <dd><p>The <a href="how-it-works-stretches.html">stretch gallery</a> shows one real stack with every stretch OriginStack offers, and what each is good for.</p></dd></div>
           <div><dt>One stretch only</dt>

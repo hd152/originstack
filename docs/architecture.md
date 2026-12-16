@@ -140,5 +140,5 @@ The project is built around a four-phase pipeline:
 - Modular pipeline: each phase is implemented in a dedicated module family with a clear responsibility boundary.
 - Native acceleration: the hot paths can use `ext/astro_native` Rust kernels while falling back to NumPy/SciPy implementations.
 - Desktop + CLI integration: the same pipeline is exposed via the terminal and the native desktop GUI.
-- Desktop release checks run in the background and deliver any update notice through the Tkinter main-thread poll.
+- Desktop release checks run in the background and deliver any update notice to the window through a Qt signal.
 - Scientific extension: the stack is not just an image combine; it also supports plate solving, photometry, noise validation, and reporting.

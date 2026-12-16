@@ -198,3 +198,33 @@ def read_ser_frame(virtual_path: str) -> Tuple[np.ndarray, dict]:
 
     hdr = read_ser_frame_header(virtual_path)
     return data, hdr
+
+
+def open_ser(real_path: str) -> Tuple[np.ndarray, dict, object]:
+    """Every frame of one SER file as a read-only memmap, for the planetary stacker.
+
+    Returns ``(frames, info, pattern)``: ``frames`` is ``(N, H, W)`` for mono and Bayer
+    files and ``(N, H, W, 3)`` for RGB/BGR ones (raw samples, not copied, not scaled);
+    ``info`` is the parsed header; ``pattern`` is the Bayer pattern string, ``None`` for
+    mono, or ``'RGB'``/``'BGR'``. A file shorter than its header's frame count is read
+    as the frames it holds (a capture cut short).
+    """
+    info = _parse_ser_header(real_path)
+    color_id = info['ColorID']
+    if color_id in _COLOR_ID_UNSUPPORTED:
+        raise NotImplementedError(
+            f'SER ColorID {color_id} ({_COLOR_ID_UNSUPPORTED[color_id]}) is not supported: '
+            f'{real_path}')
+    if info['BytesPerSample'] == 1:
+        dtype = np.dtype(np.uint8)
+    else:
+        dtype = np.dtype('<u2') if info['LittleEndian'] else np.dtype('>u2')
+    frame_size = info['FrameSize']
+    n_avail = max(0, (os.path.getsize(real_path) - SER_HEADER_SIZE) // max(frame_size, 1))
+    n = min(info['FrameCount'], n_avail)
+    if n <= 0:
+        raise ValueError(f'SER file holds no frames: {real_path}')
+    shape = ((n, info['Height'], info['Width'], 3) if info['NumPlanes'] == 3
+             else (n, info['Height'], info['Width']))
+    frames = np.memmap(real_path, dtype=dtype, mode='r', offset=SER_HEADER_SIZE, shape=shape)
+    return frames, info, _COLOR_ID_BAYER.get(color_id)

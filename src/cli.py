@@ -24,6 +24,7 @@ from src.frame_discovery import (
     _combined_count,
     differing_settings,
     discover_frames,
+    drop_raw_darks_of_another_setting,
     group_lights_by_filter,
     is_os_metadata,
     select_by_setting,
@@ -813,6 +814,7 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
         # (DWARF) was fitted across them
         # (prefer_common: with the lights' setting absent, still one setting, not all)
         frames['dark'] = select_by_setting(lights, frames['dark'], prefer_common=True)
+        frames['dark'] = drop_raw_darks_of_another_setting(lights, frames['dark'])
         _use_dark_model = getattr(args, 'dark_temp_model', False)
         if not _use_dark_model and getattr(args, 'auto', False) and \
                 'dark_temp_model' not in getattr(args, '_explicit_cli_dests', set()):
@@ -1560,6 +1562,12 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
     if not os.path.isdir(directory):
         safe_print(f'\n  ERROR: Input directory {directory} does not exist')
         raise SystemExit(1)
+
+    if getattr(args, 'planetary_align', 'off') != 'off':
+        # planetary SER video: its own lucky-imaging stacker, outside Phases 1-4
+        from src.planetary import run_planetary_directory
+        run_planetary_directory(directory, output, args)
+        return
 
     overall_start = time.time()
     subdirs = [os.path.join(directory, d) for d in os.listdir(directory)
@@ -2575,6 +2583,27 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Sigma threshold for pixel rejection in sigma_clip/winsorized stacking (default: 3.0)')
     g_stack.add_argument('--rejection-iters', type=int, default=3,
                    help='Number of clipping iterations for sigma_clip stacking (default: 3)')
+    g_stack.add_argument('--planetary-align', choices=['off', 'frame', 'multipoint'],
+                   default='off',
+                   help='Opt-in lucky-imaging stacker for planetary video (Jupiter, '
+                        'Saturn, Mars...) in SER or uncompressed AVI (Y800, 8/24-bit RGB, '
+                        'Y16; compressed AVI is refused). Each .ser/.avi file in the input '
+                        'folder is stacked '
+                        'on its own: frames are ranked by sharpness and the best '
+                        '--planetary-keep fraction is aligned and averaged. frame: one '
+                        'shift per frame. multipoint: a grid of alignment points over the '
+                        'disk, each with its own shift and its own best frames, so local '
+                        'atmospheric distortion is corrected (on simulated video 15-25%% '
+                        'less blur than frame). Output is a linear, unsharpened FITS plus '
+                        'a sharpened preview JPEG; the deep-sky pipeline does not run. '
+                        'off (default): SER frames go through the normal pipeline.')
+    g_stack.add_argument('--planetary-keep', type=float, default=0.25, metavar='FRACTION',
+                   help='Fraction of frames stacked by --planetary-align (per alignment '
+                        'point in multipoint mode), 0-1 (default: 0.25)')
+    g_stack.add_argument('--planetary-ap-size', type=int, default=0, metavar='PX',
+                   help='Alignment point box size in pixels for --planetary-align '
+                        'multipoint (default: 0 = about a quarter of the planet\'s '
+                        'diameter, 24-112 px)')
     g_frames.add_argument('--debayer-method', choices=['rcd', 'malvar', 'menon2007'], default='rcd',
                    help='Debayering method (all native Rust kernels, no external '
                         'dependency). rcd (default; Ratio Corrected Demosaicing, also '
@@ -3544,6 +3573,12 @@ def parse_args(argv=None):
         if args.deconvolve_nn:   # keep presets and --auto from turning a denoiser back on
             _explicit_dests.update({'denoise_acdnr', 'denoise_bilateral', 'denoise_aniso',
                                     'denoise_curvelet', 'denoise_nn'})
+
+    # --export sets output_tiff / output_xisf / output_png / output_png16; mark them explicit
+    # too, or a saved _config.toml (--from-stack loads the earlier run's) overrides the
+    # formats asked for here (its output_xisf = false dropped --export xisf).
+    if 'export' in _explicit_dests:
+        _explicit_dests.update({'output_tiff', 'output_xisf', 'output_png', 'output_png16'})
 
     _exp = [e.strip() for e in (args.export or '').split(',') if e.strip()]
     for e in _exp:

@@ -72,8 +72,8 @@ PySide6>=6.12.1     # the desktop app's window (python desktop_app.py); the CLI 
 #     cupy-cuda12x       — see requirements-gpu.txt
 #
 #   pywebview is NOT used anywhere in this codebase (2026-08). The desktop app
-#   (python desktop_app.py) is a native tkinter window (stdlib) -- no WebView2
-#   Runtime or other external UI toolkit needed.
+#   (python desktop_app.py) is a Qt window (PySide6, listed above) -- no WebView2
+#   Runtime needed.
 #
 #   onnxruntime is NOT used: --transient-triage runs on the native kernel's pure-Rust
 #   tract runtime (the originvision classifier that also used it was removed in 2.6).

@@ -66,7 +66,7 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 | `src/color_calibrate.py` | Photometric colour calibration using plate-solved star colours (`--color-calibrate`, `--color-calibrate-method {colorindex,spcc}`) |
 | `src/photometric_calibration.py` | Gray-locus photometric colour calibration (`--photometric-calibration`) |
 | `src/annotation.py` | Object annotation (`--annotate`) — see feature 20 |
-| `src/mosaic.py` | WCS-based mosaic stitching (`--mosaic`) |
+| `src/mosaic.py` | WCS-based mosaic stitching (`--mosaic`, or detected from the sessions' pointing) |
 | `src/checkpoint.py` | Checkpoint save/load for pre-post-processing stack (`--keep-checkpoint`) |
 | `src/merge.py` | Incremental stacking — register + weighted-merge previous linear stacks (`--merge`) |
 | `src/quality_sweep.py` | Collection quality sweep — recursive scoring + reversible flagging (`--quality-sweep`) |
@@ -74,7 +74,7 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 | `src/cleanup.py` | Global temp-file registry — auto-remove all registered paths on exit or interrupt |
 | `src/banding.py` | Row/column banding removal (`--banding-removal`) — per Bayer plane, neighbour-difference noise, local highlight cut, sort-based median + Savitzky-Golay trend, significance-gated |
 | `src/transparency.py` | Per-frame transparency from a fixed star ensemble (`--transparency-min`); `to_aligned_yx` (the inverse of `apply_transform`'s convention, tested against it) |
-| `src/distortion.py` | Session-wide radial distortion model (`--distortion-model`): fit, significance test on held-out frames, analytic per-frame displacement fields |
+| `src/distortion.py` | Session-wide radial distortion model (on by default; `--no-distortion-model`): fit, significance test on held-out frames, analytic per-frame displacement fields |
 | `src/session_report.py` | Session diagnostics PNG/CSV (`--session-report`), drift/rotation/periodic-tracking/focus analysis; PIL-only plotting |
 | `src/frame_report.py` | Per-frame health report (`--frame-report`): why each light was kept or rejected, `<stem>_frames.csv/.json`, shown in the desktop app's frame graph |
 | `src/aavso_report.py` | AAVSO Extended Format report from a photometry time series (`--aavso-report`): VSP comparison stars, per-frame ensemble zero point |
@@ -243,8 +243,8 @@ The post-registration residual check verifies alignment on the riskiest ~20% of 
 - **Shift-outlier rescue**: the pyramid shift is translation-only, so on an alt-az mount field rotation makes it return garbage for a rotated frame (a real session: 34 of 148 frames flagged at ~2300 px when the true offsets were a few hundred). Flagged frames are registered by the blind rigid star match (`src/blind_match.py`) with the same sanity limits as the affine path; only if that fails do they get the old zero/coarse-shift handling.
 - **The residual gate cannot reject a whole session** (`_relative_residual_gate`): when it fails > 50% of >= 10 frames while the session's median residual is within `REG_RESIDUAL_MAX_PX_CAP`, frames are judged against the session's own median + 4 robust sigma (capped).
 - **Transparency** (`src/transparency.py`): after registration each frame's stars are mapped into the reference, mutually matched, and the median flux ratio of unsaturated matches (session median = 1.0) is stored as `metrics['transparency']`; `--transparency-min` drops frames below it.
-- **`--distortion-model`** (`src/distortion.py`; real Origin data: a1 = +0.0007, not significant, not applied): fits `u = c + (p-c)(1 + a1 r^2 + a2 r^4)` from every frame's matches by minimising the residual of per-frame rigid fits in undistorted space, applied through per-frame displacement fields in the same resample pass elastic registration uses (built analytically -- `fit_displacement_field` smooths and shrank a smooth field to ~70% of its amplitude). Applied only when it reduces the residual on held-out frames by >= 10% and >= 0.1 px; skipped with `--elastic-registration`.
-- Optional elastic (non-rigid) local correction extends this further — see feature 32 below.
+- **`--distortion-model`** (`src/distortion.py`; real Origin data: a1 = +0.0007, not significant, not applied): fits `u = c + (p-c)(1 + a1 r^2 + a2 r^4)` from every frame's matches by minimising the residual of per-frame rigid fits in undistorted space, applied through per-frame displacement fields in the same resample pass elastic registration uses (built analytically -- `fit_displacement_field` smooths and shrank a smooth field to ~70% of its amplitude). Applied only when it reduces the residual on held-out frames by >= 10% and >= 0.1 px; not run where elastic registration fits a field. On by default; `--no-distortion-model` turns it off.
+- Elastic (non-rigid) local correction, used where it helps, extends this further — see feature 32 below.
 - Dither pattern detection → auto-selects sigma-clip stacking method
 
 ### 10. Anti-Black-Border Cropping
@@ -276,7 +276,7 @@ The post-registration residual check verifies alignment on the riskiest ~20% of 
 - `--drizzle-pixfrac` controls the tent-kernel pixel fraction (< 1.0 = sharper, noisier)
 - `--super-res-iters N`: Iterative Back-Projection (Irani & Peleg 1991) refines the drizzle output for N iterations afterward — forward-simulates what each original frame should look like given the current estimate, back-projects the residual correction. Not yet compatible with `--elastic-registration`
 
-**Pre-combine normalization** (`--local-normalize`): additively matches every frame's background to the per-frame median before the rejection combine — removes per-frame gradients from moonlight/light-pollution drift/thin cloud and sharpens sigma-clip. Applies to rejection stack methods, not plain mean or drizzle. Off by default.
+**Pre-combine normalization** (`--local-normalize`): additively matches every frame's background to the per-frame median before the rejection combine — removes per-frame gradients from moonlight/light-pollution drift/thin cloud and sharpens sigma-clip. Applies to rejection stack methods, not plain mean or drizzle. Used by default where the frames' background gradients differ by at least a quarter of a frame's sky noise (otherwise only their sky levels are matched); `--no-local-normalize` turns it off, `--local-normalize` forces it on every session.
 
 ### 12. Background Extraction
 
@@ -294,9 +294,11 @@ The post-registration residual check verifies alignment on the riskiest ~20% of 
 ### 13. Denoising
 
 The primary luma denoiser is selected with a single flag —
-`--denoiser {auto,wavelet,curvelet,acdnr,bilateral,aniso,none}`
+`--denoiser {auto,wavelet,curvelet,acdnr,bilateral,aniso,nn,none}`
 (default `auto`, which resolves to `wavelet` unless a preset/`--auto`
-selects otherwise) — and the auto-advisor enforces **one primary**
+selects otherwise; under `--auto` the learned deconvolver, `--deconvolve nn`,
+takes the wavelet denoiser's place on Origin data and on galaxies, and on other
+cameras when the stack passes its star checks; see feature 14) — and the auto-advisor enforces **one primary**
 (wavelet primary, ACDNR only as the fallback sky smoother): layering several full-frame
 smoothers compounds smoothing without adding selectivity. Chroma noise
 reduction is separate and always available. Per-denoiser tuning lives in
@@ -311,6 +313,7 @@ licence-encumbered.
 | `acdnr` | Contrast-gated sky smoothing — flat sky smoothed, structure preserved | `denoise_acdnr_sigma`, `denoise_acdnr_k` |
 | `bilateral` | Edge-preserving bilateral filter, joint colour-space weighting (Rust-accelerated) | `denoise_bilateral_sigma_color`, `denoise_bilateral_sigma_space` |
 | `aniso` | Perona-Malik anisotropic diffusion (Rust-accelerated, ~37x) | `aniso_iterations`, `aniso_kappa`, `aniso_gamma`, `aniso_option` |
+| `nn` | Learned Noise2Noise U-Net (`src/nn_denoise.py`, numpy at run time); `--auto` uses it on Origin data only when the learned deconvolver's weights are missing | — |
 | `none` | Disable luma denoising | — |
 
 **Chroma noise reduction** (default on, `--no-chroma-nr`): Gaussian smoothing of
@@ -325,7 +328,7 @@ of just near sky level, since shot noise on bright pixels is Poisson, not
 Gaussian. Gain/read-noise are self-estimated from the image's own local
 mean-variance relationship.
 
-### 14. PSF Deconvolution (`--deconvolve {off,rl,rl-sv,tv,sparse}`)
+### 14. PSF Deconvolution (`--deconvolve {off,rl,rl-sv,tv,sparse,nn,survey}`)
 
 - `rl` — Richardson-Lucy iterative deconvolution (GPU-accelerated via cupy FFT under `--use-gpu`)
 - `rl-sv` — spatially-variant Richardson-Lucy (`richardson_lucy_svpsf`): the PSF is allowed to vary across the field instead of one global kernel
@@ -333,7 +336,9 @@ mean-variance relationship.
 - `sparse` — FISTA (Beck & Teboulle 2009), L1-regularised in this project's own wavelet basis (`src/wavelet.py`) rather than TV's spatial-gradient basis; same forward/adjoint PSF convolution and positivity-pedestal pattern as `rl`/`tv`
 - PSF model: Moffat (default) or Gaussian; FWHM estimated from detected stars
 - Config keys: `deconvolve_iterations`, `deconvolve_fwhm`, `deconvolve_psf_model`, `deconvolve_blind_psf` (empirical PSF from a star median stack), `tv_lambda`, `tv_iterations`, `deconvolve_sparse_lambda`
-- Off by default; the advisor gates it on Strehl/dispersion measurements and disables it where RL ringing would hurt (undersampled wide-field stars)
+- `nn` — the learned deconvolver (`src/nn_denoise.py`, `src/data/nn_deconv.npz`), which denoises as it sharpens; rescales to the trained star width. `--nn-deconv-blend` sets the share kept (the rest the learned denoiser; `--auto`: 0.75, galaxies 0.35). `--nn-uncertainty` writes calibrated per-pixel intervals
+- `survey` — `nn` fused with the field's Pan-STARRS image (`src/survey_fusion.py`); opt-in, downloads, and part of the detail comes from the survey
+- The classical methods are off by default; the advisor gates them on Strehl/dispersion measurements and disables them where RL ringing would hurt (undersampled wide-field stars). Under `--auto` (the default) `nn` replaces the wavelet denoiser on Origin data and on galaxies, and on other cameras only when the stack passes `nn_stack_guard` (at least 30 stars, FWHM 1.1-14 px, ellipticity at most 0.35); `--deconvolve off` or an explicit `--denoiser` keeps it off
 
 ### 15. Star Reduction (default on)
 
@@ -391,9 +396,10 @@ mean-variance relationship.
 
 ### 23. Mosaic Stitching (`--mosaic`)
 
-- Stitches per-subfolder stacks into a single wide-field mosaic
-- WCS-based reprojection via the `reproject` package
-- Requires plate solving to succeed for each panel
+- Stitches per-subfolder stacks into a single wide-field mosaic; turned on automatically when the subfolders point at overlapping but different parts of the sky
+- Panels matched to each other in their overlaps (gain and gradient) and blended, then finished once
+- WCS-to-WCS reprojection in `src/mosaic.py` (no dependency beyond numpy/scipy/astropy; `reproject` is no longer needed)
+- Needs a WCS per panel: the Origin session solve, or a plate solve
 
 ### 24. Incremental Stacking (`--merge`)
 
@@ -407,11 +413,12 @@ mean-variance relationship.
 ### 25. Desktop App (`python desktop_app.py`)
 
 - Qt (PySide6) window; before 2026-11 a tkinter window (removed), which in 2026-08 had replaced a `pywebview`-wrapped local HTTP dashboard
-- Setup form auto-built from the CLI's own argument parser (one tab per argparse group), so it can't drift out of sync with the flags it exposes
+- Setup form built from the CLI's own argument parser, so it can't drift out of sync with the flags it exposes: target cards and the common fields up front, every other flag behind a collapsed, searchable "Additional options" section
+- First launch asks which camera took the frames (File > My camera… changes it); live stacking at the telescope is on by default, with a Stop and finish button
 - Live phase stepper with timings, active-loop progress bar, log stream, per-frame quality ticker, and an interactive preview (zoom/pan, before/after wipe-slider compare, per-frame thumbnail ring), and a completion summary card
 - After a run, a Stretch / Colour bar re-renders the preview JPEG with another `--stretch` / `--stretch-color` choice (no re-processing; the FITS outputs are unchanged)
 - Zero overhead on a plain CLI run: the underlying event-sink singleton's publish methods are no-ops until the desktop app attaches it; preview JPEG encoding is throttled
-- Closing the window mid-run asks for confirmation; a native OS notification fires on completion
+- Closing the window mid-run cancels the run and waits up to 15 s for it to stop (closing again quits at once); a native OS notification fires on completion
 
 ### 26. Collection Quality Sweep (`--quality-sweep`)
 
@@ -440,7 +447,7 @@ mean-variance relationship.
 | Star mask FITS | `--debug masks` | Star detection mask as `<output>_star_mask.fits` |
 | Matched-filter SNR map | `--matched-filter` | `<output>_matched_filter.fits` — stacked image correlated with its own estimated PSF, the SNR-optimal linear detector for a known-shape point source; complementary to `--stack-method ivw`, not a replacement |
 | Uncertainty map | `--uncertainty-map` | `<output>_sigma.fits` — per-pixel standard error, `--stack-method ivw` only |
-| Starless sidecar | (automatic unless `--no-remove-stars`) | `<output>_starless.fits` — the fully post-processed image with stars inpainted out; the main output keeps stars |
+| Starless sidecar | `--remove-stars` | `<output>_starless.fits` — the fully post-processed image with stars inpainted out; the main output keeps stars |
 | Source-separation components | `--nmf-separate` | `<output>_star_component.fits` / `_nebula_component.fits` |
 
 **FITS Header metadata populated:**
@@ -464,8 +471,9 @@ mean-variance relationship.
 | Noise floor | `--stretch noisefloor` | GHS strength solved from the sky noise (about 4 of 255 levels per sky sigma) |
 | OKLab | `--stretch oklab` | GHS curve on OKLab lightness; saturated star cores stay bright and coloured |
 | CLAHE | `--stretch clahe` | GHS plus contrast-limited local equalisation on extended signal |
+| Object | `--stretch object` | White point and curve focus taken from the target itself (where the telescope pointed); plain GHS when the target fills the frame |
 
-`--stretch-color channel` (default) applies the curve to each channel; `preserve` applies it to luminance and keeps each pixel's RGB ratios. Every preview JPEG (main, live, stream, mosaic, comet, per-frame, annotated) uses the same settings. After a run the desktop app can re-stretch the preview JPEG with another choice.
+`--stretch-color preserve` (default) applies the curve to luminance and keeps each pixel's RGB ratios; `channel` applies it to each channel, the look of earlier versions. Every preview JPEG (main, live, stream, mosaic, comet, per-frame, annotated) uses the same settings. After a run the desktop app can re-stretch the preview JPEG with another choice.
 
 ### 30. GPU Acceleration
 
@@ -487,13 +495,13 @@ Corrects spatially-varying distortion a single global affine per frame can't fix
 - Composed into the *same* single resampling pass as the affine warp (`apply_transform`'s `local_field` parameter: source coordinate = affine source coordinate minus the rotated sampled displacement, one `map_coordinates` call) rather than a second warp — this is the fix for the old feature's double-warp blur.
 - Works under `--drizzle-scale > 1` too (`_drizzle_one` subtracts the sampled field from its per-output-pixel coordinate mapping) — unlike the old feature, which silently dropped correction there.
 - Falls back to the frame's existing unmodified affine/translation warp when fewer than `Config.LOCAL_WARP_MIN_STARS` (12) stars matched. Fitted displacement clamped to `Config.LOCAL_WARP_MAX_DISPLACEMENT_PX` (8px), which also expands `calc_common_crop`'s safety margin by the actual observed max fitted magnitude.
-- Off by default (opt-in, higher-risk correction; not auto-enabled by `--auto`). Forces the residual-check star-match pass to run even under `--no-reg-residual-check` (needs the correspondences; the RMS-reject gate itself stays off).
+- Used by default where it helps: the stars of the sampled frames must sit at least 15% (and 0.1 px) closer after a local field, scored on stars the field was not fit to. `--no-elastic-registration` turns it off; `--elastic-registration` forces it on every session. Forces the residual-check star-match pass to run even under `--no-reg-residual-check` (needs the correspondences; the RMS-reject gate itself stays off).
 
 ### 33. Multi-Format Input (RAW, TIFF, XISF, SER)
 
 Extends the FITS-only loader to camera RAW, TIFF, XISF, and SER — all dispatched through a single `src/io_fits.py::load_frame`, including `make_master`, so calibration masters can be built from any mix of formats.
 
-- **RAW** (`src/io_raw.py`, rawpy) — reads the undemosaiced sensor mosaic (`raw.raw_image_visible`, not rawpy's own demosaic), per-channel black-level subtraction, white-level normalisation to [0,1]. Bayer pattern derived from `raw.color_desc`/`raw.raw_pattern`. EXIF (`EXPTIME`/`ISO`/`INSTRUME`/`TELESCOP`) via Pillow, best-effort.
+- **RAW** (`src/io_raw.py`, rawpy) — reads the undemosaiced sensor mosaic (`raw.raw_image_visible`, not rawpy's own demosaic), kept in the camera's own units with its black level, as a FITS camera delivers it (bias and dark frames take the offset out); the white level is recorded as `SATURATE`. Bayer pattern derived from `raw.color_desc`/`raw.raw_pattern`. EXIF (`EXPTIME`/`ISO`/`INSTRUME`/`TELESCOP`) via Pillow, best-effort.
 - **TIFF** (`src/io_tiff.py`, tifffile) — integer sample values are *not* rescaled (cast to float32 as-is, same convention as `load_fits`), so a TIFF light stays on the same ADU-count scale as sibling FITS/RAW calibration frames. A 3-channel TIFF is treated as already-debayered RGB and passed through untouched; a 2-D (mono) TIFF is genuinely ambiguous (real mono capture vs. undemosaiced Bayer export — no TIFF tag distinguishes them) and falls through to the existing session-Bayer/RGGB default, same as a headerless FITS Bayer frame. A `.json` sidecar with `bayerPattern` overrides this.
 - **XISF** (`src/io_xisf.py`, no dependency) — hand-rolled reader, the read-side counterpart to `xisf_writer.py`. Covers uncompressed, attached (not embedded/inline) pixel data, Float32/UInt16/UInt32/UInt8 sample format, mono or RGB, planar or normal pixel storage — sufficient to round-trip this codebase's own writer output and straightforward external exports. Compressed or embedded-block XISF raises a clear, specific error rather than silently misreading. `FITSKeywords` the writer embedded are recovered back into the header dict. Mono XISF is replicated to 3 channels at load time (XISF is a processed/calibrated format, never a raw Bayer mosaic, so it must never be routed through the debayer step).
 - **SER** (`src/io_ser.py`, no dependency) — FireCapture/SharpCap planetary/lucky-imaging video. A single `.ser` file holds many frames, breaking the "one file = one frame" assumption everywhere else — `discover_frames` runs a pre-pass (`expand_ser_files`) that parses the 178-byte header once per file (`lru_cache`d) and synthesises one virtual `FrameInfo.path` per frame (`"<real_path>::<index>"`). `::` isn't a filesystem separator, so filename-substring classification, dict/set keys, logging, and checkpoint JSON serialisation all work unmodified on virtual paths. Per-frame pixel reads use `np.memmap` for O(1) offset seeking, always copied out of the memmap before returning (mutated in place downstream — a bare memmap view would corrupt the source file). `ColorID` maps to `BAYERPAT` for the 4 standard Bayer patterns; `MONO` is replicated to 3 channels (same reasoning as XISF); `RGB`/`BGR` are 3-channel-per-frame with a channel-order fix for BGR; the rare CMY-filter Bayer variants (`ColorID` 16-19) aren't supported by this pipeline's 4-pattern debayer and raise a clear error instead of silently mismapping. `--quality-sweep --apply`'s reject-rename step skips SER virtual paths (not real, renameable filesystem entries) with a warning rather than erroring.
@@ -656,7 +664,7 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--stack-method` | auto | mean, median, sigma_clip, winsorized, percentile, esd, linear_fit, ivw, wavelet, auto |
 | `--rejection-sigma N` | 3.0 | Sigma threshold for sigma_clip/winsorized |
 | `--rejection-iters N` | 3 | Clipping iterations |
-| `--local-normalize` | off | Additive per-frame background match before the rejection combine (feature 42) |
+| `--no-local-normalize` | where it helps | Additive per-frame background match before the rejection combine (feature 42); `--local-normalize` forces it on |
 | `--uncertainty-map` | off | With `--stack-method ivw`, write a `<output>_sigma.fits` per-pixel standard-error map |
 | `--drizzle-scale N` | 1.0 | Super-resolution scale (2.0 = 2x; needs dithered frames) |
 | `--drizzle-pixfrac N` | 1.0 | Drizzle tent-kernel pixel fraction |
@@ -667,8 +675,8 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--no-affine` | — | Translation-only registration |
 | `--no-reg-residual-reject` | — | Keep frames failing the post-registration residual check (dropped by default) |
 | `--no-reg-residual-check` | — | Skip the post-registration residual check entirely |
-| `--elastic-registration` | off | Fit + apply a per-frame local (non-rigid) displacement field on top of the global affine |
-| `--distortion-model` | off | Session-wide radial distortion, applied per frame (skipped with `--elastic-registration`) |
+| `--no-elastic-registration` | where it helps | Per-frame local (non-rigid) displacement field on top of the global affine; `--elastic-registration` forces it on |
+| `--no-distortion-model` | on | Session-wide radial distortion, applied per frame (not run where elastic registration fits a field) |
 | `--transparency-min N` | 0 | Drop frames whose relative transparency is below N (0 = measure and report only) |
 | `--banding-removal` | off | Row/column banding removal per calibrated Bayer frame (`banding_amount`, `banding_sigma` via `--config`) |
 | `--cfa-drizzle` | off | Recombine measured Bayer samples (uses `--drizzle-scale` / `--drizzle-pixfrac`; needs `--debayer-method malvar` or `rcd`) |
@@ -679,14 +687,14 @@ with `--config` (keys listed per feature above and in `parse_args`
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--denoiser NAME` | auto (wavelet) | Primary luma denoiser: wavelet (alias curvelet), acdnr, bilateral, aniso, none |
+| `--denoiser NAME` | auto (wavelet; under `--auto` often the learned deconvolver instead) | Primary luma denoiser: wavelet (alias curvelet), acdnr, bilateral, aniso, nn, none |
 | `--wavelet-protect 0-1` | 0.6 | Structure protection of the wavelet denoiser (0 = plain BayesShrink) |
 | `--starless-process` | off | Run the denoisers, local contrast and deconvolution on a starless copy; add the stars back |
 | `--layered-stretch` | off | Preview black/white points from a starless copy (needs `--stretch ghs`) |
 | `--session-report` | off | Write `<output>_session.png` / `.csv` |
 | `--lightcurve-analysis` | off | Period + transit analysis of `--photometry-timeseries` output |
 | `--variance-stabilize` | off | Generalized Anscombe transform before wavelet/curvelet thresholding |
-| `--deconvolve {off,rl,rl-sv,tv,sparse}` | off | Richardson-Lucy (global or spatially-variant), TV, or sparse-wavelet (FISTA) deconvolution |
+| `--deconvolve {off,rl,rl-sv,tv,sparse,nn,survey}` | off (`nn` under `--auto`, see feature 14) | Richardson-Lucy (global or spatially-variant), TV, sparse-wavelet (FISTA), the learned deconvolver, or survey-assisted |
 | `--repair-stars` | off | Saturated star core repair via Moffat wing fit (feature 39) |
 | `--bg-method` | dbe | dbe, mesh, wavelet |
 | `--bg-wavelet-scales N` | 6 | `--bg-method wavelet` starlet scale count |
@@ -710,9 +718,9 @@ with `--config` (keys listed per feature above and in `parse_args`
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--stretch` | ghs | Preview stretch: linear, arcsinh, ghs, masked, multiscale, seti, noisefloor, oklab, clahe |
-| `--stretch-color` | channel | `channel`: curve per channel; `preserve`: curve on luminance, RGB ratios kept |
-| `--preview-black-sigma N` | auto | Preview black point in sky-sigma (auto-set per target and stack depth) |
+| `--stretch` | ghs | Preview stretch: linear, arcsinh, ghs, masked, multiscale, seti, noisefloor, oklab, clahe, object |
+| `--stretch-color` | preserve | `preserve`: curve on luminance, RGB ratios kept; `channel`: curve per channel |
+| `--preview-black-sigma N` | -0.0868 | Preview black point in sky-sigma (auto-set per target and stack depth) |
 | `--export FMT[,FMT]` | — | Extra formats: tiff, xisf |
 | `--matched-filter` | off | Write a per-stack matched-filter SNR map (feature 28) |
 | `--plate-solve` | off | Solve WCS (`--plate-solver astap|astrometry`, `--astap-path`) |
@@ -728,7 +736,7 @@ with `--config` (keys listed per feature above and in `parse_args`
 |------|-------------|
 | `--merge STACK.fits [...]` | Incremental stacking: fold previous linear stacks into this run |
 | `--combine-sessions` | Pool all subfolder lights into one unified stack |
-| `--mosaic` | Stitch per-subfolder stacks via WCS reprojection |
+| `--mosaic` | Stitch per-subfolder stacks via WCS reprojection (also detected automatically) |
 | `--keep-checkpoint` | Persist the raw stack; re-runs skip Phases 1-3 |
 | `--no-resume` | Ignore an existing checkpoint |
 
@@ -800,11 +808,12 @@ python originstack.py -d lights/ -o m51.fits --auto --galaxy-mode --galaxy-cente
 
 | Package | Purpose |
 |---------|---------|
-| `numpy >= 1.20` | Array operations |
-| `astropy >= 5.0` | FITS I/O |
+| `numpy >= 2.4.6` | Array operations |
+| `astropy >= 8.0.3` | FITS I/O |
 | `scipy >= 1.7` | Shifting, interpolation, Gaussian filters |
-| `tqdm >= 4.65` | Progress bars (falls back to plain iterator) |
-| `Pillow >= 9.0` | Preview JPEG generation |
+| `tqdm >= 4.70.1` | Progress bars (falls back to plain iterator) |
+| `Pillow >= 13.0.0` | Preview JPEG generation |
+| `PySide6 >= 6.12.1` | The desktop app's window (the CLI does not need it) |
 
 ### Optional (install separately)
 
@@ -812,12 +821,11 @@ python originstack.py -d lights/ -o m51.fits --auto --galaxy-mode --galaxy-cente
 |---------|-----------------|
 | `psutil >= 5.9` | Memory-adaptive worker/memmap sizing (every use is `try/except`-guarded with a fixed fallback; `src/utils.py` `HAS_PSUTIL`) |
 | `cupy-cuda*` | GPU acceleration (`--use-gpu`; see `requirements-gpu.txt`) |
-| `reproject` | Mosaic WCS reprojection (`--mosaic`) |
 | `tifffile` | TIFF input and 32-bit TIFF output (`--export tiff`) |
 | `rawpy` | Camera RAW input (CR2/CR3/NEF/ARW/DNG/…); RAW files are silently excluded from discovery when absent |
 | `astro_native` (Rust) | 80+ native kernels; numpy fallback when absent. `--transient-triage` ONNX inference only with the `triage` Cargo feature (off by default) |
 
-`opencv-python`, `astroalign`, `scikit-image`, `PyWavelets`, and `astroquery` are not used anywhere in this codebase — RCD/Malvar/Menon2007 debayer and the bilateral filter are native Rust kernels (numpy fallback if `astro_native` isn't built); `--merge`'s cross-night registration is `src/blind_match.py`, also native; NLM denoising and Richardson-Lucy's CPU fallback are native/numpy now; the wavelet denoiser and multiscale-entropy seeing metric's transform are native (`src/wavelet.py`); every network catalogue lookup (astrometry.net, Gaia, VizieR, SIMBAD, JPL Horizons) is direct HTTP via `src/net_query.py` (stdlib urllib) — none of them need an external dependency.
+`opencv-python`, `astroalign`, `scikit-image`, `PyWavelets`, and `astroquery` are not used anywhere in this codebase — RCD/Malvar/Menon2007 debayer and the bilateral filter are native Rust kernels (numpy fallback if `astro_native` isn't built); `--merge`'s cross-night registration is `src/blind_match.py`, also native; Richardson-Lucy's CPU fallback is native/numpy now (NLM denoising was removed); the wavelet denoiser and multiscale-entropy seeing metric's transform are native (`src/wavelet.py`); every network catalogue lookup (astrometry.net, Gaia, VizieR, SIMBAD, JPL Horizons) is direct HTTP via `src/net_query.py` (stdlib urllib) — none of them need an external dependency.
 
 ---
 

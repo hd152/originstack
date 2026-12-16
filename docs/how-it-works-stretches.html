@@ -59,12 +59,12 @@
       <label>Right <select id="pick-r"></select></label>
     </div>
     <div class="wipe stretch-wipe" id="wipe" role="group" aria-label="Comparison of two stretches of the same image">
-      <img class="after" id="img-r" src="img/stretch-ghs.jpg" width="720" height="480" alt="The Crab Nebula with the right-hand stretch.">
+      <img class="after" id="img-r" src="img/stretch-ghs-preserve.jpg" width="720" height="480" alt="The Crab Nebula with the right-hand stretch.">
       <img class="before" id="img-l" src="img/stretch-linear.jpg" width="720" height="480" alt="The Crab Nebula with the left-hand stretch.">
       <span class="line"></span>
       <span class="grip" aria-hidden="true">&lt;&gt;</span>
       <span class="cap l" id="cap-l">linear</span>
-      <span class="cap r" id="cap-r">ghs</span>
+      <span class="cap r" id="cap-r">ghs, colour preserved (default)</span>
       <input type="range" min="0" max="100" value="50" aria-label="Drag to compare the two stretches">
     </div>
   </div>
@@ -86,11 +86,11 @@
 
       <figure id="s-ghs"><img src="img/stretch-ghs.jpg" width="720" height="480" loading="lazy" alt="Generalised hyperbolic stretch, per channel: similar to arcsinh with a slightly brighter nebula and whiter core.">
         <figcaption><h3>GHS <code>--stretch ghs</code> <code>default</code></h3>
-          <p>The generalised hyperbolic stretch with its strength, symmetry point and highlight protection chosen for the target (<code>ghs_b</code>, <code>ghs_sp</code>, <code>ghs_hp</code> in the saved config). Applied to each colour channel separately.</p>
+          <p>The generalised hyperbolic stretch with its strength, symmetry point and highlight protection chosen for the target (<code>ghs_b</code>, <code>ghs_sp</code>, <code>ghs_hp</code> in the saved config). Shown here applied to each colour channel separately (<code>--stretch-color channel</code>, the default before 2.23); by default the curve now goes on brightness only, as in the next picture.</p>
           <p><strong>Good for</strong> most targets: it lifts the faint parts and protects the bright ones, and the advisor tunes it per target type. <strong>Watch</strong> bright cores and stars turning whiter than their true colour.</p></figcaption></figure>
 
       <figure id="s-ghs-preserve"><img src="img/stretch-ghs-preserve.jpg" width="720" height="480" loading="lazy" alt="Colour-preserving GHS: the same brightness, with redder filaments and more coloured stars.">
-        <figcaption><h3>GHS, colour preserved <code>--stretch-color preserve</code></h3>
+        <figcaption><h3>GHS, colour preserved <code>--stretch-color preserve</code> <code>default</code></h3>
           <p>The same curve applied to brightness only; every pixel keeps its ratio of red, green and blue (Lupton et al., 2004).</p>
           <p><strong>Good for</strong> true colour: the Crab's red filaments and the stars' colours survive into the bright parts. <strong>Watch</strong> very saturated bright colours, which are dimmed to fit the display range.</p></figcaption></figure>
 
@@ -136,8 +136,8 @@
       <tbody>
         <tr><td>linear</td><td class="n">0.045</td><td class="n">0.081</td><td class="n">1.64%</td></tr>
         <tr><td>arcsinh</td><td class="n">0.006</td><td class="n">0.042</td><td class="n">0.51%</td></tr>
-        <tr><td>ghs</td><td class="n">0.005</td><td class="n">0.040</td><td class="n">0.55%</td></tr>
-        <tr><td>ghs, colour preserved</td><td class="n">0.004</td><td class="n">0.039</td><td class="n">0.68%</td></tr>
+        <tr><td>ghs, per channel</td><td class="n">0.005</td><td class="n">0.040</td><td class="n">0.55%</td></tr>
+        <tr><td>ghs, colour preserved (default)</td><td class="n">0.004</td><td class="n">0.039</td><td class="n">0.68%</td></tr>
         <tr><td>masked</td><td class="n">0.005</td><td class="n">0.054</td><td class="n">0.65%</td></tr>
         <tr><td>multiscale</td><td class="n">0.006</td><td class="n">0.056</td><td class="n">0.65%</td></tr>
         <tr><td>noisefloor</td><td class="n">0.043</td><td class="n">0.072</td><td class="n">0.55%</td></tr>
@@ -155,7 +155,7 @@
     <h2>Which to use</h2>
     <dl class="feat">
       <div><dt>Start with the default</dt>
-        <dd><p>GHS, tuned per target by the advisor. Add <code>--stretch-color preserve</code> if star colours or coloured nebulae matter to you, or use <code>oklab</code> for the same with brighter saturated colours.</p></dd></div>
+        <dd><p>GHS with colour preserved, tuned per target by the advisor. Add <code>--stretch-color channel</code> for the per-channel look of earlier versions, with whiter cores and stars, or use <code>oklab</code> to keep saturated colours brighter.</p></dd></div>
       <div><dt>Faint stuff is missing</dt>
         <dd><p>Try <code>masked</code> or <code>multiscale</code>. If you are not sure the faint stuff is really there, look at <code>seti</code> or <code>noisefloor</code> first: they show the noise along with it.</p></dd></div>
       <div><dt>It is cheap to try them all</dt>
@@ -183,7 +183,7 @@
 
 <script>
 (function () {
-  var S = [['linear', 'linear'], ['arcsinh', 'arcsinh'], ['ghs', 'ghs (default)'], ['ghs-preserve', 'ghs, colour preserved'],
+  var S = [['linear', 'linear'], ['arcsinh', 'arcsinh'], ['ghs', 'ghs, per channel'], ['ghs-preserve', 'ghs, colour preserved (default)'],
            ['masked', 'masked'], ['multiscale', 'multiscale'], ['noisefloor', 'noisefloor'], ['seti', 'seti'],
            ['oklab', 'oklab'], ['clahe', 'clahe']];
   var wipe = document.getElementById('wipe'), range = wipe.querySelector('input');
@@ -202,7 +202,7 @@
     sel.value = initial; show();
     sel.addEventListener('change', show);
   }
-  wire('l', 'linear'); wire('r', 'ghs');
+  wire('l', 'linear'); wire('r', 'ghs-preserve');
 })();
 </script>
 </body>
