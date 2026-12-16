@@ -1039,7 +1039,7 @@ def _apply_nn_deconvolution(args, weights: Dict[str, float], n_frames: Optional[
     from src.nn_denoise import DECONV_MODEL_PATH, model_available
     if not model_available(DECONV_MODEL_PATH):
         return changes
-    _attrs = ('deconvolve_mode', 'deconvolve_nn', 'deconvolve', 'nn_deconv_blend', 'denoise_curvelet',
+    _attrs = ('deconvolve_mode', 'deconvolve_nn', 'deconvolve_survey', 'deconvolve', 'nn_deconv_blend', 'denoise_curvelet',
               'denoise_acdnr', 'denoise_bilateral', 'denoise_aniso', 'denoise_nn')
     _before = {a: getattr(args, a, None) for a in _attrs}
     _set = _auto_setter(args, changes)

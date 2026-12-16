@@ -1818,7 +1818,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                            f"nn={getattr(args, 'denoise_nn', False)}, "
                            f"ACDNR={getattr(args, 'denoise_acdnr', False)}")
                 safe_print(f"  Deconvolution: "
-                           f"{'nn' if getattr(args, 'deconvolve_nn', False) else getattr(args, 'deconvolve', False)}")
+                           f"{('survey' if getattr(args, 'deconvolve_survey', False) else 'nn') if getattr(args, 'deconvolve_nn', False) else getattr(args, 'deconvolve', False)}")
                 safe_print(f"  Star reduction: {getattr(args, 'star_reduce', False)}")
                 safe_print(f"  Local contrast: {getattr(args, 'local_contrast', False)}")
                 safe_print(f"  Stretch: {getattr(args, 'stretch', 'linear')}")
@@ -2238,7 +2238,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'arms) is detected. 0 = plain BayesShrink with no protection; '
                         'default 0.6 (or the --auto preset\'s value). Only applies with '
                         '--denoiser wavelet/curvelet.')
-    g_post.add_argument('--deconvolve', choices=['off', 'rl', 'tv', 'rl-sv', 'sparse', 'nn'],
+    g_post.add_argument('--deconvolve', choices=['off', 'rl', 'tv', 'rl-sv', 'sparse', 'nn', 'survey'],
                    default='off', dest='deconvolve_mode',
                    help='Deconvolution: off (default), rl (Richardson-Lucy), '
                         'tv (Total-Variation regularised; sharper edges, slower), '
@@ -2250,6 +2250,10 @@ def build_parser() -> argparse.ArgumentParser:
                         'default 0.01). '
                         'nn: a network trained on Origin sessions that narrows stars by 8-18%% '
                         'and removes noise; it replaces the denoiser and chroma noise reduction. '
+                        'survey: nn, then fused with the field\'s own Pan-STARRS image (downloaded, '
+                        'north of Dec -30): much sharper, but part of the detail comes from the '
+                        'survey, not your data; the outputs say so in their headers. Falls back to '
+                        'nn where it cannot run. '
                         'PSF options (blind PSF, iterations, model) via --config.')
     g_post.add_argument('--nn-deconv-blend', type=_unit_interval, default=None, metavar='FRAC',
                    dest='nn_deconv_blend',
@@ -3405,6 +3409,7 @@ def build_parser() -> argparse.ArgumentParser:
         nn_tilt_equalise=False,
         nn_restore_sigma=4.0,
         deconvolve_nn=False,     # --deconvolve nn (src/data/nn_deconv.npz at the nn step)
+        deconvolve_survey=False,  # --deconvolve survey: nn + the Pan-STARRS fusion (src/survey_fusion.py)
         nn_deconv_restore_sigma=4.0,
         nn_deconv_star_restore_frac=0.4,  # restore blur near stars, x star FWHM (0 = the plain 4 px restore everywhere)
         nn_scale_normalise=True,  # --deconvolve nn: resample stars outside its trained FWHM range (other pixel scales)
@@ -3507,7 +3512,9 @@ def parse_args(argv=None):
     args.deconvolve_sparse = (args.deconvolve_mode == 'sparse')
     # --deconvolve nn: the network denoises as it sharpens (its target is the clean sharp
     # sky), so no other denoiser runs before or after it.
-    args.deconvolve_nn = (args.deconvolve_mode == 'nn')
+    args.deconvolve_nn = (args.deconvolve_mode in ('nn', 'survey'))
+    # --deconvolve survey: nn, then the survey fusion over its output (src/survey_fusion.py)
+    args.deconvolve_survey = (args.deconvolve_mode == 'survey')
     if args.deconvolve_nn:
         args.denoise_curvelet = args.denoise_acdnr = args.denoise_bilateral = False
         args.denoise_aniso = args.denoise_nn = False
@@ -3522,7 +3529,8 @@ def parse_args(argv=None):
             'denoise_acdnr', 'denoise_bilateral', 'denoise_aniso', 'denoise_curvelet',
             'denoise_nn'})
     if 'deconvolve_mode' in _explicit_dests:
-        _explicit_dests.update({'deconvolve', 'deconvolve_tv', 'deconvolve_sparse', 'deconvolve_nn'})
+        _explicit_dests.update({'deconvolve', 'deconvolve_tv', 'deconvolve_sparse', 'deconvolve_nn',
+                                'deconvolve_survey'})
         if args.deconvolve_nn:   # keep presets and --auto from turning a denoiser back on
             _explicit_dests.update({'denoise_acdnr', 'denoise_bilateral', 'denoise_aniso',
                                     'denoise_curvelet', 'denoise_nn'})

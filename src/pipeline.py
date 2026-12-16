@@ -391,7 +391,15 @@ def _compute_patch_scores_if_needed(final: List[FrameInfo],
                 np.asarray(mem_lum[index]))
 
 
-def _save_tiff(stacked: np.ndarray, output_path: str) -> None:
+def _survey_disclosure(args) -> list:
+    """``--deconvolve survey``'s header cards for an export of the post-processed image."""
+    if args is None:
+        return []
+    from src.survey_fusion import header_cards
+    return header_cards(args)
+
+
+def _save_tiff(stacked: np.ndarray, output_path: str, args=None) -> None:
     """Save (H, W, 3) float32 image as TIFF alongside the FITS output.
 
     Normalized to [0, 1] by the frame's own peak before writing (a pure
@@ -414,8 +422,10 @@ def _save_tiff(stacked: np.ndarray, output_path: str) -> None:
         # the point of the tag -- decodes garbage or refuses the file
         # outright ("More samples per pixel than can be decoded")).
         data = np.ascontiguousarray(np.transpose(normalized.astype(np.float32), (2, 0, 1)))
+        cards = _survey_disclosure(args)
+        desc = ('; '.join(f"{k}={v} ({c})" for k, v, c in cards) if cards else None)
         tifffile.imwrite(tiff_path, data, photometric='rgb', planarconfig='separate',
-                         imagej=False)
+                         imagej=False, description=desc)
     except ImportError:
         try:
             from PIL import Image
@@ -435,7 +445,7 @@ def _save_tiff(stacked: np.ndarray, output_path: str) -> None:
     safe_print(f"  TIFF output: {os.path.basename(tiff_path)}")
 
 
-def _save_xisf(stacked: np.ndarray, output_path: str, header) -> None:
+def _save_xisf(stacked: np.ndarray, output_path: str, header, args=None) -> None:
     """Save stacked image as PixInsight XISF alongside the FITS output."""
     xisf_path = os.path.splitext(output_path)[0] + '.xisf'
     try:
@@ -444,6 +454,7 @@ def _save_xisf(stacked: np.ndarray, output_path: str, header) -> None:
                 ['OBJECT', 'DATE-OBS', 'EXPTIME', 'TELESCOP', 'INSTRUME',
                  'CRVAL1', 'CRVAL2', 'EQUINOX']
                 if header.get(k) is not None}
+        meta.update({k: v for k, v, _c in _survey_disclosure(args)})
         write_xisf(stacked, xisf_path, header_meta=meta)
         safe_print(f"  XISF output: {os.path.basename(xisf_path)}")
     except Exception as e:
@@ -2042,11 +2053,11 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
 
     # TIFF export
     if getattr(args, 'output_tiff', False):
-        _save_tiff(stacked, output_path)
+        _save_tiff(stacked, output_path, args)
 
     # XISF export
     if getattr(args, 'output_xisf', False):
-        _save_xisf(stacked, output_path, hdu.header)
+        _save_xisf(stacked, output_path, hdu.header, args)
 
     preview_path = os.path.splitext(output_path)[0] + '.jpg'
     stretch_method = getattr(args, 'stretch', 'linear')
@@ -2388,9 +2399,9 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     stats.post_processing_time = time.time() - t0
 
     if getattr(args, 'output_tiff', False):
-        _save_tiff(result, output_path)
+        _save_tiff(result, output_path, args)
     if getattr(args, 'output_xisf', False):
-        _save_xisf(result, output_path, header)
+        _save_xisf(result, output_path, header, args)
     preview_path = os.path.splitext(output_path)[0] + '.jpg'
     stretch_method = getattr(args, 'stretch', 'linear')
     starless = None

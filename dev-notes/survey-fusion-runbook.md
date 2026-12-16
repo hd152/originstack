@@ -198,6 +198,55 @@ moves toward 1-2.
   should refill cores (`core+match`) and judge it on a score that ignores core pixels. An earlier
   note in this session quoted the unfixed baseline from another log (1.19); the like-for-like
   value is 0.952. Logs: `C:/nn_work/tta/{base_fusion_hold,fix_*}.log`, panels `m79match*.png`.
+- 2026-12-15 (run-time measure of the prior's quality: none found; the survey truth is biased):
+  split-stack test (`tools/stack_with_halves.py` saves the odd/even half-means of a `--noise-validate`
+  run; `tools/prior_quality.py`). Run a method on half a, fit a 15x15 kernel (least squares) mapping
+  it onto half b, and take chi^2 in b's noise units (var(b) = smoothed (a-b)^2 / 2), stars excluded.
+  1.0 = agrees with the data to within noise; unprocessed half a scores ~2.0. 47 held-out crops
+  (4 Sculptor 10-20 crops skipped: the halves cover < 60%; 3 Sunflower 04-27 crops: the fusion
+  declines on the half; Helix c0: too few stars). The fusion beats v4.1 against survey truth on 33.
+  Medians (all-region split chi^2; truth ratio = fusion/v4.1 truth error):
+
+  | Field | Truth ratio | Fusion | v4.1 | Prior | Truth itself |
+  |---|---|---|---|---|---|
+  | Antennae | 0.83 | 2.85 | 1.04 | 2.81 | 2.40 |
+  | Cetus A | 0.70 | 1.29 | 1.06 | 1.30 | 1.37 |
+  | Helix | 0.95 | 1.02 | 1.04 | 1.02 | 1.06 |
+  | Messier 79 | 0.83 | 1.70 | 1.05 | 1.59 | 1.48 |
+  | Sculptor (11) | 1.09 | 1.25 | 1.04 | 1.25 | 1.13 |
+  | Sombrero | 0.21 | 2.06 | 1.05 | 1.75 | 1.27 |
+  | Sunflower 03-12 | 0.60 | 1.14 | 1.03 | 1.10 | 1.06 |
+  | Sunflower 04-27 | 0.53 | 1.20 | 1.06 | 1.19 | 1.09 |
+
+  v4.1 agrees with the data everywhere (1.02-1.11). The survey truth itself does not (up to 2.4 on
+  Antennae): gri through the same colour model as the prior departs from Origin data beyond noise,
+  so part of the fusion's "wins" is a survey look, not recovered detail. As a run-time measure,
+  Spearman against the truth ratio is -0.28 for the fusion's split excess and -0.41 for the truth's;
+  a median-threshold rule keeps 16 of 33 wins and avoids 7 of 14 losses, and does not flag Sculptor.
+  Not a band mix: re-weighting the truth's three channels to fit the stack (`fit_bands`: one shared
+  kernel, then NNLS channel weights on half a) moves its split chi^2 by <= 0.07 on every crop and the
+  fusion / v4.1 truth ratio from 0.890 to 0.902 (better on 33 -> 34 of 47); the fusion's split
+  chi^2 is above v4.1's on 43 of 47 (median +0.38). The NNLS mostly lands on one channel (the
+  channels are nearly collinear), which is fine for this question. The difference lies in the survey
+  image's structure (resolution, depth or processing), not its colour model.
+  Decision: not shipped; the open item is now the scoring (a truth that passes the split test), not
+  only a quality measure. Logs: `C:/nn_work/prior_quality/split_v{2,3}.{log,json}`.
+- 2026-12-15 (shipped as an option, `--deconvolve survey`; owner's decision: v4.1 stays the default):
+  `src/survey_fusion.py`, weights `src/data/nn_fusion.npz` (= `model_v2.npz`), the `core+match`
+  refill of 2026-12-09 included (removes the black dots; the halo stays), not blended with the
+  denoiser, disclosed by header cards (linear FITS, TIFF description, XISF keywords). Run-time prior
+  over the whole field from server-binned PS1 cutouts (module-notes). End to end on the 8 held-out
+  stacks (the module called on the whole linear stack as Phase 4 does, scored on their 43 crops
+  against survey truth; scratch `e2e_fullframe.py`): fusion / v4.1 median **0.943**, better on 31/43,
+  vs 0.968 (30/43) for the crop-level fusion with the same refill -- the whole-field path loses
+  nothing. Per field (whole / crop): Antennae 0.90 / 0.77, Cetus A 0.81 / 0.77, Sculptor (15) 1.01 /
+  1.04, Sombrero 0.88 / 0.91, Sunflower 03-12 0.89 / 0.68, Sunflower 04-27 0.77 / 0.84. The refill
+  is why these are nearer 1 than the unfixed 0.89 (the truth's own cores score refilled flux as a
+  loss). First download 156-287 MB and 3-4 min per field (12-13 skycells, ~4 s per PS1 request);
+  cached ~15 s; v4.1 itself 3-7 s. CLI check (`--from-stack` Sombrero): fusion 16 s cached, cards in
+  the XISF and TIFF. Found on the way, also on main: `--from-stack` with the stack's saved
+  `_config.toml` drops `--export` (the config's derived `output_xisf = false` wins). Logs:
+  `C:/nn_work/fusion/e2e_fullframe.{log,json}`.
 - 2026-12-04 (calibration for the app): `eval_uncertainty.py collect --method shipped [--blend]` runs
   the default Phase 4 `--deconvolve nn` call (star rescaling, star-aware restore, blend with the nn
   denoiser); same split (tune 89 / cal 93 / test 43 held-out crops), change weight grid extended to 30

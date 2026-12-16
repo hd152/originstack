@@ -41,6 +41,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import sys
 
 import numpy as np
@@ -179,11 +180,12 @@ def peaks(img, thresh):
     return np.argwhere((img == mx) & (img > thresh))
 
 
-def evaluate(crops, out_json=None, fusion=None):
+def evaluate(crops, out_json=None, fusion=None, admm=None, stacks=(), methods=None):
     from src.nn_denoise import nn_denoise
     v4 = os.path.join(ROOT, "src", "data", "nn_deconv.npz")
     rng = np.random.default_rng(0)
     res = {}
+    names = tuple(methods or METHODS) + (("fusion",) if fusion else ()) + (("admm",) if admm else ())
     for p in sorted(glob.glob(os.path.join(crops, "*.npz"))):
         f = np.load(p)
         if "truth" not in f:
@@ -219,6 +221,12 @@ def evaluate(crops, out_json=None, fusion=None):
                 return nn_denoise(Ain.astype(np.float32), model_path=v4, restore_sigma=4.0).astype(np.float64)
             if name == "prior":
                 return Tprior
+            if name == "admm":
+                # the unrolled ADMM deconvolver with its stack's PSF (tools/admm_deconv.py)
+                from admm_deconv import admm_deconvolve, stack_psf
+                sp = next(q for q in (os.path.join(d, re.sub(r"_c\d+$", "", k) + ".fits") for d in stacks)
+                          if os.path.exists(q))
+                return admm_deconvolve(Ain, admm, psf=stack_psf(sp), restore_sigma=4.0).astype(np.float64)
             if name == "fusion":
                 import train_survey_fusion as TF
                 Pin = P_erased if Tprior is Terase else P
@@ -257,7 +265,7 @@ def evaluate(crops, out_json=None, fusion=None):
                 med = np.median(ring[..., c][d >= 8])
                 Terase[y - 10:y + 11, x - 10:x + 11, c] = np.where(d <= 7, med, ring[..., c])
         res[k] = {"sigma_fit": s}
-        for name in METHODS + (("fusion",) if fusion else ()):
+        for name in names:
             out = run(name, A, Tp)
             lo = out @ LUMA
             d = (hp(lo) - hp(lt)) / sig_in
@@ -282,7 +290,6 @@ def evaluate(crops, out_json=None, fusion=None):
             f"inv {r['invented_per_mpx']:.0f} noise {r['noise']:.2f} consist {r['consistency']:.2f} "
             + " ".join(f"tr{a:g} {r[f'transient_{a:g}']:.2f}" for a in INJECT_PEAKS) + f" erased {r['erased_star_recovered']:.2f}"
             for n, r in res[k].items() if n != "sigma_fit"), flush=True)
-    names = METHODS + (("fusion",) if fusion else ())
     keys = ("error", "error_sky", "error_signal", "width", "invented_per_mpx", "noise", "consistency",
             *(f"transient_{a:g}" for a in INJECT_PEAKS), "erased_star_recovered")
     print(f"\nmedians over {len(res)} crops:")
@@ -303,11 +310,14 @@ def main():
     a2.add_argument("crops")
     a2.add_argument("--json")
     a2.add_argument("--fusion", help="survey-fusion weights (train_survey_fusion.py)")
+    a2.add_argument("--admm", help="unrolled ADMM deconvolver weights (admm_deconv.py); needs --stacks")
+    a2.add_argument("--stacks", nargs="*", default=[], help="folders of the crops' whole stacks (<session>.fits)")
+    a2.add_argument("--methods", nargs="*", default=None, help=f"subset of {METHODS}")
     a = ap.parse_args()
     if a.cmd == "fetch-truth":
         fetch_truth(a.stack, a.crops, a.hips)
     else:
-        evaluate(a.crops, a.json, a.fusion)
+        evaluate(a.crops, a.json, a.fusion, a.admm, a.stacks, a.methods)
 
 
 if __name__ == "__main__":

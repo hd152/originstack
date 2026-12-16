@@ -220,6 +220,10 @@ def main() -> None:
                     help="folder of the crops' whole linear stacks (<session>.fits): add the width-"
                          "conditioned deconvolver's extra input (psf_field.width_condition of the star-"
                          "FWHM plane fitted on the whole stack, cut at the crop's box) as 'cond'")
+    ap.add_argument("--psf", metavar="STACKS_DIR", default=None,
+                    help="folder of the crops' whole linear stacks (<session>.fits): add the stack's elliptical "
+                         "Moffat PSF (admm_deconv.measure_psf on the whole stack, as at run time; 4 parameters, "
+                         "NaN when the fit fails) to its crops' patches as 'psf', for the unrolled ADMM deconvolver")
     ap.add_argument("--exclude", nargs="*", default=[],
                     help="crop folders whose sessions are held out (e.g. the uncertainty test crops): "
                          "their sessions never enter the bank")
@@ -259,7 +263,7 @@ def main() -> None:
     s = {k: crop_scale(v[0], v[1], M) for k, v in stars.items() if len(v[0]) >= 3}    # held-out crops too
     print("colour matrix (rows Origin R, G, B -- the stacks' channel order; columns PS1 g, r, i):\n",
           np.round(M, 4), flush=True)
-    za_l, zb_l, w_l, c_l, sess, meta = [], [], [], [], [], {}
+    za_l, zb_l, w_l, c_l, p_l, sess, meta = [], [], [], [], [], [], {}
     names = sorted(crops)
     for i, k in enumerate(names):
         A, P = crops[k]
@@ -314,6 +318,10 @@ def main() -> None:
         H, W = za.shape[:2]
         cmap = cond_for(k, np.load(os.path.join(args.crops, k + ".npz")), (H, W))             if args.cond_stacks else None
         pos = stars[k][2]
+        if args.psf:
+            from admm_deconv import stack_psf
+            q = stack_psf(os.path.join(args.psf, _SESSION.sub("", k) + ".fits"))
+            meta[k]["psf"] = [float(v) for v in q]
         for j in range(args.per_crop):
             if len(pos) and j % 2 == 0:
                 cy, cx = pos[rng.integers(len(pos))]
@@ -328,10 +336,14 @@ def main() -> None:
             w_l.append(w[y:y + PATCH, x:x + PATCH].astype(np.float16))
             if cmap is not None:
                 c_l.append(cmap[y:y + PATCH, x:x + PATCH, None].astype(np.float16))
+            if args.psf:
+                p_l.append(q.astype(np.float32))
             sess.append(i)
         print(f"[{i + 1}/{len(names)}] {k}: PS1 FWHM {fw:.2f} px, colour scatter "
               f"{np.round(meta[k]['colour_scatter_dex'], 3)} dex, masked {meta[k]['masked']:.2f}", flush=True)
     extra = {"cond": np.stack(c_l)} if c_l else {}
+    if p_l:
+        extra["psf"] = np.stack(p_l)
     np.savez(args.bank, za=np.stack(za_l), zb=np.stack(zb_l), w=np.stack(w_l), sess=np.array(sess), **extra)
     with open(os.path.splitext(args.bank)[0] + "_meta.json", "w") as fh:
         json.dump({"M": M.tolist(), "target_fwhm": args.target_fwhm, "keep_sigma": args.keep_sigma, "crops": meta,

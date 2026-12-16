@@ -1900,6 +1900,12 @@ def populate_fits_header(header: fits.Header, frames: List[FrameInfo],
         header['DRZSCALE'] = (drizzle_scale, 'Drizzle scale factor')
         header['DRZPIXFR'] = (getattr(args, 'drizzle_pixfrac', 1.0), 'Drizzle pixel fraction')
 
+    # --deconvolve survey: the post-processed products (preview, TIFF/XISF exports) carry detail
+    # from the Pan-STARRS image; disclosed here even on the linear FITS, whose data it never touches
+    from src.survey_fusion import header_cards
+    for key, value, comment in header_cards(args):
+        header[key] = (value, comment)
+
     # Richardson-Lucy deconvolution
     deconv_applied = post_processed and getattr(args, 'deconvolve', False)
     header['DECONV'] = (deconv_applied, 'Richardson-Lucy deconvolution applied')
