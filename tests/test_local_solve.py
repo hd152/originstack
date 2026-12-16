@@ -158,3 +158,66 @@ def test_fetch_is_skipped_offline(tmp_path, monkeypatch):
     finally:
         net_query.set_offline(False)
     assert calls == [] and len(cat) == 0 and cov == 0.0
+
+
+def _tan_header(crval, cd, shape):
+    from astropy.io import fits
+    h, w = shape
+    hdr = fits.Header()
+    hdr['CTYPE1'], hdr['CTYPE2'] = 'RA---TAN', 'DEC--TAN'
+    hdr['CRVAL1'], hdr['CRVAL2'] = crval
+    hdr['CRPIX1'], hdr['CRPIX2'] = (w - 1) / 2.0 + 1.0, (h - 1) / 2.0 + 1.0
+    hdr['CD1_1'], hdr['CD1_2'], hdr['CD2_1'], hdr['CD2_2'] = cd.ravel()
+    return hdr
+
+
+def test_header_wcs_agreement_tolerates_a_shift_but_not_another_field(tmp_path):
+    """An unrefined Origin session solve is tens of px off but right up to that shift; a
+    scope pointed 5 deg off its target (Stephan's Quintet 2025-10-30) matches nothing."""
+    ra0, dec0 = 339.0, 33.96
+    _write_index(tmp_path, ra0, dec0, 8.0, seed=7)
+    cat, _ = ls.cone_catalog(ra0, dec0, 1.2, fetch=False, root=str(tmp_path))
+    shape = (800, 1200)
+    cd = _cd(1.48, 98.0, 1)
+    img = _render(cat, (ra0, dec0), cd, shape)
+    root = str(tmp_path)
+    assert ls.header_wcs_agreement(img, _tan_header((ra0, dec0), cd, shape), root=root) > 0.8
+    # 48 px off, as on a real unrefined Pleiades night
+    off = cd @ np.array([5.0, 48.0])
+    shifted = _tan_header((ra0 + off[0] / math.cos(math.radians(dec0)), dec0 + off[1]), cd, shape)
+    assert ls.header_wcs_agreement(img, shifted, root=root) > 0.6
+    elsewhere = _tan_header((ra0 + 6.0, dec0 - 1.6), cd, shape)
+    from src.pipeline import SESSION_WCS_MIN_AGREEMENT
+    assert ls.header_wcs_agreement(img, elsewhere, root=root) < SESSION_WCS_MIN_AGREEMENT
+
+
+def test_header_wcs_agreement_undecided_without_index(tmp_path):
+    ra0, dec0 = 339.0, 33.96
+    _write_index(tmp_path, ra0, dec0, 2.0, seed=7)
+    cat, _ = ls.cone_catalog(ra0, dec0, 1.2, fetch=False, root=str(tmp_path))
+    cd = _cd(1.48, 98.0, 1)
+    img = _render(cat, (ra0, dec0), cd, (800, 1200))
+    empty = tmp_path / 'empty'
+    empty.mkdir()
+    assert ls.header_wcs_agreement(img, _tan_header((ra0, dec0), cd, (800, 1200)),
+                                   root=str(empty)) is None
+
+
+def test_settle_rejects_a_session_wcs_for_another_field(tmp_path, monkeypatch):
+    """pipeline._session_wcs_misses_stars marks the session WCS unusable everywhere."""
+    from src import pipeline
+    from src.session_info import SessionInfo
+    ra0, dec0 = 339.0, 33.96
+    _write_index(tmp_path, ra0, dec0, 8.0, seed=7)
+    monkeypatch.setenv('ORIGINSTACK_STAR_INDEX', str(tmp_path))
+    cat, _ = ls.cone_catalog(ra0, dec0, 1.2, fetch=False)
+    cd = _cd(1.48, 98.0, 1)
+    img = _render(cat, (ra0, dec0), cd, (800, 1200))
+    si = SessionInfo(ra_rad=1.0, dec_rad=0.5, fov_x_rad=0.02, fov_y_rad=0.01,
+                     image_width=1200, image_height=800)
+    assert si.has_wcs
+    assert not pipeline._session_wcs_misses_stars(img, _tan_header((ra0, dec0), cd, img.shape), si)
+    assert si.has_wcs
+    assert pipeline._session_wcs_misses_stars(
+        img, _tan_header((ra0 + 6.0, dec0 - 1.6), cd, img.shape), si)
+    assert si.wcs_rejected and not si.has_wcs

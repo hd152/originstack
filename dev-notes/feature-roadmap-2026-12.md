@@ -21,7 +21,7 @@ Ranked by what each does for users now. **Verified** means checked on 2026-12-15
 
 ### 3. Fix the last bug the December 15 review found
 
-- **What:** find why the Gaia position refinement missed by about 10 px on Stephan's Quintet from October 30, 2025, a night whose `info.json` also reports a different Bayer pattern from the target's other nights.
+- **What:** ~~find why the Gaia position refinement missed by about 10 px on Stephan's Quintet from October 30, 2025~~ (done 2026-12-16: the scope was pointed 5.4 deg away from its own solve; such a solve is now detected and dropped. The Bayer difference is a firmware change, not a clue).
 - **Why (verified):** `ROADMAP.md` still lists it as code, S. The other two bugs from that review were fixed on December 15: RAW sessions now drop darks taken at another ISO (PR #424), and `--from-stack` keeps the formats given with `--export` (PR #423).
 - **Judgment:** it gives a wrong result rather than a slow one, so it comes before new features.
 - **Effort:** S. **Risk:** Low.
