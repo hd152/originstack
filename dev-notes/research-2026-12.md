@@ -355,3 +355,125 @@ line:
 **Verdict.** Dropped. Fixing the star aperture and adding a trail-SNR floor would make the
 numbers usable, but at one trail per ~150 frames, most of them faint, the trails cannot measure
 the PSF better than the stars of the same frames.
+
+# Fourth pass, 2026-12-15
+
+Three questions about what the archive itself can say: does the field rotate (so the sky and the
+sensor can be told apart), what the background gradient is made of, and whether finished stacks
+can be shared and combined without loss. No pipeline code changed. The scripts
+(`diversity_census.py`, `zenith_swing.py`, `extract_blocks.py`, `analyse_gradient.py`,
+`measure_federation.py`, `cross_observer.py`, `noise_closure.py`) are not in the repository.
+
+## 12. Field rotation as a lever: Origin firmware derotates -- no lever on 2026 data
+
+**Idea.** On an alt-az mount the sky turns against the sensor during a session, so sensor-fixed
+effects (flat residuals, PSF tilt) and sky-fixed ones separate, as in angular differential
+imaging or an ubercal flat.
+
+**Test.** A header census of 267 sessions (21,496 lights), with rotation checked on pixels by
+star matching. Firmware 1.2.x and 1.3.5317 rotate with the parallactic angle (Sculptor
+2025-10-20: 20.25 deg from stars, CROTA1 20.24, prediction 20.34; 64 of 65 decided sessions).
+From 1.3.5330 on, 121 of 128 decided sessions are derotated: Sunflower 2026-03-12 turned
+0.13 deg in 53 min where the geometry predicts 7.06. The CFA sites keep distinct levels, so the
+raw is not rotated digitally; per-frame CROTA1 matches the pixels in both regimes. Instead the
+zenith direction swings across the frame by the parallactic change (median 1.9 deg, p90 10, max
+59 deg on California 2026-01-26). Pointing drift is 81 px median, 284 px at p90. This also
+explains why `cli._predict_rotation_spread` "over-predicted by an order of magnitude": the model
+is right for the old firmware.
+
+**Verdict.** Rotation-diversity methods have nothing to work with on 2026 data; sensor-fixed
+effects now land at the same sky position every night. Only drift and old-firmware sessions give
+diversity.
+
+## 13. What the background gradient is made of, and a temporal flat -- nothing to correct
+
+**Idea.** With the sky fixed on the sensor and the zenith swinging, a light-pollution gradient
+should turn with the horizon while a flat error stays put. Separately, regressing each block's
+level on the frame's sky level over a session gives the flat as the slope (the static target goes
+into the intercept): a flat measured from the lights.
+
+**Test.** Whirlpool 2026-07-01 (209 x 15 s, zenith swing 23.5 deg), calibrated at superpixel
+level, 32x32-superpixel block medians, galaxy masked. The in-frame gradient is ~1% of the sky
+(R 28 / G 100 / B 63 ADU on 2762 / 6899 / 4202) and steady for 70 minutes; then city-lit haze
+raised the sky from 7,800 to 10,000 ADU and the gradients grew up to ~15x in random directions.
+Frame-to-frame gradient scatter is ~50x the photon floor, all of it haze. The steady part points
+like a sensor-fixed pattern; whether it turns with the horizon could not be shown. The temporal
+flat reached 0.45% (G) to 0.9% (R) per block. After a quadratic it held no structure above
+noise (odd/even halves correlate 0.02-0.08), and galaxy leakage was -1.2% against +1.7-2.9% for
+a median-based flat.
+
+**Verdict.** The Origin's flat has no error at the 0.5% level, and the gradient that matters
+under a Bortle 9 sky is haze, which changes faster than any per-session model. The temporal flat
+works mechanically: it is the candidate for flat-less cameras (Seestar, DWARF). Validate it
+first by recovering `flat.fits` from un-flattened Origin lights (not done).
+
+## 14. Federated stacks: is merging finished stacks as good as pooling the frames? -- yes, with two gaps
+
+**Idea.** The proper coadd's numerator and denominator are additive, so a stack plus its PSF and
+noise is a sufficient statistic: observers could share finished stacks (another night, another
+telescope) and lose nothing against stacking all their frames together. `--merge` already
+proper-merges by default (`merge.proper_merge`).
+
+**Measure.** Everything goes onto night A's grid with the merge module's own registration, warp,
+flux match and sky surface. For each image, an empirical PSF (median of isolated stars below the
+coadd's 100-sigma core rule) is the matched filter. Depth D = response at stars / robust std of
+the filtered image over all source-free pixels: scale-free, so flux-match errors cancel, and no
+faint-star sample (so no Eddington bias). Lossless means D^2(merge) = D^2(A) + D^2(B). A
+noise-closure check guards the metric: for independent stacks var(K*(A-B)) = var(K*A) +
+var(K*B) only if the measured "noise" is noise, not faint sky both share.
+
+**Same camera, two nights** (`--offline --no-color-calibrate --no-auto --no-origin-compare`;
+pooled = `--combine-sessions`):
+
+| Pair (frames, FWHM) | closure diff/sum | proper merge / ideal | inverse-variance merge / ideal | pooled / ideal |
+|---|---|---|---|---|
+| Markarian's Chain 2026-03-07 + 04-27 (59, 4.8 px + 83, 3.3 px) | 0.995-1.03 | **0.998** (pooled x1.014) | 0.963 | 0.984 |
+| Crab 2026-01-26 + 03-12 (52, 4.4 px + 127, 2.5 px) | 0.89-0.96 | **0.983** (pooled x1.010) | 0.931 | 0.973 |
+| Trifid 2026-08-31 + 09-29 (23, 3.4 px + 18, 7.3 px, hazy) | -- | **0.984** | 0.835 | not valid |
+
+The proper merge of two stacks is lossless within ~2% (0.2% on the clean, high-latitude field)
+and matches or beats pooling the frames. The inverse-variance mean loses 4-16% of depth when the
+nights' seeing differs (30% of the exposure-equivalent with the hazy Trifid night); stars came out
+5% wider on Crab. The Trifid pair cannot be pooled at all: ISO 200 and ISO 500 lights
+(`ISOSPEED`; the pipeline warns), so a merge is the only way to combine those nights.
+
+**Two findings from the same data.**
+- *Haze scales stars and nebulae differently.* On the hazy Trifid night, matching flux on bright
+  (nebula) pixels left star fluxes at ~36% of the clear night's. Forward scattering moves starlight
+  into wide halos while the surface brightness of extended emission is conserved, so one gain per
+  channel cannot calibrate both. It costs little here (the night carries 0.7% of the information),
+  but a federated merge needs a point-source transmission as well as an extended-source gain.
+- *The noise is strongly correlated.* Matched-filter variance is 2.4-2.8x the white-noise
+  prediction (kappa = sigma_pix^2 / (sigma_mf^2 sum K^2) = 0.30-0.43). Same camera, the kappas
+  of two nights are close (Crab 0.354 / 0.369), so the per-pixel weights are nearly right; scaling
+  each stack's weights by its kappa moved the merge from 0.997 to 1.000 (Markarian) and 0.983 to
+  0.985 (Crab).
+
+**Second observer, second instrument.** A 2020 ZWO ASI2600MC / 388 mm stack of M20 (15 x 180 s,
+another site, 1.999"/px) merged into the five-night Origin Trifid stack (572 frames, 1.76 h,
+1.476"/px). `--merge`'s registration does not model a scale change, so it was mapped by hand:
+blind star match with the scale from the headers (found 1.3541, rotation 116.77 deg), then a
+cubic polynomial on 4,175 stars (0.29 Origin px RMS) and spline resampling. Here the depth metric
+failed its own check: closure diff/sum 0.33-0.61, so at the ZWO's depth half or more of the
+empty-sky "noise" is real faint stars and nebula shared by both images. Splitting the variances,
+the pure noise at star scale is ~41-43 (Origin) against ~1.5-3 (ZWO): the 45-minute dark-site
+stack holds ~15-30x the point-source information of 1.76 h at Bortle 9, consistent with a sky
+~40x brighter. Every merge came out at the ZWO's depth plus a few percent, which is what that
+ratio predicts. Losslessness across instruments could not be confirmed on this field.
+
+What the cross-instrument case does show: resampling to a finer grid makes the per-pixel sigma
+lie. The ZWO stack's kappa was 0.066 against the Origin's 0.202, so the white-noise weights give it
+~3x its due. Harmless here (it dominates), but for two contributions of equal depth a 3:1
+misweight costs ~10% of D. Kappa measured on these images did not fix it: the shared faint sky
+inflates the ZWO's matched-filter variance, and the kappa-weighted merge came out lower (1.321 vs
+1.353 x D_Origin). A full per-frequency version (weights 1/S_j(k) from source-free 64 px
+patches) failed for the same reason: below ~0.2 cycles/px the patches hold sky structure, and the
+whitening amplified high frequencies (D 0.45 of pooled on Crab).
+
+**Verdict.** Sharing finished stacks works: two nights of one telescope merge within 0.2-2% of
+the ideal and at or above frame pooling, so a federation of stacks needs no raw frames. Missing
+before it works across telescopes:
+1. Each stack's noise from a signal-free realization (the odd/even halves of `--noise-validate`),
+   not from its own pixels, to set kappa or S_j(k).
+2. Scale-aware registration in `--merge` (a polynomial star map, as above).
+3. A point-source transmission alongside the per-channel gain, for hazy contributions.

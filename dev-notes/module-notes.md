@@ -117,6 +117,8 @@ Full text of the entries shortened in CLAUDE.md (2026-11).
 - Per-scale proper-coadd frame weights against haze (2026-12-14): predicted SNR^2 gain 1.000-1.019 at 32-128 px on 17 sessions (Orion's excess was transparency leakage); one-sided haze only at 128-512 px, where DBE and local normalization act ([research-2026-12](research-2026-12.md) 9).
 - PSF-aware core rule for the proper coadd's outlier cleaning (2026-12-14): no frame beyond ~1.33x sharper than its stack on five sessions; `_SIGNAL_FRAC` 3.0 vs 0.15 moved coadd FWHM <= 0.1% ([research-2026-12](research-2026-12.md) 10).
 - Satellite trails as a PSF probe (2026-12-14): ~1 trail per 150 lights, mostly faint; trail widths unphysical and wings far noisier than stars ([research-2026-12](research-2026-12.md) 11).
+- Field-rotation diversity (ADI-style sky/sensor separation, ubercal) on 2026 data (2026-12-15): firmware >= 1.3.5330 derotates (121 of 128 sessions); only drift (81 px median) remains ([research-2026-12](research-2026-12.md) 12).
+- Temporal flat (block level vs the frame's sky level) on Origin data (2026-12-15): no flat error >= 0.5% per block on Whirlpool; the gradient that matters is haze, ~50x the photon floor frame to frame ([research-2026-12](research-2026-12.md) 13).
 
 ## CLAUDE.md module table and tried-and-reverted list before the 2026-12-04 compaction
 
