@@ -820,6 +820,9 @@ PHASE4_TOGGLES = (
     ('hot_pixel', 'Hot pixels', lambda a: True, 'early'),
     ('background', 'Background extraction', lambda a: bool(a.background_extraction), 'early'),
     ('chroma_nr', 'Chroma noise reduction', lambda a: bool(getattr(a, 'chroma_nr', True)), 'early'),
+    # --auto skips it on nebulae and galaxies (it can fit faint nebulosity away as sky), so a
+    # gradient DBE left behind stays too: switching it back on is the user's call, per image.
+    ('sky_residual', 'Sky residual correction', lambda a: bool(a.background_extraction), 'early'),
     ('bilateral', 'Bilateral denoise', lambda a: bool(getattr(a, 'denoise_bilateral', False)), 'bilateral'),
     ('acdnr', 'ACDNR denoise', lambda a: bool(getattr(a, 'denoise_acdnr', False)), 'acdnr'),
     ('wavelet', 'Wavelet denoise', lambda a: bool(getattr(a, 'denoise_curvelet', False)), 'wavelet'),

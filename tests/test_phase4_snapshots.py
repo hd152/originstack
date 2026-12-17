@@ -100,11 +100,11 @@ def test_loaded_snapshot_is_a_copy():
     assert snaps.load('start')[0][0, 0, 0] == 1.0
 
 
-def _ui_with_run(tmp_path):
+def _ui_with_run(tmp_path, skip=()):
     from src.io_fits import save_preview_rgb
     from src.ui_events import UIEvents
     img = _image()
-    args = _args()
+    args = _args(skip)
     snaps = pp.StepSnapshots()
     args._pp_snaps = snaps
     result = _run(img, args)
@@ -258,3 +258,15 @@ def test_compare_step_errors_and_cancel(tmp_path):
     with pytest.raises(RunCancelled):
         ui.compare_postprocess_step('scnr', max_dim=96, cancel=ev)
     assert ui._pp_session['snaps'].resume is None
+
+
+def test_ui_rerun_switches_on_a_sky_residual_step_auto_skipped(tmp_path):
+    # --auto skips sky_residual on nebulae and galaxies; the desktop box turns it back on
+    # (an early-block step: the re-run redoes the background block) and the result is a
+    # full run without the skip.
+    ui, img, _ = _ui_with_run(tmp_path, skip=['sky_residual'])
+    assert {s['id']: s['on'] for s in ui.postprocess_steps()}['sky_residual'] is False
+    ui.rerun_postprocess([])
+    assert np.array_equal(ui._final_src['rgb'], _run(img, _args()))
+    assert {s['id']: s['on'] for s in ui.postprocess_steps()}['sky_residual'] is True
+    assert pp.phase4_resume_step({'sky_residual'}) == 'early'

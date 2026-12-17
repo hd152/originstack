@@ -183,6 +183,7 @@ _PP_STEP_LABELS = {
     'hot_pixel': N_('Hot pixels'),
     'background': N_('Background extraction'),
     'chroma_nr': N_('Chroma noise reduction'),
+    'sky_residual': N_('Sky residual correction'),
     'bilateral': N_('Bilateral denoise'),
     'acdnr': N_('ACDNR denoise'),
     'wavelet': N_('Wavelet denoise'),
