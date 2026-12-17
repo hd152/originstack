@@ -35,6 +35,9 @@ Ranked by what each does for users now. **Verified** means checked on 2026-12-15
 
 ### 5. Sign the Windows and Mac downloads
 
+> **Update 2026-12-16:** the maintainer is not using SignPath; its steps were removed from `release.yml`
+> and releases ship unsigned (`CODE_SIGNING_POLICY.md`). The text below is the original review.
+
 - **What:** the SignPath Foundation application for free signing of the Windows installer and exe was sent on 2026-12-15; once it is approved, set the repo variable and secret that `release.yml` already waits for. A Developer ID signature for the Mac app can come later.
 - **Why (verified):** `packaging/README.md` says releases are unsigned until SignPath is set up, so "Windows SmartScreen and some antivirus engines flag them on first run", and that the Mac app has no Developer ID signature, so Gatekeeper blocks the first launch. The repo is already prepared: `CODE_SIGNING_POLICY.md` is linked from the README, and `release.yml` has the signing step. [SignPath Foundation's terms](https://signpath.org/terms) make signing free for projects with an OSI licence and no proprietary components, with multi-factor sign-in for the team and a manual approval for every release. [Microsoft's SmartScreen page](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) says a newly signed file can still show a warning until it builds reputation, which "can take several weeks and hundreds of clean installs", while unsigned files start over with every update.
 - **Judgment:** `ROADMAP.md` says the funnel, not features, is the bottleneck. Signing won't remove the warning at once, but it lets reputation carry over from one release to the next.
