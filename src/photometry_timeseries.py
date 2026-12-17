@@ -29,7 +29,14 @@ from typing import Optional
 import numpy as np
 
 from src.noise_model import temporal_noise
-from src.photometry import _GAIA_BAND_FOR_CHANNEL, _airmass, _read_gain, match_gaia_field, poisson_coefficients
+from src.photometry import (
+    _GAIA_BAND_FOR_CHANNEL,
+    _airmass,
+    _read_gain,
+    _variable_mask,
+    match_gaia_field,
+    poisson_coefficients,
+)
 from src.photometry_core import _id_str, aperture_photometry_batch, row_nanmax
 from src.utils import header_get_first, obs_time_utc_iso
 
@@ -290,12 +297,15 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
 
     # Ensemble comparison stars: well-detected, unsaturated, mid-brightness.
     g_lo, g_hi = np.nanpercentile(gm.g, [15, 85])
-    ensemble = (finite_frac >= 0.8) & (~ever_sat) & (gm.g >= g_lo) & (gm.g <= g_hi)
+    dr4_var = _variable_mask(gm)     # Gaia DR4 large-amplitude variables: never comparison stars
+    ensemble = (finite_frac >= 0.8) & (~ever_sat) & (gm.g >= g_lo) & (gm.g <= g_hi) & ~dr4_var
     target_idx = _parse_target(getattr(args, "photometry_target", None), gm, header)
     if target_idx is not None:
         ensemble[target_idx] = False
     if ensemble.sum() < 3:
-        ensemble = (finite_frac >= 0.8) & (~ever_sat)
+        ensemble = (finite_frac >= 0.8) & (~ever_sat) & ~dr4_var
+        if ensemble.sum() < 3:      # a young cluster: nearly every star varies
+            ensemble = (finite_frac >= 0.8) & (~ever_sat)
         if target_idx is not None:
             ensemble[target_idx] = False
     if ensemble.sum() < 3:
@@ -405,7 +415,7 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
     st_fields = ["source_id", "x", "y", "gaia_g", "gaia_bp_rp", "is_target",
                  "is_ensemble", "n_points", "n_saturated",
                  "mean_mag_g", "rms_g", "mad_g", "ptp_g", "chi2red_g",
-                 "mean_mag_r", "rms_r", "mean_mag_b", "rms_b", "variable"]
+                 "mean_mag_r", "rms_r", "mean_mag_b", "rms_b", "variable", "gaia_dr4_variable"]
     if m_tfa is not None:
         st_fields = st_fields + ["rms_g_tfa", "mad_g_tfa"]
     stats_rows = []
@@ -422,6 +432,7 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
             "is_ensemble": int(bool(ensemble[i])),
             "n_points": npts,
             "n_saturated": int(np.nansum(fpeak[:, i] >= sat_level)),
+            "gaia_dr4_variable": int(bool(dr4_var[i])),
         }
         if npts >= 3:
             gm_mean = float(np.nanmean(g))

@@ -439,3 +439,17 @@ No per-detection test separates a nucleus from a star (unsaturated detections, p
   x3-7.
 A fix needs another signal (the target's catalogue position and size, or training with galaxies'
 nuclei as non-stars), not a threshold on one of these.
+
+**Catalogue fix (2026-12-16, `src/gaia_dr4.py`).** After `remove_stars_nn`, `postprocess._protect_galaxies`
+puts back each blob of the star layer (`img - starless`, above 1 sky sigma) whose peak lies within 3 px of
+a Gaia DR4 galaxy candidate, grown 2 px and feathered. Black Eye: 1.00 / 1.00 / 1.00 kept within 3 / 12 /
+25 px (was 0.12 / 0.34 / 0.57); 8 candidates restored, 0.07% of the frame changed; the bright star below
+the galaxy stays removed. The catalogue needs filtering first: unfiltered, Orion's cone holds 3192
+"galaxies" including G 9.5 nebula stars (DSC galaxy probability 0.9998) and the Pleiades a G 13.4 one
+(BP-RP -0.1, position only), which was restored as a 2489-sigma star before the colour cut. The kept
+candidates are DSC-labelled galaxies, probability > 0.5, parallax < 10 sigma (one-sided: M104's nucleus
+reads -6.2 sigma), proper motion < 20 sigma (nuclei read up to 8.4), BP-RP > 0.5, and not position-only
+brighter than G 15. Nuclei kept: M33, M51, M63, M64, M81, M87, M101, M104, M106; not in the table: M31's
+nucleus, M82 (all its sources classified stars). Orion stack: 1 faint candidate restored (G 16.8, 0.004% of
+the frame), Pleiades: 1 (G 20.6). Peak test: a star 4.4 px from a G 19.5 candidate on the Black Eye frame
+stayed removed (WCS residual 0.2 px median against DR3). `--starless-process`'s split is unchanged.

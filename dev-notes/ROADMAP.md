@@ -48,11 +48,12 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   the faint-kept check (0.93-0.96) is the guard against that.
 - Star recolouring / per-star colour correction on the stretched image (Gaia colour is known).
   **code**, M.
-- Galaxy nuclei are removed as stars by `--remove-stars-method nn` (Black Eye keeps 0.13 / 0.38 / 0.62
-  of its light within 3 / 12 / 25 px of the nucleus; visible in `<stem>_starless.jpg`). Neither
-  extendedness nor core width separates nuclei from stars ([star-n2n runbook](star-n2n-runbook.md),
-  2026-12-15). Needs another signal: the target's catalogue position and size, or nuclei as non-stars in
-  training. **code** / **train**, M.
+- Galaxy nuclei removed as stars by `--remove-stars-method nn`: **done for catalogued galaxies**
+  (2026-12-16, `src/gaia_dr4.py`). The Gaia DR4 galaxy candidates (filtered: still, not blue) are put back
+  into `<stem>_starless.fits` from the star layer; Black Eye keeps 1.00 / 1.00 / 1.00 of its nucleus light
+  within 3 / 12 / 25 px (was 0.12 / 0.34 / 0.57). Left open: a galaxy DR4 does not list (M31's nucleus,
+  M82, whose sources are all classified stars), offline runs on uncached fields, and `--starless-process`
+  (the split there is unchanged). **code** / **train**, S.
 
 ## 3. Calibration and robustness
 
@@ -196,10 +197,9 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   of section 1 and is the highest-value, lowest-effort item.
 - Reviewed translations: the 8 languages are machine-drafted. Ask native speakers to review the home page
   and desktop app strings. **data**, S each.
-- Code-signing for the Windows installer (policy page exists) to remove the SmartScreen warning: the
-  SignPath Foundation application was sent on 2026-12-15, and `release.yml` already has the signing
-  steps. Once approved, set the repo variable `SIGNPATH_ORGANIZATION_ID` and the secret
-  `SIGNPATH_API_TOKEN`; each release then needs two approvals in SignPath.
+- Code-signing for the Windows installer to remove the SmartScreen warning: not pursued. SignPath was
+  dropped on 2026-12-16 and its steps removed from `release.yml`; releases ship unsigned
+  (`CODE_SIGNING_POLICY.md`).
 
 ## Done (do not propose again)
 

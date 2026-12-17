@@ -37,6 +37,8 @@ match the `VERSION` file and `v*` git tags.
     Frames now return to the host right after the GPU calibration.
 
 ### Removed
+- The SignPath signing steps in the release workflow: the project does not use SignPath, and
+  releases ship unsigned. `CODE_SIGNING_POLICY.md` now says so.
 - `--bg-method physical` (the physical sky model). It declined on every field narrower than 5
   degrees, which is every Origin field, and fell back to DBE. A saved config that asks for it
   now runs DBE and says so. `--light-pollution-azimuth` went with it.

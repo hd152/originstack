@@ -34,7 +34,7 @@ def test_start_runs_in_the_background_and_join_waits_for_the_tiles(monkeypatch):
     seen = {}
     gate = threading.Event()
 
-    def fake_run(field, tiles, gaia, cancel, tiles_done=None, method="solar"):
+    def fake_run(field, tiles, gaia, cancel, tiles_done=None, method="solar", want_dr4=False):
         gate.wait(5)
         seen.update(field=field, tiles=tiles, gaia=gaia)
         tiles_done.set()
@@ -56,7 +56,7 @@ def test_join_does_not_wait_for_the_cone_stage(monkeypatch):
     """The tile stage ends the wait; the cone query may still be running (Phase 4 needs it later)."""
     cone_gate = threading.Event()
 
-    def fake_run(field, tiles, gaia, cancel, tiles_done=None, method="solar"):
+    def fake_run(field, tiles, gaia, cancel, tiles_done=None, method="solar", want_dr4=False):
         tiles_done.set()
         cone_gate.wait(10)
 
@@ -75,7 +75,7 @@ def test_join_gives_up_on_a_slow_tile_fetch(monkeypatch):
     """A slow archive must not hold the run up: after the timeout the main thread goes on."""
     stuck = threading.Event()
 
-    def fake_run(field, tiles, gaia, cancel, tiles_done=None, method="solar"):
+    def fake_run(field, tiles, gaia, cancel, tiles_done=None, method="solar", want_dr4=False):
         stuck.wait(10)                                           # never sets tiles_done in time
         tiles_done.set()
 
