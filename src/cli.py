@@ -2728,6 +2728,19 @@ def build_parser() -> argparse.ArgumentParser:
                         '--deconvolve rl) -- skipped with a warning if that fails. Not yet '
                         'compatible with --elastic-registration (tune step size via --config '
                         'ibp_relax, default %.1f).' % Config.IBP_RELAX)
+    g_stack.add_argument('--imagemm', type=int, default=0, metavar='N',
+                   help='Joint multi-frame restoration (ImageMM, Sukurdeep et al. 2025), off by '
+                        'default: after the proper coadd, restore the aligned frames together '
+                        'into one sharper image with up to N iterations (30 to 100 is typical; '
+                        'it stops early once the image stops changing). Frames of similar '
+                        'seeing are merged into up to 8 groups, each fitted with its own PSF, '
+                        'so it gains most when the seeing changed during the session (on '
+                        'simulated frames, 7-31%% closer to the truth than deconvolving the '
+                        'proper coadd). It is a deconvolution, so noise rises with N: the result '
+                        'is written beside the stack as <output>_imagemm.fits and never replaces '
+                        'it or feeds photometry (--from-stack processes it). Needs the proper '
+                        'coadd (not with --no-proper-coadd). Measured on a 6-megapixel colour '
+                        'stack with 4 CPU cores: about 7 s per iteration and 3 GB of memory.')
     g_stack.add_argument('--drizzle-kernel', choices=['lanczos3', 'psf', 'magic'], default='lanczos3',
                    help='Drizzle resample kernel (default: lanczos3; only matters when '
                         '--drizzle-scale > 1). psf: build the resample kernel from the '

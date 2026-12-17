@@ -234,8 +234,9 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - Research round 2026-11-10 ([research-2026-11.md](research-2026-11.md)): full-field reads each frame once;
   16-bit aligned stack; proper coadd PSF-spectrum floor (reproducible with wide stars);
   survey H-alpha reference for DBE (opt-in); dropped after measuring: NN U-Net on wgpu, more of the dark's
-  pixel pattern, a multi-exposure denoiser, `--stream` for low memory, 3 x 2^k GPU FFT planes, joint
-  multi-frame restoration (ImageMM).
+  pixel pattern, a multi-exposure denoiser, `--stream` for low memory, 3 x 2^k GPU FFT planes (joint
+  multi-frame restoration (ImageMM) was dropped here on an argument, then measured and shipped as
+  the opt-in `--imagemm`: research-2026-12.md #13).
 - Research round 2026-12-03 ([research-2026-12.md](research-2026-12.md)): dropped after measuring:
   sensor-curve (SPCC-style) and reddening-aware colour calibration (dust reddens IMX178 colours along
   the temperature sequence; real stacks agree within estimator noise); flickering-pixel (telegraph)

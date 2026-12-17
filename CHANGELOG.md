@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- `--imagemm N` (off by default) restores the aligned frames jointly into one sharper image
+  after the proper coadd (ImageMM, Sukurdeep et al. 2025): frames of similar seeing are merged
+  into up to 8 groups, each fitted with its own PSF, with cosmic rays and trails rejected inside
+  each group. On simulated sessions it ended 7-31% closer to the truth than deconvolving the
+  proper coadd, most when the seeing changed during the session; not yet tried on real
+  sessions. It is a deconvolution, so it is written beside the stack as
+  `<output>_imagemm.fits` and never replaces the stack or feeds photometry. About 7 s per
+  iteration on a 6-megapixel colour stack with 4 CPU cores.
 - `--double-star auto|RA,DEC` measures one double star on every registered sub: both stars
   are fitted together (two Moffat profiles with one shared shape, so a close pair whose
   images overlap is still split), and the position angle, separation and magnitude
