@@ -1,0 +1,238 @@
+\documentclass[preprint,12pt,authoryear]{elsarticle}
+% Measuring invented detail in processed astrophotography. Research paper.
+% Build: see README.md in this folder. Every number comes from data/results.json
+% (tools/eval_invented_detail.py summary); see README.md for provenance.
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\emergencystretch}{2em}
+
+\journal{Astronomy and Computing}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Measuring invented detail in processed astrophotography without ground truth: a cross-half audit of denoisers and deconvolvers}
+
+\author[aff1]{Tom Davenport}
+\ead{tom@drazzn.site}
+\affiliation[aff1]{organization={Independent Researcher},
+            country={United States}}
+
+\begin{abstract}
+Learned denoisers and deconvolvers are now routine in amateur and small-telescope astronomy, and the pictures they make are used to look for faint sources. Whether a processed image shows detail that is not in the data is usually judged by eye or on simulations. We describe an audit that needs neither: the frames of a session are stacked as two independent halves, a tool processes one half, and the other half, which the tool never saw, judges the result. A small kernel fitted across the halves absorbs any linear blur or sharpening, so a tool is scored only for structure no linear map of its output can reconcile with independent data: per spatial band as a prediction error in units of the reference noise, and per claimed faint source with a sign test against the reference. Injected sources present in both halves, sources present in one half only, and a control method that pastes stars at a known density validate the counts; the audit recovers a median 0.81 of the pasted stars (0.56--1.08). On ten held-out sessions from a 152\,mm smart telescope we audit eleven settings of OriginStack, Siril and GraXpert. The denoisers cut unsupported faint claims from a median 24.5 per megapixel in the raw half to 1.1--4.3, and keep 75--85\% of the flux of injected real faint sources, against 92\% for the raw half. The OriginStack learned deconvolver halves star widths with 0.7 unsupported claims per megapixel. Richardson--Lucy deconvolution rings around stars without reducing the claims, and a learned stellar deconvolver performs well on sharp fields but turns noise into stars on the two fields with the widest stars (239--401 unsupported claims per megapixel). The audit and its data are open source.
+\end{abstract}
+
+\begin{keyword}
+Image processing \sep Denoising \sep Deconvolution \sep Validation \sep Noise2Noise \sep Astrophotography
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}\label{sec:intro}
+
+Small telescopes, from amateur refractors to all-in-one smart telescopes, now ship with or are routinely used with learned image restoration: neural denoisers and deconvolvers that make a short stack look like a long one. Their output is not only admired; it is used to look for faint galaxies, supernova candidates and new nebulosity, and it is compared with survey images. A restoration tool can fail in two ways that matter here. It can \emph{invent sources}, turning a noise fluctuation into something that looks like a star or a knot, and it can \emph{reshape real structure} in a way the sky does not support, such as rings around stars, compact cores on soft halos, or texture in nebulosity. Neither failure is visible from the output alone, because the output is the only image the user has.
+
+Tool developers measure their methods on simulations with known truth, or on survey references. Both answer a different question from the one a user has. Simulations test the tool on the noise and PSF models of the simulation, and a survey reference exists only where a deeper survey covers the field and only for sources the survey resolves \citep{davenport_deconv}. A user wants to know whether \emph{this} processed stack shows detail that \emph{these} data support.
+
+This paper describes an audit that answers that question with the data alone. The sub-exposures of a session are stacked as two halves (odd and even frames), which see the same sky through independent noise. A tool processes one half; the other half, which the tool never saw, is the reference. The idea is the one behind Noise2Noise training \citep{lehtinen2018} and self-supervised risk estimation \citep{batson2019,stein1981}, and behind the Fourier ring and shell correlation of microscopy \citep{vanheel2005}: an independent noisy copy of the truth is as good as the truth for estimating squared error, because its noise does not correlate with anything the tool did. We add three things that make it usable on astronomical images and fair to sharpening tools:
+\begin{enumerate}
+\item a cross-fitted linear kernel between output and reference, so that a tool is not penalised for blurring, sharpening, shifting or rescaling, only for non-linear structure the other half does not hold (Section~\ref{sec:excess});
+\item a sign test on the tool's claimed faint sources, which counts unsupported claims without being fooled by the flux shrinkage every denoiser applies (Section~\ref{sec:claims});
+\item injected probes and a control method that pastes stars at a known density, which test the audit itself (Section~\ref{sec:controls}).
+\end{enumerate}
+We apply it to eleven settings of three free tools on ten sessions held out from all training of the learned methods tested (Sections~\ref{sec:data}--\ref{sec:results}).
+
+\section{Related work}\label{sec:related}
+
+\textbf{Independent-noise risk estimates.} Stein's unbiased risk estimate \citep{stein1981} gives the expected squared error of a denoiser from its divergence under Gaussian noise. Noise2Noise \citep{lehtinen2018} trains on pairs of independent noisy observations, and Noise2Self \citep{batson2019} on disjoint subsets of one observation's pixels; both rest on the fact that the squared error against an independent noisy copy equals the error against the truth plus a constant. Fourier ring and shell correlation \citep{vanheel2005} use two independent half-datasets to measure resolution in electron microscopy and is the closest analogue to our approach: there, too, the two halves of an acquisition judge the reconstruction. In astronomy, odd/even and jackknife half-stacks are a standard way to measure noise and to separate real from spurious sources; we use them to judge a processed image.
+
+\textbf{Faint-source bias.} A source selected because it is bright in one measurement is on average fainter in an independent one (Eddington bias, \citealp{eddington1913}). Our claims are selected in the tool's output and measured in the other half, so the reference flux at a claim is unbiased, and the bias appears only as the denoisers' flux shrinkage, which the sign test is built to ignore.
+
+\textbf{The tools.} Richardson--Lucy deconvolution \citep{richardson1972,lucy1974} is the classical method in amateur software; Siril \citep{richard2024} provides it together with a non-local Bayes denoiser \citep{lebrun2013}. GraXpert \citep{graxpert} provides learned denoising and, in its 3.1 release candidate, learned object and stellar deconvolution. OriginStack \citep{originstack_software,originstack_preprint} provides a directional wavelet denoiser, a learned Noise2Noise denoiser and a learned deconvolver trained on seeing pairs and survey images \citep{davenport_deconv}. The deconvolver's own paper measured invented detail against independent stacks and surveys; the audit here needs neither and applies to any tool.
+
+\section{Data}\label{sec:data}
+
+All data come from one Celestron Origin (152\,mm aperture, $f/2.2$, Sony IMX178 colour sensor, 1.47$''$ per pixel) at a city site \citep{davenport_instrument}. We used the ten sessions of a set reserved in 2026 December from all training of OriginStack's learned denoiser and deconvolver (Table~\ref{tab:sessions}; where a target had two reserved sessions, one was taken). They cover galaxies (Barnard's Galaxy, the Fireworks Galaxy, Perseus~A), emission and reflection nebulae (Cone, Iris, Rosette), planetary nebulae (Duck, Helix), a globular cluster (M15) and a star field (NGC~6514), with 28--106 frames per half and star widths of 3.2--6.2\,px.
+
+Each session was stacked by OriginStack 2.32.0 with its default chain (calibration, RCD demosaicing, registration), and the aligned frames were averaged into two half-stacks of the odd and of the even frames, in the common crop and before colour calibration (\texttt{tools/stack\_with\_halves.py}). The halves are linear, share the registration and therefore the geometry, and have independent noise. A 48\,px border was cut from each. All tools ran on the three-channel half, and all scoring is on its luminance.
+
+\begin{table}[t]
+\centering
+\caption{The ten held-out sessions. Frames per half; FWHM of the raw half A in pixels; scored area in megapixels; unsupported claims per Mpx of the raw half (Section~\ref{sec:claims}), averaged over the two directions.}\label{tab:sessions}
+\small
+\begin{tabular}{llrrrr}
+\toprule
+Target & Date & Frames & FWHM & Mpx & Raw unsup. \\
+\midrule
+Barnard's Galaxy & 2025-10-24 & 50 + 50 & 3.21 & 4.45 & 20.2 \\
+Cone Nebula & 2026-01-15 & 29 + 28 & 5.23 & 5.59 & 48.0 \\
+Duck Nebula & 2026-03-12 & 31 + 31 & 3.28 & 5.55 & 5.4 \\
+Fireworks Galaxy & 2025-09-28 & 69 + 68 & 3.20 & 3.69 & 30.4 \\
+Helix Nebula & 2026-11-02 & 41 + 41 & 3.39 & 5.55 & 0.5 \\
+Iris Nebula & 2025-10-08 & 106 + 106 & 3.49 & 3.05 & 97.5 \\
+M15 & 2026-09-29 & 86 + 86 & 4.05 & 4.92 & 58.1 \\
+NGC 6514 & 2026-06-12 & 66 + 65 & 3.69 & 5.45 & 5.9 \\
+Perseus A & 2025-11-07 & 32 + 32 & 6.16 & 5.18 & 19.1 \\
+Rosette Nebula & 2026-02-04 & 31 + 31 & 4.05 & 5.51 & 28.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Method}\label{sec:method}
+
+Let $A$ and $B$ be the two half-stacks, with $n_A$ and $n_B$ frames, and $T$ a tool. We score $T(A)$ against $B$ and $T(B)$ against $A$ and average the two directions. All images are high-passed first (the image minus its Gaussian blur of $\sigma = 16$\,px), which removes the sky background and gradients that the two halves share but that are not the subject of the audit.
+
+\subsection{Cross-half prediction excess}\label{sec:excess}
+
+A $15\times15$ kernel $K$ and an offset map the high-passed output onto the high-passed reference by weighted least squares, $\hat B = K * T(A) + c$, with weights equal to the inverse local noise variance. The fit is cross-fitted on a checkerboard of $128\times128$ px tiles: the kernel that predicts a tile is fitted on the tiles of the other colour, so no pixel is scored with a kernel fitted on it. $K$ absorbs any linear blur, sharpening, sub-pixel shift and flux scale. A tool that only sharpens linearly, or only blurs, therefore scores exactly as the raw half does (Section~\ref{sec:controls}); a tool is penalised only for structure that no linear map of its output can reconcile with the reference.
+
+The residual $r = B - \hat B$ is split into four difference-of-Gaussians bands, between Gaussian blurs of $\sigma$ = 0 and 1 (fine), 1 and 2 (small), 2 and 4 (medium) and 4 and 8\,px (large). In each band the reference's noise variance is estimated locally from the halves' difference, $\mathrm{var}_B = G_8\!\left[\mathrm{band}(A-B)^2\right] \cdot n_A/(n_A+n_B)$, with $G_8$ a masked Gaussian smoothing of $\sigma = 8$\,px. The \emph{prediction excess} of a band is
+\begin{equation}
+E = \left\langle \frac{\mathrm{band}(r)^2}{\mathrm{var}_B} \right\rangle - 1,
+\end{equation}
+averaged over the scored region. Because the reference's noise is independent of $T(A)$, $E$ estimates the squared error of the reprojected output against the noise-free sky in units of the reference noise variance, as in Noise2Noise. $E = 0$ is perfect prediction. The raw half through the same fit is the best linear filter of the input, and a tool below it predicts independent data better than any linear filter of its input could.
+
+The scored region excludes a mask of stars (pixels within a dilation of the peaks above 20 noise sigmas in a 2\,px-smoothed image) and the injected probes. Within stars the two halves differ by more than their noise (frame-to-frame seeing and registration put 0.4--2\% of a star's signal into the difference; \citealp{davenport_deconv}), and even the raw half has an excess of 3.4 there. We further split the scored region into sky and extended emission (a 6\,px-smoothed, high-passed image above 3 sigmas).
+
+\subsection{Claimed sources and the sign test}\label{sec:claims}
+
+A tool's \emph{claims} are the local maxima ($5\times5$) of the matched-filter response of its reprojected output $\hat B$ (a Gaussian of the raw half's FWHM, unit $L_2$ norm) above $3\sigma_\mathrm{mf}$, outside the star mask, the probes and the border, where $\sigma_\mathrm{mf}$ is the matched-filter noise of one half, measured from the halves' difference. Claims are made at the reference's resolution, since $\hat B$ is the output mapped onto the reference.
+
+At each claim we read the reference's matched-filter response $m_B$, less a local zero $z$: the mean of $m_B$ over a ring from $r_\mathrm{in} = \max(6, 2\,\mathrm{FWHM})$ to $r_\mathrm{in}+10$\,px around it, with pixels above $3\sigma_\mathrm{mf}$ left out. The local zero matters on nebulae, where a high-passed image is not zero on average around a point. Because the reference's noise is independent of the selection, $e = (m_B - z)/\sigma_\mathrm{mf}$ is symmetric about zero at a claim with nothing behind it, and almost never negative at a real source of $3\sigma$ or more. Twice the number of negative readings per megapixel therefore estimates the number of \emph{unsupported claims} per megapixel. This sign test does not depend on how much flux the tool kept: a denoiser that shrinks a real faint source by 25\% still has a positive reading under it.
+
+A flux ratio $\sum(m_B - z)/\sum m_{\hat B}$ per bin of claimed significance was also recorded. Every denoiser shrinks faint sources, which moves the ratio above 1 for real sources, so the ratio cannot separate a well-supported shrunk source from an invented one and is reported only in the data file.
+
+\subsection{Probes and controls}\label{sec:controls}
+
+Before any tool runs, three kinds of Gaussian sources at the measured PSF are injected at random faint-sky positions (seed 20261217): 160 sources in both halves (matched-filter signal-to-noise 2--8, real faint sources the tools should keep), and 120 in half A only and 120 in half B only (3--10, sources the tool's input contains but the reference does not, like a noise peak that looks like a source). For each probe set we record the flux kept by the tool (reprojected output against the injected flux), the fraction detected at $3\sigma_\mathrm{mf}$, and the reference's support of it.
+
+Three controls test the audit:
+\begin{itemize}
+\item \textbf{Linear filters.} A Gaussian blur of 1\,px, an unsharp mask ($\sigma = 2$\,px, amount 1.5) and the raw half must score alike, because $K$ absorbs them.
+\item \textbf{One-half probes.} Their reference support must be zero for every tool.
+\item \textbf{A known inventor.} OriginStack's NN denoiser followed by stars pasted at 20 per Mpx (matched-filter signal-to-noise 4--12, Gaussian at the PSF, positions on faint sky, saved) is scored as a method. Its unsupported claims at the pasted positions, divided by the number pasted, is the audit's recovery: the fraction of pure inventions it counts.
+\end{itemize}
+
+\subsection{Tools and settings}\label{sec:tools}
+
+\begin{itemize}
+\item \textbf{OriginStack} 2.32.0: the directional wavelet denoiser (the default without \texttt{-{}-auto}); the learned NN denoiser with its 4\,px low-frequency restore; and the learned deconvolver as Phase 4 runs it (\texttt{-{}-deconvolve nn}: restore 4\,px, star-aware restore, pixel-scale normalisation, blended 0.75 with the NN denoiser).
+\item \textbf{Siril} 1.4.4, command line: \texttt{denoise} (NL-Bayes, defaults); \texttt{makepsf stars -sym} then \texttt{rl} (Richardson--Lucy with the default settings); and \texttt{rl -mul -iters=20} (multiplicative, 20 iterations).
+\item \textbf{GraXpert} 3.0.2, command line: AI denoising at strength 0.5 and 1.0. GraXpert 3.1.0rc2 (release candidate, command line): object deconvolution at 0.5 and stellar deconvolution at 0.5 and 1.0, with the AI models the program downloads.
+\end{itemize}
+Each tool received the three-channel linear half, scaled to $[0,1]$ by its maximum (1.01 times it). GraXpert's deconvolvers clip their output at 1: with that scaling, sharpened cores of bright stars came back flat-topped. Their input was therefore scaled to a quarter of the range, which removed the clipping; results with the first scaling are not reported. Siril's default \texttt{rl} changed star widths by less than 0.1\% in every session and scored as the raw half in every measure, so it is listed only in the data file. BlurXTerminator, the most widely used commercial learned deconvolver, runs only inside PixInsight and was not tested.
+
+Star widths are the median ratio of FWHM over stars common to the output and the raw half A (\texttt{common\_star\_fwhm} in OriginStack).
+
+\section{Validation of the audit}\label{sec:validation}
+
+\textbf{Linear filters score alike.} In every session the small-band excess of the 1\,px blur and the unsharp mask agreed with the raw half's to within 0.004, and their unsupported claims to within 6\%, although the blur widens stars to 1.25 and the mask narrows them to 0.83 of their width. The excess and the claims measure non-linear structure only.
+
+\textbf{One-half probes are unsupported.} Their median reference support was 0.002 for every tool (interquartile ranges over sessions between $-0.033$ and 0.042). All tools carried them forward: 66--81\% of them were still detected at $3\sigma$ in the outputs (raw half 79\%). Tools cannot tell a source in their input from a fluctuation that looks like one; only independent data can.
+
+\textbf{Pasted stars are counted.} The control's unsupported claims at its pasted positions were a median 0.81 of the pasted number over the 20 session directions (range 0.56--1.08); in total it scored 17.1 unsupported claims per Mpx against the plain NN denoiser's 1.4. The count is conservative: a pasted star that lands on a real faint source, or on nebulosity the local zero does not follow, reads positive and is missed. Unsupported counts below are therefore lower bounds, by about a fifth.
+
+\section{Results}\label{sec:results}
+
+Table~\ref{tab:main} gives the medians over the ten sessions; Figure~\ref{fig:plane} plots unsupported claims against star width and Figure~\ref{fig:bands} the excess per band.
+
+\begin{table}[t]
+\centering
+\caption{Medians over ten sessions (interquartile range for the claims). Width: star FWHM out/in. Excess: prediction excess per band (Section~\ref{sec:excess}). Unsupported: claims per Mpx from the sign test. Kept: flux kept of the probes in both halves. Detected: their fraction detected at $3\sigma$ of the input noise.}\label{tab:main}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+& & \multicolumn{4}{c}{Excess} & & & \\
+\cmidrule(lr){3-6}
+Tool & Width & fine & small & med. & large & Unsupported & Kept & Det. \\
+\midrule
+Raw half & 1.00 & 0.09 & 0.53 & 0.82 & 0.80 & 24.5 [9.2, 43.6] & 0.92 & 0.63 \\
+OS wavelet & 1.00 & 0.09 & 0.48 & 0.75 & 0.74 & 18.4 [6.3, 33.9] & 0.90 & 0.62 \\
+OS NN denoise & 1.00 & 0.00 & 0.03 & 0.12 & 0.32 & 1.4 [0.8, 1.6] & 0.76 & 0.55 \\
+OS NN deconv & 0.52 & 0.01 & 0.04 & 0.20 & 0.54 & 0.7 [0.4, 1.2] & 0.79 & 0.50 \\
+Siril NL-Bayes & 1.00 & 0.06 & 0.33 & 0.53 & 0.62 & 4.3 [1.2, 10.6] & 0.80 & 0.54 \\
+Siril RL mult. 20 & 0.76 & 0.06 & 0.49 & 0.84 & 0.81 & 28.6 [9.7, 43.4] & 0.92 & 0.66 \\
+GX denoise 0.5 & 1.00 & 0.05 & 0.20 & 0.29 & 0.32 & 4.1 [1.8, 5.8] & 0.85 & 0.56 \\
+GX denoise 1.0 & 1.00 & 0.00 & 0.02 & 0.09 & 0.19 & 1.1 [0.7, 1.9] & 0.75 & 0.51 \\
+GX deconv obj. 0.5 & 1.00 & 0.10 & 0.55 & 0.85 & 0.85 & 30.8 [11.1, 49.5] & 0.93 & 0.65 \\
+GX deconv star 0.5 & 0.71 & 0.06 & 0.25 & 0.77 & 6.90 & 1.7 [0.6, 10.6] & 0.87 & 0.49 \\
+GX deconv star 1.0 & 0.58 & 0.04 & 0.23 & 2.00 & 25.6 & 1.0 [0.4, 17.1] & 0.90 & 0.50 \\
+\midrule
+NN denoise + pasted & 1.00 & 0.00 & 0.03 & 0.14 & 0.38 & 17.1 [13.8, 19.8] & 0.76 & 0.55 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/plane.pdf}
+\caption{Unsupported claims per Mpx against star width (output over input), medians over ten sessions with interquartile ranges. Hollow: the control that pastes 20 stars per Mpx. Linear filters and Siril's default RL coincide with the raw half and are omitted.}\label{fig:plane}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/bands.pdf}
+\caption{Prediction excess per band, medians with interquartile ranges over ten sessions; dashed: the raw half. The axis is linear below 0.1 and logarithmic above.}\label{fig:bands}
+\end{figure}
+
+\textbf{The raw half.} Its unsupported claims range from 0.5 to 97.5 per Mpx between sessions (Table~\ref{tab:sessions}): these are noise peaks above the $3\sigma$ threshold, and their number depends on the field and on how closely one noise level describes the whole frame. Tools are therefore compared within each session and by medians across sessions, not by absolute counts in one session.
+
+\textbf{Denoisers.} The learned denoisers (OriginStack's NN, GraXpert at strength 1.0) cut the unsupported claims to a median 1.1--1.4 per Mpx, about a twentieth of the raw half's, and predict the independent half far better than any linear filter at fine and small scales (small-band excess 0.02--0.03 against 0.53). Siril's NL-Bayes and GraXpert at 0.5 are between (4.1--4.3 per Mpx). OriginStack's wavelet denoiser, at its default strength, removes a quarter of the claims (18.4). The price is faint flux: the learned denoisers keep 0.75--0.76 of the flux of the probes present in both halves, against 0.92 for the raw half's best linear filter, and fewer of those real faint sources pass a $3\sigma$ threshold set by the input noise (0.51--0.55 against 0.63). A denoised image is quieter, not deeper: it suppresses fluctuations and faint sources alike.
+
+\textbf{Deconvolvers.} OriginStack's learned deconvolver narrows stars to a median 0.52 of their width with 0.7 unsupported claims per Mpx [0.4, 1.2], and a large-band excess below the raw half's (0.54 against 0.80). Siril's multiplicative RL narrows stars to 0.76 but does not reduce the claims (28.6 against 24.5 in the median, more than the raw half in 5 of 10 sessions), raises the excess on extended emission (0.27 against 0.22) and rings around stars (Figure~\ref{fig:crops}). GraXpert's object deconvolution at 0.5 leaves star widths unchanged and adds unsupported claims in 9 of 10 sessions (median 30.8). Its stellar deconvolution is the interesting case. In median it narrows stars to 0.71 (0.5) and 0.58 (1.0) with few unsupported claims (1.7 and 1.0 per Mpx). But in the large band its excess is 6.9 and 25.6 times the reference noise, against 0.80 for the raw half: around the brighter stars, beyond the star mask, it compacts the core and leaves the halo, a shape neither half shows. The brightest of these stars are saturated in the input (flat-topped cores), where any sharpening is a guess.
+
+\textbf{Fields with wide stars.} The medians hide one result. On the two sessions with the widest stars, Cone (5.2\,px) and Perseus~A (6.2\,px), GraXpert's stellar deconvolution made 386--516 claims per Mpx at 3--5$\sigma$, against 128--164 for the raw half, and the sign test found 238.5 and 279.2 unsupported claims per Mpx in all (Cone, strength 0.5 and 1.0) and 352.5 and 400.5 (Perseus~A): it turned noise into point sources (Figure~\ref{fig:crops}). On the eight sessions with stars of 3.2--4.1\,px it had 0.0--21.9. OriginStack's deconvolver, which resamples images whose stars lie outside its trained width range of 2.3--5.2\,px before deconvolving \citep{davenport_deconv}, narrowed the stars of the same two sessions as much (0.46 and 0.38) with 5.2 and 0.6 unsupported claims per Mpx.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/crops.pdf}
+\caption{A $200\times200$\,px crop of Perseus~A (FWHM 6.2\,px). From left: raw half A, half B (the reference), and outputs on half A. Orange circles: claims whose reference reading is negative (the sign test counts twice their number). Grey dashed squares: positions where the control pasted stars; about half of pure inventions read negative, as here. Same asinh stretch in every panel, set by the raw half's noise.}\label{fig:crops}
+\end{figure}
+
+\section{Discussion}\label{sec:discussion}
+
+The two failure modes of the introduction are measured by different parts of the audit. Invented sources are counted by the sign test; reshaped real structure shows up as prediction excess in the band of its scale. A tool can pass one and fail the other: GraXpert's stellar deconvolution on sharp fields invents few sources but reshapes the stars it sharpens, and Siril's multiplicative RL sharpens without removing the noise claims and rings around stars. Each tool's behaviour also depended on the data: the same stellar deconvolver was among the most conservative tools on eight sessions and the least on two. A single published benchmark for a tool does not transfer to a user's data; the audit runs on the user's own session.
+
+The learned denoisers' trade-off between unsupported claims and kept flux is the shrinkage any minimum-error estimator applies to faint sources. It is not invention, and the audit separates the two. For photometry and source detection, measurements belong on the linear stack, as OriginStack already does \citep{davenport_deconv}; a processed picture is for looking at.
+
+The audit is cheap. Half-stacks come out of the normal stacking run, and scoring a session with fifteen methods took 4--9 minutes on a laptop CPU. OriginStack already makes the halves for its \texttt{-{}-detail-check} option, and the counts could be reported to the user with the processed image.
+
+\section{Limitations}\label{sec:limits}
+
+The audit judges a tool on half the data, which is noisier than the full stack, so it describes the tool at half the depth the user will run it at. Detail below the resolution of the reference cannot be tested: the claims are made at the reference's resolution, and a deconvolver's sub-PSF structure is scored only through its effect at that scale. Unsupported claims are lower bounds (median recovery 0.81). The noise variance in the prediction excess is estimated locally from the halves' difference; it leaves a small systematic floor, visible as slightly negative excess on extended emission for the strongest denoisers ($-0.06$ to $0.05$ over sessions). Star cores are not scored. All data come from one smart telescope; tools that were trained or tuned for other cameras may behave differently here than on their intended data, and GraXpert's deconvolution was a release candidate. Every tool ran at a few fixed settings, not tuned per image, and only luminance was scored. BlurXTerminator was not tested.
+
+\section{Code and data availability}\label{sec:availability}
+
+{\raggedright The audit is \texttt{tools/eval\_invented\_detail.py} and the half-stacking \texttt{tools/stack\_with\_halves.py}, both part of OriginStack \citep{originstack_software}, GPL-3.0. The per-session results of all fifteen methods (the eleven tool settings, three linear filters and the control) are in \texttt{paper/invented-detail/data/results.json}, and the figure script is in \texttt{paper/invented-detail/figures/}. The ten sessions are not public, for privacy; fifteen other raw Origin sessions are public under CC BY 4.0 and can be audited the same way \citep{samples}.\par}
+
+\section*{CRediT authorship contribution statement}
+\textbf{Tom Davenport:} Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Visualization, Writing -- original draft, Writing -- review \& editing.
+
+\section*{Declaration of competing interest}
+The author develops OriginStack, one of the tools evaluated. The author declares no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Funding}
+This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.
+
+\section*{Declaration of generative AI and AI-assisted technologies in the manuscript preparation process}
+During the preparation of this work the author used Claude (Anthropic), through Claude Code, to write the evaluation code, to draft text from the results and to check the numbers in the text against them. After using this tool, the author reviewed and edited the content as needed and takes full responsibility for the content of the published article.
+
+\section*{Acknowledgements}
+We thank the developers of Siril and GraXpert for making their tools free and scriptable.
+
+\bibliographystyle{elsarticle-harv}
+\bibliography{references}
+
+\end{document}
