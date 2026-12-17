@@ -89,6 +89,7 @@
  "Changed": "変更あり",
  "Choose the folder with your light frames.": "ライトフレームのあるフォルダを選択してください。",
  "Chroma noise reduction": "色差ノイズ低減",
+ "Sky residual correction": "空の残差補正",
  "Chroma noise reduction.": "色ノイズ低減。",
  "Chroma nr": "色ノイズ低減",
  "Chromatic aberration correction.": "色収差補正。",
