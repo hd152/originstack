@@ -428,7 +428,8 @@ the same weighted mean of its frames' Moffat kernels, which is exact for a linea
 (Mandelbaum et al. 2023). Outliers are rejected inside each group (5 sigma plus a 15% signal
 term, as the proper coadd), against frames of the same seeing. A pedestal of 20 noise sigmas
 keeps the latent image positive on sky-subtracted data. Stops when no pixel's clipped update
-changes by more than 1e-4. Not built: the paper's super-resolution and per-frame PSF refinement.
+changes by more than 1e-4. The paper's super-resolution was added later as `--imagemm-scale 2`
+(below); its per-frame PSF refinement was measured and not built.
 
 **Simulation** (Moffat stars, sky 200, noise 6, green channel; mean absolute error against the
 truth blurred by 1.5 px):
@@ -452,4 +453,48 @@ worse (399 vs 347) at a wide one, because the cleaning makes the coadd non-linea
 **Verdict.** Shipped opt-in as `--imagemm N`, written to `<stem>_imagemm.fits`: a deconvolution
 amplifies noise, so it never replaces the stack or feeds photometry. Next: run it on real Origin
 sessions with changing seeing before suggesting it in the desktop form.
+
+**PSF refinement (not built, 2026-12-17).** The paper also refines each PSF from the residuals.
+Tried on each group kernel: projected gradient (zero-sum, exact line search, kept non-negative
+and unit-sum), every 5 iterations from iteration 10. Simulated frames whose PSF is not a Moffat
+(a core plus a 12-25% halo three times as wide, up to 12% elongation, FWHM 2.8-6 px, 40 frames),
+error against the truth blurred by 1.5 px, 100 iterations:
+
+| Case | Fixed Moffat | Refined | Radial-only | Refined late, damped |
+|---|---|---|---|---|
+| FWHM 2.8-4.0, halo 12% | 124 | 138 | 138 | 122 |
+| FWHM 2.8-6.0, halo 25% | 184 | 211 | 218 | 185 |
+
+Never better than keeping the measured Moffat PSFs: a blind fit to noisy group means trades the
+PSF against the image. Dropped.
+
+**Super-resolution (`--imagemm-scale 2`, 2026-12-17).** The latent image on a grid twice as fine;
+each native pixel of a group mean is the mean of its 2 x 2 block of h * x, the PSFs are the same
+Moffats sampled on the fine grid, the start is the proper coadd zoomed by 2 (linear, pixel
+edges aligned). Frames rendered on a fine grid and binned 2 x 2 (undersampled when FWHM < ~3
+native px), 40 frames, registered back with a cubic shift where dithered; error against the
+fine-grid truth blurred by 1 native px, 100 iterations, against the scale-1 ImageMM result zoomed
+by 2 (cubic):
+
+| Frame FWHM (native px) | Coadd x2 | ImageMM x2 | ImageMM 2x | Gain |
+|---|---|---|---|---|
+| 1.6-2.6, dithered | 528 | 183 | 157 | 14% |
+| 1.6-2.6, no dither | 651 | 197 | 164 | 17% |
+| 2.0-3.2, dithered | 632 | 194 | 177 | 9% |
+| 2.8-5.0, dithered | 857 | 293 | 282 | 4% |
+
+Dither does not matter: the aligned frames are already resampled onto one grid, so this is a
+deconvolution onto smaller pixels, not drizzle, and it helps most on undersampled stars. Below the
+native pixel the gain is larger (35-60% with the truth blurred by half a native pixel, in the
+unit test's bright undersampled field). Star flux within 1%, sky noise not higher (3.7 vs 3.8).
+The existing drizzle super-resolution (`--super-res-iters`, IBP) on the same frames: 360-465,
+about twice as far from the truth. Cost: ~4.5x the time (11 s per iteration and channel at
+6 Mpx with 4 cores, 8 groups), ~1.7 GB more memory per channel.
+
+Precision: the block mean leaves fine-grid patterns the data never see, so rounding grows. With
+float32 FFT inputs (scipy.fft transforms float32 in single precision) and complex64 PSF spectra the
+sky came out ~20x noisier after 100 iterations; every FFT input is now float64 (the PSF spectra
+stay complex64 at scale 2, which measured the same). The scale-1 path's numerator transform was
+float32 as well; it is float64 now too, and its data term is computed once instead of every
+iteration.
 

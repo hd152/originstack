@@ -1873,8 +1873,8 @@ _PATCH_WEIGHTED_METHODS = ('mean', 'sigma_clip', 'winsorized', 'percentile', 'es
 
 def _imagemm_side_file(args, mem_aligned, pc_stats: dict, coadd: np.ndarray) -> None:
     """``--imagemm N``: restore the aligned frames jointly (src/imagemm.py) and write the result
-    beside the stack as ``<output>_imagemm.fits``. The stack itself is never changed, and a
-    failure only costs the side file."""
+    beside the stack as ``<output>_imagemm.fits`` (``--imagemm-scale 2``: on a grid twice as fine).
+    The stack itself is never changed, and a failure only costs the side file."""
     iters = int(getattr(args, 'imagemm', 0) or 0)
     out = getattr(args, 'output', None)
     if iters <= 0 or not out or not pc_stats.get('frames_psf'):
@@ -1885,8 +1885,9 @@ def _imagemm_side_file(args, mem_aligned, pc_stats: dict, coadd: np.ndarray) -> 
 
         from src.imagemm import imagemm
         _st = {}
+        scale = int(getattr(args, 'imagemm_scale', 1) or 1)
         res = imagemm(mem_aligned, pc_stats['frames_psf'], coadd, iterations=iters,
-                      cancel_event=getattr(args, '_cancel_event', None), stats=_st)
+                      cancel_event=getattr(args, '_cancel_event', None), stats=_st, scale=scale)
         if res is None:
             safe_print("  ImageMM: too few frames with a measured PSF -- no restoration written")
             return
@@ -1896,6 +1897,7 @@ def _imagemm_side_file(args, mem_aligned, pc_stats: dict, coadd: np.ndarray) -> 
         h['IMMITER'] = (iters, 'maximum MM iterations')
         h['IMMGRP'] = (int(_st.get('groups', 0)), 'seeing groups')
         h['IMMFRM'] = (int(_st.get('frames', 0)), 'frames used')
+        h['IMMSCALE'] = (scale, 'pixel grid scale vs the stack')
         h['COMMENT'] = 'ImageMM restoration (deconvolved): not the stack, not for photometry'
         _fits.PrimaryHDU(np.transpose(res, (2, 0, 1)).astype(np.float32), h).writeto(
             path, overwrite=True)
