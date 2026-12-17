@@ -37,7 +37,7 @@ Do not tag a release without deciding to: the tag triggers builds and public dow
 
 ## The sample sessions (Zenodo)
 
-Fifteen sessions (the first twelve 2026-11-02, 13 and 14 added 2026-12-04, 15 on 2026-12-09), 14 of them one per target type with 42-45 frames each; the fifteenth is a longer one (Orion Nebula 2025-12-11, 130 lights, all of the session's lights, 1.8 GB, record 25019600, built with `make_sample_session.py --max-lights 150`, hosted under its own "A longer session" card). CC BY 4.0, author "OriginStack": see
+Fifteen sessions (the first twelve 2026-11-02, 13 and 14 added 2026-12-04, 15 on 2026-12-09), 14 of them one per target type with 42-45 frames each; the fifteenth is a longer one (Orion Nebula 2025-12-11, 130 lights, all of the session's lights, 1.8 GB, record 25019600, built with `make_sample_session.py --max-lights 150`, hosted under its own "A longer session" card). CC BY 4.0, creator "Davenport, Tom" (Independent Researcher, ORCID 0009-0004-5561-1965; "OriginStack" until 2026-12-17, changed by metadata edit, same DOIs): see
 `docs/sample-sessions.html` for the list, DOIs and checksums. Procedure, so it can be repeated or
 extended (a new version of a record, a fifteenth session):
 
