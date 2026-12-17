@@ -78,6 +78,12 @@ _WIDGET_HINTS: Dict[str, str] = {
 # astro_native built with the gpu feature, which the packaged app is not (dev-notes/gpu-coadd.md).
 _UNSUPPORTED_DESTS = {'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd'}
 
+# Integer options the form shows as a tick box: ticked submits this value, unticked (the
+# command line's 0) leaves the flag out. The number itself stays a command-line setting.
+_CHECKBOX_INTS: Dict[str, int] = {
+    'imagemm': 50,      # iterations; the help's "30 to 100 is typical", and it stops early
+}
+
 
 # One-line descriptions shown under a field in the desktop form, written for
 # a photographer rather than for the command line. Only fields whose help
@@ -129,6 +135,9 @@ _FIELD_SUMMARIES: Dict[str, str] = {
                        'show it beside your picture.'),
     'animate': ('Save an animated GIF of a comet or asteroid moving past the stars '
                 '(about 30 frames, each several subs deep).'),
+    'imagemm': 'Also save a sharper restoration of the stack, made from all the frames together '
+               'with each one\'s own seeing (<output>_imagemm.fits; the stack itself is unchanged). '
+               'Slow: up to about 6 minutes on a 6-megapixel stack.',
     'detail_check': 'Afterwards, outline any detail your data does not confirm (likely made '
                     'from noise): tick "Real detail" over the picture. Adds two '
                     'post-processing passes.',
@@ -202,7 +211,7 @@ def _field_for_action(action: argparse.Action) -> Optional[Dict[str, Any]]:
         return None
 
     cls = type(action).__name__
-    if cls == '_StoreTrueAction':
+    if cls == '_StoreTrueAction' or action.dest in _CHECKBOX_INTS:
         kind, default = 'bool_true', bool(action.default)
     elif cls == '_StoreFalseAction':
         kind, default = 'bool_false', bool(action.default)
@@ -282,7 +291,11 @@ def build_argv_from_form(form: Dict[str, Any]) -> List[str]:
             continue
 
         cls = type(action).__name__
-        if cls == '_StoreTrueAction':
+        if dest in _CHECKBOX_INTS:
+            n = _CHECKBOX_INTS[dest] if value is True else int(value or 0)
+            if n:
+                argv.extend([flag, str(n)])
+        elif cls == '_StoreTrueAction':
             if bool(value):
                 argv.append(flag)
         elif cls == '_StoreFalseAction':
