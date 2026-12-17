@@ -355,3 +355,59 @@ line:
 **Verdict.** Dropped. Fixing the star aperture and adding a trail-SNR floor would make the
 numbers usable, but at one trail per ~150 frames, most of them faint, the trails cannot measure
 the PSF better than the stars of the same frames.
+
+# 2026-12-16
+
+## 12. Co-addition of undersampled images (LUTRA, arXiv 2607.18054) -- dropped
+
+**Idea.** Schlanger & Zackay extend the proper coadd and ZOGY to undersampled frames: each frame
+is modelled in Fourier space with its own PSF and sub-pixel shift, and the aliased frequencies
+are unfolded instead of smeared. They report x1.25 detection SNR over drizzle on ZTF frames
+(FWHM < 2 px), x1.43 for faint transients. Requirements: no rotation between frames, a
+sub-pixel PSF per frame, and shifts known to ~0.1 px. The paper does not treat colour (CFA)
+sensors. Reference code: github.com/Zackay-Lab/LUTRA.
+
+**Test 1: how undersampled are single frames?** Bright isolated stars fitted directly on the raw
+mosaic (no debayer, no calibration): a pixel-integrated circular Gaussian/Moffat with one centre
+and width shared by all four CFA sites, and a free amplitude and background per site. Eight frames
+per session, median per frame, then median per session (Gaussian FWHM):
+
+| Camera | Sessions | FWHM per frame |
+|---|---|---|
+| Seestar S50 | M13, M101, M27, M63, m17, Omega OIII, IC1396, NGC7000 | 2.3-3.6 px (most 2.5-2.9) |
+| Seestar S50 Pro | M31, NGC7000 heart (OIII) | 3.1 |
+| DWARF mini | NGC869 2026-09-03 | 2.35 |
+| Origin | Sculptor 2025-09-19, Crab 2026-03-12 | 2.6, 2.5 (Hercules 2026-05-10: 5.6) |
+
+On the raw mosaic Origin frames are as near the 2 px limit as the S50 (the 2.6-6.5 px in 4b were
+measured on debayered frames). Two results are unreliable. On Black Eye 2026-07-19 the Gaussian
+read 1.0-1.4 px while the Moffat read 2.2 (probably hot pixels in a sparse, uncalibrated field).
+Double Double 2026-07-24 had 2 usable lights.
+
+**Test 2: what does undersampling cost the current stack?** A simulation: 16 frames, random
+sub-pixel shifts, white noise, one Gaussian or Moffat (beta 3) PSF, each frame resampled onto
+the reference grid and averaged, then the ideal matched filter for that stack (noise-free
+template; exact variance for the linear warps, 200 noise realisations for RCD). The result is
+divided by the optimal bound sqrt(sum over frames and pixels of psf^2 / sigma^2), which is what
+LUTRA reaches for a point source with known PSF and shifts.
+
+| FWHM (px) | Mono, Lanczos-3 | Bayer + RCD + `luminance()`, Lanczos-3 | same, bilinear |
+|---|---|---|---|
+| 1.5 | 0.99-1.00 | 0.82-0.84 | 0.82-0.86 |
+| 2.0 | 1.00 | 0.87-0.89 | 0.90-0.92 |
+| 2.6 | 1.00 | 0.90-0.91 | 0.94 |
+| 5.0 | 1.00 | 0.95-0.96 | 0.95 |
+
+(Ranges: Gaussian and Moffat.) On mono data, shift-and-add with a correct matched filter loses
+nothing from 1.5 px up, so the paper's x1.25 at FWHM < 2 px is not aliasing alone. The paper's
+drizzle baseline used a PSF measured on the drizzled image itself and says nothing of its
+correlated noise; the gain is not split between those effects and aliasing. On Bayer data the
+stack loses ~5% even at 5 px (demosaic plus luminance weights, not sampling). Undersampling adds
+another ~6-8% at 2-2.6 px.
+
+**Verdict.** Dropped. Mono/luminance: nothing to gain over the proper coadd. Colour: at most
+~6-8% detection SNR on the sharpest S50, DWARF and Origin nights, and only through a CFA-aware
+extension of LUTRA that does not exist. Not tested further: bilinear warping beat Lanczos-3 by
+~3% in detection SNR on RCD output at 2-3 px. That is a resolution trade, not a free gain, and
+real stacks were not checked. The scripts (`alias_census.py`, `snr_sim.py`) are not in the
+repository.
