@@ -457,6 +457,20 @@ def _sky_noise(fr: np.ndarray):
             np.array([_noise(fr[..., c]) for c in range(C)]))
 
 
+def _frame_start(p_ref):
+    """Start point of a frame's PSF fit: the reference stack's FWHMs and ellipticity, but the
+    default beta. The reference blends frames of different seeing, so its wings are heavier than
+    any one frame's (beta ~1.6 on a synthetic field with FWHM 2.5-6.5 px, against 3 in every
+    frame); started there, the fit of the widest frame ran onto the beta floor, where the logit
+    is flat and it cannot climb back, and its too-heavy wings moved the fitted background enough
+    to read the frame's transparency 1.40 instead of 1.05 -- weighting it 1.8x through F^2."""
+    if p_ref is None:
+        return None
+    p = np.array(p_ref, np.float64).copy()
+    p[3] = moffat_params(1.0, 1.0)[3]
+    return p
+
+
 class FrameMeasurer:
     """Per-frame PSF / flux / sky / noise measurement on fixed PSF stars, so that it can
     run inside the alignment loop while each freshly warped frame is still in memory
@@ -467,7 +481,7 @@ class FrameMeasurer:
 
     def __init__(self, stars: np.ndarray, p0):
         self.stars = stars
-        self.p0 = p0
+        self.p0 = _frame_start(p0)
 
     def measure(self, frame):
         """(psf params, star fluxes) -- star stamps only, a few MB of a frame. Sky and noise
