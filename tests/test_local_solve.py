@@ -73,6 +73,45 @@ def test_recovers_rotated_and_mirrored_wcs(tmp_path, rot, parity):
     assert np.sign(np.linalg.det(sol.cd)) == np.sign(np.linalg.det(cd))
 
 
+def test_narrow_field_retries_with_a_deeper_gaia_cone(tmp_path, monkeypatch):
+    # a 0.3 deg field: the index (bright stars only) holds too few of its stars to solve;
+    # a failed solve with fetch on retries with a deeper brightest-first Gaia cone
+    from astropy.table import Table
+
+    from src import net_query
+    ra0, dec0 = 315.05, 68.14
+    rng = np.random.default_rng(5)
+    n = 6000                                      # ~1500/deg^2 over a 1.1 deg cone
+    r = 1.1 * np.sqrt(rng.uniform(0, 1, n))
+    a = rng.uniform(0, 2 * math.pi, n)
+    ra, dec = ls.deproject_tan(r * np.cos(a), r * np.sin(a), ra0, dec0)
+    deep = np.column_stack([ra, dec, rng.uniform(9.0, 17.0, n)])
+    deep = deep[np.argsort(deep[:, 2])]
+    for b, rr in ls.tiles_for_cone(ra0, dec0, 3.0):
+        lo_ra, hi_ra, lo_dec, hi_dec = ls.tile_bounds(b, rr)
+        keep = ((deep[:, 0] >= lo_ra) & (deep[:, 0] < hi_ra) & (deep[:, 1] >= lo_dec)
+                & (deep[:, 1] < hi_dec) & (deep[:, 2] < 9.3))
+        np.save(ls._tile_path(b, rr, str(tmp_path)), deep[keep])
+    cd = _cd(1.0, 20.0, 1)
+    img = _render(deep[deep[:, 2] < 15.0], (ra0, dec0), cd, (1100, 1100), fwhm=3.0)
+    calls = []
+
+    def fake_cone(ra, dec, radius, columns, max_rows=500, **kw):
+        calls.append(max_rows)
+        sep = ls.angular_sep_deg(deep[:, 0], deep[:, 1], ra, dec)
+        rows = deep[sep <= radius][:max_rows]
+        return Table({'ra': rows[:, 0], 'dec': rows[:, 1], 'phot_g_mean_mag': rows[:, 2]})
+
+    monkeypatch.setattr(net_query, 'gaia_cone_search', fake_cone)
+    hint = ls.SolveHint(ra0, dec0, search_radius=0.3, scale=1.0, scale_tol=0.03)
+    assert ls.solve_local(img, hint, fetch=False, root=str(tmp_path)) is None
+    assert not calls
+    sol = ls.solve_local(img, hint, fetch=True, root=str(tmp_path))
+    assert calls and sol is not None
+    assert ls.angular_sep_deg(sol.crval[0], sol.crval[1], ra0, dec0) * 3600 < 1.0
+    np.testing.assert_allclose(sol.cd, cd, atol=2e-3 / 3600)
+
+
 def test_no_match_on_the_wrong_patch_of_sky(tmp_path):
     ra0, dec0 = 120.0, -10.0
     _write_index(tmp_path, ra0, dec0, 6.0, seed=3)
@@ -101,6 +140,30 @@ def test_solve_header_writes_a_consistent_wcs(tmp_path, monkeypatch):
     w = WCS(hdr, naxis=2)
     ra, dec = w.all_pix2world([[599.5, 399.5]], 0)[0]
     assert ls.angular_sep_deg(ra, dec, ra0, dec0) * 3600 < 1.0
+
+
+def test_scale_hint_takes_xpixsz_as_the_binned_pixel():
+    # TheSkyX header of a 2x2-binned 9 um CCD at 3550 mm: XPIXSZ already holds the binning
+    from astropy.io import fits
+    hdr = fits.Header()
+    hdr['OBJCTRA'], hdr['OBJCTDEC'] = '21 00 12.5', '+68 08 12'
+    hdr['FOCALLEN'], hdr['XPIXSZ'], hdr['XBINNING'] = 3550.0, 18.0, 2
+    hint = ls.hint_from_header(hdr, (2048, 2048))
+    assert hint is not None
+    assert hint.scale == pytest.approx(18e-3 / 3550.0 * 206264.806, rel=1e-6)   # 1.046"/px
+
+
+@pytest.mark.parametrize('ra', ['21 00 12.5', '21:00:12.5', 315.052083, '315.052083'])
+def test_ra_keyword_sexagesimal_is_hours_number_is_degrees(ra):
+    # TheSkyX writes RA/DEC as sexagesimal strings (hours) next to OBJCTRA/OBJCTDEC;
+    # RA is read first, so reading it as degrees put the hint at RA 21 deg
+    from astropy.io import fits
+    hdr = fits.Header()
+    hdr['RA'], hdr['DEC'] = ra, '+68 08 12'
+    hdr['OBJCTRA'], hdr['OBJCTDEC'] = '21 00 12.5', '+68 08 12'
+    hint = ls.hint_from_header(hdr, (2048, 2048))
+    assert hint.ra == pytest.approx(315.052083, abs=1e-5)
+    assert hint.dec == pytest.approx(68.136667, abs=1e-5)
 
 
 def test_no_hint_no_solve():
