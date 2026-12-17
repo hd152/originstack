@@ -1570,6 +1570,23 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 except Exception as e:
                     safe_print(f"  WARNING: time-series photometry failed: {e}")
 
+            # Double-star position angle and separation on every registered frame
+            # (needs the registered frames in mem_rgb, like the light curves above).
+            if getattr(args, 'double_star', None):
+                safe_print("\n  Double-star measurement...")
+                try:
+                    from src.double_star import format_summary as _ds_format
+                    from src.double_star import run_double_star
+                    _ds = run_double_star(
+                        final, final_indices, mem_rgb, shifts, transforms,
+                        displacement_fields, (top, bottom, left, right),
+                        fits_stacked, getattr(args, '_session_info', None),
+                        args, output_path)
+                    if _ds is not None:
+                        safe_print(_ds_format(_ds))
+                except Exception as e:
+                    safe_print(f"  WARNING: double-star measurement failed: {e}")
+
             # Session diagnostics: drift, rotation, focus trend, transparency.
             if getattr(args, 'session_report', False):
                 try:
