@@ -354,3 +354,36 @@ def test_psf_stars_ranked_by_height_above_the_local_sky():
     assert len(stars) >= 8
     top = stars[:8]
     assert all(min(np.hypot(y - by, x - bx) for by, bx in bright) < 2 for y, x in top)
+
+
+def test_frame_fits_do_not_inherit_the_blended_reference_beta():
+    """The reference stack blends seeings, so its wings are heavier than any frame's. Frame fits
+    started at its beta ran the widest frame onto the beta floor and read its transparency 1.40
+    instead of 1.05 (seed and field of tests/test_imagemm.py's fixture)."""
+    rng = np.random.default_rng(11)
+    H, W, N = 240, 300, 18
+    gy, gx = np.mgrid[30:H - 20:36, 30:W - 20:36]
+    ys = gy.ravel() + rng.uniform(-4, 4, gy.size)
+    xs = gx.ravel() + rng.uniform(-4, 4, gx.size)
+    fl = rng.lognormal(9, 0.8, gy.size)
+    fwhms = np.linspace(2.5, 6.5, N)
+    rng.shuffle(fwhms)
+    Fs = rng.uniform(0.85, 1.1, N)
+    yy, xx = np.mgrid[:H, :W].astype(float)
+    frames = []
+    for s, F in zip(fwhms, Fs):
+        p = pc.moffat_params(s, s, 0.0, 3.0)
+        norm = pc._moffat_grid(*np.mgrid[-60:61, -60:61].astype(float), p).sum()
+        img = np.zeros((H, W))
+        for y, x, f in zip(ys, xs, fl):
+            sl = (slice(max(int(y) - 25, 0), int(y) + 26), slice(max(int(x) - 25, 0), int(x) + 26))
+            img[sl] += f * pc._moffat_grid(yy[sl] - y, xx[sl] - x, p) / norm
+        frames.append(F * img + 200 + rng.normal(0, 6.0, (H, W)))
+    A = np.ascontiguousarray(np.stack(frames).astype(np.float32)[..., None].repeat(3, -1))
+    stats = {}
+    assert pc.proper_coadd(A, A.mean(0), fwhm=4.5, verbose=False, stats=stats) is not None
+    meas = np.array([stats['frames_psf'][j][1] for j in range(N)])
+    true = Fs / np.median(Fs)
+    assert np.max(np.abs(meas / true - 1.0)) < 0.05, np.round(meas / true, 3)
+    start = pc._frame_start(pc.moffat_params(4.0, 4.0, 0.0, 1.6))
+    assert abs(pc._beta(start) - 3.0) < 1e-9 and abs(pc.psf_fwhm(start) - 4.0) < 1e-9

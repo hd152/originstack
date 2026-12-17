@@ -36,6 +36,12 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Fixed
+- Proper coadd: a frame's PSF fit no longer starts from the reference stack's Moffat beta.
+  The reference blends frames of different seeing, so its wings are heavier than any one
+  frame's; started there, the widest-seeing frame's fit could stick at the beta floor and read
+  its transparency up to 1.4x too high, which weighted that frame up to 2x in the stack. The
+  fit now starts from the reference's width with the default beta. Depending on the platform's
+  optimiser, this made `tests/test_imagemm.py`'s flux check fail (3% off).
 - A folder holding only camera RAW, TIFF or XISF lights, with no FITS files and no
   session subfolders, no longer stops with "No FITS files found"; it is stacked as a
   single folder like a folder of FITS lights.
