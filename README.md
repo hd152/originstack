@@ -1067,7 +1067,7 @@ OriginStack works entirely on your machine. It goes online in these cases only, 
 | What | When | What is sent |
 |------|------|--------------|
 | SIMBAD lookup of the target | On a normal run, when the object name (from the session file, the FITS `OBJECT` header, or the folder name) is not in the built-in table. SIMBAD's TAP service first, then CDS Sesame (SIMBAD's name resolver), which also takes loose spellings such as `IC4756`. Sesame also gives the target's position when the frames have none and the instrument's plate scale is known (Vaonis Stellina), to plate-solve the first frame | The name string only |
-| Gaia star index tiles | `--plate-solve` (built-in solver), and on a normal run with a session `info.json` solve (to correct that WCS on the stack; `--no-wcs-refine` turns it off), for sky areas not yet in the local index | Sky coordinates of a 5°×5° tile; tiles are cached, so each area is fetched once |
+| Gaia star index tiles | `--plate-solve` (built-in solver), and on a normal run with a session `info.json` solve (to correct that WCS on the stack; `--no-wcs-refine` turns it off), for sky areas not yet in the local index; and, when a narrow field (under ~0.7°, e.g. a long-focus telescope) does not solve from the index, one deeper brightest-first Gaia cone around it | Sky coordinates of a 5°×5° tile, or of the field centre for the deeper cone; tiles and cones are cached, so each area is fetched once |
 | astrometry.net | `--plate-solve --plate-solver astrometry` (or `auto` when the built-in solver fails) | The image, to solve its position (needs your API key) |
 | Gaia / VizieR / SIMBAD catalogues | Colour calibration on a normal run with a sky position (`--no-color-calibrate` turns it off); `--photometry`, `--photometry-timeseries`, `--annotate`; `--halo-removal` with `halo_removal_method=psf` | Sky coordinates of the field. Gaia results are cached next to the star index (`gaia_cones/`), so the same field on another night or a `--from-stack` rerun is answered locally, also under `--offline`; `ORIGINSTACK_NO_GAIA_CACHE=1` turns that off |
 | H-alpha survey map (NASA LAMBDA) | `--config dbe_halpha_reference=true`, the first time only | Nothing — a plain download of one 12.6 MB all-sky file, kept next to the star index (`halpha/`); `ORIGINSTACK_HALPHA_MAP` points at a copy instead |
@@ -1094,7 +1094,9 @@ The default solver (`--plate-solver auto`) is built in: it matches the stack's s
 local Gaia DR3 star index near a position hint — the session `info.json` solve on Celestron Origin
 data, or the `RA`/`DEC`/`OBJCTRA` header keywords — in about a second. Index tiles it doesn't have
 yet are downloaded once from Gaia and cached (`%LOCALAPPDATA%\OriginStack\star_index` on Windows,
-`~/.cache/originstack/star_index` elsewhere, or `$ORIGINSTACK_STAR_INDEX`). For a machine that is
+`~/.cache/originstack/star_index` elsewhere, or `$ORIGINSTACK_STAR_INDEX`). The index holds about
+120 stars per square degree, enough for an Origin-sized field; a narrow field it cannot solve is
+retried once against a deeper Gaia cone, which needs the network the first time. For a machine that is
 never online, fill the index ahead of time:
 
 ```bash
