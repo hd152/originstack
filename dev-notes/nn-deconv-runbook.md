@@ -1067,7 +1067,7 @@ channel `log(FWHM / 2.5 px)` from a star-width plane fitted on the image (`psf_f
 same way without it.
 
 Bank: `gen_survey_pairs.py --crops C:/nn_work/fusion/train --cond-stacks C:/nn_work/fusion/stacks
---exclude <the uncertainty test crops>`: 4340 patches from the 2026-12 survey-fusion crops of 37
+--exclude <the uncertainty test crops>`: 4340 patches from the 2026-12 survey-fusion crops of 33
 sessions (PS1 target, S/N gate, v4 bright-star targets), widths 2.4-7.8 px (median ~4), almost
 constant within a 128 px patch. Both runs from v4, 15k steps, lr 3e-4, ~26 min each on the RTX 3050:
 `model_wcond` (best val 0.0883) and `model_ctrl` (`--no-cond`, 0.0901); identity 1.341.
