@@ -15,6 +15,9 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Fixed
+- A folder holding only camera RAW, TIFF or XISF lights, with no FITS files and no
+  session subfolders, no longer stops with "No FITS files found"; it is stacked as a
+  single folder like a folder of FITS lights.
 - A folder holding only planetary video (SER or AVI) no longer stops with "No FITS files
   found": a video that shows a planet goes to the planetary stacker (multipoint) without
   `--planetary-align`, and SER video of anything else is stacked frame by frame as lights.

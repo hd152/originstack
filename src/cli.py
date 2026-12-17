@@ -1517,6 +1517,22 @@ def _root_has_input_fits(directory: str) -> bool:
     return False
 
 
+def _root_has_other_images(directory: str) -> bool:
+    """True when the folder itself holds camera RAW, TIFF or XISF files. Asked only when
+    it has no FITS lights and no session subfolders, so a TIFF or XISF export beside a
+    multi-session run's sessions is never taken for a light. Counted whether or not the
+    reader is installed, so discovery can say what is missing."""
+    from src.io_raw import RAW_EXTENSIONS
+    from src.io_tiff import TIFF_EXTENSIONS
+    from src.io_xisf import XISF_EXTENSIONS
+    exts = tuple(RAW_EXTENSIONS) + tuple(TIFF_EXTENSIONS) + tuple(XISF_EXTENSIONS)
+    for f in os.listdir(directory):
+        if (f.lower().endswith(exts) and not is_os_metadata(f)
+                and os.path.isfile(os.path.join(directory, f))):
+            return True
+    return False
+
+
 def _route_root_video(directory: str) -> Optional[str]:
     """For a folder with no FITS lights and no session subfolders: 'planetary' when its
     first video shows a planet, 'lights' when it holds SER files of anything else (each
@@ -1608,6 +1624,9 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
             root_has_lights = False
     n_subdirs = len(subdirs)
     subdirs = _split_off_calibration_dirs(subdirs, args, root_has_lights=root_has_lights)
+    if not root_has_lights and not subdirs and _root_has_other_images(directory):
+        # a folder of DSLR RAW, TIFF or XISF lights, with no FITS beside them
+        root_has_lights = True
     if not root_has_lights and not subdirs:
         # a folder of video only: a planet goes to the planetary stacker, SER of
         # anything else is stacked frame by frame like any other lights
