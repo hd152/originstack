@@ -246,6 +246,12 @@ _VIZIER_TAP = "https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync"
 _SIMBAD_TAP = "https://simbad.cds.unistra.fr/simbad/sim-tap/sync"
 
 
+def gaia_tap_query(adql: str, timeout: float = 60.0):
+    """Any ADQL query to Gaia's TAP service (e.g. the DR4 tables, ``src/gaia_dr4.py``); an
+    astropy Table or None. Not cached here."""
+    return tap_query(_GAIA_TAP, adql, timeout=timeout)
+
+
 def gaia_cone_search(ra_deg: float, dec_deg: float, radius_deg: float,
                      columns: List[str], max_rows: int = 500,
                      require_not_null: Optional[List[str]] = None,

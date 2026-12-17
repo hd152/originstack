@@ -347,6 +347,26 @@ def _split_starless(stacked: np.ndarray, sources, final, args, nn_sky=None):
         return None, None
 
 
+def _protect_galaxies(img: np.ndarray, starless: np.ndarray, args) -> np.ndarray:
+    """``starless`` with the Gaia DR4 galaxies (nuclei, small background galaxies) the nn star
+    remover took put back (``gaia_dr4.protect_galaxies``); unchanged without a WCS or the
+    catalogue. Never fails the run."""
+    try:
+        from src import gaia_dr4
+        from src.pipeline import stack_header_for_phase4
+        hdr = stack_header_for_phase4(args)
+        if hdr is None or not gaia_dr4.enabled():
+            return starless
+        out, kept = gaia_dr4.protect_galaxies(img, starless, hdr)
+        if len(kept):
+            safe_print(f"  ✓ Kept {len(kept)} Gaia DR4 galax{'y' if len(kept) == 1 else 'ies'} "
+                       f"in the starless image")
+        return out
+    except Exception:
+        _log.debug("galaxy protection failed", exc_info=True)
+        return starless
+
+
 def _sanitize(img: np.ndarray, step_name: str = "") -> np.ndarray:
     """Replace NaN/Inf with zero and clip negatives."""
     if not np.isfinite(img).all():
@@ -1574,6 +1594,7 @@ def postprocess_stack(
                 safe_print("\n  Removing stars (nn, linear stack)...")
                 _rs_start = time.time()
                 starless, _ = star_n2n.remove_stars_nn(_rs_linear)
+                starless = _protect_galaxies(_rs_linear, starless, args)
                 _rs_linear = starless      # still not None (nn ran); drops the input copy
                 _output_path_rs = getattr(args, 'output', None)
                 if _output_path_rs:

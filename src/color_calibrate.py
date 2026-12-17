@@ -100,6 +100,11 @@ def query_gaia_stars(header, max_stars: int = GAIA_MAX_STARS):
         require_not_null=list(GAIA_NOT_NULL))
     if table is None or len(table) == 0:
         return None
+    from src import gaia_dr4
+    var = gaia_dr4.known_variable(table["ra"], table["dec"], table["phot_g_mean_mag"],
+                                  gaia_dr4.field_flags(ra, dec, radius_deg))
+    if var.any() and (~var).sum() >= 10:
+        table = table[~var]     # Gaia DR4 large-amplitude variables are no colour references
     return table if len(table) >= 10 else None
 
 
@@ -455,7 +460,9 @@ def _merge_gaia_matches(a, b):
     else:
         new = np.ones(len(b.x), bool)
     fields = ('source_id', 'ra', 'dec', 'x', 'y', 'g', 'bp', 'rp', 'det_peak')
-    return replace(a, **{f: np.concatenate([getattr(a, f), getattr(b, f)[new]]) for f in fields})
+    from src.photometry import _variable_mask
+    return replace(a, **{f: np.concatenate([getattr(a, f), getattr(b, f)[new]]) for f in fields},
+                   variable=np.concatenate([_variable_mask(a), _variable_mask(b)[new]]))
 
 
 def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
@@ -490,7 +497,7 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
     """
     from scipy import stats
 
-    from src.photometry import match_gaia_field
+    from src.photometry import _variable_mask, match_gaia_field
     gm = match_gaia_field(img, header, verbose=verbose)
     if gm is None:
         return None
@@ -500,6 +507,8 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
     ceil = sky + 0.7 * (float(np.nanmax(lum)) - sky)
     need = min_stars if slope_prior is None else min(min_stars, min_prior_stars)
 
+    drop_var = [True]
+
     def select(gm):
         bp_rp = gm.bp - gm.rp
         xs, ys = gm.x, gm.y
@@ -507,6 +516,8 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
         np.fill_diagonal(d2, np.inf)
         isolated = d2.min(axis=1) > (2.0 * gm.r_out) ** 2 if len(xs) > 1 else np.ones(len(xs), bool)
         base = np.isfinite(bp_rp) & (bp_rp > -0.3) & (bp_rp < 2.5) & isolated
+        if drop_var[0]:
+            base &= ~_variable_mask(gm)     # Gaia DR4 large-amplitude variables
         ok = base & (gm.det_peak < sat)
         if ok.sum() < need:
             # On a sparse field the 99.99th percentile is the sky itself, so 0.6x it
@@ -549,15 +560,31 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
                 safe_print(f"  [colour cal] deeper Gaia query: {int(ok.sum())} usable "
                            f"stars to G {float(np.nanmax(gm.g)):.1f}")
     xs, ys = gm.x, gm.y
+
+    def measure(ok):
+        if not ok.any():
+            return None, np.zeros(0, bool)
+        flux, _sky, sky_sigma, _peak, area = aperture_photometry_batch(
+            np.ascontiguousarray(img, dtype=np.float32), xs[ok], ys[ok],
+            float(gm.ap_radius), float(gm.r_in), float(gm.r_out))
+        snr = flux / np.maximum(sky_sigma * np.sqrt(area)[:, None], 1e-12)
+        return flux, np.all(np.isfinite(flux) & (flux > 0) & (snr > 20.0), axis=1)
+
+    flux, good = measure(ok)
+    if good.sum() < need and _variable_mask(gm).any():
+        # A young cluster: on Orion 188 of 410 matched stars are DR4 variables (T Tauri stars),
+        # and without them too few are left. Calibrating on them beats not calibrating.
+        drop_var[0] = False
+        bp_rp, base, ok = select(gm)
+        flux, good = measure(ok)
+        if verbose:
+            from src.utils import safe_print
+            safe_print(f"  [colour cal] too few constant stars: Gaia DR4 variables used too "
+                       f"({int(good.sum())} usable)")
     if ok.sum() < need:
         if verbose:
             print(f"  [colour cal] {int(ok.sum())} usable Gaia stars (< {need})")
         return None
-    flux, _sky, sky_sigma, _peak, area = aperture_photometry_batch(
-        np.ascontiguousarray(img, dtype=np.float32), xs[ok], ys[ok],
-        float(gm.ap_radius), float(gm.r_in), float(gm.r_out))
-    snr = flux / np.maximum(sky_sigma * np.sqrt(area)[:, None], 1e-12)
-    good = np.all(np.isfinite(flux) & (flux > 0) & (snr > 20.0), axis=1)
     if good.sum() < need:
         if verbose:
             print(f"  [colour cal] {int(good.sum())} stars with SNR > 20 (< {need})")
