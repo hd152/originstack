@@ -197,10 +197,9 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   of section 1 and is the highest-value, lowest-effort item.
 - Reviewed translations: the 8 languages are machine-drafted. Ask native speakers to review the home page
   and desktop app strings. **data**, S each.
-- Code-signing for the Windows installer (policy page exists) to remove the SmartScreen warning: the
-  SignPath Foundation application was sent on 2026-12-15, and `release.yml` already has the signing
-  steps. Once approved, set the repo variable `SIGNPATH_ORGANIZATION_ID` and the secret
-  `SIGNPATH_API_TOKEN`; each release then needs two approvals in SignPath.
+- Code-signing for the Windows installer to remove the SmartScreen warning: not pursued. SignPath was
+  dropped on 2026-12-16 and its steps removed from `release.yml`; releases ship unsigned
+  (`CODE_SIGNING_POLICY.md`).
 
 ## Done (do not propose again)
 

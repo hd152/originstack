@@ -63,8 +63,8 @@ Not bundled:
 
 ## Known limitations
 
-- **Unsigned until SignPath is set up.** Without the SignPath variables below, releases are unsigned and
-  Windows SmartScreen and some antivirus engines flag them on first run. See "Code signing".
+- **Unsigned.** Releases are not code-signed, so Windows SmartScreen and some antivirus engines flag them
+  on first run. See "Code signing".
 - **Platforms.** Windows (zip + installer), Linux (tarball) and macOS (unsigned `.app` zip) -- see the
   sections below.
 - **Run it extracted or installed, never from inside the zip.** Double-clicking `OriginStack.exe` in
@@ -158,26 +158,11 @@ fourth part).
   temp) when installed from the package, and run the Windows App Certification Kit before submitting.
   Neither check has been done yet.
 
-## Code signing (SignPath Foundation)
+## Code signing
 
-`release.yml` signs `OriginStack.exe` (then re-zips) and the installer through
-[SignPath](https://signpath.org/) -- free for open-source projects. Signing is **skipped** unless the repo
-variable `SIGNPATH_ORGANIZATION_ID` is set, so releases keep working before approval.
-
-One-time setup (maintainer):
-1. Apply at https://signpath.org/apply (public repo, OSI licence, a code-signing policy page linked from
-   the README are required -- see [`CODE_SIGNING_POLICY.md`](../CODE_SIGNING_POLICY.md), linked from the
-   README's top link bar).
-2. In SignPath create project `originstack` with signing policy `release-signing`, and two artifact
-   configurations, both for a GitHub-uploaded zip: `exe` (`<pe-file path="OriginStack.exe">` sign) and
-   `installer` (`<pe-file path="OriginStack-*-setup.exe">` sign). Trust the GitHub.com connector and
-   restrict the policy to release tags.
-3. In GitHub: repo variable `SIGNPATH_ORGANIZATION_ID`, repo secret `SIGNPATH_API_TOKEN`.
-
-Each release needs **two manual approvals** in SignPath (one for the exe, then one for the installer built from it), because the Foundation requires an approver for every signing request. The workflow waits up to two hours for each, so approve them promptly after tagging or the build fails.
-
-Only the top-level exe and installer are signed; the bundled `.pyd`/`.dll` files stay unsigned. The
-workflow fails the release if a signed file's Authenticode status is not `Valid`.
+The Windows exe and installer are not code-signed; the project does not use SignPath or another signing
+service. The macOS app is only ad-hoc signed (see above), and the Store signs the MSIX itself. The policy
+is in [`CODE_SIGNING_POLICY.md`](../CODE_SIGNING_POLICY.md).
 
 ## Release automation
 
