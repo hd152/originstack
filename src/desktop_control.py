@@ -78,10 +78,11 @@ _WIDGET_HINTS: Dict[str, str] = {
 # astro_native built with the gpu feature, which the packaged app is not (dev-notes/gpu-coadd.md).
 _UNSUPPORTED_DESTS = {'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd'}
 
-# Integer options the form shows as a tick box: ticked submits this value, unticked (the
-# command line's 0) leaves the flag out. The number itself stays a command-line setting.
+# Integer options the form shows as a tick box: ticked submits this value, unticked leaves the
+# flag out (the command line's default). The number itself stays a command-line setting.
 _CHECKBOX_INTS: Dict[str, int] = {
     'imagemm': 50,      # iterations; the help's "30 to 100 is typical", and it stops early
+    'imagemm_scale': 2,  # the finer grid; the default 1 is the unticked box
 }
 
 
@@ -138,6 +139,9 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'imagemm': 'Also save a sharper restoration of the stack, made from all the frames together '
                'with each one\'s own seeing (<output>_imagemm.fits; the stack itself is unchanged). '
                'Slow: up to about 6 minutes on a 6-megapixel stack.',
+    'imagemm_scale': 'With multi-frame restoration: restore onto pixels half the size (twice the '
+                     'resolution). Helps most on small, undersampled stars. About 5 times slower '
+                     'and needs about 5 GB of memory on a 6-megapixel stack.',
     'detail_check': 'Afterwards, outline any detail your data does not confirm (likely made '
                     'from noise): tick "Real detail" over the picture. Adds two '
                     'post-processing passes.',
@@ -211,7 +215,9 @@ def _field_for_action(action: argparse.Action) -> Optional[Dict[str, Any]]:
         return None
 
     cls = type(action).__name__
-    if cls == '_StoreTrueAction' or action.dest in _CHECKBOX_INTS:
+    if action.dest in _CHECKBOX_INTS:
+        kind, default = 'bool_true', False
+    elif cls == '_StoreTrueAction':
         kind, default = 'bool_true', bool(action.default)
     elif cls == '_StoreFalseAction':
         kind, default = 'bool_false', bool(action.default)
