@@ -3187,6 +3187,18 @@ def build_parser() -> argparse.ArgumentParser:
                         'Algorithm). Adds mag_<channel>_tfa columns next to the original '
                         'magnitudes, never in their place: a fit can also flatten a real slow '
                         'change that spans the whole session.')
+    g_out.add_argument('--double-star', dest='double_star', default=None, metavar='auto|RA,DEC',
+                   help='Measure one double star on every registered sub: fit both stars '
+                        'together, then report the position angle (degrees east of north), the '
+                        'separation (arcsec) and the magnitude difference, as a clipped mean '
+                        'with its standard error, plus the epoch. "auto" takes the brightest '
+                        'star with a neighbour; "RA,DEC" (degrees, or "05:35:17 -05:23:28") '
+                        'names the primary. Writes <output>_double_star.csv. Needs a WCS on '
+                        'the stack (session pointing or the local Gaia solver).')
+    g_out.add_argument('--double-star-max-sep', dest='double_star_max_sep', type=float,
+                   default=30.0, metavar='ARCSEC',
+                   help='--double-star: largest separation to look for a companion '
+                        '(default 30 arcsec).')
     g_out.add_argument('--aavso-report', action='store_true',
                    help='With --photometry-timeseries: write <output>_aavso.txt: the light curve of the target '
                         'in the AAVSO Extended Format, for WebObs upload. Comparison '

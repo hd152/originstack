@@ -7,6 +7,13 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- `--double-star auto|RA,DEC` measures one double star on every registered sub: both stars
+  are fitted together (two Moffat profiles with one shared shape, so a close pair whose
+  images overlap is still split), and the position angle, separation and magnitude
+  difference are reported as a clipped mean with its standard error, with the Besselian
+  epoch and the same fit on the stack. Per-frame values go to `<output>_double_star.csv`.
+  Needs a WCS on the stack. `--double-star-max-sep` (default 30 arcsec) sets how far to
+  look for the companion.
 - A measured camera profile for the ZWO Seestar S50 at its usual GAIN 80: 0.0813 e-/ADU,
   from a dawn twilight series and checked on nine nights from two units. Photometry runs use
   it after checking it on the session's own frames, as for the Origin and DWARF mini.
