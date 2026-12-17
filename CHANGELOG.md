@@ -15,6 +15,9 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Fixed
+- A folder holding only planetary video (SER or AVI) no longer stops with "No FITS files
+  found": a video that shows a planet goes to the planetary stacker (multipoint) without
+  `--planetary-align`, and SER video of anything else is stacked frame by frame as lights.
 - Seestar photometry no longer reads the header's `GAIN = 80` (a camera setting) as
   80 electrons per ADU.
 - Photometry's noise model now runs on cameras with faint raw skies (Seestar, DWARF mini);
