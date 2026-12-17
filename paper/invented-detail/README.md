@@ -1,5 +1,7 @@
 # Invented-detail manuscript
 
+Preprint on Zenodo: DOI 10.5281/zenodo.25353396 (version 1, CC BY 4.0, 2026-12-17). The PDF there is fixed; a corrected PDF needs a new Zenodo version (`tools/upload_zenodo.py --new-version`).
+
 A research paper on a cross-half audit of denoisers and deconvolvers: a tool processes the odd-frame
 half-stack of a session, and the even-frame half, which it never saw, judges the result (and the other
 way round). Ten held-out Celestron Origin sessions; OriginStack, Siril and GraXpert.
