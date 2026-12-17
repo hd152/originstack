@@ -1517,6 +1517,21 @@ def _root_has_input_fits(directory: str) -> bool:
     return False
 
 
+def _route_root_video(directory: str) -> Optional[str]:
+    """For a folder with no FITS lights and no session subfolders: 'planetary' when its
+    first video shows a planet, 'lights' when it holds SER files of anything else (each
+    frame is a light), 'avi' when it holds only AVI without a planet, None with no video."""
+    from src.planetary import looks_planetary, video_files_in
+    videos = [v for v in video_files_in(directory) if not is_os_metadata(os.path.basename(v))]
+    if not videos:
+        return None
+    if looks_planetary(videos[0]):
+        return 'planetary'
+    if any(v.lower().endswith('.ser') for v in videos):
+        return 'lights'
+    return 'avi'
+
+
 def _split_off_calibration_dirs(subdirs, args, root_has_lights: bool):
     """Session subfolders only (``frame_discovery.scan_session_tree``): a calibration
     library beside the sessions (``calibration/{bias,dark,flat}``, the DWARF layout)
@@ -1593,6 +1608,23 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
             root_has_lights = False
     n_subdirs = len(subdirs)
     subdirs = _split_off_calibration_dirs(subdirs, args, root_has_lights=root_has_lights)
+    if not root_has_lights and not subdirs:
+        # a folder of video only: a planet goes to the planetary stacker, SER of
+        # anything else is stacked frame by frame like any other lights
+        route = _route_root_video(directory)
+        if route == 'planetary':
+            from src.planetary import run_planetary_directory
+            args.planetary_align = 'multipoint'
+            safe_print("  Mode: Planetary video (a planet disk in the video; "
+                       "--planetary-align multipoint)")
+            run_planetary_directory(directory, output, args)
+            return
+        if route == 'lights':
+            root_has_lights = True
+        elif route == 'avi':
+            safe_print("  ERROR: The AVI video here shows no planet disk. OriginStack stacks AVI "
+                       "only with --planetary-align; save other captures as SER or FITS.")
+            raise SystemExit('No planet in the AVI video')
     if root_has_lights:
         # single folder
         targets = [(directory, output)]
@@ -2615,7 +2647,8 @@ def build_parser() -> argparse.ArgumentParser:
                         'atmospheric distortion is corrected (on simulated video 15-25%% '
                         'less blur than frame). Output is a linear, unsharpened FITS plus '
                         'a sharpened preview JPEG; the deep-sky pipeline does not run. '
-                        'off (default): SER frames go through the normal pipeline.')
+                        'off (default): SER frames go through the normal pipeline, except '
+                        'that a folder holding only video of a planet uses multipoint.')
     g_stack.add_argument('--planetary-keep', type=float, default=0.25, metavar='FRACTION',
                    help='Fraction of frames stacked by --planetary-align (per alignment '
                         'point in multipoint mode), 0-1 (default: 0.25)')

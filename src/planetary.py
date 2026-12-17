@@ -886,6 +886,40 @@ def video_files_in(directory: str) -> List[str]:
                   and os.path.isfile(os.path.join(directory, f)))
 
 
+def looks_planetary(path: str, n_probe: int = 5) -> bool:
+    """True when ``path`` is a video of a planet: in most of a few frames spread through
+    it, one bright disk at least 20 px across and clear of the frame edge holds most of
+    the light above the sky. A star field (light spread over many small stars) or a
+    disk that fills the frame (the Moon or the Sun up close) is not."""
+    try:
+        frames, _info, pattern = open_video(path)
+    except Exception:
+        return False
+    n = int(frames.shape[0])
+    if n < 2:
+        return False
+    fh, fw = int(frames.shape[1]), int(frames.shape[2])
+    hits = 0
+    idx = np.unique(np.linspace(0, n - 1, min(n_probe, n)).astype(int))
+    for i in idx:
+        lum = luminance_proxy(np.asarray(frames[i]), pattern)
+        found = find_planet(lum)
+        if found is None:
+            continue
+        cy, cx, h, w = found
+        if max(h, w) < 20 or h > 0.9 * fh or w > 0.9 * fw:
+            continue
+        s = ndimage.gaussian_filter(lum.astype(np.float32, copy=False), 2.0)
+        light = np.clip(s - float(np.percentile(s, 10)), 0, None)
+        total = float(light.sum())
+        y0, y1 = int(max(0, cy - h)), int(min(fh, cy + h + 1))
+        x0, x1 = int(max(0, cx - w)), int(min(fw, cx + w + 1))
+        if total > 0 and float(light[y0:y1, x0:x1].sum()) >= 0.5 * total:
+            hits += 1
+    del frames
+    return hits * 2 > len(idx)
+
+
 def output_paths(sers: Sequence[str], output: str) -> List[str]:
     if len(sers) == 1:
         return [output]

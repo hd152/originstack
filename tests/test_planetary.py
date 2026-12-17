@@ -222,6 +222,61 @@ if __name__ == '__main__':
     unittest.main()
 
 
+def _star_frames(n=6, size=128, seed=1):
+    """A drifting field of small stars on a sky level: video that is not of a planet."""
+    rng = np.random.default_rng(seed)
+    ys, xs = rng.uniform(8, size - 8, 40), rng.uniform(8, size - 8, 40)
+    flux = rng.uniform(20, 200, 40)
+    yy, xx = np.mgrid[:size, :size]
+    out = []
+    for _ in range(n):
+        dy, dx = rng.normal(0, 1.0, 2)
+        img = np.full((size, size), 20.0)
+        for y, x, f in zip(ys, xs, flux):
+            img += f * np.exp(-((yy - y - dy) ** 2 + (xx - x - dx) ** 2) / (2 * 1.5 ** 2))
+        out.append(np.clip(rng.poisson(img), 0, 255).astype(np.uint8))
+    return out
+
+
+class TestVideoOnlyFolder(unittest.TestCase):
+    """A folder holding only video, with --planetary-align left off."""
+
+    def test_looks_planetary(self):
+        with tempfile.TemporaryDirectory() as d:
+            planet = os.path.join(d, 'jup.ser')
+            _write_sim(planet, n=12, size=128, radius=30)
+            stars = os.path.join(d, 'field.ser')
+            sim.write_ser(stars, _star_frames(), 128, 128, color_id=0)
+            self.assertTrue(planetary.looks_planetary(planet))
+            self.assertFalse(planetary.looks_planetary(stars))
+
+    def test_routes(self):
+        from src.cli import _route_root_video
+        from src.io_avi import write_avi
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(_route_root_video(d))
+            write_avi(os.path.join(d, 'field.avi'), _star_frames(), 128, 128, 'mono8')
+            self.assertEqual(_route_root_video(d), 'avi')
+            sim.write_ser(os.path.join(d, 'field.ser'), _star_frames(), 128, 128, color_id=0)
+            self.assertEqual(_route_root_video(d), 'lights')
+        with tempfile.TemporaryDirectory() as d:
+            _write_sim(os.path.join(d, 'jup.ser'), n=12, size=128, radius=30)
+            self.assertEqual(_route_root_video(d), 'planetary')
+
+    def test_planet_folder_runs_the_planetary_stacker(self):
+        from src.cli import parse_args, process_directory
+        with tempfile.TemporaryDirectory() as d:
+            src_dir = os.path.join(d, 'video')
+            os.makedirs(src_dir)
+            _write_sim(os.path.join(src_dir, 'jup.ser'), n=30, size=128, radius=30)
+            out = os.path.join(d, 'jup.fits')
+            args = parse_args(['-d', src_dir, '-o', out])
+            self.assertEqual(args.planetary_align, 'off')
+            process_directory(src_dir, out, args)
+            self.assertTrue(os.path.exists(out))
+            self.assertEqual(args.planetary_align, 'multipoint')
+
+
 def _render_spinning(size, radius, rot, pole_deg, cy, cx):
     """An orthographic planet with belts and spots, turned ``rot`` radians (features move
     toward +e, the right of the pole, as rot grows)."""
