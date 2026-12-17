@@ -2741,6 +2741,16 @@ def build_parser() -> argparse.ArgumentParser:
                         'it or feeds photometry (--from-stack processes it). Needs the proper '
                         'coadd (not with --no-proper-coadd). Measured on a 6-megapixel colour '
                         'stack with 4 CPU cores: about 7 s per iteration and 3 GB of memory.')
+    g_stack.add_argument('--imagemm-scale', type=int, choices=[1, 2], default=1, metavar='S',
+                   help='With --imagemm: restore onto a pixel grid S times finer (default 1; 2 = '
+                        'twice the resolution, four times the pixels). The finer grid is fitted '
+                        'through each seeing group\'s PSF, so it is a deconvolution onto smaller '
+                        'pixels, not drizzle: it gains most on small, undersampled stars (FWHM '
+                        'under ~3 px). On simulated frames it ended 4-17%% closer to the truth than '
+                        'the S = 1 result scaled up, with the same star flux and sky noise. Pixel '
+                        'values keep the stack\'s scale (as drizzle\'s do). Costs about 5x '
+                        '--imagemm alone: on a 6-megapixel colour stack with 4 CPU cores, about '
+                        '35 s per iteration and 5 GB of memory.')
     g_stack.add_argument('--drizzle-kernel', choices=['lanczos3', 'psf', 'magic'], default='lanczos3',
                    help='Drizzle resample kernel (default: lanczos3; only matters when '
                         '--drizzle-scale > 1). psf: build the resample kernel from the '

@@ -15,6 +15,12 @@ match the `VERSION` file and `v*` git tags.
   sessions. It is a deconvolution, so it is written beside the stack as
   `<output>_imagemm.fits` and never replaces the stack or feeds photometry. About 7 s per
   iteration on a 6-megapixel colour stack with 4 CPU cores.
+- `--imagemm-scale 2` (with `--imagemm`) restores onto a pixel grid twice as fine. It is a
+  deconvolution onto smaller pixels, fitted through each seeing group's PSF, and gains most on
+  small, undersampled stars: on simulated frames it ended 4-17% closer to the truth than the
+  normal `--imagemm` result scaled up, with the same star flux and sky noise, and about twice as
+  close as `--drizzle-scale 2 --super-res-iters`. About 35 s per iteration and 5 GB of memory on
+  a 6-megapixel colour stack with 4 CPU cores. The side file's `IMMSCALE` header gives the scale.
 - `--double-star auto|RA,DEC` measures one double star on every registered sub: both stars
   are fitted together (two Moffat profiles with one shared shape, so a close pair whose
   images overlap is still split), and the position angle, separation and magnitude

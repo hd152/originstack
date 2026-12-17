@@ -143,9 +143,14 @@ def test_off_by_default_and_fingerprinted():
     p = build_parser()
     assert p.parse_args(['-d', 'x']).imagemm == 0
     assert p.parse_args(['-d', 'x', '--imagemm', '40']).imagemm == 40
-    grp = next(g for g in p._action_groups
-               if any(a.dest == 'imagemm' for a in g._group_actions))
-    assert grp.title in _P23_GROUPS
+    assert p.parse_args(['-d', 'x']).imagemm_scale == 1
+    assert p.parse_args(['-d', 'x', '--imagemm-scale', '2']).imagemm_scale == 2
+    with pytest.raises(SystemExit):
+        p.parse_args(['-d', 'x', '--imagemm-scale', '3'])
+    for dest in ('imagemm', 'imagemm_scale'):
+        grp = next(g for g in p._action_groups
+                   if any(a.dest == dest for a in g._group_actions))
+        assert grp.title in _P23_GROUPS
 
 
 def test_side_file_written_and_stack_untouched(field, tmp_path):
@@ -179,3 +184,80 @@ def test_half_float_stack_matches_float32(field):
     b = im.imagemm(hs, stats['frames_psf'], coadd, iterations=15, verbose=False)
     peak = float(a[..., 1].max() - np.median(a[..., 1]))
     assert np.max(np.abs(a - b)) < 0.01 * peak
+
+
+def test_block_mean_and_spread_are_adjoint():
+    rng = np.random.default_rng(3)
+    a = rng.normal(size=(12, 18))
+    b = rng.normal(size=(6, 9))
+    assert np.isclose((im._block_mean(a, 2) * b).sum(), (a * im._block_spread(b, 2)).sum())
+    assert np.allclose(im._block_mean(im._block_spread(b, 2), 2), b / 4)
+    k = im.fine_kernel(pc.moffat_params(2.0, 2.0, 0.0, 3.0), 2)
+    assert k.shape == (4 * pc._PSF_R + 1,) * 2 and np.isclose(k.sum(), 1.0)
+
+
+@pytest.fixture(scope='module')
+def undersampled():
+    """Small stars (FWHM 1.6-2.4 px) rendered on a grid twice as fine, then binned 2x2."""
+    rng = np.random.default_rng(21)
+    H, W, N = 170, 204, 14
+    gy, gx = np.mgrid[24:H - 18:34, 24:W - 18:34]                 # isolated: PSF stars
+    ys = gy.ravel() + rng.uniform(-2, 2, gy.size)
+    xs = gx.ravel() + rng.uniform(-2, 2, gx.size)
+    fl = rng.lognormal(10.0, 0.6, gy.size)
+    fwhms = rng.uniform(1.6, 2.4, N)
+    Fs = rng.uniform(0.9, 1.1, N)
+    frames = []
+    for s, F in zip(fwhms, Fs):
+        fine = _render(2 * H, 2 * W, 2 * ys + 0.5, 2 * xs + 0.5, fl, 2 * s)   # fine-grid flux
+        frames.append(F * fine.reshape(H, 2, W, 2).sum(axis=(1, 3)) + 200 + rng.normal(0, 5.0, (H, W)))
+    A = np.ascontiguousarray(np.stack(frames).astype(np.float32)[..., None].repeat(3, -1))
+    stats = {}
+    coadd = pc.proper_coadd(A, A.mean(0), fwhm=2.0, verbose=False, stats=stats)
+    assert coadd is not None and 'frames_psf' in stats
+    F = np.array([stats['frames_psf'][j][1] for j in range(N)])
+    truth = np.zeros((2 * H, 2 * W))                    # point sources, flux per native pixel
+    for y, x, f in zip(2 * ys + 0.5, 2 * xs + 0.5, fl * np.median(Fs / F)):
+        iy, ix = int(np.floor(y)), int(np.floor(x))
+        fy, fx = y - iy, x - ix
+        truth[iy:iy + 2, ix:ix + 2] += 4 * f * np.outer([1 - fy, fy], [1 - fx, fx])
+    return A, coadd, stats, truth
+
+
+def test_super_resolution_is_closer_to_the_truth_and_keeps_flux(undersampled):
+    from scipy import ndimage as ndi
+    A, coadd, stats, truth = undersampled
+    H, W = A.shape[1:3]
+    one = im.imagemm(A, stats['frames_psf'], coadd, iterations=60, verbose=False)
+    st = {}
+    two = im.imagemm(A, stats['frames_psf'], coadd, iterations=60, verbose=False, stats=st, scale=2)
+    assert two.shape == (2 * H, 2 * W, 3) and st['scale'] == 2
+    up = ndi.zoom(one[..., 1], 2, order=3, grid_mode=True, mode='nearest')
+    tb = ndi.gaussian_filter(truth, 1.0)               # detail below the native pixel
+    m = tb > 1
+
+    def err(img):
+        e = ndi.gaussian_filter(img - np.median(img), 1.0) - tb
+        return np.sqrt((e[m] ** 2).mean())
+    assert err(two[..., 1]) < 0.8 * err(up)
+    # same flux (pixel values keep the stack's scale, so a sum over 4x the pixels is 4x) and sky
+    sky1, sky2 = np.median(one[..., 1]), np.median(two[..., 1])
+    assert abs(sky2 - sky1) < 0.5
+    f1 = (one[..., 1] - sky1).sum()
+    f2 = (two[..., 1] - sky2).sum() / 4
+    assert abs(f2 / f1 - 1) < 0.01
+    # no fine-grid pattern in the sky: its noise is not above the scale-1 result's
+    far = ndi.gaussian_filter(truth, 6.0) < 0.05
+    assert np.std(two[..., 1][far]) < 1.2 * np.std(up[far])
+
+
+def test_side_file_at_twice_the_resolution(field, tmp_path):
+    from astropy.io import fits
+
+    from src.stacking import _imagemm_side_file
+    A, coadd, stats = field
+    args = argparse.Namespace(imagemm=4, imagemm_scale=2, output=str(tmp_path / 'm42.fits'))
+    _imagemm_side_file(args, A, stats, coadd)
+    with fits.open(tmp_path / 'm42_imagemm.fits') as hd:
+        assert hd[0].header['IMMSCALE'] == 2
+        assert hd[0].data.shape == (3, 2 * coadd.shape[0], 2 * coadd.shape[1])
