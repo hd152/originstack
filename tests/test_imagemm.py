@@ -91,19 +91,22 @@ def test_mm_restore_sharpens_keeps_flux_and_loss_falls():
 
 
 def _aperture_fluxes(img, H, W):
-    """Flux of each grid star in a 15 px aperture, less its 16-18 px annulus median."""
+    """Flux of each grid star in a 15 px aperture, above the median of the star-free sky. (A
+    local annulus would read the restoration's dip round each star, which shrinks with the
+    iterations, as extra star flux: 4% at 10 iterations, 1% at 40.)"""
     yy, xx = np.mgrid[:H, :W]
-    out = []
-    for y, x in zip(*[a.ravel() for a in np.mgrid[30:H - 20:36, 30:W - 20:36]]):
-        d = np.hypot(yy - y, xx - x)
-        out.append((img[d < 15] - np.median(img[(d > 16) & (d < 18)])).sum())
-    return np.array(out)
+    centres = list(zip(*[a.ravel() for a in np.mgrid[30:H - 20:36, 30:W - 20:36]]))
+    free = np.ones((H, W), bool)
+    for y, x in centres:
+        free &= np.hypot(yy - y, xx - x) > 17
+    sky = np.median(img[free])
+    return np.array([(img[np.hypot(yy - y, xx - x) < 15] - sky).sum() for y, x in centres])
 
 
 def test_imagemm_is_sharper_than_the_coadd_keeps_flux_and_drops_outliers(field):
     A, coadd, stats = field
     st = {}
-    out = im.imagemm(A, stats['frames_psf'], coadd, iterations=40, verbose=False, stats=st)
+    out = im.imagemm(A, stats['frames_psf'], coadd, iterations=60, verbose=False, stats=st)
     assert out is not None and out.shape == coadd.shape and out.dtype == np.float32
     assert np.all(np.isfinite(out))
     assert st['groups'] >= 2 and st['frames'] == len(stats['frames_psf'])
@@ -113,7 +116,7 @@ def test_imagemm_is_sharper_than_the_coadd_keeps_flux_and_drops_outliers(field):
     ref = (A[..., 1] / F[:, None, None]).mean(0)
     H, W = ref.shape
     ratio = _aperture_fluxes(out[..., 1], H, W) / _aperture_fluxes(ref, H, W)
-    assert abs(np.median(ratio) - 1.0) < 0.02
+    assert abs(np.median(ratio) - 1.0) < 0.02, (np.median(ratio), len(st['loss'][1]))
     sky = np.median(out[..., 1])
     assert out[120, 90, 1] < sky + 40                           # cosmic ray gone
     assert np.median(out[45, 20:280, 1]) < sky + 15             # trail gone
