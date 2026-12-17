@@ -178,3 +178,55 @@ def test_needs_session_wcs(synthetic_run):
             (0, sr["H"], 0, sr["W"]), sr["stacked"], bare_si, _Args(),
             sr["out_path"])
     assert out is None
+
+
+def test_bayer_planes_and_detrend(synthetic_run):
+    args = _Args()
+    args.photometry_bayer = True
+    args.lightcurve_detrend = True
+    args._session_bayer = "RGGB"
+    args.debayer_method = "rcd"
+    summary = _run(synthetic_run, args)
+    assert summary is not None
+    assert summary["bayer_csv"] and os.path.isfile(summary["bayer_csv"])
+    with open(summary["bayer_csv"], newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert len(rows) == summary["n_frames"] * summary["n_stars"]
+    for col in ("mag_R", "mag_G1", "mag_G2", "mag_B", "mag_G1_tfa"):
+        assert col in rows[0]
+    by_star = {}
+    for r in rows:
+        if r["mag_G1"]:
+            by_star.setdefault(int(r["source_id"]), []).append(float(r["mag_G1"]))
+    var = np.array(by_star[synthetic_run["var_id"]])
+    const = np.array(by_star[synthetic_run["const_id"]])
+    assert var.std() > 0.05 and const.std() < var.std() / 3
+    # the detrended columns sit beside the originals in the main CSV
+    with open(summary["lightcurves_csv"], newline="") as fh:
+        head = next(csv.DictReader(fh))
+    assert "mag_g_tfa" in head and "mag_g" in head
+    assert summary["detrend"]["n_templates"] >= 2
+
+
+def test_bayer_skipped_without_raw_samples(synthetic_run):
+    args = _Args()
+    args.photometry_bayer = True
+    args._session_bayer = "RGGB"
+    args.debayer_method = "menon2007"
+    summary = _run(synthetic_run, args)
+    assert summary is not None and summary["bayer_csv"] is None
+
+
+def test_sensor_positions_invert_the_registration_shift():
+    from src.bayer_photometry import sensor_positions
+    from src.registration import apply_transform
+    H = W = 64
+    yy, xx = np.mgrid[0:H, 0:W]
+    star = np.exp(-((xx - 30.0) ** 2 + (yy - 22.0) ** 2) / (2 * 1.5 ** 2))
+    frame = np.repeat(star[..., None], 3, axis=2).astype(np.float32)
+    aligned = apply_transform(frame, shift=(3.0, -5.0), transform=None)
+    a = aligned[..., 1]
+    ay = float((a * yy).sum() / a.sum())
+    ax = float((a * xx).sum() / a.sum())
+    rx, ry = sensor_positions(np.array([ax]), np.array([ay]), None, (3.0, -5.0), 0, 0)
+    assert abs(rx[0] - 30.0) < 0.05 and abs(ry[0] - 22.0) < 0.05

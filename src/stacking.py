@@ -2179,6 +2179,12 @@ def run_stacking_phase(
                 _log.info("sky levels not matched: a frame's sky could not be measured")
         _phase_timings['local_normalize'] = time.perf_counter() - _t_local_normalize
 
+        # --outlier-masks: whole outlier regions (trails with their faint wings) replaced
+        # by the per-pixel median before any combine reads the stack
+        if getattr(args, 'outlier_masks', False):
+            from src import outlier_masks as _om
+            _om.run_if_enabled(args, mem_aligned, n_final)
+
         # Patch-weighted lucky-imaging combine (if quality maps were computed in
         # Phase 2). quality_maps holds small per-frame patch-score GRIDS in
         # aligned space (not full-res maps): both combine paths sample them
