@@ -999,4 +999,5 @@ def proper_coadd(aligned, reference: np.ndarray, fwhm: float = 5.0,
         # sum w_j with var(M_j / F_j) = f k / F_j, so var = f k * sum(w^2 / F) / (sum w)^2
         stats['poisson_factor'] = (w2_over_f / np.maximum(wsum, 1e-300) ** 2).tolist()
         stats['frames'] = len(use) - n_bad_noise
+        stats['frames_psf'] = {j: meas[j] for j in use}      # (Moffat params, F): src/imagemm.py
     return out

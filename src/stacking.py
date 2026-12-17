@@ -1871,6 +1871,41 @@ def wavelet_combine(mem_aligned: np.ndarray, levels: int = 4, sigma: float = 3.0
 _PATCH_WEIGHTED_METHODS = ('mean', 'sigma_clip', 'winsorized', 'percentile', 'esd')
 
 
+def _imagemm_side_file(args, mem_aligned, pc_stats: dict, coadd: np.ndarray) -> None:
+    """``--imagemm N``: restore the aligned frames jointly (src/imagemm.py) and write the result
+    beside the stack as ``<output>_imagemm.fits``. The stack itself is never changed, and a
+    failure only costs the side file."""
+    iters = int(getattr(args, 'imagemm', 0) or 0)
+    out = getattr(args, 'output', None)
+    if iters <= 0 or not out or not pc_stats.get('frames_psf'):
+        return
+    _t = time.time()
+    try:
+        from astropy.io import fits as _fits
+
+        from src.imagemm import imagemm
+        _st = {}
+        res = imagemm(mem_aligned, pc_stats['frames_psf'], coadd, iterations=iters,
+                      cancel_event=getattr(args, '_cancel_event', None), stats=_st)
+        if res is None:
+            safe_print("  ImageMM: too few frames with a measured PSF -- no restoration written")
+            return
+        path = os.path.splitext(out)[0] + '_imagemm.fits'
+        h = _fits.Header()
+        h['IMAGEMM'] = (True, 'joint multi-frame restoration (Sukurdeep+ 2025)')
+        h['IMMITER'] = (iters, 'maximum MM iterations')
+        h['IMMGRP'] = (int(_st.get('groups', 0)), 'seeing groups')
+        h['IMMFRM'] = (int(_st.get('frames', 0)), 'frames used')
+        h['COMMENT'] = 'ImageMM restoration (deconvolved): not the stack, not for photometry'
+        _fits.PrimaryHDU(np.transpose(res, (2, 0, 1)).astype(np.float32), h).writeto(
+            path, overwrite=True)
+        safe_print(f"  ImageMM ({format_time(time.time() - _t)}) -> {os.path.basename(path)}")
+    except RunCancelled:
+        raise
+    except Exception as e:
+        safe_print(f"  WARNING: ImageMM failed ({e}); the stack is unchanged")
+
+
 def run_stacking_phase(
     final: List[FrameInfo],
     final_indices: List[int],
@@ -2335,6 +2370,8 @@ def run_stacking_phase(
         # --proper-coadd: replace the stack with the Zackay-Ofek proper coadd of the
         # same aligned frames (src/proper_coadd.py); the stack above is its outlier
         # reference and the fallback.
+        if int(getattr(args, 'imagemm', 0) or 0) > 0 and not getattr(args, 'proper_coadd', False):
+            safe_print("  ImageMM skipped: it needs the proper coadd (--no-proper-coadd is set)")
         if getattr(args, 'proper_coadd', False) and n_final >= 3:
             check_cancel(getattr(args, '_cancel_event', None), "cancelled before proper coaddition")
             _t_pc_perf = time.perf_counter()
@@ -2354,6 +2391,7 @@ def run_stacking_phase(
                     if _pc_stats.get('poisson_factor'):
                         args._stack_poisson_factor = list(_pc_stats['poisson_factor'])
                     safe_print(f"  Proper coadd ({format_time(time.time() - _t_pc)})")
+                    _imagemm_side_file(args, mem_aligned, _pc_stats, _pc)
                 else:
                     safe_print("  Proper coadd: PSF could not be measured -- keeping the normal stack")
             except RunCancelled:

@@ -411,3 +411,45 @@ extension of LUTRA that does not exist. Not tested further: bilinear warping bea
 ~3% in detection SNR on RCD output at 2-3 px. That is a resolution trade, not a free gain, and
 real stacks were not checked. The scripts (`alias_census.py`, `snr_sim.py`) are not in the
 repository.
+
+## 13. Joint multi-frame restoration (ImageMM, Sukurdeep et al. 2025, AJ) -- shipped opt-in (2026-12-17)
+
+**Idea.** Restore all frames together into one latent image, each frame with its own PSF,
+instead of deconvolving the proper coadd with its single effective PSF. research-2026-11 dropped
+it unmeasured: with one weight per frame and Gaussian noise the proper coadd is a sufficient
+statistic. That holds for the linear coadd. The shipped proper coadd is not linear (outliers
+replaced against the normal stack, bright cores blended back), and Richardson-Lucy on it uses
+one PSF for frames whose seeing differs.
+
+**Implementation** (`src/imagemm.py`). The multiplicative MM update with the update clipped to
+[1/2, 2], started from the proper coadd. To keep a 300-frame session affordable, frames are
+merged into at most 8 groups of similar FWHM by their inverse-variance mean; each group's PSF is
+the same weighted mean of its frames' Moffat kernels, which is exact for a linear mean
+(Mandelbaum et al. 2023). Outliers are rejected inside each group (5 sigma plus a 15% signal
+term, as the proper coadd), against frames of the same seeing. A pedestal of 20 noise sigmas
+keeps the latent image positive on sky-subtracted data. Stops when no pixel's clipped update
+changes by more than 1e-4. Not built: the paper's super-resolution and per-frame PSF refinement.
+
+**Simulation** (Moffat stars, sky 200, noise 6, green channel; mean absolute error against the
+truth blurred by 1.5 px):
+
+| Frame FWHM (px) | Frames | Coadd | RL on coadd, 50 it | ImageMM, 50 it | RL, 100 it | ImageMM, 100 it |
+|---|---|---|---|---|---|---|
+| 3.4-4.6 | 60 | 636 | 233 | 210 | 205 | 191 |
+| 3.0-6.0 | 60 | 580 | 249 | 204 | 229 | 193 |
+| 2.9-8.1 | 30 | 747 | 369 | 253 | 329 | 231 |
+
+ImageMM ends 7-31% closer to the truth, more the wider the seeing spread; its sky noise is
+5-15% higher at equal iterations. Star flux within 0.5% after 100 iterations. The paper's robust
+variant (Huber weights, delta 2 sigma) took 3-15% of the flux off bright stars, whose residuals
+the Moffat model cannot fit to 2 sigma, so it is kept but off. RL with the coadd's analytic PSF
+(sqrt(sum w|P|^2 / sum w)) instead of the measured one: no gain (255 vs 259) at a narrow spread,
+worse (399 vs 347) at a wide one, because the cleaning makes the coadd non-linear; dropped.
+
+**Cost.** About 7 s per iteration on a 6-megapixel colour stack with 4 cores (8 groups), and
+~3 GB of memory. Not measured on real sessions.
+
+**Verdict.** Shipped opt-in as `--imagemm N`, written to `<stem>_imagemm.fits`: a deconvolution
+amplifies noise, so it never replaces the stack or feeds photometry. Next: run it on real Origin
+sessions with changing seeing before suggesting it in the desktop form.
+
