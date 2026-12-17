@@ -147,7 +147,7 @@ def _definition() -> str:
     """Hash of both queries: a cache entry written under other cuts is not used."""
     import hashlib
     q = galaxy_adql(0.0, 0.0, 1.0) + variable_adql(0.0, 0.0, 1.0)
-    return hashlib.sha1(q.encode('utf-8')).hexdigest()[:12]
+    return hashlib.sha1(q.encode('utf-8'), usedforsecurity=False).hexdigest()[:12]
 
 
 def _cached(ra: float, dec: float, radius: float) -> Optional[FieldFlags]:
