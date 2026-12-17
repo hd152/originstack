@@ -2334,6 +2334,20 @@ def build_parser() -> argparse.ArgumentParser:
                         'laptop use a high-performance power plan (Windows "Balanced" held an '
                         'RTX 3050 at a 210 MHz compute clock, 2.5x slower than the CPU); a GPU '
                         'that proves slower than the CPU during the pass is dropped.')
+    g_stack.add_argument('--outlier-masks', dest='outlier_masks', action='store_true',
+                   default=False,
+                   help='Before the combine, mask whole outlier regions in each frame '
+                        '(satellite and plane trails, meteors) instead of single pixels: '
+                        'pixels far from the median of all frames are flagged, the flagged '
+                        'regions are grown by one pixel, filled and cleaned of isolated '
+                        'pixels, and every pixel under the mask is replaced by that median '
+                        '(after Gnuastro\'s madclip-maskfilled). Catches the faint wings of a '
+                        'trail that per-pixel rejection keeps. Opt-in; needs 5 or more frames '
+                        'and costs one extra read of the aligned stack.')
+    g_stack.add_argument('--outlier-mask-sigma', dest='outlier_mask_sigma', type=float,
+                         default=4.0, metavar='K',
+                   help='With --outlier-masks, flag a pixel when it is more than K MAD-sigma '
+                        'from the median of all frames (default 4).')
     g_stack.add_argument('--full-field', dest='full_field', type=float, nargs='?',
                          const=0.5, default=0.5, metavar='FRAC',
                    help='Keep the field outside the common crop (on by default; '
@@ -2609,6 +2623,21 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Alignment point box size in pixels for --planetary-align '
                         'multipoint (default: 0 = about a quarter of the planet\'s '
                         'diameter, 24-112 px)')
+    g_stack.add_argument('--planetary-derotate', default=None, metavar='PLANET|HOURS',
+                   help='With --planetary-align: derotate every frame on the sphere to the '
+                        'middle of the capture before aligning and stacking, so a long capture '
+                        'is not smeared by the planet\'s spin (jupiter, saturn, mars, or a '
+                        'rotation period in hours). Needs a SER file with per-frame timestamps. '
+                        'The spin axis and direction are measured from the video unless '
+                        '--planetary-pole-angle is given. Off by default.')
+    g_stack.add_argument('--planetary-pole-angle', type=float, default=None, metavar='DEG',
+                   help='With --planetary-derotate: the north pole\'s direction on the image, '
+                        'in degrees counter-clockwise from up (default: measured).')
+    g_stack.add_argument('--planetary-pole-tilt', type=float, default=0.0, metavar='DEG',
+                   help='With --planetary-derotate: the planet-centred latitude of the centre '
+                        'of the disk as seen from Earth, in degrees, positive toward the pole '
+                        'of --planetary-pole-angle (Jupiter stays within 3.5; Saturn up to 27). '
+                        'Default 0.')
     g_frames.add_argument('--debayer-method', choices=['rcd', 'malvar', 'menon2007'], default='rcd',
                    help='Debayering method (all native Rust kernels, no external '
                         'dependency). rcd (default; Ratio Corrected Demosaicing, also '
@@ -3089,6 +3118,23 @@ def build_parser() -> argparse.ArgumentParser:
                    help='--photometry-timeseries: mark one star as the target. '
                         '"RA,DEC" in degrees, or "px:X,Y" in stacked-image pixels. '
                         'Its light-curve stats are printed and flagged in the CSVs.')
+    g_out.add_argument('--photometry-bayer', dest='photometry_bayer', action='store_true',
+                   default=False,
+                   help='With --photometry-timeseries: also measure every star on the raw '
+                        'Bayer samples of each unregistered sub, one plane per Bayer position '
+                        '(R, G1, G2, B, the two greens kept apart), with no interpolation and '
+                        'no warp, as AutoWISP does for colour-camera time series. Writes '
+                        '<output>_lightcurves_bayer.csv. Needs a colour camera session with '
+                        '--debayer-method rcd or malvar.')
+    g_out.add_argument('--lightcurve-detrend', dest='lightcurve_detrend', action='store_true',
+                   default=False,
+                   help='With --photometry-timeseries: detrend every light curve after the '
+                        'ensemble calibration, first against airmass, seeing, sky level and the '
+                        'star\'s position on the sensor (External Parameter Decorrelation), then '
+                        'against the light curves of quiet comparison stars (Trend Filtering '
+                        'Algorithm). Adds mag_<channel>_tfa columns next to the original '
+                        'magnitudes, never in their place: a fit can also flatten a real slow '
+                        'change that spans the whole session.')
     g_out.add_argument('--aavso-report', action='store_true',
                    help='With --photometry-timeseries: write <output>_aavso.txt: the light curve of the target '
                         'in the AAVSO Extended Format, for WebObs upload. Comparison '
