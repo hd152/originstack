@@ -57,7 +57,8 @@ blotchy panels; no other complete mosaic was on the drive.
    `tools/data/samples_baseline.json` (frames accepted, target type, light time, star width, noise).
    A difference needs a look, not necessarily a fix; `--update` accepts new values.
 4. **Upload.** Zip each session (a README inside), write a manifest (`records`: name, Zenodo metadata,
-   files), then `python tools/upload_zenodo.py MANIFEST.json`. It creates private drafts, uploads,
+   files; each creator `{"name": "Davenport, Tom", "affiliation": "Independent Researcher",
+   "orcid": "0009-0004-5561-1965"}`), then `python tools/upload_zenodo.py MANIFEST.json`. It creates private drafts, uploads,
    verifies size and MD5 and stops. `--drafts-only` creates drafts and reserved DOIs without files;
    `--status` shows them; `--check` validates the manifest offline. The token is the user
    environment variable `ZENODO_TOKEN` (create it on zenodo.org under Account > Applications with the
