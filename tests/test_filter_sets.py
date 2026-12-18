@@ -119,6 +119,49 @@ def test_missing_for_colour():
     assert missing_for_colour({'clear': 1}) is None
 
 
+def test_plan_combines_reads_filters_past_a_settings_suffix():
+    # L at 1x1 and RGB at 2x2: the groups' tags carry the settings that differ
+    stacks = {'l_bin1x1_4096x4096': 'L', 'r_bin2x2_2048x2048': 'R',
+              'g_bin2x2_2048x2048': 'G', 'b_bin2x2_2048x2048': 'B'}
+    assert plan_combines(stacks) == []                  # the tags alone name no filter
+    filters = {'l_bin1x1_4096x4096': 'Lum', 'r_bin2x2_2048x2048': 'Red',
+               'g_bin2x2_2048x2048': 'Green', 'b_bin2x2_2048x2048': 'Blue'}
+    assert plan_combines(stacks, filters) == [
+        ('lrgb', 'lrgb', {'lum': 'L', 'red': 'R', 'green': 'G', 'blue': 'B'})]
+    # a colour camera's L-eXtreme filter is not luminance, header or tag
+    assert plan_combines({'l_extreme': 'x'}, {'l_extreme': 'L-eXtreme'}) == []
+
+
+def test_two_stacks_of_one_filter_make_no_picture_and_say_so():
+    stacks = {'r_g100': 'R1', 'r_g200': 'R2', 'g_g100': 'G', 'b_g100': 'B'}
+    filters = {'r_g100': 'R', 'r_g200': 'R', 'g_g100': 'G', 'b_g100': 'B'}
+    assert plan_combines(stacks, filters) == []
+    note = missing_for_colour(stacks, filters)
+    assert note.startswith('R has more than one stack'), note
+
+
+def test_combine_filter_set_uses_each_stack_filter_header(tmp_path, monkeypatch):
+    import src.channel_combine as channel_combine
+    import src.cli as cli
+    stacks = {}
+    for tag, flt, n in (('l_384x384', 'L', 384), ('r_192x192', 'R', 192),
+                        ('g_192x192', 'G', 192), ('b_192x192', 'B', 192)):
+        path = str(tmp_path / f'm_{tag}.fits')
+        hdr = fits.Header()
+        hdr['FILTER'] = flt
+        fits.writeto(path, np.zeros((n, n), np.float32), hdr)
+        stacks[tag] = path
+    calls = []
+    monkeypatch.setattr(channel_combine, 'run_combine_cli', lambda argv: calls.append(argv))
+    args = cli.build_parser().parse_args(['-d', str(tmp_path), '-o', 'x.fits'])
+    written = cli._combine_filter_set(stacks, str(tmp_path / 'm.fits'), args)
+    assert written == [str(tmp_path / 'm_lrgb.fits')]
+    argv = calls[0]
+    assert argv[:2] == ['--mode', 'lrgb']
+    assert argv[argv.index('--lum') + 1] == stacks['l_384x384']
+    assert argv[argv.index('--blue') + 1] == stacks['b_192x192']
+
+
 def test_rgb_combine_mode(tmp_path):
     from src import channel_combine
     rng = np.random.default_rng(0)

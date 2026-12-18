@@ -2044,9 +2044,17 @@ def _combine_filter_set(stacks: dict, outp: str, args: argparse.Namespace) -> li
     from src.filter_sets import missing_for_colour, plan_combines
     if not stacks or not getattr(args, 'filter_combine', True):
         return []
-    plans = plan_combines(stacks)
+    # each stack's own FILTER: a group's tag has a settings suffix when the lights differ
+    # in binning, size or gain (L at 1x1, RGB at 2x2 -> 'l_bin1x1', 'r_bin2x2')
+    filters = {}
+    for tag, path in stacks.items():
+        try:
+            filters[tag] = str(fits.getheader(path).get('FILTER') or '').strip() or None
+        except (OSError, ValueError):
+            _log.debug("_combine_filter_set: no FILTER from %s", path, exc_info=True)
+    plans = plan_combines(stacks, filters)
     if not plans:
-        note = missing_for_colour(stacks)
+        note = missing_for_colour(stacks, filters)
         if note:
             safe_print(f"  [i] No colour picture made: {note}")
         return []
