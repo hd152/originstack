@@ -106,7 +106,8 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `source_separation.py` / `exposure_fusion.py` | `--nmf-separate`; `--hdr-blend-mode fusion` |
 | `uncertainty.py` | Monte Carlo Phase 4 uncertainty, confidence map, `--error-aware-stretch` |
 | `color_calibrate.py` / `photometric_calibration.py` | Gaia colour calibration on the linear stack (default, `--no-color-calibrate`) |
-| `channel_combine.py` | `combine` subcommand: LRGB/SHO/HOO, SCNR, `--continuum` |
+| `channel_combine.py` | `combine` subcommand: LRGB/RGB/SHO/HOO, SCNR, `--continuum` |
+| `filter_sets.py` | Mono cameras and filter sets: filter names, folder filters, mono camera names, `--mono`, which colour pictures per-filter stacks make |
 | `difference_imaging.py` / `transient_triage.py` / `transient_crossmatch.py` | ZOGY (`--transient-detect`; each epoch's sky surface removed, `_sky_surface`); CNN triage (numpy ONNX reader; native kernel behind the `triage` feature); catalogue labels per candidate (SkyBoT in the epoch the change points to, VSX, Gaia), advisory |
 | `photometry_core.py` | `aperture_photometry_batch`, shared WCS helpers |
 | `gaia_dr4.py` | Gaia DR4 per field (cached in `gaia_dr4/`, `ORIGINSTACK_NO_GAIA_DR4`): galaxy candidates filtered to still, red sources (the raw table holds Orion's nebula stars), put back into the nn starless image (`protect_galaxies`); variables by G scatter > 0.03 mag (not the flag: 30-40% of bright stars are flagged), left out of zero point, colour calibration and time-series ensemble while enough constant stars remain. DR4 `source_id`s differ from DR3's: match by position |
@@ -212,7 +213,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Origin `EGAIN` is ~5x too high; photometry uses the measured gain (`noise_model` / PTC / camera profile).
 - Registration RANSAC is seeded (`_RANSAC_SEED`); session reports use the frame centre's displacement.
 - A flat's `DATE-OBS` is `'0-00-00T00:00:00'`: take light headers from `discover_frames`. Validate `TIMEZONE` as `+/-HHMM`.
-- Mono SER/XISF become 3 channels at load; a mono TIFF is Bayer unless a `.json` sidecar gives `bayerPattern`.
+- Mono SER/XISF become 3 channels at load. Other 2-D frames are mono only when `io_fits.mono_reason` says so (BAYERPAT MONO, a FILTER with no BAYERPAT, a mono camera name); `filter_sets.annotate_header` adds `--mono` and a filter-named folder to the header first, in every loader and in frame discovery. Otherwise a 2-D frame is a Bayer mosaic.
 - `--use-gpu` stays opt-in; GPU arrays go through `to_host` before numpy-only calls. cupy is imported only for `--use-gpu` (`gpu_context._import_cupy`); host-array steps pick their module from the array (`debayer._array_module`), not from `gpu.active`: the stack must stay bit-identical to a CPU run.
 - Comet mode (`run_comet_registration_phase`, `blend_comet_star_stacks`): [module-notes](dev-notes/module-notes.md#detail-moved-out-of-claudemd).
 - Cancel is cooperative (`args._cancel_event`, checked at frame and phase boundaries through registration, stacking and Phase 4, and between targets; a running native/numerical operation is not preempted). Desktop close cancels and waits up to `MainWindow.CLOSE_GRACE_MS` (15 s; a second close quits at once), then leaves through `_shutdown_and_exit`. An `except Exception` around a cancellable loop (uncertainty realizations) re-raises `RunCancelled`.

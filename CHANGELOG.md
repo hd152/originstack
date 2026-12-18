@@ -7,6 +7,17 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- Mono cameras and filter sets: a folder of L, R, G, B or Ha, OIII, SII lights from a mono
+  camera is stacked once per filter, and the stacks are combined into a colour picture
+  (`<output>_lrgb`, `_rgb`, `_sho` or `_hoo`, .fits and .jpg) after the per-filter stacks.
+  A frame is read as greyscale when its header says MONO, when it has a `FILTER` but no
+  `BAYERPAT`, when its folder is named after the filter (`Ha/`, `OIII/lights/`), or when its
+  camera name is a mono model's (ZWO ...MM, QHY ...M); `--mono` covers frames that say none
+  of these. Mono RAW (DNG) and mono TIFF frames are now read as greyscale too, and the per-filter
+  stacks carry a `FILTER` header. `--no-filter-combine` keeps only the per-filter stacks.
+  `combine --mode rgb` joins R, G and B stacks with no luminance. Tested on simulated mono
+  sessions only; colour-camera runs are unchanged (bit-identical on the CI synthetic sets).
+- `tools/simulate_mono_session.py` writes a simulated mono LRGB or narrowband session for testing.
 - `--imagemm N` (off by default) restores the aligned frames jointly into one sharper image
   after the proper coadd (ImageMM, Sukurdeep et al. 2025): frames of similar seeing are merged
   into up to 8 groups, each fitted with its own PSF, with cosmic rays and trails rejected inside
@@ -36,6 +47,13 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Fixed
+- A run over several session folders (one stack per session) left a session whose frames
+  were shot through more than one filter out of the final picture: its per-filter stacks were
+  made in the temp folder and never combined. Each filter's stacks are now combined across
+  sessions. The combine also makes the output folder when it does not exist yet.
+- A multi-session run that pools every session's frames into one stack (sessions whose
+  rotation cannot be predicted) averaged frames shot through different filters together; it
+  now stacks each filter separately, as the per-session path already did.
 - Short stacks (around 25 frames) no longer come out of the learned noise reduction and the
   learned deconvolver with a blotchy sky. Both put back the large-scale part of what the network
   removed, so that faint extended light it flattened returns; on a short stack that also put

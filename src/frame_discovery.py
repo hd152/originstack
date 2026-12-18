@@ -9,6 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
+from src.filter_sets import annotate_header, canonical_filter
 from src.io_fits import _read_fits_header
 from src.models import FrameInfo
 from src.utils import CAMERA_SETTING_KEYS, header_get_first, safe_print
@@ -76,6 +77,7 @@ def discover_frames(directory: str, masters_ok: bool = False) -> Dict[str, List[
         _merge_dwarf_calibration_name(p, hdr)
         _backfill_temperature(hdr)
         _backfill_exposure(hdr)
+        annotate_header(p, hdr)      # FILTER from the folder, --mono: as every loader does
         ftype = classify_frame(p, hdr, masters_ok=masters_ok)
         if ftype == 'skip':
             continue
@@ -591,7 +593,13 @@ def is_nebula_filter(filter_name: Optional[str]) -> bool:
 
 def _sanitize_filter_tag(name: str) -> str:
     """Lowercase, filesystem-safe tag for a FITS FILTER header value
-    (e.g. 'Nebula' -> 'nebula', 'H-Alpha' -> 'h_alpha')."""
+    (e.g. 'Nebula' -> 'nebula', 'Clear L' -> 'clear_l'). A mono filter set's names are
+    first made one spelling (``filter_sets.canonical_filter``: 'H-Alpha' and 'Ha' -> 'ha',
+    'Lum' -> 'l', 'O3' -> 'oiii'), so two nights that spell a filter differently stack
+    together."""
+    canon = canonical_filter(name)
+    if canon:
+        return canon.lower()
     tag = re.sub(r'[^a-zA-Z0-9]+', '_', name.strip().lower()).strip('_')
     return tag or 'unfiltered'
 

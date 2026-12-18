@@ -1205,6 +1205,22 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
         safe_print(f"  Stack method: {args.stack_method}")
         return
 
+    # Sessions shot through different filters (a mono camera's Ha/, OIII/ and SII/
+    # folders, or one filter per night) must not be pooled into one average: each
+    # filter is stacked from every session's lights of that filter
+    filter_groups = group_lights_by_filter(combined['light'])
+    if len(filter_groups) > 1 and not getattr(args, 'health_check', False):
+        safe_print(f"  Mode: Split by filter ({len(filter_groups)} filters: "
+                   f"{', '.join(sorted(filter_groups))}) -- pooling each filter's lights "
+                   f"from every session")
+        from src.session_info import _INFO_FILENAMES
+        _in = next((d for d in sorted(subdirs)
+                    if any(os.path.isfile(os.path.join(d, f)) for f in _INFO_FILENAMES)),
+                   sorted(subdirs)[0])
+        _stack_filter_groups(combined, filter_groups, _in, output, args)
+        safe_print(f"\n  Total elapsed: {format_time(time.time() - overall_start)}")
+        return
+
     masters = _build_masters(combined, stats, args)
 
     if getattr(args, 'health_check', False):
@@ -1576,8 +1592,10 @@ def _split_off_calibration_dirs(subdirs, args, root_has_lights: bool):
 def process_directory(directory: str, output: str, args: argparse.Namespace):
     global _DISCOVERY_CACHE
     _DISCOVERY_CACHE = {}
+    from src.filter_sets import forced_mono
     try:
-        return _process_directory(directory, output, args)
+        with forced_mono(bool(getattr(args, 'mono', False))):
+            return _process_directory(directory, output, args)
     finally:
         _DISCOVERY_CACHE = None
 
@@ -1733,37 +1751,15 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                     safe_print(f"    {filt_tag}: {len(group_lights)} lights (skipped -- "
                                f"health-check/dry-run not supported per filter group yet)")
                 continue
-            base, ext = os.path.splitext(outp)
-            _orig_output = getattr(args, 'output', None)
-            for filt_tag, group_lights in sorted(filter_groups.items()):
-                safe_print(f'\n{"=" * 70}')
-                safe_print(f'FILTER GROUP: {filt_tag} ({len(group_lights)} lights)')
-                safe_print(f'{"=" * 70}')
-                group_frames = dict(frames)
-                group_frames['light'] = group_lights
-                # Fresh copies -- _build_masters mutates frames['dark']/['flat']
-                # in place (select_matching_darks/select_matching_flats), and
-                # each filter group must match against the full calibration
-                # pool independently, not whatever a previous group narrowed it to.
-                group_frames['dark'] = list(frames['dark'])
-                group_frames['flat'] = list(frames['flat'])
-                group_frames['bias'] = list(frames['bias'])
-                group_stats = ProcessingStats()
-                group_outp = f"{base}_{filt_tag}{ext}"
-                group_masters = _build_masters(group_frames, group_stats, args)
-                args._input_directory = d
-                # postprocess_stack's sidecar writers (e.g. star removal's
-                # <output>_starless.fits) key off args.output, not the
-                # output_path argument -- without this, every group would
-                # collide on the same sidecar filename and overwrite each
-                # other's.
-                args.output = group_outp
-                gres = stack_target([f for t in group_frames.values() for f in t],
-                                    group_outp, args, group_masters, group_stats)
-                if gres:
-                    save_effective_config(args, group_outp)
-            args.output = _orig_output
-            continue  # filter-split target fully handled -- not part of hierarchical combine
+            _parts = _stack_filter_groups(frames, filter_groups, d, outp, args,
+                                          defer_phase4=defer_phase4, effective=_effective_args)
+            if defer_phase4:
+                # a session of mono LRGB/SHO subs: each filter's stack joins the
+                # hierarchical combine, which combines each filter across sessions
+                # by its FILTER header and then makes the colour picture
+                produced.extend(_parts.values())
+                tmp_stacks.extend(_parts.values())
+            continue
 
         if getattr(args, 'health_check', False):
             print_header("HEALTH CHECK", "=")
@@ -1945,9 +1941,14 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                 safe_print(f"  Sessions were shot through {len(groups)} filters "
                            f"({', '.join(sorted(groups))}) -- combining each separately")
                 _base, _ext = os.path.splitext(output)
+                _by_filter = {}
                 for _tag, _paths in sorted(groups.items()):
                     safe_print(f"  FILTER {_tag}: {len(_paths)} stack(s)")
-                    _combine_stacks(_paths, f"{_base}_{_tag}{_ext}", args, _effective_args)
+                    _out = f"{_base}_{_tag}{_ext}"
+                    _combine_stacks(_paths, _out, args, _effective_args)
+                    if os.path.exists(_out):
+                        _by_filter[_tag] = _out
+                _combine_filter_set(_by_filter, output, args)
             else:
                 _combine_stacks(produced, output, args, _effective_args)
 
@@ -1968,6 +1969,104 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
     safe_print("\n  ✓ All processing complete!")
     safe_print(f"{'=' * 70}\n")
 
+
+
+def _stack_filter_groups(frames: dict, filter_groups: dict, input_dir: str, outp: str,
+                         args: argparse.Namespace, defer_phase4: bool = False,
+                         effective: Optional[dict] = None) -> dict:
+    """Stack each filter group of one target on its own (``<stem>_<filter>.fits``), each
+    with its own masters and its own --auto settings, then make the colour pictures the
+    set allows (``_combine_filter_set``). Returns ``{filter tag: stack path}``.
+
+    ``defer_phase4``: one session of a hierarchical run. The stacks are temporary and
+    linear (Phase 4 waits for the combine across sessions), each one's settings go into
+    ``effective`` as the per-session stacks' do, and the colour pictures wait for that
+    combine too."""
+    base, ext = os.path.splitext(outp)
+    _orig_output = getattr(args, 'output', None)
+    # each group starts from the user's settings: --auto tunes args in place, and an
+    # Ha group's choices are not the OIII group's
+    _baseline = _snapshot_args(args)
+    produced: dict = {}
+    for i, (filt_tag, group_lights) in enumerate(sorted(filter_groups.items())):
+        if i:
+            _restore_args(args, _baseline)
+        safe_print(f'\n{"=" * 70}')
+        safe_print(f'FILTER GROUP: {filt_tag} ({len(group_lights)} lights)')
+        safe_print(f'{"=" * 70}')
+        group_frames = {k: v for k, v in frames.items() if k in ('light', 'dark', 'flat', 'bias')}
+        group_frames['light'] = group_lights
+        # Fresh copies -- _build_masters mutates frames['dark']/['flat']
+        # in place (select_matching_darks/select_matching_flats), and
+        # each filter group must match against the full calibration
+        # pool independently, not whatever a previous group narrowed it to.
+        group_frames['dark'] = list(frames.get('dark') or [])
+        group_frames['flat'] = list(frames.get('flat') or [])
+        group_frames['bias'] = list(frames.get('bias') or [])
+        group_stats = ProcessingStats()
+        group_outp = f"{base}_{filt_tag}{ext}"
+        group_masters = _build_masters(group_frames, group_stats, args)
+        args._input_directory = input_dir
+        # postprocess_stack's sidecar writers (e.g. star removal's
+        # <output>_starless.fits) key off args.output, not the
+        # output_path argument -- without this, every group would
+        # collide on the same sidecar filename and overwrite each
+        # other's.
+        args.output = group_outp
+        if defer_phase4:
+            for _side in (group_outp, group_outp[:-5] + '.jpg', group_outp[:-5] + '_config.toml',
+                          group_outp[:-5] + '_coverage.fits'):
+                _cleanup_register(_side)
+        args._defer_phase4 = defer_phase4
+        try:
+            gres = stack_target([f for t in group_frames.values() for f in t],
+                                group_outp, args, group_masters, group_stats)
+        finally:
+            args._defer_phase4 = False
+        if gres:
+            save_effective_config(args, group_outp)
+            produced[filt_tag] = gres
+            if effective is not None:
+                effective[gres] = argparse.Namespace(**_snapshot_args(args))
+    _restore_args(args, _baseline)
+    args.output = _orig_output
+    if not defer_phase4:
+        _combine_filter_set(produced, outp, args)
+    return produced
+
+
+def _combine_filter_set(stacks: dict, outp: str, args: argparse.Namespace) -> list:
+    """The colour pictures a mono filter set's stacks make (``filter_sets.plan_combines``:
+    LRGB or RGB from L, R, G, B; SHO or HOO from Ha, OIII, SII), written as
+    ``<stem>_<lrgb|rgb|sho|hoo>.fits`` and ``.jpg`` beside them by the ``combine`` step
+    (each channel registered to the first). Off with --no-filter-combine. Returns the
+    paths written; a combine that fails is reported and the stacks are kept."""
+    from src.filter_sets import missing_for_colour, plan_combines
+    if not stacks or not getattr(args, 'filter_combine', True):
+        return []
+    plans = plan_combines(stacks)
+    if not plans:
+        note = missing_for_colour(stacks)
+        if note:
+            safe_print(f"  [i] No colour picture made: {note}")
+        return []
+    from src.channel_combine import run_combine_cli
+    base, _ext = os.path.splitext(outp)
+    written = []
+    for name, mode, channels in plans:
+        out = f"{base}_{name}.fits"
+        print_header(f"COLOUR COMBINE: {name.upper()}", "=")
+        argv = ['--mode', mode, '-o', out]
+        for ch, path in channels.items():
+            argv += [f'--{ch}', path]
+        try:
+            run_combine_cli(argv)
+            written.append(out)
+        except (Exception, SystemExit) as exc:
+            safe_print(f"  WARNING: the {name.upper()} combine failed ({exc}); the "
+                       f"per-filter stacks are kept. Combine them with: originstack.py "
+                       f"combine {' '.join(argv)}")
+    return written
 
 def _group_stacks_by_filter(paths: list) -> dict:
     """``{filter_tag: [stack paths]}`` from each stack's FILTER header (the tag
@@ -2110,6 +2209,8 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
         # left a combined stack that looked fine and could not chain.
         safe_print(f"  WARNING: could not record merge totals in the header "
                    f"({exc}); the combined stack will not chain into --merge")
+    # the per-session stacks went to the temp folder, so nothing has made this one yet
+    os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
     out_hdu.writeto(output, overwrite=True)
     preview_path = os.path.splitext(output)[0] + '.jpg'
     _eff = effective_args.get(ref_path)
@@ -2572,6 +2673,12 @@ def build_parser() -> argparse.ArgumentParser:
                         'session (>= %d light frames, Malvar debayer). The per-session values '
                         'are a property of the sensor and are less noisy than a per-frame '
                         'estimate; Debayer runs ~2.4x faster.' % Config.SESSION_CFA_MIN_FRAMES)
+    g_frames.add_argument('--mono', action='store_true',
+                        help='The frames are from a monochrome camera: read every single-channel '
+                        'frame as greyscale, never as a colour mosaic, whatever its headers say. '
+                        'Not needed when the frames say so themselves: no BAYERPAT and a FILTER '
+                        'header, a filter-named folder (L, R, G, B, Ha, OIII, SII), or a mono '
+                        'camera name (ZWO ...MM, QHY ...M)')
     g_frames.add_argument('--no-quality-filter', action='store_false', dest='quality_filter',
                    default=True,
                    help='Disable automatic rejection of the lowest-quality frames')
@@ -2969,6 +3076,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Disable multiscale local contrast enhancement')
     g_core.add_argument('-j', '--parallel', type=int, default=0,
                    help='Parallel workers for frame processing (default: 0=auto, 1=sequential)')
+    g_sessions.add_argument('--no-filter-combine', action='store_false', dest='filter_combine',
+                            help='Lights shot through a mono filter set are stacked per filter, '
+                            'then combined into a colour picture (<stem>_lrgb, _rgb, _sho or '
+                            '_hoo .fits and .jpg). This flag keeps only the per-filter stacks')
     g_sessions.add_argument('--merge', nargs='+', default=None, metavar='STACK.fits',
                    help='Incremental stacking: merge previously saved linear stacks '
                         '(the main output FITS of earlier runs, RAWSTACK=True) into '
