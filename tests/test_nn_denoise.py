@@ -231,7 +231,7 @@ def test_phase4_runs_the_deconvolver_at_the_nn_step(monkeypatch):
     calls = []
 
     def fake(img, strength=1.0, model_path=None, restore_sigma=4.0, fwhm_range=None,
-             star_restore_frac=0.0):
+             star_restore_frac=0.0, restore_gate_on=False):
         calls.append((model_path, restore_sigma))
         return img
     monkeypatch.setattr(ndm, 'nn_denoise', fake)
@@ -252,7 +252,7 @@ def test_phase4_local_optics_runs_after_nn_deconvolution(monkeypatch):
     seen = []
 
     def fake_nn(img, strength=1.0, model_path=None, restore_sigma=4.0, fwhm_range=None,
-                star_restore_frac=0.0):
+                star_restore_frac=0.0, restore_gate_on=False):
         return img
 
     def fake_equalise(img, deconvolve, sigma):
@@ -279,7 +279,7 @@ def test_nn_deconv_blend_mixes_in_the_denoiser(monkeypatch):
     calls = []
 
     def fake(img, strength=1.0, model_path=None, restore_sigma=4.0, fwhm_range=None,
-             star_restore_frac=0.0):
+             star_restore_frac=0.0, restore_gate_on=False):
         calls.append(model_path)
         return np.full_like(img, 10.0 if model_path == ndm.DECONV_MODEL_PATH else 20.0)
     monkeypatch.setattr(ndm, 'nn_denoise', fake)
@@ -550,3 +550,93 @@ def test_width_conditioned_weights_with_a_zero_extra_input_match_the_plain_model
     z = rng.normal(0, 1, (96, 128, 3)).astype(np.float32)
     cond = rng.normal(0, 0.2, (96, 128)).astype(np.float32)
     np.testing.assert_allclose(nd.denoise_z(z, w4, cond=cond), nd.denoise_z(z, w3), rtol=1e-5, atol=1e-5)
+
+
+# ── Restore gate (nn_restore_gate): short stacks' sky noise is not restored ──────
+
+def _short_stack_sky(shape=(256, 256, 3), seed=0, disc_amp=0.0):
+    """A sky like a 25-frame Origin stack (the block-mean noise grows with scale: 1.4 / 1.6 / 2.0
+    x white at 4 / 8 / 16 px, as measured on Black Eye 2026-07-19) plus, optionally, a faint
+    exponential disc (peak ``disc_amp`` sky sigmas, scale length 20 px) at the centre."""
+    rng = np.random.default_rng(seed)
+    sigma = 30.0
+    noise = np.empty(shape, np.float64)
+    for c in range(shape[2]):
+        w = ndi.gaussian_filter(rng.standard_normal(shape[:2]), 0.45)
+        lo = ndi.gaussian_filter(rng.standard_normal(shape[:2]), 4.0)
+        noise[..., c] = w / w.std() + 0.15 * lo / lo.std()
+    yy, xx = np.mgrid[0:shape[0], 0:shape[1]]
+    disc = disc_amp * np.exp(-np.hypot(yy - shape[0] / 2, xx - shape[1] / 2) / 20.0)
+    clean = 1000.0 + sigma * disc[..., None]
+    return (clean + sigma * noise).astype(np.float32), clean.astype(np.float32)
+
+
+def _block_std(x, b=8):
+    h, w = (x.shape[0] // b) * b, (x.shape[1] // b) * b
+    return x[:h, :w].reshape(h // b, b, w // b, b).mean(axis=(1, 3)).std()
+
+
+def test_restore_gate_drops_noise_and_keeps_coherent_light():
+    rng = np.random.default_rng(5)
+    low = np.stack([ndi.gaussian_filter(rng.standard_normal((200, 200)), 4.0) for _ in range(3)], -1)
+    g = nd.restore_gate(low)
+    assert g.shape == (200, 200) and g.dtype == np.float32
+    assert g.mean() < 0.15                       # mostly noise: mostly not restored
+    yy, xx = np.mgrid[0:200, 0:200]
+    bump = 5 * low.std() * np.exp(-np.hypot(yy - 100, xx - 100) / 12.0)
+    g2 = nd.restore_gate(low + bump[..., None])
+    assert g2[90:111, 90:111].min() == 1.0       # a coherent source well above the noise: all of it
+    assert nd.restore_gate(np.zeros((40, 40, 3), np.float32)).shape == (40, 40)
+
+
+def test_restore_gate_cleans_short_stack_sky_and_keeps_a_faint_disc():
+    noisy, _ = _short_stack_sky()
+    plain = nd.nn_denoise(noisy)
+    gated = nd.nn_denoise(noisy, restore_gate_on=True)
+    b_plain = _block_std((plain - 1000.0).mean(axis=2))
+    b_gated = _block_std((gated - 1000.0).mean(axis=2))
+    assert b_gated < 0.85 * b_plain              # the 8 px blotches (simulated: ~30% less)
+    noisy, clean = _short_stack_sky(disc_amp=1.5)
+    yy, xx = np.mgrid[0:256, 0:256]
+    m = np.hypot(yy - 128, xx - 128) < 40
+    truth = (clean - 1000.0).mean(axis=2)[m].sum()
+    got = (nd.nn_denoise(noisy, restore_gate_on=True) - 1000.0).mean(axis=2)[m].sum()
+    assert 0.9 < got / truth < 1.1               # the disc's light is restored where it stands out
+
+
+def test_restore_gate_off_is_the_old_call():
+    noisy, _ = _short_stack_sky(shape=(96, 96, 3))
+    np.testing.assert_array_equal(nd.nn_denoise(noisy), nd.nn_denoise(noisy, restore_gate_on=False))
+
+
+def _gate_calls(monkeypatch, argv, **extra):
+    import src.nn_denoise as ndm
+    import src.postprocess as pp
+    from src.models import ProcessingStats
+    calls = []
+
+    def fake(img, strength=1.0, model_path=None, restore_sigma=4.0, fwhm_range=None,
+             star_restore_frac=0.0, restore_gate_on=False):
+        calls.append((model_path, restore_gate_on))
+        return img
+    monkeypatch.setattr(ndm, 'nn_denoise', fake)
+    monkeypatch.setattr(ndm, 'model_available', lambda path=None: True)
+    monkeypatch.setattr(pp, '_write_nn_uncertainty', lambda *a, **k: None)
+    img = (500 + np.random.default_rng(3).normal(0, 5, (64, 80, 3))).astype(np.float32)
+    args = parse_args(['-d', '.', '--skip-step', 'background'] + argv)
+    args._diagnostic_dir = None
+    for k, v in extra.items():
+        setattr(args, k, v)
+    pp.postprocess_stack(img, args, [], ProcessingStats())
+    return calls
+
+
+def test_phase4_gates_the_restore_by_default(monkeypatch):
+    assert {g for _, g in _gate_calls(monkeypatch, ['--deconvolve', 'nn'])} == {True}
+    assert {g for _, g in _gate_calls(monkeypatch, ['--denoiser', 'nn'])} == {True}
+    assert {g for _, g in _gate_calls(monkeypatch, ['--deconvolve', 'nn'], nn_restore_gate=False)} == {False}
+
+
+def test_phase4_keeps_the_calibrated_restore_for_nn_uncertainty(monkeypatch):
+    calls = _gate_calls(monkeypatch, ['--deconvolve', 'nn'], nn_uncertainty=True)
+    assert calls and {g for _, g in calls} == {False}

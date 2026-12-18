@@ -93,12 +93,20 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   stretch: rendering with `noise_scale` 1 is blotchier. The stack already holds the blotch-scale noise:
   on the linear stack the block-mean std is 1.45 / 1.68 / 1.99 x white at 4 / 8 / 16 px; the network cuts
   the sky sigma 7.5x (224 -> 30 ADU) but the 8 px noise only ~2x, so what is left is mostly blotches.
-  Open: (a) where the excess at 16 px comes from -- more than debayer + warp correlation; candidates are
+  **Partly fixed 2026-12-18** (`nn_restore_gate`, default on): the 4 px low-frequency restore put most of
+  the remaining 8 px noise back. On simulated stacks with the measured block ratios (scratch sims, not
+  kept): plain denoiser 8 px sky error 2.35 ADU, without the restore 1.42, with the gated restore 1.64;
+  preview 8 px mottle -34% (`--denoiser nn`), -28% (`--auto` galaxy blend 0.35), -18% (blend 0.75); deep
+  stacks also smoother; star aperture flux and concentration unchanged; faint discs of 0.2-1.2 sigma peak keep
+  80-119% of their light (98-120% before; 65-97% with no restore). The blotch *score* barely moves
+  (the pixel noise drops with the blotches); it is the mottle's amplitude that falls. Still open:
+  (a) where the excess at 16 px comes from -- more than debayer + warp correlation; candidates are
   calibration pattern not dithered out over 25 frames, and the proper coadd's weighting (compare the
-  block ratios per frame, on the plain mean stack and with `--no-proper-coadd`); (b) whether a
-  sky-masked 8-32 px smoothing after the learned step helps without flattening faint halos (score on
-  the held-out stacks, faint-structure check). Deeper stacks (Eagle, 228 frames) look clean.
-  Scratch outputs: `bisect/` under the 2026-12-15 session scratchpad (not kept). **code**, M.
+  block ratios per frame, on the plain mean stack and with `--no-proper-coadd`); (b) the networks'
+  own pass-through of 8-16 px noise (the deconvolver's is the larger: its gated output keeps 2.5 ADU at
+  8 px against the denoiser's 1.6). A sky-adaptive deconvolver blend (denoiser only where the denoised
+  image shows no light above the sky) cut blend 0.75's 8 px sky noise a further 22% in simulation, but
+  took ~10% from a 0.2-sigma disc: not built. Re-check both on the real Black Eye session. **code**, M.
 - `--gpu-coadd`: solved the mystery of the slow laptop GPU, not yet the speed. The RTX 3050 laptop ran its
   compute clock at 210 MHz of 2100 under the Windows "Balanced" plan; on Ultimate Performance it ran at
   800-1700 MHz and every stage dropped to GTX 1650 Ti speed (synthetic 48 frames: GPU 4.7 s vs CPU 8.3 s;

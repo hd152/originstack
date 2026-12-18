@@ -36,6 +36,18 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Fixed
+- Short stacks (around 25 frames) no longer come out of the learned noise reduction and the
+  learned deconvolver with a blotchy sky. Both put back the large-scale part of what the network
+  removed, so that faint extended light it flattened returns; on a short stack that also put
+  back the sky's 8-16 px noise, which the network leaves and the stretch then shows as blotches.
+  That part is now put back only where it stands out of the noise (galaxies, nebulae, faint
+  discs, stars), and left out of empty sky. On simulated 25-frame stacks the 8 px sky mottle in
+  the preview dropped 34% with `--denoiser nn`, 28% with the automatic settings' galaxy mix and
+  18% with the default deconvolver mix, with star flux and sharpness unchanged; on deep stacks
+  the sky got a little smoother too. Faint discs of 0.2-1.2 sky sigma peak kept 80-119% of their
+  light, against 98-120% before. `--config nn_restore_gate=false` restores the old behaviour.
+  Not applied with `--deconvolve survey` or `--nn-uncertainty`, which were trained or calibrated
+  on the old output.
 - Proper coadd: a frame's PSF fit no longer starts from the reference stack's Moffat beta.
   The reference blends frames of different seeing, so its wings are heavier than any one
   frame's; started there, the widest-seeing frame's fit could stick at the beta floor and read
