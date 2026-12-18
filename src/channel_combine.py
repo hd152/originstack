@@ -2,6 +2,7 @@
 
 Combines separately stacked FITS files into a colour image:
   - LRGB:  luminance-layering (L replaces lightness, RGB provides colour)
+  - RGB:   red, green and blue stacks as the three channels (no luminance stack)
   - SHO:   Hubble palette  — SII→R, Ha→G, OIII→B
   - HOO:   Ha→R, OIII→G, OIII→B
   - HOS:   Ha→R, OIII→G, SII→B
@@ -281,6 +282,16 @@ def lrgb_combine(L: np.ndarray, R: np.ndarray,
         B_out = np.clip(L_out + saturation_boost * (B_out - L_out), 0.0, 1.0)
 
     return np.stack([R_out, G_out, B_out], axis=2)
+
+
+def rgb_combine(R: np.ndarray, G: np.ndarray, B: np.ndarray) -> np.ndarray:
+    """Red, green and blue filter stacks as one (H, W, 3) picture in [0, 1], each channel
+    normalised on its own (as every other mode here does), on the red stack's grid."""
+    R = _normalise(np.squeeze(R))
+    H, W = R.shape
+    G = _resize_to(_normalise(np.squeeze(G)), H, W)
+    B = _resize_to(_normalise(np.squeeze(B)), H, W)
+    return np.stack([R, G, B], axis=2).astype(np.float32)
 
 
 def _continuum_scale_moments_numpy(a: np.ndarray, b: np.ndarray) -> tuple:
@@ -648,10 +659,11 @@ def build_combine_parser() -> argparse.ArgumentParser:
 
     # Mode & output
     p.add_argument("--mode",
-                   choices=["lrgb", "sho", "hoo", "hos", "hso", "oho", "shs"],
+                   choices=["lrgb", "rgb", "sho", "hoo", "hos", "hso", "oho", "shs"],
                    default="lrgb",
                    help="Combination mode (default: lrgb). "
                         "lrgb: luminance-layering. "
+                        "rgb: --red, --green, --blue as the channels (no luminance). "
                         "sho: Hubble palette (SII->R, Ha->G, OIII->B). "
                         "hoo: Ha->R, OIII->G+B. "
                         "hos: Ha->R, OIII->G, SII->B.")
@@ -697,7 +709,17 @@ def run_combine_cli(argv=None) -> None:
     print(f"Channel Combination — mode: {args.mode.upper()}")
     print(f"{'='*60}")
 
-    if args.mode == "lrgb":
+    if args.mode == "rgb":
+        missing = [name for name, val in (("--red", args.red), ("--green", args.green),
+                                          ("--blue", args.blue)) if not val]
+        if missing:
+            p.error(f"RGB mode requires: {', '.join(missing)}")
+        R, G, B = (_load_channel(x) for x in (args.red, args.green, args.blue))
+        R, aligned = align_channels(R, {'G': G, 'B': B})
+        print("  Combining RGB...")
+        combined = rgb_combine(R, aligned['G'], aligned['B'])
+
+    elif args.mode == "lrgb":
         missing = []
         for name, val in [("--lum", args.lum), ("--red", args.red),
                           ("--green", args.green), ("--blue", args.blue)]:

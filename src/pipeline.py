@@ -1047,10 +1047,20 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
     # Probe first frame for dimensions
     first_data, first_hdr = load_frame(lights[0].path)
     from src.io_fits import mono_reason
-    if mono_reason(first_hdr) == 'filter' and first_data.ndim == 3 and os.path.splitext(
-            lights[0].path)[1].lower() not in ('.ser', '.xisf', '.tif', '.tiff'):
-        safe_print(f"  Monochrome frames: no BAYERPAT, FILTER='{first_hdr.get('FILTER')}' "
-                   "(not debayered). For a colour camera set BAYERPAT in the FITS headers.")
+    _mono_why = mono_reason(first_hdr)
+    if _mono_why and first_data.ndim == 3 and os.path.splitext(
+            lights[0].path)[1].lower() not in ('.ser', '.xisf'):
+        _flt = first_hdr.get('FILTER')
+        if first_hdr.get('_MONO_FROM') == 'flag':
+            safe_print("  Monochrome frames (--mono): read as greyscale, not debayered")
+        elif _mono_why == 'filter':
+            _src = (f"filter '{_flt}' from the folder name" if first_hdr.get('_FILTER_FROM') == 'folder'
+                    else f"FILTER='{_flt}'")
+            safe_print(f"  Monochrome frames: no BAYERPAT, {_src} (not debayered). For a colour "
+                       "camera set BAYERPAT in the FITS headers (or a .json sidecar's bayerPattern)")
+        elif _mono_why == 'camera':
+            _cam = first_hdr.get('INSTRUME') or first_hdr.get('CAMERA')
+            safe_print(f"  Monochrome frames: no BAYERPAT, mono camera '{_cam}' (not debayered)")
     if first_data.ndim == 2:
         _probe_bayer = first_hdr.get('BAYERPAT',
                                      first_hdr.get('COLORTYP', args._session_bayer or 'RGGB'))

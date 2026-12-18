@@ -152,6 +152,8 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
         <dd><p>When no flat frames are available, derive a synthetic flat/vignetting map from the light frames themselves via robust-PCA low-rank/sparse decomposition (same decomposition --master-method robust_pca uses for real calibration frames): the low-rank component of the raw light stack is the shared sensor pattern (vignetting, dust), while stars and nebula structure -- sparse and slightly shifted frame-to-frame by dithering -- are separated out as the sparse component. Approximate (a static, undithered target can partially leak into the low-rank component) -- opt-in, not a substitute for real flats when they exist. Needs &gt;= 5 light frames; ignored when dedicated flat frames were discovered.</p></dd></div>
       <div id="opt-no-session-cfa-eq"><dt><code>--no-session-cfa-eq</code></dt>
         <dd><p>Re-measure the G1/G2 gain and 2x2 green offsets on every frame (6 sigma-clipped medians each) instead of measuring them once per session (&gt;= 12 light frames, Malvar debayer). The per-session values are a property of the sensor and are less noisy than a per-frame estimate; Debayer runs ~2.4x faster.</p></dd></div>
+      <div id="opt-mono"><dt><code>--mono</code></dt>
+        <dd><p>The frames are from a monochrome camera: read every single-channel frame as greyscale, never as a colour mosaic, whatever its headers say. Not needed when the frames say so themselves: no BAYERPAT and a FILTER header, a filter-named folder (L, R, G, B, Ha, OIII, SII), or a mono camera name (ZWO ...MM, QHY ...M)</p></dd></div>
       <div id="opt-no-quality-filter"><dt><code>--no-quality-filter</code></dt>
         <dd><p>Disable automatic rejection of the lowest-quality frames</p></dd></div>
       <div id="opt-quality-threshold"><dt><code>--quality-threshold</code> <var>QUALITY_THRESHOLD</var></dt>
@@ -462,6 +464,8 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
   <div class="wrap">
     <h2>Multi-session, merge &amp; checkpoint</h2>
     <dl class="opts">
+      <div id="opt-no-filter-combine"><dt><code>--no-filter-combine</code></dt>
+        <dd><p>Lights shot through a mono filter set are stacked per filter, then combined into a colour picture (&lt;stem&gt;_lrgb, _rgb, _sho or _hoo .fits and .jpg). This flag keeps only the per-filter stacks</p></dd></div>
       <div id="opt-merge"><dt><code>--merge</code> <var>STACK.fits ...</var></dt>
         <dd><p>Incremental stacking: merge previously saved linear stacks (the main output FITS of earlier runs, RAWSTACK=True) into this run. Each is registered onto the current session&#x27;s grid (star-match affine, translation fallback) and combined as a per-pixel mean weighted by its NFRAMES header inside its warped footprint. Post-processing runs once on the merged result, and the output is itself a mergeable linear stack. No cross-session outlier rejection (each session already rejected internally). Not supported with --drizzle-scale &gt; 1.</p></dd></div>
       <div id="opt-merge-consistency"><dt><code>--merge-consistency</code></dt>
@@ -540,8 +544,8 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
     <h3 id="combine-other-options">Inputs and output</h3>
     <dl class="opts">
       <div id="combine-mode"><dt><code>--mode</code></dt>
-        <dd><p>Combination mode (default: lrgb). lrgb: luminance-layering. sho: Hubble palette (SII-&gt;R, Ha-&gt;G, OIII-&gt;B). hoo: Ha-&gt;R, OIII-&gt;G+B. hos: Ha-&gt;R, OIII-&gt;G, SII-&gt;B.</p>
-          <p class="meta">Choices: <code>lrgb</code>, <code>sho</code>, <code>hoo</code>, <code>hos</code>, <code>hso</code>, <code>oho</code>, <code>shs</code> &middot; Default: <code>lrgb</code></p></dd></div>
+        <dd><p>Combination mode (default: lrgb). lrgb: luminance-layering. rgb: --red, --green, --blue as the channels (no luminance). sho: Hubble palette (SII-&gt;R, Ha-&gt;G, OIII-&gt;B). hoo: Ha-&gt;R, OIII-&gt;G+B. hos: Ha-&gt;R, OIII-&gt;G, SII-&gt;B.</p>
+          <p class="meta">Choices: <code>lrgb</code>, <code>rgb</code>, <code>sho</code>, <code>hoo</code>, <code>hos</code>, <code>hso</code>, <code>oho</code>, <code>shs</code> &middot; Default: <code>lrgb</code></p></dd></div>
       <div id="combine-saturation-boost"><dt><code>--saturation-boost</code> <var>SATURATION_BOOST</var></dt>
         <dd><p>Saturation multiplier applied after LRGB combination (default: 1.0)</p>
           <p class="meta">Default: <code>1.0</code></p></dd></div>

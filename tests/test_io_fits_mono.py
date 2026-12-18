@@ -32,6 +32,9 @@ def _write_fz(path, data, **cards):
     ({'FILTER': ''}, None),                          # Origin writes an empty filter, no BAYERPAT on old files
     ({}, None),                                      # headerless FITS stays a Bayer frame
     ({'FILTER': 'NONE'}, None),
+    ({'INSTRUME': 'ZWO ASI2600MM Pro'}, 'camera'),   # mono camera name, no FILTER written
+    ({'INSTRUME': 'ZWO ASI2600MC Pro'}, None),       # its colour twin
+    ({'BAYERPAT': 'RGGB', 'INSTRUME': 'QHY268M'}, None),  # a pattern always wins
 ])
 def test_mono_reason(cards, expected):
     assert io_fits.mono_reason(cards) == expected

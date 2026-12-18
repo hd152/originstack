@@ -870,5 +870,10 @@
  "Deconvolution: off (default), rl (Richardson-Lucy), tv (Total-Variation regularised; sharper edges, slower), rl-sv (spatially-variant RL: a separate PSF per field tile, corrects off-axis aberration/tilt the corners suffer), or sparse (FISTA, L1-regularised in this project's own wavelet basis rather than TV's spatial-gradient basis -- a different sparsity prior, tune via --config deconvolve_sparse_lambda, default 0.01). nn: a network trained on Origin sessions that narrows stars by 8-18%% and removes noise; it replaces the denoiser and chroma noise reduction. survey: nn, then fused with the field's own Pan-STARRS image (downloaded, north of Dec -30): much sharper, but part of the detail comes from the survey, not your data; the outputs say so in their headers. Falls back to nn where it cannot run. PSF options (blind PSF, iterations, model) via --config.": "去卷积：off（默认）、rl（Richardson-Lucy）、tv（全变分正则化；边缘更锐利，较慢）、rl-sv（空间可变 RL：视场每个分块使用单独的 PSF，校正四角的离轴像差/倾斜），或 sparse（FISTA，在本项目自己的小波基中做 L1 正则化，而非 TV 的空间梯度基，是一种不同的稀疏先验；通过 --config deconvolve_sparse_lambda 调整，默认 0.01）。nn：在 Origin 会话上训练的网络，可使星点变窄 8-18%% 并去除噪声；它会取代降噪器和色彩噪声抑制。PSF 选项（盲 PSF、迭代次数、模型）通过 --config 设置。survey：先 nn，再与该视场自己的 Pan-STARRS 图像融合（需下载，仅限赤纬 -30 以北）：清晰得多，但部分细节来自巡天而非你的数据；输出文件的头信息会注明这一点。无法运行时回退到 nn。",
  "Stack a night of light frames": "叠加一整夜的亮场帧",
  "This run": "本次运行",
- "Language": "语言"
+ "Language": "语言",
+ "Filter combine": "滤镜合成",
+ "Lights shot through a mono filter set are stacked per filter, then combined into a colour picture (<stem>_lrgb, _rgb, _sho or _hoo .fits and .jpg). This flag keeps only the per-filter stacks": "用单色滤镜组拍摄的亮场会按滤镜分别叠加，再合成一张彩色图像（<stem>_lrgb、_rgb、_sho 或 _hoo 的 .fits 和 .jpg）。此选项只保留各滤镜的叠加结果",
+ "Mono": "单色",
+ "The frames are from a monochrome camera: read every single-channel frame as greyscale, never as a colour mosaic, whatever its headers say. Not needed when the frames say so themselves: no BAYERPAT and a FILTER header, a filter-named folder (L, R, G, B, Ha, OIII, SII), or a mono camera name (ZWO ...MM, QHY ...M)": "这些帧来自单色相机：无论头信息怎么写，都把每个单通道帧当作灰度读取，绝不当作彩色马赛克。如果帧本身已经说明则无需此项：没有 BAYERPAT 且有 FILTER 头、以滤镜命名的文件夹（L、R、G、B、Ha、OIII、SII）或单色相机型号（ZWO ...MM、QHY ...M）",
+ "The frames are from a monochrome camera: read every single-channel frame as greyscale, never as a colour mosaic…": "这些帧来自单色相机：把每个单通道帧当作灰度读取，绝不当作彩色马赛克…"
 }
