@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools'))
 import bench_phase4 as bp  # noqa: E402
@@ -58,3 +59,14 @@ def test_sky_spots_sees_sparse_texture_a_robust_sigma_ignores():
     assert worms > clean + 8                             # 12 -> 22 L* here
     lum = spotted @ bp.LUMA
     assert bp._robust_sigma(lum[sky]) < 1.2 * bp._robust_sigma((D @ bp.LUMA)[sky])
+
+
+def test_variant_override_parses_bools():
+    # bool("false") is True: an @flag=false variant used to change nothing
+    assert bp._override_value(True, 'nn_restore_gate', 'false') is False
+    assert bp._override_value(False, 'deconvolve_nn', 'True') is True
+    assert bp._override_value(True, 'x', '0') is False
+    assert bp._override_value(0.75, 'nn_deconv_blend', '0.35') == 0.35
+    assert bp._override_value(None, 'nn_deconv_blend', '1.0') == 1.0
+    with pytest.raises(SystemExit):
+        bp._override_value(True, 'nn_restore_gate', 'off')
