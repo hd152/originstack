@@ -107,6 +107,16 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   8 px against the denoiser's 1.6). A sky-adaptive deconvolver blend (denoiser only where the denoised
   image shows no light above the sky) cut blend 0.75's 8 px sky noise a further 22% in simulation, but
   took ~10% from a 0.2-sigma disc: not built. Re-check both on the real Black Eye session. **code**, M.
+  **Real data 2026-12-18** (Black Eye unreadable on the USB drive; two 30-frame M45 mosaic tiles, 01 and
+  16, 2026-12-13, `--auto` = reflection nebula, deconvolver blend 0.75; `bench_phase4` gate on vs
+  `@nn_restore_gate=false`, plus an 8 px band-pass (8-32 px) mottle on the preview sky): mottle
+  -37% / -25% (`--denoiser nn`), -28% / -21% (blend 0.35), -14% / -12% (blend 0.75), as simulated.
+  Chroma blotch -30 to -66%, sky noise -16 to -23%, faint CNR +8 to +20%, star FWHM unchanged.
+  Costs: faint star colour paler (`colour_slope_lin` -6 to -16% with the plain denoiser, -5% at 0.75)
+  while Gaia agreement rises (`gaia_rho_lin` 0.855 -> 0.879, 0.757 -> 0.793): the restore was putting
+  the stack's colour noise back; faint_dL -5 to -12%; `flatness` +10 to +14% with the plain denoiser
+  only (not at 0.75): the next thing to look at if the gate is tuned. Before this, every `@flag=false`
+  bench variant was a no-op (`bool("false")`), so earlier bool A/Bs measured nothing.
 - `--gpu-coadd`: solved the mystery of the slow laptop GPU, not yet the speed. The RTX 3050 laptop ran its
   compute clock at 210 MHz of 2100 under the Windows "Balanced" plan; on Ultimate Performance it ran at
   800-1700 MHz and every stage dropped to GTX 1650 Ti speed (synthetic 48 frames: GPU 4.7 s vs CPU 8.3 s;

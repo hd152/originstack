@@ -93,6 +93,19 @@ SOLAR_BP_RP = 0.82
 # Running Phase 4
 # ---------------------------------------------------------------------------
 
+def _override_value(cur, key: str, text: str):
+    """The value an ``@key=text`` variant token sets, typed like the current ``cur``.
+
+    A bool is parsed from the word: ``bool("false")`` is True, which made every
+    ``@flag=false`` override a silent no-op (gate on/off A/Bs scored identical)."""
+    if isinstance(cur, bool):
+        word = text.strip().lower()
+        if word not in ("true", "false", "1", "0"):
+            raise SystemExit(f"@{key}={text}: expected true or false")
+        return word in ("true", "1")
+    return type(cur)(text) if cur is not None else float(text)
+
+
 def run_phase4(stacked: np.ndarray, extra: list, stack_path: Optional[str],
                out_dir: str, name: str, synth_config: Optional[str] = None,
                header=None):
@@ -116,8 +129,7 @@ def run_phase4(stacked: np.ndarray, extra: list, stack_path: Optional[str],
         args = cli.parse_args(argv)
         cli.apply_post_parse_setup(args)
         for k, v in sets:
-            setattr(args, k, type(getattr(args, k))(v) if getattr(args, k, None) is not None
-                    else float(v))
+            setattr(args, k, _override_value(getattr(args, k, None), k, v))
         if stack_path:
             args._pp_early_cache = os.path.splitext(stack_path)[0] + "_phase4cache.pkl"
         stacked = stacked.copy()
