@@ -6,8 +6,10 @@ A research paper on a cross-half audit of denoisers and deconvolvers: a tool pro
 half-stack of a session, and the even-frame half, which it never saw, judges the result (and the other
 way round). Ten held-out Celestron Origin sessions; OriginStack, Siril and GraXpert.
 
-Venue not decided (free-to-author journals only). The deconvolution paper is under review at Astronomy
-and Computing; if this one goes there too, wait for that decision, as the two overlap.
+Prepared for Astronomy and Computing (abstract cut from 284 to 241 words on 2026-12-18, claims unchanged);
+not yet submitted. The deconvolution paper is under review there too, and the two overlap: the cover letter
+names it, the software paper and the instrument paper (Experimental Astronomy) as related manuscripts. The
+cover letter is kept outside the repository.
 
 | File | What it is |
 |------|------------|
