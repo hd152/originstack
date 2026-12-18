@@ -1,0 +1,71 @@
+{
+  "@context": "https://w3id.org/codemeta/3.0",
+  "@type": "SoftwareSourceCode",
+  "name": "OriginStack",
+  "description": "OriginStack turns the raw sub-exposures of smart telescopes, chiefly the Celestron Origin, into a calibrated linear stack and a finished colour image without user intervention. It also handles ZWO Seestar S50/S50 Pro and DWARF mini sessions, and any one-shot colour camera (FITS, camera RAW, TIFF, XISF and SER). The pipeline corrects instrument-specific problems that general stackers leave to the user, such as an incorrect header gain, a single pre-averaged library flat and firmware-scaled darks. It runs in four phases: calibration and demosaicing (Ratio Corrected Demosaicing), registration with field-rotation handling, Zackay-Ofek proper coaddition by default, and automatic post-processing (gradient removal, Gaia-based colour calibration, wavelet or learned denoising, and stretching). The linear stack is kept as the scientific product: photometry, light curves, AAVSO reports, ZOGY difference imaging, transient and moving-object detection, and MPC ADES astrometry reports all run on the linear data. Performance-critical kernels are written in Rust, each with a NumPy fallback. OriginStack runs from the command line or as a desktop application on Windows, macOS and Linux.",
+  "version": "2.32.0",
+  "softwareVersion": "2.32.0",
+  "dateModified": "2026-12-15",
+  "datePublished": "2026-08-21",
+  "license": "https://spdx.org/licenses/GPL-3.0-or-later",
+  "author": [
+    {
+      "@type": "Person",
+      "givenName": "Tom",
+      "familyName": "Davenport"
+    }
+  ],
+  "maintainer": [
+    {
+      "@type": "Person",
+      "givenName": "Tom",
+      "familyName": "Davenport"
+    }
+  ],
+  "codeRepository": "https://github.com/hd152/originstack",
+  "url": "https://originstack.site/",
+  "downloadUrl": "https://github.com/hd152/originstack/releases/latest",
+  "issueTracker": "https://github.com/hd152/originstack/issues",
+  "continuousIntegration": "https://github.com/hd152/originstack/actions/workflows/ci.yml",
+  "readme": "https://github.com/hd152/originstack/blob/main/README.md",
+  "identifier": "https://doi.org/10.5281/zenodo.25176339",
+  "referencePublication": [
+    {
+      "@type": "ScholarlyArticle",
+      "name": "OriginStack: A Calibrated, Noise-Aware Stacking Pipeline for Smart-Telescope Astrophotography",
+      "identifier": "https://doi.org/10.5281/zenodo.25110572",
+      "datePublished": "2026"
+    }
+  ],
+  "applicationCategory": "Astronomy",
+  "keywords": [
+    "astrophotography",
+    "image stacking",
+    "coaddition",
+    "smart telescopes",
+    "photometry",
+    "Celestron Origin",
+    "ZWO Seestar",
+    "DWARF mini"
+  ],
+  "programmingLanguage": [
+    "Python",
+    "Rust"
+  ],
+  "runtimePlatform": "Python 3.12",
+  "operatingSystem": [
+    "Windows",
+    "macOS",
+    "Linux"
+  ],
+  "softwareRequirements": [
+    "numpy>=2.4.6",
+    "astropy>=8.0.3",
+    "scipy>=1.7",
+    "tqdm>=4.70.1",
+    "Pillow>=13.0.0",
+    "PySide6>=6.12.1"
+  ],
+  "developmentStatus": "https://www.repostatus.org/#active",
+  "isAccessibleForFree": true
+}
