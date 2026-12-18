@@ -2,7 +2,9 @@
 
 Published on Zenodo as a preprint on 2026-12-16: DOI 10.5281/zenodo.25306455 (record 25306455, version 1, CC BY 4.0), with the two CSVs of `data/`. The PDF there is fixed; a corrected PDF needs a new Zenodo version (`tools/upload_zenodo.py --new-version`, dev-notes/maintenance.md).
 
-Target journal: *Publications of the Astronomical Society of the Pacific* (decided by the author 2026-12-16).
+Target journal: *Experimental Astronomy* (Springer), chosen by the author 2026-12-17 in place of PASP
+(decided 2026-12-16). The Springer version is in [../experimental-astronomy/](../experimental-astronomy/); this
+folder stays the AASTeX version, which the Zenodo preprint and the arXiv bundle use.
 
 "The Celestron Origin as a measuring instrument": gain, calibration frames, colour response, the
 'Nebula' filter, optics, field derotation and stacked noise of one Origin unit, plus the same checks
