@@ -3307,9 +3307,10 @@ def build_parser() -> argparse.ArgumentParser:
                         'ensemble-calibrate, writing <output>_lightcurves.csv (one '
                         'row per frame x star) and <output>_lightcurve_stats.csv '
                         '(per-star mean/rms/reduced-chi2 + a variability flag). Needs '
-                        'a session info.json WCS (Celestron Origin); --plate-solve '
-                        'runs too late for this. Differential only -- no absolute '
-                        'zero point.')
+                        'a WCS on the stack: the session info.json solve (Celestron '
+                        'Origin), or the first sub solved from its header pointing '
+                        '(Seestar, DWARF, other cameras); --plate-solve runs too late '
+                        'for this. Differential only -- no absolute zero point.')
     g_out.add_argument('--photometry-target', default=None, metavar='RA,DEC',
                    help='--photometry-timeseries: mark one star as the target. '
                         '"RA,DEC" in degrees, or "px:X,Y" in stacked-image pixels. '

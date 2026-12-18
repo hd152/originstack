@@ -127,6 +127,19 @@ stars, scales R 0.715 B 1.042 (other nights R 0.71-0.76, B 1.05-1.13), B-R slope
 - *No dark:* worse than either on Messier 37 and Eyes (outliers 2-4x on Messier 37); on Pinwheel R better than the scaled dark, G/B worse.
 Not changed: the dark is used as before, scaled by exposure, and the run now says when its ISO differs from the lights' (`cli._warn_dark_iso_mismatch`).
 
+### Origin Mark II (Origin678C): what a profile needs (2026-12-18)
+
+**Status.** Not profiled. The Mark II uses a Sony IMX678-AAQR1 (colour, back-illuminated, 3856 x 2180, 2.0 um pixels; [Celestron's Mark II page](https://www.celestron.com/products/used-celestron-origin-mark-ii-intelligent-home-observatory)) and its frames carry `CAMERA = 'Origin678C-<unit>'`. A run recognises it as an Origin-platform camera with no measured profile (`resolve_camera`, tested in `test_camera_profile.py`), and does not apply the Origin178-trained learned steps by default (`auto_settings.NN_TRAINED_CAMERAS`). Photometry and light curves run on the gain measured from the session's own lights when it has a bias frame, else on the header's gain, which was 4.7x off on the Origin178.
+
+**What to ask a Mark II owner for** (enough for an S50-style profile, section 8):
+1. Two or three whole session folders copied off the scope (FTP since firmware 1.2.5094, or USB): every `Light*.fits`, the session's `info.json`, and the `Calibration` folder (bias, dark, flat; on the FTP share since 1.2.5171). Not the finished TIFF: the raw subs.
+2. One session that runs into dawn or starts at dusk, so the sky climbs from dark to bright over a few hundred frames. That twilight series gives the gain per channel (variance against signal), as the m17 series did for the S50.
+3. At least one rich star field (an open cluster such as M37 or M35) for the colour slopes against Gaia.
+4. The firmware version and the ISO used; a second ISO if they can spare a night.
+5. Permission: whether the frames may ship as a public sample session (CC BY 4.0) or stay private.
+
+**Then:** run `tools/measure_camera_profile.py` on the sessions, fit the twilight series as in section 8, write `src/data/camera_profiles/Origin678C.json` (shape 3856 x 2180, 2.0 um, Bayer from `info.json`), and check the learned denoiser and deconvolver on one stack before adding `Origin678C` to `auto_settings.NN_TRAINED_CAMERAS` (the network was trained on Origin178 stars; the rescale handles the width, not the noise).
+
 ## 7. DWARF mini tele (2026-12-11)
 
 **Data.** From the public dataset GitHub `tepliyk/dwarf-mini-aavso` (data CC BY 4.0): the gain

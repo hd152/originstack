@@ -131,6 +131,9 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'annotate': 'Save a copy of the preview with stars and named objects labelled '
                 '(needs internet).',
     'photometry': 'Measure star brightnesses against Gaia and save a calibrated catalogue (CSV).',
+    'photometry_timeseries': 'Measure every star on every frame and save light curves (CSV), to '
+                             'find and follow variable stars. Works on Origin, Seestar and DWARF '
+                             'sessions alike.',
     'origin_compare': ("When the folder holds the telescope's own stack (FinalStackedMaster.tiff), "
                        'match it to this one and compare: star width and noise, and Compare can '
                        'show it beside your picture.'),
