@@ -173,6 +173,30 @@ def test_side_file_written_and_stack_untouched(field, tmp_path):
     assert not (tmp_path / 'm42_imagemm.fits').exists()
 
 
+def test_each_session_of_a_multi_session_run_gets_its_own_file(field, tmp_path):
+    """Hierarchical runs stack each session to <temp>/<session>_stack.fits (deleted after the
+    combine) while args.output stays the run's: named after it alone, every session overwrote
+    the one before."""
+    import os
+
+    from src.stacking import _imagemm_path, _imagemm_side_file
+    out = str(tmp_path / 'Whirlpool Galaxy_stacked.fits')
+    args = argparse.Namespace(imagemm=3, output=out)
+    base = str(tmp_path / 'Whirlpool Galaxy_stacked')
+    assert _imagemm_path(args, None) == base + '_imagemm.fits'
+    assert _imagemm_path(args, out) == base + '_imagemm.fits'
+    tmp = os.path.join(str(tmp_path / 'temp'), 'Whirlpool_Galaxy_2026-07-01_21-09-40_stack.fits')
+    assert _imagemm_path(args, tmp) == base + '_Whirlpool_Galaxy_2026-07-01_21-09-40_imagemm.fits'
+    assert _imagemm_path(argparse.Namespace(output=None), tmp) is None
+
+    A, coadd, stats = field
+    args.output = str(tmp_path / 'new' / 'Whirlpool Galaxy_stacked.fits')   # not made yet
+    for sess in ('night1', 'night2'):
+        _imagemm_side_file(args, A, stats, coadd, str(tmp_path / f'{sess}_stack.fits'))
+    assert sorted(p.name for p in (tmp_path / 'new').glob('*_imagemm.fits')) == [
+        'Whirlpool Galaxy_stacked_night1_imagemm.fits', 'Whirlpool Galaxy_stacked_night2_imagemm.fits']
+
+
 def test_half_float_stack_matches_float32(field):
     """The pipeline's default aligned stack is float16 (frame_store.HalfFloatStack)."""
     from src.frame_store import HalfFloatStack

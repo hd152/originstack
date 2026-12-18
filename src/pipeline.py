@@ -1478,6 +1478,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 psf_kernel_table=psf_kernel_table,
                 psf=psf_estimate,
                 sigma_out=_sigma_out,
+                imagemm_output=output_path,
                 phase_timings=phase3_timings)
 
             if getattr(args, 'full_field', None):

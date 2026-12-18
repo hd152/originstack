@@ -49,6 +49,10 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Fixed
+- `--imagemm` in a run that stacks several sessions separately: every session wrote the same
+  `<output>_imagemm.fits`, each overwriting the one before, so only the last session's
+  restoration was left. Each session now writes `<output>_<session>_imagemm.fits`. The run also
+  says when ImageMM is skipped because the proper coadd could not measure the PSF.
 - A run over several session folders (one stack per session) left a session whose frames
   were shot through more than one filter out of the final picture: its per-filter stacks were
   made in the temp folder and never combined. Each filter's stacks are now combined across

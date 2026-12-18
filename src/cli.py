@@ -2852,7 +2852,9 @@ def build_parser() -> argparse.ArgumentParser:
                         'so it gains most when the seeing changed during the session (on '
                         'simulated frames, 7-31%% closer to the truth than deconvolving the '
                         'proper coadd). It is a deconvolution, so noise rises with N: the result '
-                        'is written beside the stack as <output>_imagemm.fits and never replaces '
+                        'is written beside the stack as <output>_imagemm.fits (one '
+                        '<output>_<session>_imagemm.fits per session when sessions are stacked '
+                        'separately) and never replaces '
                         'it or feeds photometry (--from-stack processes it). Needs the proper '
                         'coadd (not with --no-proper-coadd). Measured on a 6-megapixel colour '
                         'stack with 4 CPU cores: about 7 s per iteration and 3 GB of memory.')
