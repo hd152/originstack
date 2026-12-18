@@ -3550,6 +3550,9 @@ def build_parser() -> argparse.ArgumentParser:
         # stronger where the stars are wider (psf_field.equalise_tilt). `--config nn_tilt_equalise=true`.
         nn_tilt_equalise=False,
         nn_restore_sigma=4.0,
+        # keep the nn restore only where it stands out of the noise (nn_denoise.restore_gate): the
+        # plain restore puts the sky's 8-16 px noise back as blotches on short stacks
+        nn_restore_gate=True,
         deconvolve_nn=False,     # --deconvolve nn (src/data/nn_deconv.npz at the nn step)
         deconvolve_survey=False,  # --deconvolve survey: nn + the Pan-STARRS fusion (src/survey_fusion.py)
         nn_deconv_restore_sigma=4.0,
