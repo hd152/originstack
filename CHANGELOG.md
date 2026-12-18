@@ -14,7 +14,9 @@ match the `VERSION` file and `v*` git tags.
   `BAYERPAT`, when its folder is named after the filter (`Ha/`, `OIII/lights/`), or when its
   camera name is a mono model's (ZWO ...MM, QHY ...M); `--mono` covers frames that say none
   of these. Mono RAW (DNG) and mono TIFF frames are now read as greyscale too, and the per-filter
-  stacks carry a `FILTER` header. `--no-filter-combine` keeps only the per-filter stacks.
+  stacks carry a `FILTER` header. The colour picture is made also when L and RGB differ in
+  binning or size (L at 1x1, RGB at 2x2); two stacks of one filter (two gains) make none, and
+  the run says so. `--no-filter-combine` keeps only the per-filter stacks.
   `combine --mode rgb` joins R, G and B stacks with no luminance. Tested on simulated mono
   sessions only; colour-camera runs are unchanged (bit-identical on the CI synthetic sets).
 - `tools/simulate_mono_session.py` writes a simulated mono LRGB or narrowband session for testing.

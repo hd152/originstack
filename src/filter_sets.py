@@ -177,20 +177,34 @@ def annotate_header(path: str, hdr) -> None:
 # Colour pictures from per-filter stacks
 # ---------------------------------------------------------------------------
 
-def plan_combines(stacks: Dict[str, str]) -> List[Tuple[str, str, Dict[str, str]]]:
-    """``[(name, mode, {channel: path})]`` for the colour pictures a run's per-filter
-    stacks make. ``stacks`` maps each filter group's tag (or name) to its stack.
-
-    R, G and B make ``lrgb`` with an L stack and ``rgb`` without one. Ha, OIII and SII make
-    ``sho`` (the Hubble palette); Ha and OIII without SII make ``hoo``. A broadband set and
-    a narrowband set in one run make one of each. Groups whose names are not one of these
-    filters (``'nebula'``, ``'unfiltered'``), or two groups of one filter (two gains, two
-    binnings), make nothing: which of them to use is the user's choice."""
-    by_filter: Dict[str, List[str]] = {}
+def _by_filter(stacks: Dict[str, str], filters: Optional[Dict[str, str]] = None
+               ) -> Dict[str, List[str]]:
+    """``{canonical filter: [paths]}``: each stack's filter is ``filters[tag]`` (the stack's
+    own ``FILTER`` header) when given, else its tag. The header matters when a group's tag
+    carries a settings suffix (``l_bin1x1``, ``r_2048x2048``: L shot at 1x1, RGB at 2x2),
+    which ``canonical_filter`` does not read, and which is not cut off the tag: a colour
+    camera's ``L-eXtreme`` filter tag is ``l_extreme``, not luminance."""
+    out: Dict[str, List[str]] = {}
     for tag, path in stacks.items():
-        canon = canonical_filter(tag)
+        canon = canonical_filter((filters or {}).get(tag) or tag)
         if canon:
-            by_filter.setdefault(canon, []).append(path)
+            out.setdefault(canon, []).append(path)
+    return out
+
+
+def plan_combines(stacks: Dict[str, str], filters: Optional[Dict[str, str]] = None
+                  ) -> List[Tuple[str, str, Dict[str, str]]]:
+    """``[(name, mode, {channel: path})]`` for the colour pictures a run's per-filter
+    stacks make. ``stacks`` maps each filter group's tag (or name) to its stack;
+    ``filters`` optionally maps a tag to its stack's ``FILTER`` (``_by_filter``).
+
+    R, G and B make ``lrgb`` with an L stack and ``rgb`` without one, also when L and RGB
+    differ in binning or size (the combine registers and resamples them). Ha, OIII and SII
+    make ``sho`` (the Hubble palette); Ha and OIII without SII make ``hoo``. A broadband set
+    and a narrowband set in one run make one of each. Groups whose names are not one of
+    these filters (``'nebula'``, ``'unfiltered'``), or two groups of one filter (two gains,
+    two binnings), make nothing: which of them to use is the user's choice."""
+    by_filter = _by_filter(stacks, filters)
     have = {k: v[0] for k, v in by_filter.items() if len(v) == 1}
     plans: List[Tuple[str, str, Dict[str, str]]] = []
     if all(k in have for k in ('R', 'G', 'B')):
@@ -207,13 +221,20 @@ def plan_combines(stacks: Dict[str, str]) -> List[Tuple[str, str, Dict[str, str]
     return plans
 
 
-def missing_for_colour(stacks: Dict[str, str]) -> Optional[str]:
+def missing_for_colour(stacks: Dict[str, str], filters: Optional[Dict[str, str]] = None
+                       ) -> Optional[str]:
     """A one-line note on what a filter set lacks for a colour picture (``'R, G and B make
-    an RGB picture; this run has R and G'``), or None when it makes one or is not a mono
-    filter set at all."""
-    have = {canonical_filter(t) for t in stacks} - {None}
-    if not have or plan_combines(stacks):
+    an RGB picture; this run has R and G'``, or which filters have more than one stack),
+    or None when it makes one or is not a mono filter set at all."""
+    by_filter = _by_filter(stacks, filters)
+    if not by_filter or plan_combines(stacks, filters):
         return None
+    order = ['L', 'R', 'G', 'B', 'Ha', 'OIII', 'SII']
+    twice = sorted((k for k, v in by_filter.items() if len(v) > 1), key=order.index)
+    if twice:
+        return (', '.join(twice) + " has more than one stack (lights that differ in gain, "
+                "binning or size); pick one of each and run: originstack.py combine")
+    have = set(by_filter)
     broad = have & {'R', 'G', 'B'}
     narrow = have & {'Ha', 'OIII', 'SII'}
     if broad:
