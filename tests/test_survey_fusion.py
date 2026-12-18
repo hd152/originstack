@@ -52,7 +52,7 @@ def _phase4(monkeypatch, run_result, blend=None):
     calls, seen, prefetched = [], {}, []
 
     def fake_nn(img, strength=1.0, model_path=None, restore_sigma=4.0, fwhm_range=None,
-                star_restore_frac=0.0):
+                star_restore_frac=0.0, restore_gate_on=False):
         calls.append(model_path)
         return np.full_like(img, 10.0 if model_path == ndm.DECONV_MODEL_PATH else 20.0)
     monkeypatch.setattr(ndm, 'nn_denoise', fake_nn)
