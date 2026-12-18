@@ -180,6 +180,27 @@ def test_needs_session_wcs(synthetic_run):
     assert out is None
 
 
+def test_stack_wcs_without_session_solve(synthetic_run):
+    """Seestar, DWARF and DSLR sessions have no info.json solve: the light curves
+    run on the stack WCS that pipeline._settle_stack_wcs solved from the first sub."""
+    from src.session_info import build_wcs_keywords
+    sr = synthetic_run
+    args = _Args()
+    args._stack_wcs = {k: (v, "") for k, v in build_wcs_keywords(sr["si"]).items()}
+    N = sr["N"]
+    with patch("src.net_query.gaia_cone_search", return_value=sr["catalog"]):
+        out = run_timeseries_photometry(
+            sr["final"], list(range(N)), sr["frames"],
+            [(0.0, 0.0)] * N, [None] * N, None,
+            (0, sr["H"], 0, sr["W"]), sr["stacked"], SessionInfo(), args,
+            sr["out_path"])
+    assert out is not None
+    with open(out["stats_csv"], newline="") as fh:
+        stats = {int(r["source_id"]): r for r in csv.DictReader(fh)}
+    assert stats[sr["var_id"]]["variable"] == "1"
+    assert stats[sr["const_id"]]["variable"] == "0"
+
+
 def test_bayer_planes_and_detrend(synthetic_run):
     args = _Args()
     args.photometry_bayer = True

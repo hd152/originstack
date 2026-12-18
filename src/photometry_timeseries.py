@@ -10,10 +10,12 @@ transparency / airmass drift. Output is two CSVs:
   <output>_lightcurve_stats.csv  one row per star: mean, rms, reduced chi2,
                                  a crude variability flag
 
-Needs a WCS on the stacked grid to build the star list. Only the session
-info.json solve (Celestron Origin) is available this early in the pipeline
--- --plate-solve runs after Phase 4 -- so this is skipped with a message
-when there is no session WCS. Differential only: no absolute zero point,
+Needs a WCS on the stacked grid to build the star list: the stack WCS that
+``pipeline._settle_stack_wcs`` settles right after Phase 3 (the session
+info.json solve on a Celestron Origin, else the first sub solved from its
+header pointing on Seestar, DWARF and other cameras). --plate-solve runs
+after Phase 4, too late for this, so it is skipped with a message when
+neither exists. Differential only: no absolute zero point,
 extinction cancels in the ensemble (same field), airmass is recorded but
 not applied.
 """
@@ -158,7 +160,8 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
     header = _cropped_session_wcs_header(session_info, stacked_linear.shape, left, top,
                                          stack_wcs=getattr(args, "_stack_wcs", None))
     if header is None:
-        _log.info("Time-series photometry: no session info.json WCS -- skipping "
+        _log.info("Time-series photometry: no stack WCS (no session solve, and "
+                  "the first sub did not solve from its header pointing) -- skipping "
                   "(--plate-solve runs too late in the pipeline for per-frame "
                   "photometry)")
         return None

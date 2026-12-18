@@ -758,6 +758,23 @@ def _apply_full_field(args, stacked, final, final_indices, mem_rgb, shifts, tran
     return out, rect
 
 
+def _stack_wcs_in_header(args, header) -> bool:
+    """True when ``_settle_stack_wcs`` put a celestial WCS on ``args._stack_wcs``
+    and *header* (the output stack's) carries it. Lets --photometry and
+    --field-check run on a session without an info.json solve (Seestar, DWARF,
+    DSLR folders) without --plate-solve: the first sub was solved and mapped
+    through the registration, which is Gaia-accurate on an S50 stack."""
+    cards = getattr(args, '_stack_wcs', None)
+    if not cards or header is None:
+        return False
+    try:
+        return ('CTYPE1' in header and 'CTYPE2' in header
+                and str(header['CTYPE1']).startswith('RA')
+                and str(header['CTYPE2']).startswith('DEC'))
+    except Exception:
+        return False
+
+
 def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
                       shifts: List, transforms: List, top: int, left: int,
                       stacked_linear: np.ndarray) -> None:
@@ -1578,6 +1595,10 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                                                     ("EXPTIME", "EXPOSURE"), cast=float) if final else None
                             _av = write_aavso_report(args, output_path, _ts["wcs_header"], float(_exp or 0.0))
                             safe_print(format_summary(_av, _av.get("path")))
+                    elif getattr(args, '_stack_wcs', None) is None:
+                        safe_print("  Time-series photometry: skipped -- the stack has no WCS "
+                                   "(no session solve, and the first sub did not solve from "
+                                   "its header pointing)")
                 except Exception as e:
                     safe_print(f"  WARNING: time-series photometry failed: {e}")
 
@@ -1989,6 +2010,13 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         _wcs_available = True
         safe_print("  Plate solving not run — output tagged with WCS from "
                    "session info.json (Origin session solve)")
+    elif _stack_wcs_in_header(args, hdu.header):
+        # No session solve (Seestar, DWARF, a DSLR folder), but _settle_stack_wcs
+        # solved the first sub and mapped it onto the stack; the output header
+        # carries those cards. Photometry and the field check can use it.
+        _wcs_available = True
+        safe_print("  Plate solving not run — output tagged with the stack WCS "
+                   "(first sub solved and mapped to the stack)")
     else:
         _wcs_available = False
         if args.verbose:

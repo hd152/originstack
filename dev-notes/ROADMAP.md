@@ -188,7 +188,9 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 
 ## 6. Science outputs
 
-- Photometry is calibrated for Origin; extend gain/PTC to other cameras via the profile work above.
+- Photometry gain: the Origin178 and the Seestar S50 (GAIN 80) have measured profiles; other cameras use the
+  gain measured on the session's own lights (needs a bias) or the header's. Still open: S50 Pro, S30, the
+  Origin Mark II (`Origin678C`; what to collect: camera-profile.md, "Origin Mark II") and DSLRs.
   **data**, M.
 - Transient detection against a catalogue (Gaia / Minor Planet Center) to cut false positives before the
   CNN triage. **code**, M.
@@ -200,11 +202,6 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   asteroid) and not yet tried on the MPC (needs an observatory code: 10 numbered NEOs > mag 16 on two
   nights). Open: an observatory-code request mode (both nights in one `XXX` submission with the site
   line), DWARF's end-of-exposure `DATE-OBS`, and a comet (`--comet-mode`) report. **code**, M.
-
-- Photometry (`--photometry`, `--field-check`, `--annotate`) skips a non-Origin session
-  without `--plate-solve`, although `_settle_stack_wcs` already solved and mapped its first sub
-  into `args._stack_wcs` (found 2026-12-16 on Seestar S50 data). Let `_wcs_available` count that
-  solve. **code**, S.
 
 ## 7. Project and community
 
@@ -230,6 +227,8 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   calibration library (PR #383/#384).
 - Elastic registration and local normalization decided per run (PR #400/#402).
 - Desktop app: live stacking at the telescope (PR #401).
+- `--photometry`, `--field-check` and `--annotate` run on a non-Origin session without `--plate-solve`,
+  on the first sub's solve mapped to the stack (`pipeline._stack_wcs_in_header`, 2026-12-18).
 - `--field-check` skips itself when the WCS misses the stars (PR #410).
 - Calibrated per-pixel uncertainty of the learned deconvolution (`--nn-uncertainty`, PR #350, conformal
   intervals calibrated on SDSS / Legacy Surveys truth).
