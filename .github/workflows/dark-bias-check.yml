@@ -1,0 +1,35 @@
+name: Scratch - dark and bias levels
+on:
+  push:
+    branches: [check/dark-bias-levels]
+jobs:
+  levels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install numpy astropy
+      - name: Download each sample session, measure, delete
+        run: |
+          mkdir -p samples
+          python - <<'PY'
+          import json, os, subprocess, zipfile, shutil
+          records = json.load(open("tools/data/zenodo_records.json"))
+          for name, rec in records.items():
+              zpath = f"samples/{name}.zip"
+              url = f"https://zenodo.org/records/{rec}/files/{name}.zip?download=1"
+              try:
+                  subprocess.check_call(["curl", "-sfL", "--retry", "3", "-o", zpath, url])
+                  dest = f"samples/{name}"
+                  with zipfile.ZipFile(zpath) as z:
+                      z.extractall(dest)
+                  os.remove(zpath)
+                  subprocess.call(["python", ".github/scratch/dark_bias_check.py", "samples"])
+              except Exception as e:
+                  print("failed:", name, e)
+              shutil.rmtree("samples", ignore_errors=True)
+              os.makedirs("samples", exist_ok=True)
+          PY
