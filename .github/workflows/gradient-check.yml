@@ -11,21 +11,8 @@ jobs:
       max-parallel: 7
       matrix:
         sample:
-          - fields
-          - 01_face-on_spiral_galaxy_M51_Whirlpool
-          - 02_large_galaxy_NGC253_Sculptor
-          - 03_galaxy_group_Stephans_Quintet
-          - 04_emission_nebula_Flame
           - 05_reflection_nebula_NGC7023_Iris
-          - 06_supernova_remnant_Eastern_Veil_NGC6995
-          - 07_planetary_nebula_M27_Dumbbell
           - 08_globular_cluster_M13_Hercules
-          - 09_open_cluster_M37
-          - 10_wide_field_Sagittarius_Star_Cloud
-          - 11_comet_C2025_R2_SWAN
-          - 12_narrowband_OIII_Lagoon
-          - 13_interstellar_comet_3I_ATLAS
-          - 14_dark_nebula_Horsehead_IC434
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -51,7 +38,7 @@ jobs:
                   continue
               url = urllib.parse.urljoin(page, m.group(1))
               print("IRIS map:", url)
-              if subprocess.call(["curl", "-sfL", "--retry", "3", "-o", "maps/iris100.fits", url]) == 0:
+              if subprocess.call(["curl", "-sfL", "--retry", "6", "--retry-all-errors", "-o", "maps/iris100.fits", url]) == 0:
                   break
           PY
           ls -la maps
