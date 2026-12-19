@@ -1601,6 +1601,12 @@ class TestFrameGraph:
         graph.mouseReleaseEvent(_mouse_ev(QEvent.Type.MouseButtonRelease, far, None, Qt.MouseButton.NoButton))
         assert graph.selected == set()
 
+    def test_new_rows_change_the_range(self, graph):
+        lo, hi = graph._range()
+        graph.set_rows(_frame_rows() + [{'name': 'high.fits', 'score': hi * 10, 'ok': True}])
+        assert graph._range()[1] > hi * 5
+        assert graph._point(len(graph.rows) - 1).y() < graph._point(0).y()
+
     def test_the_measure_changes_the_vertical_range(self, graph):
         lo, hi = graph._range()
         graph.set_measure('fwhm')
@@ -1954,6 +1960,42 @@ class TestFramesTablePicking:
         win._refresh()
         assert win.preview.current_slug == 'frame:light_001.fits'       # no jump to the milestone
         assert [i.row() for i in win.frames_table.selectedIndexes()][:1] == [_table_row(win, 'light_001.fits')]
+        win.ui.run_finished('cancelled')
+
+    def test_new_frames_add_rows_without_rebuilding_the_table(self, win):
+        rows = [(f'light_{i:03d}.fits', i, 1, 1, 1, True) for i in range(40)]
+        win._fill_frames_table(rows[:30])
+        first = win.frames_table.item(0, 0)
+        win._fill_frames_table(rows)                            # ten new frames
+        assert win.frames_table.item(0, 0) is first             # the old rows were kept
+        assert [win.frames_table.item(r, 0).text() for r in range(40)] == [r[0] for r in rows]
+        win._fill_frames_table(rows[5:] + [('light_040.fits', 9, 1, 1, 1, False)])   # full: oldest go
+        names = [win.frames_table.item(r, 0).text() for r in range(win.frames_table.rowCount())]
+        assert names == [r[0] for r in rows[5:]] + ['light_040.fits']
+        win._clear_frames_table()
+
+    def test_rows_inserted_into_a_sorted_table_keep_the_picked_row(self, win):
+        rows = [(f'light_{i:03d}.fits', i, 1, 1, 1, True) for i in range(20)]
+        win._fill_frames_table(rows)
+        win._pinned_frame = 'light_007.fits'
+        win.frames_table.selectRow(7)
+        win._fill_frames_table(rows[:7] + [('light_new.fits', 6.5, 1, 1, 1, True)] + rows[7:])
+        picked = win.frames_table.selectedItems()
+        assert picked and win.frames_table.item(picked[0].row(), 0).text() == 'light_007.fits'
+        assert win.frames_table.item(7, 0).text() == 'light_new.fits'
+        win._clear_frames_table()
+
+    def test_the_log_keeps_following_a_long_run(self, win):
+        win.ui.run_started()
+        win._refresh()
+        for i in range(1200):
+            win.ui.log(f'line {i}')
+            if i % 7 == 0:
+                win._refresh()
+        win._refresh()
+        lines = win.log.toPlainText().splitlines()
+        assert lines[-1] == 'line 1199' and lines.count('line 1199') == 1
+        assert [ln for ln in lines if ln.startswith('line ')] == [f'line {i}' for i in range(1200)]
         win.ui.run_finished('cancelled')
 
     def test_a_milestone_pick_goes_back_to_following_the_run(self, win):
