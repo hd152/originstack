@@ -62,6 +62,13 @@ for sess in sorted(os.listdir(ROOT)):
                     f"imagetyp {h.get('IMAGETYP')}")
             print(info)
             if k == 'flat':
+                sub = a[::2, ::2]
+                print(f"      flat percentiles 0.01/0.1/1/50: " + " ".join(
+                    f"{np.percentile(sub, q):.0f}" for q in (0.01, 0.1, 1, 50))
+                    + f"  min {a.min():.0f}  BZERO {h.get('BZERO')}  BITPIX {h.get('BITPIX')}")
+                for k2 in ('PEDESTAL', 'OFFSET', 'BLKLEVEL', 'CALSTAT', 'HISTORY', 'COMMENT'):
+                    if k2 in h:
+                        print(f"      {k2}: {str(h[k2])[:160]}")
                 hh, ww = a.shape
                 c = np.median(a[hh//2-64:hh//2+64, ww//2-64:ww//2+64])
                 cn = np.median(a[:128, :128])

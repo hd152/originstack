@@ -19,6 +19,8 @@ jobs:
           import json, os, subprocess, zipfile, shutil
           records = json.load(open("tools/data/zenodo_records.json"))
           for name, rec in records.items():
+              if not name.startswith(("04", "06", "11")):
+                  continue
               zpath = f"samples/{name}.zip"
               url = f"https://zenodo.org/records/{rec}/files/{name}.zip?download=1"
               try:
