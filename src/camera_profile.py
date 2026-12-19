@@ -518,6 +518,10 @@ def resolve_camera(lights, args, verify: bool = False) -> Optional[dict]:
         msg += (f" ({ch}; R {info['gain_rgb'][0]:.4f} B {info['gain_rgb'][2]:.4f} at {cam.firmware})"
                 if info['gain_rgb'] else
                 f" ({ch} only: R/B scale of {cam.firmware or 'this firmware'} not measured)")
+    if prof.get('provisional'):
+        # numbers taken from another project's measurements, not yet checked by ours
+        info['provisional'] = True
+        msg += "; provisional profile"
     safe_print(msg)
     args._camera = info
     return info

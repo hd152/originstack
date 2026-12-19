@@ -102,11 +102,35 @@ def test_resolve_camera(monkeypatch):
 
 def test_other_origin_platform_cameras_are_named(capsys):
     args = argparse.Namespace()
-    info = cp.resolve_camera([_F({'CAMERA': 'Origin678C-0123456789abcdef', 'ISOSPEED': 200,
-                                  'NAXIS1': 3840, 'NAXIS2': 2160})], args)
+    info = cp.resolve_camera([_F({'CAMERA': 'ASI294MC-0123456789abcdef', 'ISOSPEED': 200,
+                                  'NAXIS1': 4144, 'NAXIS2': 2822})], args)
     out = capsys.readouterr().out
-    assert info['model'] == 'Origin678C' and info['gain'] is None
+    assert info['model'] == 'ASI294MC' and info['gain'] is None
     assert 'Origin platform supports' in out and 'no measured profile yet' in out
+
+
+def test_origin_mark2_provisional_profile(capsys):
+    """The Mark II (Origin678C) has a provisional ISO 1000 profile from astro-analyzer's
+    figures: EGAIN is per ADC count and each count is stored as 25 ADU."""
+    prof = cp.load_profile('Origin678C')
+    assert prof['provisional'] and prof['bayer'] == 'GBRG'
+    entry = prof['iso']['1000']
+    assert entry['gain_e_per_adu'] == pytest.approx(entry['header_egain'] / 25, rel=1e-3)
+    assert 'pedestal_adu' not in entry          # not published: the master bias supplies it
+    args = argparse.Namespace()
+    hdr = {'CAMERA': 'Origin678C-0123456789abcdef', 'ISOSPEED': 1000,
+           'NAXIS1': 3856, 'NAXIS2': 2180, 'EGAIN': 0.2793}
+    info = cp.resolve_camera([_F(hdr)], args)
+    out = capsys.readouterr().out
+    assert info['profiled'] and info['provisional']
+    assert info['gain'] == pytest.approx(0.01117)
+    assert 'provisional profile' in out and 'header EGAIN 0.2793 ignored' in out
+    # another ISO has no entry: no gain from the table
+    info = cp.resolve_camera([_F(dict(hdr, ISOSPEED=200))], args)
+    assert info['profiled'] and info['gain'] is None
+    # another frame size is not this profile's
+    info = cp.resolve_camera([_F(dict(hdr, NAXIS1=3840, NAXIS2=2160))], args)
+    assert not info['profiled'] and info['gain'] is None
 
 
 def _dwarf_hdr(**kw):

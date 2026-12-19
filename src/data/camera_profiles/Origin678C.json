@@ -1,0 +1,41 @@
+{
+  "model": "Origin678C",
+  "description": "Celestron Origin Mark II built-in colour camera, Sony IMX678 (FITS CAMERA = 'Origin678C-<unit id>'). PROVISIONAL: ISO 1000 only, from figures published by astro-analyzer (Dinko Korunic, MIT licence, https://github.com/dkorunic/astro-analyzer), not yet measured by OriginStack. The camera stores each ADC count as 25 ADU (every pixel a multiple of 25) while EGAIN is per count, so the gain per stored ADU is EGAIN / 25",
+  "provisional": true,
+  "shape": [
+    2180,
+    3856
+  ],
+  "pixel_size_um": 2.0,
+  "bayer": "GBRG",
+  "measured": {
+    "tool": "none in OriginStack yet; numbers taken from astro-analyzer (CLAUDE.md, README.md, internal/report/subs.go, internal/fits/fits_test.go at its default branch, read 2026-12-19)",
+    "units": "at least 1 (astro-analyzer's sessions; units not stated)",
+    "sessions": {
+      "1000": 2
+    },
+    "firmware": [
+      "Origin 1.5.6240 (astro-analyzer's test header)"
+    ],
+    "method": "Gain: header EGAIN 0.2793 per ADC count / 25 ADU per count = 0.01117 e-/ADU. astro-analyzer's two-point photon transfer on consecutive raw lights gave 0.0091-0.0101 on cool sessions and 0.0076 at 32 C: lower bounds, because the pedestal used is the dark level (Origin darks sit 120-410 ADU below their bias) and dark current counts as noise. Read noise: at most 0.97 e- (0.93 and 0.97 from two sessions' 9-frame bias masters, neighbouring-pixel sigma 27.6-29.0 ADU x 3 x 0.0112), an upper bound because a master keeps its fixed pattern; the noise floor below is that bound squared in ADU. Pedestal: not published; the session's master bias supplies it",
+    "source": "https://github.com/dkorunic/astro-analyzer (MIT). Still needed from an owner: other ISOs, flats, a twilight series for a fit by tools/measure_camera_profile.py, and the per-channel floor"
+  },
+  "iso": {
+    "1000": {
+      "gain_e_per_adu": 0.01117,
+      "noise_floor_var_adu2": [
+        7540,
+        7540,
+        7540
+      ],
+      "header_egain": 0.2793
+    }
+  },
+  "telescope": {
+    "design": "Schmidt",
+    "aperture_m": 0.152,
+    "f_ratio": 2.2,
+    "detector": "CMOS",
+    "note": "Rowe-Ackermann Schmidt astrograph, 152 mm f/2.2, 77 mm central obstruction per astro-analyzer (the MPC ADES telescope block)"
+  }
+}
