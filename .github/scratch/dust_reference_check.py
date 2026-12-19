@@ -135,20 +135,52 @@ def ang2pix_ring(nside, theta, phi):
     return pix
 
 
+def _raw_table_column(path, hdu_index, hdr):
+    """First column of a binary table read straight from the file, for tables whose column
+    definitions astropy refuses (the IRIS maps' do)."""
+    import re as _re
+    from astropy.io import fits
+    codes = {'E': ('>f4', 4), 'D': ('>f8', 8), 'J': ('>i4', 4), 'I': ('>i2', 2), 'K': ('>i8', 8), 'B': ('u1', 1)}
+    cols = []
+    for i in range(1, int(hdr.get('TFIELDS', 1)) + 1):
+        m = _re.match(r'\s*(\d*)([A-Z])', str(hdr.get(f'TFORM{i}', '1E')))
+        rep = int(m.group(1) or 1)
+        cols.append((rep, m.group(2)))
+    row_bytes = int(hdr['NAXIS1'])
+    nrows = int(hdr['NAXIS2'])
+    with fits.open(path, memmap=False) as hdul:
+        loc = hdul.fileinfo(hdu_index)['datLoc']
+    raw = np.fromfile(path, dtype='u1', count=row_bytes * nrows, offset=loc).reshape(nrows, row_bytes)
+    rep, code = cols[0]
+    dt, size = codes[code]
+    vals = raw[:, :rep * size].copy().view(dt).astype(np.float64).ravel()
+    scale = float(hdr.get('TSCAL1', 1.0))
+    zero = float(hdr.get('TZERO1', 0.0))
+    return vals * scale + zero
+
+
 def load_healpix(path):
-    """(values float64, nside, nested?) from a HEALPix FITS table or image."""
     from astropy.io import fits
     with fits.open(path, memmap=False) as hdul:
-        hdu = next((h for h in hdul if h.data is not None), None)
-        if hdu is None:
+        m = None
+        for i, h in enumerate(hdul):
+            hdr = h.header
+            if hdr.get('NAXIS', 0) == 0:
+                continue
+            try:
+                d = h.data
+                if d is None:
+                    continue
+                m = (np.asarray(d.field(0), dtype=np.float64) if hasattr(d, 'field')
+                     else np.asarray(d, dtype=np.float64)).ravel()
+            except Exception as e:
+                print(f"  note: astropy could not read HDU {i} ({e}); reading the table directly")
+                m = _raw_table_column(path, i, hdr)
+            break
+        if m is None:
             raise ValueError(f"{path}: no data")
-        hdr = hdu.header
         ordering = str(hdr.get('ORDERING', 'RING')).strip().upper()
         coords = str(hdr.get('COORDSYS', 'G')).strip().upper()
-        if hasattr(hdu.data, 'field'):
-            m = np.asarray(hdu.data.field(0), dtype=np.float64).ravel()
-        else:
-            m = np.asarray(hdu.data, dtype=np.float64).ravel()
     nside = int(round(math.sqrt(m.size / 12.0)))
     if 12 * nside * nside != m.size:
         raise ValueError(f"{path}: {m.size} values is not a HEALPix map")
