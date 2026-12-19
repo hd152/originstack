@@ -43,9 +43,11 @@ jobs:
                   html = urllib.request.urlopen(page, timeout=60).read().decode("utf-8", "replace")
               except Exception as e:
                   print("page failed:", page, e); continue
-              m = re.search(r'href="([^"]*IRIS_nohole_4_1024\.fits)"', html)
+              m = re.search(r'["\'=]([^"\'= >]*IRIS_nohole_4_1024\.fits)', html)
               if not m:
-                  print("no IRIS link on", page); continue
+                  print("no IRIS link on", page)
+                  print("\n".join(sorted(set(re.findall(r'(?:href|src)\s*=\s*["\']?([^"\' >]+)', html)))[:80]))
+                  continue
               url = urllib.parse.urljoin(page, m.group(1))
               print("IRIS map:", url)
               if subprocess.call(["curl", "-sfL", "--retry", "3", "-o", "maps/iris100.fits", url]) == 0:
@@ -64,6 +66,6 @@ jobs:
           ARGS=""
           [ -s maps/iris100.fits ] && ARGS="$ARGS --dust-map maps/iris100.fits"
           [ -s maps/halpha.fits ] && ARGS="$ARGS --halpha-map maps/halpha.fits"
-          python .github/scratch/gradient_driver.py "samples/$SAMPLE" "$SAMPLE" $ARGS 2>&1 | tee result.txt
+          python .github/scratch/gradient_driver.py "samples/$SAMPLE" "$SAMPLE" $ARGS --skip-sky 2>&1 | tee result.txt
           { echo '```'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           rm -rf samples

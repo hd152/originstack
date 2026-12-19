@@ -97,6 +97,7 @@ def main():
     ap.add_argument('--dust-map')
     ap.add_argument('--halpha-map')
     ap.add_argument('--max-frames', type=int, default=300)
+    ap.add_argument('--skip-sky', action='store_true')
     a = ap.parse_args()
 
     files = sorted(glob.glob(os.path.join(a.session, '**', '*.fit*'), recursive=True))
@@ -149,14 +150,15 @@ def main():
         lights_used = lights
     paths = [p for p, _ in lights_used]
     slc.find_frames = lambda folder: paths
-    try:
-        B, noise, n = slc.load_session(a.session, dark, flat, 64, a.max_frames, a.name)
-        print("SKY-LEVEL CHECK")
-        slc.report(a.name, B, noise, n)
-    except SystemExit as e:
-        print(f"sky-level check failed: {e}")
-    except Exception as e:
-        print(f"sky-level check failed: {type(e).__name__}: {e}")
+    if not a.skip_sky:
+        try:
+            B, noise, n = slc.load_session(a.session, dark, flat, 64, a.max_frames, a.name)
+            print("SKY-LEVEL CHECK")
+            slc.report(a.name, B, noise, n)
+        except SystemExit as e:
+            print(f"sky-level check failed: {e}")
+        except Exception as e:
+            print(f"sky-level check failed: {type(e).__name__}: {e}")
 
     if not a.dust_map:
         print("dust check skipped: no dust map")
