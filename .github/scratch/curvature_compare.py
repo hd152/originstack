@@ -4,7 +4,10 @@ For each session, its plane residual (24 x 36 grid, sensor coordinates) is compa
 shape of the other sessions (leave-one-out), scaled by one fitted amplitude per channel. Reports what a
 plane alone leaves and what a plane plus that one template leaves, in 1-hour-stack pixel sigma.
 """
-import glob, os, sys
+import glob
+import os
+import sys
+
 import numpy as np
 
 files = sorted(glob.glob(os.path.join(sys.argv[1], '**', '*.npz'), recursive=True))

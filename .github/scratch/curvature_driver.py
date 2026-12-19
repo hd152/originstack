@@ -8,7 +8,11 @@ cluster settings, patch scaled to half resolution) and fits a robust plane and a
 surface on 32 px blocks. Reports what the plane and the quadratic leave, in ADU, % of sky, and in pixel
 sigma of a 1-hour stack of this session's subs.
 """
-import argparse, glob, os, sys
+import argparse
+import glob
+import os
+import sys
+
 import numpy as np
 from astropy.io import fits
 from scipy import ndimage
