@@ -49,6 +49,12 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Fixed
+- The window no longer stops responding on long runs (reported on a 16-panel mosaic). The
+  frames table rebuilt every row for each new frame and the frame graph redrew in time that
+  grew with the square of the frame count; the table now adds only the new rows and the graph
+  works out its scale once. On a simulated 16-panel run with the frames tab open, each update
+  took about 0.5 s by 1,300 frames and now takes about 30 ms at 1,500. The log pane also kept
+  showing new lines only for the first 500 of a run; it now follows the whole run.
 - `--imagemm` in a run that stacks several sessions separately: every session wrote the same
   `<output>_imagemm.fits`, each overwriting the one before, so only the last session's
   restoration was left. Each session now writes `<output>_<session>_imagemm.fits`. The run also

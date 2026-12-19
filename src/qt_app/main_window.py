@@ -127,6 +127,7 @@ class MainWindow(QMainWindow):
         self._named_cache: List[Dict[str, Any]] = []
         self._pinned_frame: Optional[str] = None
         self._frame_rows_shown: List[tuple] = []
+        self._table_rows: List[tuple] = []      # the rows the frames table holds now, in order
         self._frame_sort: Optional[Tuple[str, bool]] = None
         self._show_plan = True
         self._left_running = False
@@ -584,8 +585,11 @@ class MainWindow(QMainWindow):
         self.frames_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         hh = self.frames_table.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        # Not ResizeToContents: that measures every row's text again whenever rows change,
+        # which a long run's up to 1500 rows turned into a large part of each poll.
         for i in range(1, len(_FRAME_COLS)):
-            hh.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
+            hh.setSectionResizeMode(i, QHeaderView.ResizeMode.Interactive)
+        self._fit_frame_columns()
         hh.sectionClicked.connect(lambda i: self._sort_frames(_FRAME_COLS[i]))
         self.frames_table.itemSelectionChanged.connect(self._on_frame_selected)
         self.frames_table.setMinimumHeight(110)
@@ -1453,26 +1457,78 @@ class MainWindow(QMainWindow):
             self.frames_table.horizontalHeaderItem(i).setText(self._frame_headings[c] + arrow)
         self._frame_rows_shown = []            # rebuilt on the next poll
 
+    def _fit_frame_columns(self) -> None:
+        """Widths for the number columns, from the heading (with room for the sort arrow) and
+        a wide value, once: the user can still drag them."""
+        hh = self.frames_table.horizontalHeader()
+        head_fm = hh.fontMetrics()
+        cell_fm = self.frames_table.fontMetrics()
+        value_w = cell_fm.horizontalAdvance('-00000.00')
+        for i, c in enumerate(_FRAME_COLS):
+            if i == 0:
+                continue
+            head_w = head_fm.horizontalAdvance(self._frame_headings[c] + ' ▼')
+            hh.resizeSection(i, max(head_w, value_w) + 20)
+
     def _clear_frames_table(self) -> None:
         self._pinned_frame = None
         self._frame_rows_shown = []
+        self._table_rows = []
         self.frames_table.setRowCount(0)
         self.frames_panel.set_rows([])
 
+    def _set_frame_row(self, r: int, row: tuple) -> None:
+        """Fill table row ``r`` with one frame's values (the row must exist)."""
+        name, score, snr, stars, fwhm, ok = row
+        for c, value in enumerate((name, score, snr, stars, fwhm)):
+            item = QTableWidgetItem(str(value))
+            item.setTextAlignment((Qt.AlignmentFlag.AlignLeft if c == 0 else Qt.AlignmentFlag.AlignRight)
+                                  | Qt.AlignmentFlag.AlignVCenter)
+            if not ok:
+                item.setForeground(QColor(theme.BAD))
+            self.frames_table.setItem(r, c, item)
+        if name == self._pinned_frame:           # keep the picked row selected
+            self.frames_table.selectRow(r)
+
     def _fill_frames_table(self, rows: List[tuple]) -> None:
-        self.frames_table.blockSignals(True)
-        self.frames_table.setRowCount(len(rows))
-        for r, (name, score, snr, stars, fwhm, ok) in enumerate(rows):
-            for c, value in enumerate((name, score, snr, stars, fwhm)):
-                item = QTableWidgetItem(str(value))
-                item.setTextAlignment((Qt.AlignmentFlag.AlignLeft if c == 0 else Qt.AlignmentFlag.AlignRight)
-                                      | Qt.AlignmentFlag.AlignVCenter)
-                if not ok:
-                    item.setForeground(QColor(theme.BAD))
-                self.frames_table.setItem(r, c, item)
-            if name == self._pinned_frame:           # keep the picked row selected
-                self.frames_table.selectRow(r)
-        self.frames_table.blockSignals(False)
+        """Make the table show ``rows``. During a run a new frame adds a row or two (and,
+        once the table is full, the oldest go), so only the rows that changed are touched:
+        rebuilding all of them for every frame froze the window on long runs."""
+        rows = list(rows)
+        old = self._table_rows
+        if self.frames_table.rowCount() != len(old):
+            old = None                            # the table was changed elsewhere: rebuild
+        ops = None
+        if old:
+            import difflib
+            sm = difflib.SequenceMatcher(None, old, rows, autojunk=False)
+            ops = [op for op in sm.get_opcodes() if op[0] != 'equal']
+            touched = sum(max(i2 - i1, j2 - j1) for _tag, i1, i2, j1, j2 in ops)
+            if touched > max(32, len(rows) // 2):
+                ops = None                        # mostly new (a re-sort): rebuild instead
+        table = self.frames_table
+        table.blockSignals(True)
+        table.setUpdatesEnabled(False)
+        try:
+            if ops is None:
+                table.setRowCount(len(rows))
+                for r, row in enumerate(rows):
+                    self._set_frame_row(r, row)
+            else:
+                # From the end backwards, so the earlier opcodes' indices stay valid.
+                for tag, i1, i2, j1, j2 in reversed(ops):
+                    common = min(i2 - i1, j2 - j1) if tag == 'replace' else 0
+                    for k in range(common):
+                        self._set_frame_row(i1 + k, rows[j1 + k])
+                    for _k in range((i2 - i1) - common):     # old rows that went
+                        table.removeRow(i1 + common)
+                    for k in range(common, j2 - j1):          # new rows
+                        table.insertRow(i1 + k)
+                        self._set_frame_row(i1 + k, rows[j1 + k])
+        finally:
+            table.setUpdatesEnabled(True)
+            table.blockSignals(False)
+        self._table_rows = rows
 
     def _on_frame_selected(self) -> None:
         """A row was picked: show that frame in the preview."""
@@ -1638,15 +1694,19 @@ class MainWindow(QMainWindow):
         else:
             self.eta_text.setText('')
 
+        # The snapshot keeps only the last lines of the log; 'log_total' counts all of them, so
+        # new lines are still found once the kept list is full (counting the kept list showed
+        # nothing new after its first 500 lines, for the rest of a long run).
         log_lines = snap['log']
-        if len(log_lines) < self._shown_log_lines:
+        total = snap.get('log_total', len(log_lines))
+        if total < self._shown_log_lines:
             self._shown_log_lines = 0            # run_started() cleared it
             self.log.clear()
-        new_lines = log_lines[self._shown_log_lines:]
-        if new_lines:
-            self.log.appendPlainText('\n'.join(new_lines))
+        fresh = min(total - self._shown_log_lines, len(log_lines))
+        if fresh > 0:
+            self.log.appendPlainText('\n'.join(log_lines[-fresh:]))
             self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
-            self._shown_log_lines = len(log_lines)
+        self._shown_log_lines = total
 
         rows = [(r['name'], r['score'], r['snr'], r['stars'], r['fwhm'], r['ok'])
                 for r in snap['frames']]
