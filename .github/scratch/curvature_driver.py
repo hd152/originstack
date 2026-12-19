@@ -50,6 +50,12 @@ def block_medians(a, b=32):
     return np.median(v, axis=2).ravel(), (yy.ravel() + 0.5) / hb - 0.5, (xx.ravel() + 0.5) / wb - 0.5
 
 
+def grid_resample(v, hb, wb, gh=24, gw=36):
+    from scipy.ndimage import zoom
+    g = v.reshape(hb, wb)
+    return zoom(g, (gh / hb, gw / wb), order=1)
+
+
 def robust_fit(v, y, x, deg):
     cols = [np.ones_like(y), y, x] + ([y * y, y * x, x * x] if deg >= 2 else [])
     A = np.column_stack(cols); w = np.ones(len(v))
@@ -112,6 +118,7 @@ def main():
           f"a 1-hour stack is {n_1h:.0f} subs")
     print("chan  sky ADU  DBE surface span  beyond plane       beyond quadratic   "
           "(ADU, % sky, 1-h stack px sigma)")
+    keep = {'resid': [], 'sig1h': [], 'sky': []}
     for c, name in enumerate('RGB'):
         ch = rgb[:, :, c]; surf = (ch - out[:, :, c]).astype(np.float64)
         sky = float(np.median(ch))
@@ -121,10 +128,15 @@ def main():
         v, y, x = block_medians(surf)
         span = float(np.percentile(v, 95) - np.percentile(v, 5))
         rp = robust_fit(v, y, x, 1); rq = robust_fit(v, y, x, 2)
+        hb, wb = surf.shape[0] // 32, surf.shape[1] // 32
+        keep['resid'].append(grid_resample(rp, hb, wb)); keep['sig1h'].append(sig1h); keep['sky'].append(sky)
         rms_p = float(np.sqrt(np.mean(rp ** 2))); rms_q = float(np.sqrt(np.mean(rq ** 2)))
         print(f"  {name}  {sky:8.1f}  {span:7.2f} ({span / sky * 100:5.2f}%)   "
               f"{rms_p:6.2f} {rms_p / sky * 100:5.2f}% {rms_p / sig1h:6.2f}s   "
               f"{rms_q:6.2f} {rms_q / sky * 100:5.2f}% {rms_q / sig1h:6.2f}s")
+    np.savez(os.path.join(os.environ.get('OUT_DIR', '.'), f'{a.name}.npz'), resid=np.array(keep['resid']),
+             sig1h=np.array(keep['sig1h']), sky=np.array(keep['sky']), bayer=str(lh.get('BAYERPAT') or 'RGGB'),
+             shape=np.array(shape))
     print(f"RESULT {a.name} done")
 
 
