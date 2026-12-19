@@ -5,7 +5,7 @@ Working list of what could make OriginStack better. Not a promise. Each item say
 **code** = can start now) and a rough size (S: a day or less, M: a few days, L: a week or more).
 "Tried and reverted" in CLAUDE.md lists what not to retry blind.
 
-Last reviewed 2026-12-15 (docs pass 2026-12-16). Done items are listed at the bottom so they are not proposed again.
+Last reviewed 2026-12-15 (docs pass 2026-12-16; background items 2026-12-19). Done items are listed at the bottom so they are not proposed again.
 
 An outside feature review with a competitor parity table (2026-12-15): [feature-roadmap-2026-12](feature-roadmap-2026-12.md).
 
@@ -145,7 +145,27 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   extends the H-alpha reference to every target. Blocked on a linear, background-preserving all-sky
   survey we may use: DSS2 Red explains only 37-50% of a stack's large-scale light, Mellinger is JPEG,
   Pan-STARRS is sky-subtracted, MARS DR2 is PixInsight-only ([research-2026-12](research-2026-12.md)).
-  **data**, M once a survey exists.
+  2026-12-19: candidate found, not tested: the Northern Sky Narrowband Survey (~10", H-alpha, OIII,
+  SII and a star-subtracted continuum, dec >= -16 deg, HiPS), which Seti Astro Suite Pro's SRGC
+  already uses the same way. Reported CC BY-NC-SA, so only as an optional run-time download; copy
+  SRGC's shared sample points and "reference share" report ([research-2026-12](research-2026-12.md) #15).
+  **code**, M.
+- Dust-map term in the H-alpha reference fit (`channel = a * H-alpha + d * dust + quadratic`, IRIS
+  100 um) for reflection nebulae and cirrus. The map carries usable shape on every nebula sample
+  (0.63-0.84 beyond a quadratic, Pleiades and Flaming Star included) and the Horsehead sample follows it
+  where the H-alpha map fails ([research-2026-12](research-2026-12.md) #14). Next: real Pleiades and
+  Flaming Star stacks with `tools/check_dust_reference.py --stack`. **code**, M.
+- Plane plus a per-instrument template instead of DBE on nebula targets. On synthetic frames a plane
+  keeps 90% of a broad faint glow (DBE 42%); on real samples a plane leaves 0.1-0.5 pixel sigma of a
+  1-hour stack on 5 of 7 sessions and 1.4-1.7 on two GBRG sessions whose leftover is one shape (0.98),
+  about 0.3 with a template ([research-2026-12](research-2026-12.md) #15). Next: a `plane_vig` method in
+  `tools/eval_background_nights.py` on the eight weak two-night targets and six controls. **code**, M.
+- Multi-night merge against the median gradient (`merge._sky_offset_surface` maps every night onto the
+  deepest one, keeping its gradient). Check the parallactic-angle spread between nights first.
+  **code**, S.
+- Off-target sky frames for frame-filling targets: a few minutes on blank sky at the same altitude
+  measure the sensor-fixed gradient with no nebula in it. Needs a capture step and a session to test.
+  **data**, M.
 - ~~Per-session SURE fine-tuning~~: dropped 2026-12-05; even fine-tuning on the session's own N2N pairs
   takes only 3-5% of the denoiser's residual error ([research-2026-12](research-2026-12.md) section 3).
 - ~~Diffusion-posterior deconvolution as an evaluation reference~~: dropped 2026-12-05; survey truth
@@ -255,6 +275,11 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   pixel pattern, a multi-exposure denoiser, `--stream` for low memory, 3 x 2^k GPU FFT planes (joint
   multi-frame restoration (ImageMM) was dropped here on an argument, then measured and shipped as
   the opt-in `--imagemm`: research-2026-12.md #13).
+- Background research 2026-12-19 ([research-2026-12.md](research-2026-12.md) #14-15): dropped after
+  measuring: gradient from sky-level regression (the gradient does not scale with the sky), one-sided
+  (asymmetric) weights in DBE's fit (no measurable effect), a global quadratic background (eats a broad
+  nebula as DBE does). Interpolator swaps (RBF, splines, kriging, GP) not retried: the 2026-10-23 sweeps
+  already showed the interpolator is not the limit.
 - Research round 2026-12-03 ([research-2026-12.md](research-2026-12.md)): dropped after measuring:
   sensor-curve (SPCC-style) and reddening-aware colour calibration (dust reddens IMX178 colours along
   the temperature sequence; real stacks agree within estimator noise); flickering-pixel (telegraph)
