@@ -11,6 +11,7 @@ jobs:
       max-parallel: 7
       matrix:
         sample:
+          - fields
           - 01_face-on_spiral_galaxy_M51_Whirlpool
           - 02_large_galaxy_NGC253_Sculptor
           - 03_galaxy_group_Stephans_Quintet
@@ -58,6 +59,11 @@ jobs:
         env:
           SAMPLE: ${{ matrix.sample }}
         run: |
+          if [ "$SAMPLE" = fields ]; then
+            python .github/scratch/dust_reference_check.py --dust-map maps/iris100.fits --halpha-map maps/halpha.fits 2>&1 | tee result.txt
+            { echo '```'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           REC=$(python -c "import json,os; print(json.load(open('tools/data/zenodo_records.json'))[os.environ['SAMPLE']])")
           mkdir -p "samples/$SAMPLE"
           curl -sfL --retry 3 -o sample.zip "https://zenodo.org/records/$REC/files/$SAMPLE.zip?download=1"

@@ -138,7 +138,7 @@ def ang2pix_ring(nside, theta, phi):
 def load_healpix(path):
     """(values float64, nside, nested?) from a HEALPix FITS table or image."""
     from astropy.io import fits
-    with fits.open(path, memmap=True) as hdul:
+    with fits.open(path, memmap=False) as hdul:
         hdu = next((h for h in hdul if h.data is not None), None)
         if hdu is None:
             raise ValueError(f"{path}: no data")
