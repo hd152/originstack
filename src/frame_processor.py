@@ -579,6 +579,15 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
             rgb = apply_vignette_correction(rgb, vignette_map)
         except Exception as e:
             return {'error': f'vignette correction error: {e}'}
+    # Learned map (--learned-vignette): a fraction of the sky, scaled by this frame's own sky.
+    vignette_frac = masters.get('vignette_frac')
+    if vignette_frac is not None:
+        try:
+            from src.vignette_learn import apply_fraction
+            rgb = get_gpu().to_host(rgb)
+            rgb = apply_fraction(rgb, vignette_frac)
+        except Exception as e:
+            return {'error': f'learned vignette correction error: {e}'}
     timings['vignette'], _t = time.perf_counter() - _t, time.perf_counter()
 
     # White balance -- skipped under a nebula/light-pollution filter (e.g.
@@ -1712,7 +1721,7 @@ _STEP_LABELS = {
     'banding': 'Banding removal (--banding-removal)',
     'debayer': 'Debayer',
     'hotpix': 'Hot-pixel removal',
-    'vignette': 'Vignette map (--vignette-map)',
+    'vignette': 'Vignette map (--vignette-map / --learned-vignette)',
     'white_balance': 'White balance',
     'ca_correction': 'CA correction (--ca-correction)',
     'cosmic_ray_rejection': 'Cosmic-ray rejection (lacosmic)',

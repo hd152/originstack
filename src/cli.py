@@ -1058,6 +1058,15 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
             safe_print(f"  ✓ Vignette map: {os.path.basename(vignette_path)} "
                        f"({vmap.shape[1]}×{vmap.shape[0]})")
 
+    masters['vignette_frac'] = None
+    if args is not None and getattr(args, 'learned_vignette', False):
+        try:
+            from src.vignette_learn import prepare as _learned_vignette
+            _learned_vignette(frames, masters, args)
+        except Exception as _e:
+            masters['vignette_frac'] = None
+            safe_print(f"  Learned vignette: skipped ({_e})")
+
     if stats is not None:
         stats.calibration_time = time.time() - _build_start
 
@@ -2371,6 +2380,11 @@ def build_parser() -> argparse.ArgumentParser:
                         'per-frame right after debayer, before registration -- reduces '
                         'the gradient DBE/--bg-method wavelet has to guess at from one '
                         'session\'s sparse sky samples alone.')
+    g_core.add_argument('--learned-vignette', action='store_true',
+                   help='Learn this camera\'s fixed background shape from every session stacked '
+                        'with this option, and subtract it per frame once 5 earlier sessions of '
+                        'the same camera are stored -- --vignette-map without building one by hand. '
+                        'Pairs with --bg-method plane (opt-in).')
     g_core.add_argument('--health-check', action='store_true',
                    help='Analyse input frames and calibration quality without stacking')
     g_core.add_argument('--quality-sweep', action='store_true',
