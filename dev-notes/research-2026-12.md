@@ -355,3 +355,281 @@ line:
 **Verdict.** Dropped. Fixing the star aperture and adding a trail-SNR floor would make the
 numbers usable, but at one trail per ~150 frames, most of them faint, the trails cannot measure
 the PSF better than the stars of the same frames.
+
+# 2026-12-16
+
+## 12. Co-addition of undersampled images (LUTRA, arXiv 2607.18054) -- dropped
+
+**Idea.** Schlanger & Zackay extend the proper coadd and ZOGY to undersampled frames: each frame
+is modelled in Fourier space with its own PSF and sub-pixel shift, and the aliased frequencies
+are unfolded instead of smeared. They report x1.25 detection SNR over drizzle on ZTF frames
+(FWHM < 2 px), x1.43 for faint transients. Requirements: no rotation between frames, a
+sub-pixel PSF per frame, and shifts known to ~0.1 px. The paper does not treat colour (CFA)
+sensors. Reference code: github.com/Zackay-Lab/LUTRA.
+
+**Test 1: how undersampled are single frames?** Bright isolated stars fitted directly on the raw
+mosaic (no debayer, no calibration): a pixel-integrated circular Gaussian/Moffat with one centre
+and width shared by all four CFA sites, and a free amplitude and background per site. Eight frames
+per session, median per frame, then median per session (Gaussian FWHM):
+
+| Camera | Sessions | FWHM per frame |
+|---|---|---|
+| Seestar S50 | M13, M101, M27, M63, m17, Omega OIII, IC1396, NGC7000 | 2.3-3.6 px (most 2.5-2.9) |
+| Seestar S50 Pro | M31, NGC7000 heart (OIII) | 3.1 |
+| DWARF mini | NGC869 2026-09-03 | 2.35 |
+| Origin | Sculptor 2025-09-19, Crab 2026-03-12 | 2.6, 2.5 (Hercules 2026-05-10: 5.6) |
+
+On the raw mosaic Origin frames are as near the 2 px limit as the S50 (the 2.6-6.5 px in 4b were
+measured on debayered frames). Two results are unreliable. On Black Eye 2026-07-19 the Gaussian
+read 1.0-1.4 px while the Moffat read 2.2 (probably hot pixels in a sparse, uncalibrated field).
+Double Double 2026-07-24 had 2 usable lights.
+
+**Test 2: what does undersampling cost the current stack?** A simulation: 16 frames, random
+sub-pixel shifts, white noise, one Gaussian or Moffat (beta 3) PSF, each frame resampled onto
+the reference grid and averaged, then the ideal matched filter for that stack (noise-free
+template; exact variance for the linear warps, 200 noise realisations for RCD). The result is
+divided by the optimal bound sqrt(sum over frames and pixels of psf^2 / sigma^2), which is what
+LUTRA reaches for a point source with known PSF and shifts.
+
+| FWHM (px) | Mono, Lanczos-3 | Bayer + RCD + `luminance()`, Lanczos-3 | same, bilinear |
+|---|---|---|---|
+| 1.5 | 0.99-1.00 | 0.82-0.84 | 0.82-0.86 |
+| 2.0 | 1.00 | 0.87-0.89 | 0.90-0.92 |
+| 2.6 | 1.00 | 0.90-0.91 | 0.94 |
+| 5.0 | 1.00 | 0.95-0.96 | 0.95 |
+
+(Ranges: Gaussian and Moffat.) On mono data, shift-and-add with a correct matched filter loses
+nothing from 1.5 px up, so the paper's x1.25 at FWHM < 2 px is not aliasing alone. The paper's
+drizzle baseline used a PSF measured on the drizzled image itself and says nothing of its
+correlated noise; the gain is not split between those effects and aliasing. On Bayer data the
+stack loses ~5% even at 5 px (demosaic plus luminance weights, not sampling). Undersampling adds
+another ~6-8% at 2-2.6 px.
+
+**Verdict.** Dropped. Mono/luminance: nothing to gain over the proper coadd. Colour: at most
+~6-8% detection SNR on the sharpest S50, DWARF and Origin nights, and only through a CFA-aware
+extension of LUTRA that does not exist. Not tested further: bilinear warping beat Lanczos-3 by
+~3% in detection SNR on RCD output at 2-3 px. That is a resolution trade, not a free gain, and
+real stacks were not checked. The scripts (`alias_census.py`, `snr_sim.py`) are not in the
+repository.
+
+## 13. Joint multi-frame restoration (ImageMM, Sukurdeep et al. 2025, AJ) -- shipped opt-in (2026-12-17)
+
+**Idea.** Restore all frames together into one latent image, each frame with its own PSF,
+instead of deconvolving the proper coadd with its single effective PSF. research-2026-11 dropped
+it unmeasured: with one weight per frame and Gaussian noise the proper coadd is a sufficient
+statistic. That holds for the linear coadd. The shipped proper coadd is not linear (outliers
+replaced against the normal stack, bright cores blended back), and Richardson-Lucy on it uses
+one PSF for frames whose seeing differs.
+
+**Implementation** (`src/imagemm.py`). The multiplicative MM update with the update clipped to
+[1/2, 2], started from the proper coadd. To keep a 300-frame session affordable, frames are
+merged into at most 8 groups of similar FWHM by their inverse-variance mean; each group's PSF is
+the same weighted mean of its frames' Moffat kernels, which is exact for a linear mean
+(Mandelbaum et al. 2023). Outliers are rejected inside each group (5 sigma plus a 15% signal
+term, as the proper coadd), against frames of the same seeing. A pedestal of 20 noise sigmas
+keeps the latent image positive on sky-subtracted data. Stops when no pixel's clipped update
+changes by more than 1e-4. The paper's super-resolution was added later as `--imagemm-scale 2`
+(below); its per-frame PSF refinement was measured and not built.
+
+**Simulation** (Moffat stars, sky 200, noise 6, green channel; mean absolute error against the
+truth blurred by 1.5 px):
+
+| Frame FWHM (px) | Frames | Coadd | RL on coadd, 50 it | ImageMM, 50 it | RL, 100 it | ImageMM, 100 it |
+|---|---|---|---|---|---|---|
+| 3.4-4.6 | 60 | 636 | 233 | 210 | 205 | 191 |
+| 3.0-6.0 | 60 | 580 | 249 | 204 | 229 | 193 |
+| 2.9-8.1 | 30 | 747 | 369 | 253 | 329 | 231 |
+
+ImageMM ends 7-31% closer to the truth, more the wider the seeing spread; its sky noise is
+5-15% higher at equal iterations. Star flux within 0.5% after 100 iterations. The paper's robust
+variant (Huber weights, delta 2 sigma) took 3-15% of the flux off bright stars, whose residuals
+the Moffat model cannot fit to 2 sigma, so it is kept but off. RL with the coadd's analytic PSF
+(sqrt(sum w|P|^2 / sum w)) instead of the measured one: no gain (255 vs 259) at a narrow spread,
+worse (399 vs 347) at a wide one, because the cleaning makes the coadd non-linear; dropped.
+
+**Cost.** About 7 s per iteration on a 6-megapixel colour stack with 4 cores (8 groups), and
+~3 GB of memory. Not measured on real sessions.
+
+**Verdict.** Shipped opt-in as `--imagemm N`, written to `<stem>_imagemm.fits`: a deconvolution
+amplifies noise, so it never replaces the stack or feeds photometry. Next: run it on real Origin
+sessions with changing seeing before suggesting it in the desktop form.
+
+**PSF refinement (not built, 2026-12-17).** The paper also refines each PSF from the residuals.
+Tried on each group kernel: projected gradient (zero-sum, exact line search, kept non-negative
+and unit-sum), every 5 iterations from iteration 10. Simulated frames whose PSF is not a Moffat
+(a core plus a 12-25% halo three times as wide, up to 12% elongation, FWHM 2.8-6 px, 40 frames),
+error against the truth blurred by 1.5 px, 100 iterations:
+
+| Case | Fixed Moffat | Refined | Radial-only | Refined late, damped |
+|---|---|---|---|---|
+| FWHM 2.8-4.0, halo 12% | 124 | 138 | 138 | 122 |
+| FWHM 2.8-6.0, halo 25% | 184 | 211 | 218 | 185 |
+
+Never better than keeping the measured Moffat PSFs: a blind fit to noisy group means trades the
+PSF against the image. Dropped.
+
+**Super-resolution (`--imagemm-scale 2`, 2026-12-17).** The latent image on a grid twice as fine;
+each native pixel of a group mean is the mean of its 2 x 2 block of h * x, the PSFs are the same
+Moffats sampled on the fine grid, the start is the proper coadd zoomed by 2 (linear, pixel
+edges aligned). Frames rendered on a fine grid and binned 2 x 2 (undersampled when FWHM < ~3
+native px), 40 frames, registered back with a cubic shift where dithered; error against the
+fine-grid truth blurred by 1 native px, 100 iterations, against the scale-1 ImageMM result zoomed
+by 2 (cubic):
+
+| Frame FWHM (native px) | Coadd x2 | ImageMM x2 | ImageMM 2x | Gain |
+|---|---|---|---|---|
+| 1.6-2.6, dithered | 528 | 183 | 157 | 14% |
+| 1.6-2.6, no dither | 651 | 197 | 164 | 17% |
+| 2.0-3.2, dithered | 632 | 194 | 177 | 9% |
+| 2.8-5.0, dithered | 857 | 293 | 282 | 4% |
+
+Dither does not matter: the aligned frames are already resampled onto one grid, so this is a
+deconvolution onto smaller pixels, not drizzle, and it helps most on undersampled stars. Below the
+native pixel the gain is larger (35-60% with the truth blurred by half a native pixel, in the
+unit test's bright undersampled field). Star flux within 1%, sky noise not higher (3.7 vs 3.8).
+The existing drizzle super-resolution (`--super-res-iters`, IBP) on the same frames: 360-465,
+about twice as far from the truth. Cost: ~4.5x the time (11 s per iteration and channel at
+6 Mpx with 4 cores, 8 groups), ~1.7 GB more memory per channel.
+
+Precision: the block mean leaves fine-grid patterns the data never see, so rounding grows. With
+float32 FFT inputs (scipy.fft transforms float32 in single precision) and complex64 PSF spectra the
+sky came out ~20x noisier after 100 iterations; every FFT input is now float64 (the PSF spectra
+stay complex64 at scale 2, which measured the same). The scale-1 path's numerator transform was
+float32 as well; it is float64 now too, and its data term is computed once instead of every
+iteration.
+
+## 14. Light-pollution gradients: sky-level regression and a dust-map term (2026-12-19)
+
+Checked on the 14 Zenodo sample sessions in a GitHub Actions job (45 raw frames per sample, each
+calibrated with its own dark or bias and flat). No pipeline code changed.
+
+**Sky-level regression -- dropped.** Idea: a light-pollution gradient and a flat error on a bright
+sky both scale with the sky level, the nebula does not, so per sensor block fit
+`B_t(b) = c(b) + s(b) * m_t` over a session (m_t = frame t's sky level) and read the gradient's shape
+from s(b). Where the sky changed a lot, the background's change does follow the sky level, but the
+gradient is not proportional to the sky:
+
+| Sample | Sky change | Shape change that follows the sky | Odd vs even frames | Predicted vs actual shape (ADU/s) |
+|---|---|---|---|---|
+| M13 | 35% | 0.64 | 1.00 | 372 vs 95 |
+| 3I/ATLAS | 45% | 0.74 | 0.99 | 50 vs 26 |
+| M37 | 32% | 0.62 | 0.99 | 113 vs 12 |
+| Iris (NGC 7023) | 22% | 0.23 | 0.90 | 36 vs 25 |
+| M51 | 50% | 0.13 | 0.71 | 16 vs 6 |
+
+The other 9 samples changed sky by 3-18%, too little to judge. Much of the sky's change (airglow,
+an even brightening) carries no gradient, and the part that does track the sky changes from frame to
+frame, which local normalization already removes.
+
+**Dust-map term in `halpha_reference` -- promising, not built.** Dragonfly fits its sky as a
+quadratic plus a free scale times the Planck dust map (Liu et al. 2023, arXiv 2306.07922): optical
+cirrus and reflection nebulae are starlight scattered by the dust that glows in the far infrared.
+Proposed: `channel = a * H-alpha + d * dust + quadratic`, the dust term held out of DBE like the
+H-alpha term. Map: IRIS 100 um (4.3', HEALPix nside 1024, NASA LAMBDA; read with a raw table reader,
+astropy refuses its columns). On Origin-sized fields (1.26 x 0.84 deg) the share of the dust map a
+quadratic cannot follow is 0.63-0.84 on every nebula target (Pleiades 0.72, where the H-alpha map
+spans only 2-4.5 R; Flaming Star 0.68, H-alpha 0.11; Horsehead 0.81; NGC 2244 0.63; Eagle 0.71;
+Lagoon 0.84). Red rank correlation of each sample's image with the map, quadratic removed (unregistered
+45-frame means as stand-in stacks; the reference wants >= 0.30): Lagoon OIII 0.47, Sculptor 0.42,
+Horsehead 0.38 (H-alpha map -0.04), M37 0.21, M27 0.20, Flame 0.18, Iris 0.01, the rest -0.35 to
++0.10. The infrared map also sees galaxies and warm dust in HII regions (Sculptor, Lagoon), where it
+acts as a target mask rather than a cirrus map. Next: the real Pleiades and Flaming Star stacks
+(neither is a sample) with `tools/check_dust_reference.py --stack`. WISE 12 um (Meisner & Finkbeiner
+2014) reaches 15" in its tiles if IRIS proves too coarse; the LAMBDA HEALPix copy is smoothed to 12'.
+
+**Multi-night merge against the median gradient -- not tested.** `merge._sky_offset_surface` maps
+every stack's sky onto the deepest one, so the merged image keeps that night's gradient in full;
+fitting each night's quadratic to the median of all gain-matched nights would let gradients from
+different hour angles partly cancel. Check the parallactic-angle spread between nights first
+(`_predict_rotation_spread`).
+
+## 15. Background extraction beyond DBE (2026-12-19)
+
+A survey of other background methods, then measurements of the two that looked new and cheap. No
+pipeline code changed. Tools: [tools/sim_background_fits.py](../tools/sim_background_fits.py),
+[tools/eval_background_curvature.py](../tools/eval_background_curvature.py).
+
+**Survey.** Polynomial (ABE, Siril, SASpro ADBE), RBF and splines, kriging and Gaussian processes,
+box statistics (SExtractor, photutils, HSC), lower envelopes (morphological opening, StarTools Wipe,
+GradientXTerminator), wavelet layers, learned models (GraXpert AI, BGRem) and detect-and-grow masks
+(NoiseChisel, ProFound) all fit a surface to pixels they believe are sky, and all lose a nebula that
+fills the frame; OriginStack has or has tried each kind (the DBE sweeps of 2026-10-23 already showed
+the interpolator is not the limit). Four ideas were new:
+
+- **A sharper survey reference.** Seti Astro Suite Pro's SRGC (GPL v3; its `docs/srgc.html` documents
+  the method) fits each channel's background as `a + b * reference background`, both modelled on the
+  *same* sample points, the reference (not the target's brightness) deciding where sky is, and reports
+  the reference's share of the correction. Its references include the Northern Sky Narrowband Survey
+  (S. Ziegenbalg; ~10", H-alpha, OIII, SII and a star-subtracted continuum, dec >= -16 deg, HiPS),
+  SHASSA, VTSS, DSS2, Finkbeiner and HI4PI. NSNS's continuum is the first candidate for the
+  "linear, background-preserving survey" the broadband reference item in [ROADMAP](ROADMAP.md) is
+  blocked on. Caveats: SRGC's docs say every NSNS layer is CC BY-NC-SA (not confirmed on the author's
+  page), so it can only be an optional run-time download; its depth against a long Origin stack is
+  unknown. Not tested (CDS is not reachable from the research sandbox).
+- **A stiff, low-order model** (robust plane or quadratic per channel on DBE's own patches): measured
+  below.
+- **A one-sided robust fit** (patches above the surface weighted less, as Siril's automatic mode clips
+  and as asymmetric least squares does): measured below, dropped.
+- **Off-target sky frames**: near-infrared practice for targets larger than ~40% of the field
+  (Vaduvescu & McCall 2004, PASP 116, 640). On an alt-az mount the light-pollution gradient and the
+  instrument pattern stay fixed on the sensor, so a few minutes on blank sky at the same altitude
+  measure them with no nebula in them. Needs a capture step the Origin app may not offer; not tested.
+
+DES-style PCA sky templates (Bernstein et al. 2017, arXiv 1706.09928: K <= 4 components from ~1000
+exposures, fitted on 128 px medians) are the multi-component form of the vignette map; see the
+template result below.
+
+**Synthetic test** (`tools/sim_background_fits.py`): OriginStack's DBE sampler and masks with nebula
+settings (patch 48, entropy weights, diffuse 0.25), only the surface fit changed; 2000 x 3000 RGB,
+8 ADU noise, 2,500 stars, gradient = plane + horizon curvature + r^2/r^4 flat residual + a corner
+glow; each scene with and without the nebula. `left` = gradient left without the nebula (rms of 64 px
+block medians, pixel sigma); `kept` = share of the nebula's large-scale shape that survives.
+
+| Scene (seeds) | DBE | Plane | Quadratic | One-sided DBE (k 0.15) |
+|---|---|---|---|---|
+| No nebula (3): left | 0.23 | 2.00 | 0.54 | 0.23 |
+| Broad faint glow, 2 sigma peak (2): left / kept | 0.33 / 0.42 | 1.99 / 0.90 | 0.87 / 0.44 | 0.33 / 0.43 |
+
+The glow reproduces the real loss (DBE kept 0.21-0.44 on the two-night nebula targets). One-sided
+weights did nothing measurable even at k = 0.05 (kept 0.50 vs 0.49): the patch sampler already drops
+bright patches, and the local surface follows the faint ones so closely that they are never outliers.
+A quadratic eats a broad glow as DBE does and leaves more gradient. Both dropped. A plane keeps 90%,
+if real gradients are flat enough.
+
+**Real curvature** (`tools/eval_background_curvature.py measure`, GitHub Actions on the samples): DBE
+with galaxy settings on an unregistered 45-frame mean of each galaxy, cluster and comet sample;
+robust plane and quadratic fitted to DBE's surface. Green channel, pixel sigma of a 1-hour stack of
+that session's subs (DBE's own two-night error: median 0.34):
+
+| Sample | Subs | Surface span | Left by a plane | Left by a quadratic |
+|---|---|---|---|---|
+| M51 | 20 s | 1.9% of sky | 0.32 | 0.21 |
+| NGC 253 | 10 s | 2.4% | 1.44 | 0.33 |
+| Stephan's Quintet | 10 s | 2.1% | 1.70 | 0.32 |
+| M13 | 15 s | 19.5% (the cluster's halo) | 0.32 | 0.21 |
+| M37 | 30 s | 2.0% | 0.21 | 0.14 |
+| C/2025 R2 SWAN | 10 s | 5.0% | 0.54 | 0.56 |
+| 3I/ATLAS | 25 s | 4.4% | 0.13 | 0.07 |
+
+Upper limits: DBE's surface also holds target light it took and its own fitting error.
+
+**Is the rest one shape?** (`compare`): the plane residuals of NGC 253 and Stephan's Quintet, the two
+curved sessions and the only two whose frames read as GBRG, correlate 0.98 in sensor coordinates, so
+the curvature belongs to the instrument or its flats, not the sky. A template from one leaves about a
+fifth of the other's (~0.3 sigma). A template averaged over all six other sessions helps less
+(1.46 -> 1.14, 1.71 -> 1.38) because the RGGB sessions carry little of the shape; M13's residual is
+anti-correlated (-0.79), its halo being in DBE's surface, so templates must come from sessions without
+large targets.
+
+**Verdict.** One-sided fit and quadratic: dropped. Plane plus a per-instrument template (the vignette
+map, built from galaxy and cluster sessions) for nebula targets: promising; it is where the vignette
+map earns more than the 0-5% it measured beside DBE. Next: add it as a method to
+`tools/eval_background_nights.py` and score the eight weak two-night nebula targets and six controls
+(mismatch and `kept`). Limits so far: two sessions from the GBRG instrument, unregistered means, no
+nebula session scored this way.
+
+Sources: Siril background extraction docs (siril.readthedocs.io), Seti Astro Suite Pro `docs/srgc.html`
+and `docs/abe.html` (github.com/setiastro/setiastrosuitepro), NSNS HiPS record (dc.g-vo.org),
+StarTools Wipe docs, stdpipe `photometry_background` (GP, morphology, percentile backgrounds),
+pybaselines asymmetric least squares, ProFound (arXiv 1802.00937), Bernstein et al. 2017, Vaduvescu &
+McCall 2004, WISE 12 um and HI4PI pages at NASA LAMBDA.

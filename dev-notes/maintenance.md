@@ -37,7 +37,7 @@ Do not tag a release without deciding to: the tag triggers builds and public dow
 
 ## The sample sessions (Zenodo)
 
-Fifteen sessions (the first twelve 2026-11-02, 13 and 14 added 2026-12-04, 15 on 2026-12-09), 14 of them one per target type with 42-45 frames each; the fifteenth is a longer one (Orion Nebula 2025-12-11, 130 lights, all of the session's lights, 1.8 GB, record 25019600, built with `make_sample_session.py --max-lights 150`, hosted under its own "A longer session" card). CC BY 4.0, author "OriginStack": see
+Fifteen sessions (the first twelve 2026-11-02, 13 and 14 added 2026-12-04, 15 on 2026-12-09), 14 of them one per target type with 42-45 frames each; the fifteenth is a longer one (Orion Nebula 2025-12-11, 130 lights, all of the session's lights, 1.8 GB, record 25019600, built with `make_sample_session.py --max-lights 150`, hosted under its own "A longer session" card). CC BY 4.0, creator "Davenport, Tom" (Independent Researcher, ORCID 0009-0004-5561-1965; "OriginStack" until 2026-12-17, changed by metadata edit, same DOIs): see
 `docs/sample-sessions.html` for the list, DOIs and checksums. Procedure, so it can be repeated or
 extended (a new version of a record, a fifteenth session):
 
@@ -57,7 +57,8 @@ blotchy panels; no other complete mosaic was on the drive.
    `tools/data/samples_baseline.json` (frames accepted, target type, light time, star width, noise).
    A difference needs a look, not necessarily a fix; `--update` accepts new values.
 4. **Upload.** Zip each session (a README inside), write a manifest (`records`: name, Zenodo metadata,
-   files), then `python tools/upload_zenodo.py MANIFEST.json`. It creates private drafts, uploads,
+   files; each creator `{"name": "Davenport, Tom", "affiliation": "Independent Researcher",
+   "orcid": "0009-0004-5561-1965"}`), then `python tools/upload_zenodo.py MANIFEST.json`. It creates private drafts, uploads,
    verifies size and MD5 and stops. `--drafts-only` creates drafts and reserved DOIs without files;
    `--status` shows them; `--check` validates the manifest offline. The token is the user
    environment variable `ZENODO_TOKEN` (create it on zenodo.org under Account > Applications with the

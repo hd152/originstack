@@ -26,7 +26,16 @@ This module stacks each SER file on its own, outside Phases 1-3:
 ``frame`` mode runs the same code with step 5 left out (one shift per frame, the best
 ``keep`` fraction of whole frames), which makes it the like-for-like comparison.
 
-Out of scope: derotation of long captures, drizzle, atmospheric dispersion
+``--planetary-derotate`` (opt-in) adds **derotation** for captures long enough that the
+planet's spin smears its detail (Jupiter turns about 0.6 degrees a minute): every frame
+is warped on the sphere to one reference time before steps 3-6 measure and stack it,
+as PlanetFlow does (Kim et al. 2025, github.com/CODEJIN/planetflow) and WinJUPOS does
+for finished stacks. It needs the per-frame timestamps a SER file carries. The spin
+axis on the image and the direction of rotation are measured from the video itself
+(features near the centre of the disk drift along the equator), unless
+``--planetary-pole-angle`` gives the axis.
+
+Out of scope: drizzle, atmospheric dispersion
 correction, lunar/solar surface video (no disk on a dark sky to find), compressed AVI.
 Output stays linear and unsharpened like other lucky-imaging stackers; only the
 preview JPEG is sharpened.
@@ -74,9 +83,105 @@ class PlanetaryResult:
     disk_size: int = 0
     seconds: float = 0.0
     notes: List[str] = field(default_factory=list)
+    derotation: Optional[dict] = None  # period_h, pole_angle_deg, span_s, sense when derotated
 
 
 # ── small building blocks (pure numpy/scipy, tested on their own) ─────────────────────
+
+# Rotation periods (hours) for --planetary-derotate: Jupiter System II (the belts and
+# most visible features), Saturn System III, Mars sidereal.
+ROTATION_HOURS = {'jupiter': 9.927944, 'saturn': 10.560556, 'mars': 24.622962}
+_TICKS_PER_S = 10_000_000          # .NET ticks in the SER timestamp trailer
+
+
+def rotation_period_hours(spec) -> Optional[float]:
+    """A planet name or a period in hours -> hours; None for off/empty."""
+    if spec is None:
+        return None
+    t = str(spec).strip().lower()
+    if t in ('', 'off', 'none'):
+        return None
+    if t in ROTATION_HOURS:
+        return ROTATION_HOURS[t]
+    try:
+        h = float(t)
+    except ValueError:
+        raise ValueError(f"--planetary-derotate takes jupiter, saturn, mars or a period in "
+                         f"hours, not {spec!r}") from None
+    if not h > 0:
+        raise ValueError(f"rotation period must be positive, not {spec!r}")
+    return h
+
+
+def ser_timestamps(path: str) -> Optional[np.ndarray]:
+    """Per-frame UTC timestamps (seconds, from the first frame) from a SER file's
+    trailer, or None when it has none or they are unusable (all zero, not increasing)."""
+    if not path.lower().endswith('.ser'):
+        return None
+    from src.io_ser import SER_HEADER_SIZE, _parse_ser_header
+    info = _parse_ser_header(path)
+    n = int(info['FrameCount'])
+    off = SER_HEADER_SIZE + n * int(info['FrameSize'])
+    if n < 2 or os.path.getsize(path) < off + 8 * n:
+        return None
+    t = np.fromfile(path, dtype='<i8', count=n, offset=off).astype(np.float64)
+    if not (t > 0).all() or np.any(np.diff(t) < 0) or t[-1] <= t[0]:
+        return None
+    return (t - t[0]) / _TICKS_PER_S
+
+
+def derotation_shift(qy: np.ndarray, qx: np.ndarray, yc: float, xc: float, radius: float,
+                     e: Tuple[float, float], n: Tuple[float, float], tilt: float,
+                     theta: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Where a point of the disk at the reference time was ``theta`` radians of spin
+    earlier/later. ``(qy, qx)`` image points, ``(yc, xc)`` the disk centre, ``e`` the unit
+    image vector (x, y) along the equator in the direction of rotation, ``n`` the unit
+    vector toward the visible pole, ``tilt`` the sub-observer latitude (radians).
+
+    Returns ``(dy, dx, weight)``: the image displacement to add to a point to find the
+    same surface feature in the other frame (0 off the disk and where the feature has
+    turned out of view), and a weight that fades to 0 as the feature reaches the limb."""
+    ex, ey = e
+    nx, ny = n
+    ddx = qx - xc
+    ddy = qy - yc
+    a = (ddx * ex + ddy * ey) / radius
+    b = (ddx * nx + ddy * ny) / radius
+    r2 = a * a + b * b
+    inside = r2 < 1.0
+    c = np.sqrt(np.clip(1.0 - r2, 0.0, None))
+    cb, sb = math.cos(tilt), math.sin(tilt)
+    yb = b * cb + c * sb                    # body frame: y along the spin axis
+    zb = -b * sb + c * cb
+    ct, st = math.cos(theta), math.sin(theta)
+    x2 = a * ct + zb * st
+    z2 = -a * st + zb * ct
+    b2 = yb * cb - z2 * sb
+    c2 = yb * sb + z2 * cb
+    ok = inside & (c2 > 0)
+    dx = np.where(ok, radius * ((x2 - a) * ex + (b2 - b) * nx), 0.0)
+    dy = np.where(ok, radius * ((x2 - a) * ey + (b2 - b) * ny), 0.0)
+    w = np.where(inside, np.clip(c2 / 0.1, 0.0, 1.0), 1.0)
+    return dy.astype(np.float32), dx.astype(np.float32), w.astype(np.float32)
+
+
+def axes_from_pole_angle(pole_deg: float) -> Tuple[Tuple[float, float], Tuple[float, float]]:
+    """(e, n) image unit vectors (x right, y down) for a north pole ``pole_deg`` degrees
+    counter-clockwise from image up; e points right when the pole is up."""
+    p = math.radians(pole_deg)
+    return (math.cos(p), -math.sin(p)), (-math.sin(p), -math.cos(p))
+
+
+def _derotate_lum(lum: np.ndarray, i: int) -> np.ndarray:
+    st = _STATE
+    d = st['derot']
+    roi = st['roi']
+    cy, cx = st['centres'][i]
+    oy, ox = st['origins'][i]
+    qy, qx = np.mgrid[0:roi, 0:roi].astype(np.float32)
+    dy, dx, _w = derotation_shift(qy, qx, cy - oy, cx - ox, d['radius'], d['e'], d['n'],
+                                  d['tilt'], d['theta'][i])
+    return ndimage.map_coordinates(lum, [qy + dy, qx + dx], order=1, mode='nearest')
 
 def luminance_proxy(raw: np.ndarray, pattern: Optional[str]) -> np.ndarray:
     """A luminance image at full resolution without debayering.
@@ -305,7 +410,10 @@ def _roi_lum(i: int) -> np.ndarray:
     st = _STATE
     oy, ox = st['origins'][i]
     roi = st['roi']
-    return luminance_proxy(np.array(st['frames'][i, oy:oy + roi, ox:ox + roi]), st['pattern'])
+    lum = luminance_proxy(np.array(st['frames'][i, oy:oy + roi, ox:ox + roi]), st['pattern'])
+    if st.get('derot') is not None:
+        lum = _derotate_lum(lum, i)
+    return lum
 
 
 def _debayer_crop(raw: np.ndarray, pattern: Optional[str], method: str) -> np.ndarray:
@@ -388,8 +496,18 @@ def _warp_chunk(idx: Sequence[int]) -> Tuple[np.ndarray, np.ndarray]:
         else:
             sy = sx = 0.0
             w = None
-        cy = by + (oy - cy0) - gy - sy
-        cx = bx + (ox - cx0) - gx - sx
+        qy = by - gy - sy               # in the frame's (derotated) ROI coordinates
+        qx = bx - gx - sx
+        d = st.get('derot')
+        if d is not None:
+            ccy, ccx = st['centres'][i]
+            ry, rx, wr = derotation_shift(qy, qx, ccy - oy, ccx - ox, d['radius'], d['e'],
+                                          d['n'], d['tilt'], d['theta'][i])
+            qy = qy + ry
+            qx = qx + rx
+            w = wr if w is None else w * wr
+        cy = qy + (oy - cy0)
+        cx = qx + (ox - cx0)
         for c in range(3):
             plane = ndimage.map_coordinates(rgb[:, :, c], [cy, cx], order=3, mode='nearest')
             num[:, :, c] += plane if w is None else plane * w
@@ -459,12 +577,47 @@ class _Runner:
             self.pool = None
 
 
+def _measure_drift(ok: Sequence[int], times: np.ndarray, quality: dict, roi: int,
+                   disk: int) -> Tuple[np.ndarray, float]:
+    """(drift (dy, dx) px, time between the two halves in s): how far features near the
+    centre of the disk moved from the first third of the capture to the last, measured on
+    the sharpest frames of each third, aligned on the disk's centre. Runs in this process
+    with ``_STATE`` loaded (before derotation is set)."""
+    st = _STATE
+    order = sorted(ok, key=lambda i: times[i])
+    k = max(1, len(order) // 3)
+    parts = []
+    mid = roi / 2.0
+    for grp in (order[:k], order[-k:]):
+        best = sorted(grp, key=lambda i: -quality[i])[:max(3, min(60, len(grp) // 4))]
+        acc = np.zeros((roi, roi), np.float64)
+        for i in best:
+            cy, cx = st['centres'][i]
+            oy, ox = st['origins'][i]
+            acc += ndimage.shift(_roi_lum(i), (mid - (cy - oy), mid - (cx - ox)), order=1,
+                                 mode='nearest')
+        m = (acc / len(best)).astype(np.float32)
+        # features only: limb darkening and the disk's edge would pin the peak at zero
+        m = m - ndimage.gaussian_filter(m, max(2.0, 0.08 * disk))
+        parts.append((m, float(np.mean([times[i] for i in best]))))
+    yy, xx = np.ogrid[:roi, :roi]
+    rr = np.sqrt((yy - mid) ** 2 + (xx - mid) ** 2)
+    win = np.clip((0.55 * disk / 2 - rr) / (0.15 * disk / 2), 0.0, 1.0).astype(np.float32)
+    s = refine_shift(parts[0][0], parts[1][0], win, _lowpass((roi, roi)))
+    return -np.asarray(s, dtype=np.float64), parts[1][1] - parts[0][1]
+
+
 def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: int = 0,
               debayer_method: str = 'rcd', workers: int = 0,
               progress: Optional[Callable[[str, int, int], None]] = None,
-              cancel: Optional[Callable[[], None]] = None) -> PlanetaryResult:
+              cancel: Optional[Callable[[], None]] = None,
+              derotate=None, pole_angle: Optional[float] = None,
+              pole_tilt: float = 0.0) -> PlanetaryResult:
     """Stack one SER or uncompressed AVI file. ``mode`` 'frame' (whole-frame alignment) or 'multipoint'.
-    ``workers`` 0 = up to 8 processes, 1 = this process only."""
+    ``workers`` 0 = up to 8 processes, 1 = this process only. ``derotate``: a planet name
+    or rotation period in hours to derotate to the capture's middle (None = off);
+    ``pole_angle`` the north pole's position angle on the image in degrees counter-clockwise
+    from up (None = measured); ``pole_tilt`` the sub-observer latitude in degrees."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, not {mode!r}")
     if not 0.0 < keep <= 1.0:
@@ -513,6 +666,14 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
         for part in run.map(_rate_chunk, ok, 'Planetary: rating frames'):
             quality.update(dict(part))
         ranked = sorted(ok, key=lambda i: -quality[i])
+
+        # 2b. derotation: every frame's luminance (and later its colour) warped on the sphere
+        # to the capture's middle, before the reference and the alignment see it
+        derot_info = None
+        period_h = rotation_period_hours(derotate)
+        if period_h is not None:
+            derot_info = _plan_derotation(path, ok, quality, state, roi, disk, period_h,
+                                          pole_angle, pole_tilt, notes)
 
         # 3. reference: the best frames, aligned to the best one, averaged
         _init_worker(state)
@@ -600,7 +761,62 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
     stack = (num / np.maximum(den, 1e-9)[:, :, None]).astype(np.float32)
     return PlanetaryResult(stack=stack, mode=mode_eff, n_frames=n, n_usable=len(usable),
                            n_keep=n_keep, ap_size=aps, ap_centers=centers, disk_size=disk,
-                           seconds=time.time() - t0, notes=notes)
+                           seconds=time.time() - t0, notes=notes, derotation=derot_info)
+
+
+def _plan_derotation(path, ok, quality, state, roi, disk, period_h, pole_angle, pole_tilt,
+                     notes) -> Optional[dict]:
+    """Work out the derotation (axis, direction, per-frame angle) and put it in ``state``.
+    Returns a summary for the header and the log, or None with a note when it is skipped."""
+    times = ser_timestamps(path)
+    if times is None:
+        notes.append('derotation skipped: the video has no per-frame timestamps (a SER '
+                     'file written with timestamps is needed)')
+        return None
+    omega = 2.0 * math.pi / (period_h * 3600.0)
+    radius = disk / 2.0
+    span = float(times[ok].max() - times[ok].min())
+    if omega * span * radius < 0.5:
+        notes.append(f'derotation skipped: the planet turns less than half a pixel in this '
+                     f'{span:.0f} s capture')
+        return None
+    _init_worker(state)
+    _STATE['_token'] = None
+    drift, dt = _measure_drift(ok, times, quality, roi, disk)
+    _STATE.clear()
+    expected = omega * dt * radius
+    mag = float(np.hypot(*drift))
+    if pole_angle is not None:
+        e, nv = axes_from_pole_angle(float(pole_angle))
+        along = float(drift[1] * e[0] + drift[0] * e[1])
+        if abs(along) >= 0.3 * expected:
+            sense = 1.0 if along > 0 else -1.0
+        else:
+            sense = 1.0
+            notes.append('derotation: the direction of rotation could not be measured; '
+                         'assumed the planet turns toward the right of the pole angle '
+                         '(an unmirrored image)')
+        pa = float(pole_angle)
+    else:
+        if not 0.3 * expected <= mag <= 3.0 * expected:
+            notes.append(f'derotation skipped: the features drifted {mag:.1f} px where the '
+                         f'rotation predicts {expected:.1f} px; give --planetary-pole-angle '
+                         'to derotate anyway')
+            return None
+        e = (float(drift[1] / mag), float(drift[0] / mag))
+        nv = (e[1], -e[0])
+        sense = 1.0
+        pa = math.degrees(math.atan2(-nv[0], -nv[1]))
+    if sense < 0:
+        e = (-e[0], -e[1])
+    t_ref = float(np.median(times[ok]))
+    theta = {int(i): omega * (float(times[i]) - t_ref) for i in ok}
+    state['derot'] = dict(radius=radius, e=e, n=nv, tilt=math.radians(float(pole_tilt)),
+                          theta=theta)
+    return {'period_h': period_h, 'pole_angle_deg': round(pa % 360.0, 1),
+            'span_s': round(span, 1), 'drift_px': round(mag, 2),
+            'expected_px': round(expected, 2),
+            'max_turn_deg': round(math.degrees(omega * span / 2.0), 2)}
 
 
 def white_balance_disk(rgb: np.ndarray) -> np.ndarray:
@@ -670,6 +886,40 @@ def video_files_in(directory: str) -> List[str]:
                   and os.path.isfile(os.path.join(directory, f)))
 
 
+def looks_planetary(path: str, n_probe: int = 5) -> bool:
+    """True when ``path`` is a video of a planet: in most of a few frames spread through
+    it, one bright disk at least 20 px across and clear of the frame edge holds most of
+    the light above the sky. A star field (light spread over many small stars) or a
+    disk that fills the frame (the Moon or the Sun up close) is not."""
+    try:
+        frames, _info, pattern = open_video(path)
+    except Exception:
+        return False
+    n = int(frames.shape[0])
+    if n < 2:
+        return False
+    fh, fw = int(frames.shape[1]), int(frames.shape[2])
+    hits = 0
+    idx = np.unique(np.linspace(0, n - 1, min(n_probe, n)).astype(int))
+    for i in idx:
+        lum = luminance_proxy(np.asarray(frames[i]), pattern)
+        found = find_planet(lum)
+        if found is None:
+            continue
+        cy, cx, h, w = found
+        if max(h, w) < 20 or h > 0.9 * fh or w > 0.9 * fw:
+            continue
+        s = ndimage.gaussian_filter(lum.astype(np.float32, copy=False), 2.0)
+        light = np.clip(s - float(np.percentile(s, 10)), 0, None)
+        total = float(light.sum())
+        y0, y1 = int(max(0, cy - h)), int(min(fh, cy + h + 1))
+        x0, x1 = int(max(0, cx - w)), int(min(fw, cx + w + 1))
+        if total > 0 and float(light[y0:y1, x0:x1].sum()) >= 0.5 * total:
+            hits += 1
+    del frames
+    return hits * 2 > len(idx)
+
+
 def output_paths(sers: Sequence[str], output: str) -> List[str]:
     if len(sers) == 1:
         return [output]
@@ -692,6 +942,12 @@ def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -
     hdr['VIDFILE'] = os.path.basename(video_path)[:68]
     hdr['VIDNFRM'] = (res.n_frames, 'frames in the video file')
     hdr['VIDUSED'] = (res.n_usable, 'frames with the planet found and aligned')
+    if res.derotation:
+        d = res.derotation
+        hdr['DEROT'] = (True, 'frames derotated to the capture middle')
+        hdr['DEROTPER'] = (round(d['period_h'], 6), 'rotation period used (h)')
+        hdr['DEROTPA'] = (d['pole_angle_deg'], 'pole angle on the image (deg CCW from up)')
+        hdr['DEROTSPN'] = (d['span_s'], 'capture span derotated (s)')
     try:
         hdr['SWCREATE'] = f'OriginStack {read_version()}'
     except Exception:
@@ -731,13 +987,21 @@ def run_planetary_directory(directory: str, output: str, args) -> List[str]:
         safe_print(f"\nPlanetary stack ({mode}, keep {keep:.0%}): {os.path.basename(ser)}")
         res = stack_ser(ser, mode=mode, keep=keep, ap_size=ap_size, debayer_method=method,
                         workers=int(getattr(args, 'parallel', 0) or 0), progress=progress,
-                        cancel=lambda: check_cancel(ev, "cancelled during planetary stacking"))
+                        cancel=lambda: check_cancel(ev, "cancelled during planetary stacking"),
+                        derotate=getattr(args, 'planetary_derotate', None),
+                        pole_angle=getattr(args, 'planetary_pole_angle', None),
+                        pole_tilt=float(getattr(args, 'planetary_pole_tilt', 0.0) or 0.0))
         for note in res.notes:
             safe_print(f"  Note: {note}")
         aps = (f", {len(res.ap_centers)} alignment points of {res.ap_size} px"
                if res.mode == 'multipoint' else '')
         safe_print(f"  Planet {res.disk_size} px across; {res.n_usable} of {res.n_frames} frames "
                    f"usable, {res.n_keep} kept per pixel{aps}; {res.seconds:.1f} s")
+        if res.derotation:
+            d = res.derotation
+            safe_print(f"  Derotated {d['span_s']:.0f} s of capture to its middle "
+                       f"(up to {d['max_turn_deg']:.1f} deg of spin; pole angle "
+                       f"{d['pole_angle_deg']:.0f} deg)")
         save_result(res, ser, out, args)
         safe_print(f"  Wrote {out} (linear) and {os.path.splitext(out)[0]}.jpg (sharpened preview)")
         written.append(out)

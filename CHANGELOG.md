@@ -7,6 +7,40 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- Mono cameras and filter sets: a folder of L, R, G, B or Ha, OIII, SII lights from a mono
+  camera is stacked once per filter, and the stacks are combined into a colour picture
+  (`<output>_lrgb`, `_rgb`, `_sho` or `_hoo`, .fits and .jpg) after the per-filter stacks.
+  A frame is read as greyscale when its header says MONO, when it has a `FILTER` but no
+  `BAYERPAT`, when its folder is named after the filter (`Ha/`, `OIII/lights/`), or when its
+  camera name is a mono model's (ZWO ...MM, QHY ...M); `--mono` covers frames that say none
+  of these. Mono RAW (DNG) and mono TIFF frames are now read as greyscale too, and the per-filter
+  stacks carry a `FILTER` header. The colour picture is made also when L and RGB differ in
+  binning or size (L at 1x1, RGB at 2x2); two stacks of one filter (two gains) make none, and
+  the run says so. `--no-filter-combine` keeps only the per-filter stacks.
+  `combine --mode rgb` joins R, G and B stacks with no luminance. Tested on simulated mono
+  sessions only; colour-camera runs are unchanged (bit-identical on the CI synthetic sets).
+- `tools/simulate_mono_session.py` writes a simulated mono LRGB or narrowband session for testing.
+- `--imagemm N` (off by default) restores the aligned frames jointly into one sharper image
+  after the proper coadd (ImageMM, Sukurdeep et al. 2025): frames of similar seeing are merged
+  into up to 8 groups, each fitted with its own PSF, with cosmic rays and trails rejected inside
+  each group. On simulated sessions it ended 7-31% closer to the truth than deconvolving the
+  proper coadd, most when the seeing changed during the session; not yet tried on real
+  sessions. It is a deconvolution, so it is written beside the stack as
+  `<output>_imagemm.fits` and never replaces the stack or feeds photometry. About 7 s per
+  iteration on a 6-megapixel colour stack with 4 CPU cores.
+- `--imagemm-scale 2` (with `--imagemm`) restores onto a pixel grid twice as fine. It is a
+  deconvolution onto smaller pixels, fitted through each seeing group's PSF, and gains most on
+  small, undersampled stars: on simulated frames it ended 4-17% closer to the truth than the
+  normal `--imagemm` result scaled up, with the same star flux and sky noise, and about twice as
+  close as `--drizzle-scale 2 --super-res-iters`. About 35 s per iteration and 5 GB of memory on
+  a 6-megapixel colour stack with 4 CPU cores. The side file's `IMMSCALE` header gives the scale.
+- `--double-star auto|RA,DEC` measures one double star on every registered sub: both stars
+  are fitted together (two Moffat profiles with one shared shape, so a close pair whose
+  images overlap is still split), and the position angle, separation and magnitude
+  difference are reported as a clipped mean with its standard error, with the Besselian
+  epoch and the same fit on the stack. Per-frame values go to `<output>_double_star.csv`.
+  Needs a WCS on the stack. `--double-star-max-sep` (default 30 arcsec) sets how far to
+  look for the companion.
 - A measured camera profile for the ZWO Seestar S50 at its usual GAIN 80: 0.0813 e-/ADU,
   from a dawn twilight series and checked on nine nights from two units. Photometry runs use
   it after checking it on the session's own frames, as for the Origin and DWARF mini.
@@ -15,6 +49,47 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Fixed
+- The window no longer stops responding on long runs (reported on a 16-panel mosaic). The
+  frames table rebuilt every row for each new frame and the frame graph redrew in time that
+  grew with the square of the frame count; the table now adds only the new rows and the graph
+  works out its scale once. On a simulated 16-panel run with the frames tab open, each update
+  took about 0.5 s by 1,300 frames and now takes about 30 ms at 1,500. The log pane also kept
+  showing new lines only for the first 500 of a run; it now follows the whole run.
+- `--imagemm` in a run that stacks several sessions separately: every session wrote the same
+  `<output>_imagemm.fits`, each overwriting the one before, so only the last session's
+  restoration was left. Each session now writes `<output>_<session>_imagemm.fits`. The run also
+  says when ImageMM is skipped because the proper coadd could not measure the PSF.
+- A run over several session folders (one stack per session) left a session whose frames
+  were shot through more than one filter out of the final picture: its per-filter stacks were
+  made in the temp folder and never combined. Each filter's stacks are now combined across
+  sessions. The combine also makes the output folder when it does not exist yet.
+- A multi-session run that pools every session's frames into one stack (sessions whose
+  rotation cannot be predicted) averaged frames shot through different filters together; it
+  now stacks each filter separately, as the per-session path already did.
+- Short stacks (around 25 frames) no longer come out of the learned noise reduction and the
+  learned deconvolver with a blotchy sky. Both put back the large-scale part of what the network
+  removed, so that faint extended light it flattened returns; on a short stack that also put
+  back the sky's 8-16 px noise, which the network leaves and the stretch then shows as blotches.
+  That part is now put back only where it stands out of the noise (galaxies, nebulae, faint
+  discs, stars), and left out of empty sky. On simulated 25-frame stacks the 8 px sky mottle in
+  the preview dropped 34% with `--denoiser nn`, 28% with the automatic settings' galaxy mix and
+  18% with the default deconvolver mix, with star flux and sharpness unchanged; on deep stacks
+  the sky got a little smoother too. Faint discs of 0.2-1.2 sky sigma peak kept 80-119% of their
+  light, against 98-120% before. `--config nn_restore_gate=false` restores the old behaviour.
+  Not applied with `--deconvolve survey` or `--nn-uncertainty`, which were trained or calibrated
+  on the old output.
+- Proper coadd: a frame's PSF fit no longer starts from the reference stack's Moffat beta.
+  The reference blends frames of different seeing, so its wings are heavier than any one
+  frame's; started there, the widest-seeing frame's fit could stick at the beta floor and read
+  its transparency up to 1.4x too high, which weighted that frame up to 2x in the stack. The
+  fit now starts from the reference's width with the default beta. Depending on the platform's
+  optimiser, this made `tests/test_imagemm.py`'s flux check fail (3% off).
+- A folder holding only camera RAW, TIFF or XISF lights, with no FITS files and no
+  session subfolders, no longer stops with "No FITS files found"; it is stacked as a
+  single folder like a folder of FITS lights.
+- A folder holding only planetary video (SER or AVI) no longer stops with "No FITS files
+  found": a video that shows a planet goes to the planetary stacker (multipoint) without
+  `--planetary-align`, and SER video of anything else is stacked frame by frame as lights.
 - Seestar photometry no longer reads the header's `GAIN = 80` (a camera setting) as
   80 electrons per ADU.
 - Photometry's noise model now runs on cameras with faint raw skies (Seestar, DWARF mini);
@@ -37,6 +112,8 @@ match the `VERSION` file and `v*` git tags.
     Frames now return to the host right after the GPU calibration.
 
 ### Removed
+- The SignPath signing steps in the release workflow: the project does not use SignPath, and
+  releases ship unsigned. `CODE_SIGNING_POLICY.md` now says so.
 - `--bg-method physical` (the physical sky model). It declined on every field narrower than 5
   degrees, which is every Origin field, and fell back to DBE. A saved config that asks for it
   now runs DBE and says so. `--light-pollution-azimuth` went with it.

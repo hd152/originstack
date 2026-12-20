@@ -1,0 +1,248 @@
+% The Celestron Origin as a measuring instrument. Springer Nature sn-jnl template (Experimental Astronomy).
+% Build: see README.md. The PASP/AASTeX version is in ../instrument/.
+\documentclass[pdflatex,sn-basic]{sn-jnl}
+
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{textcomp}
+\usepackage{manyfoot}
+\usepackage{booktabs}
+\usepackage{array}
+
+\newcommand{\eadu}{e$^-$\,ADU$^{-1}$}
+
+\raggedbottom
+
+\begin{document}
+
+\title[The Celestron Origin as a measuring instrument]{The Celestron Origin as a measuring instrument: gain, calibration frames, optics, filter and field derotation of a smart telescope}
+
+\author*[1]{\fnm{Tom} \sur{Davenport}}\email{tom@drazzn.site}
+
+\affil*[1]{\orgname{Independent researcher}, \orgaddress{\country{United States}}}
+
+\abstract{Smart telescopes are increasingly used for photometry and astrometry, but their raw files have rarely been characterised by someone measuring with them. We characterise one Celestron Origin, a 152\,mm $f/2.2$ Rowe--Ackermann Schmidt astrograph with a Sony IMX178 colour sensor, from its own archive: 314 sessions and about 21{,}800 sub-exposures taken from a city site between 2025 September and 2026 December under seven firmware versions. The gain keyword \texttt{EGAIN} is 4.5 and 4.6 times the measured gain at the two ISO settings used (0.0165 and 0.0064\,\eadu); taken at face value it understates Poisson errors 2.1-fold. Two-point photon transfer on consecutive lights recovers the gain to 1.1\% between nights (166 sessions), where a variance-versus-signal slope fails on the quantised values; files from the earliest firmware are scaled differently and read 27\% higher. The calibration frames are a reused library: every session's bias is the same file, and the dark and bias are not a matched pair. The stacked point-spread function widens by 12--55\% across the sensor, in the same direction in every stack. The filter labelled `Nebula' passed only [O\,\textsc{iii}] on 2026 sessions. From firmware 1.3.5330 the field no longer rotates during a session (121 of 128 sessions, against 1 of 65 before), while the raw Bayer data stay unresampled, so sensor-fixed artefacts land on the same sky in every frame. The stacked noise is Gaussian but spatially correlated (lag-1 correlation 0.39--0.57). We give the methods, which of them one session can repeat, and the header corrections a user should apply.}
+
+\keywords{Astronomical instrumentation, Astronomical detectors, Optical telescopes, Photometry, Calibration, Astronomy image processing}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+Smart telescopes combine a short-focus optical tube, a colour CMOS camera and an alt-azimuth or equatorial mount under one controller, and deliver a stacked picture without user intervention. Several of them also write each raw sub-exposure to disk, and these files are now used for measurements: exoplanet transits and occultations with the Unistellar network \citep{marchis2020,peluso2023}, AAVSO photometry with the DWARF mini \citep{tepliyk2026}, and teaching laboratories \citep{hart2026}. A raw file that is to be measured has to say correctly what it contains. For the cameras of professional observatories that is established by a characterisation campaign; for a consumer instrument it is usually not done, and the header values come from the manufacturer's defaults.
+
+This paper characterises one Celestron Origin from its own raw data, as a user would have to, with no access to the detector in the laboratory. Most of the measurements were made while developing an open-source pipeline for the instrument, OriginStack \citep{originstack_software,originstack_preprint}, whose design choices they set; the tools that made them are part of that software. Here they are collected, with their methods and limits, for anyone measuring with an Origin, whatever software they use, and as a template for other smart telescopes. Section~\ref{sec:data} describes the instrument and the data, Sections~\ref{sec:gain}--\ref{sec:noise} the measurements, Section~\ref{sec:others} the same checks on another smart telescope, and Section~\ref{sec:recommend} what a user should do with them.
+
+\section{Instrument and data}\label{sec:data}
+
+The Origin is a 152\,mm $f/2.2$ Rowe--Ackermann Schmidt astrograph (RASA) on an alt-azimuth mount, with a built-in Sony IMX178 colour sensor of $3056\times2048$ pixels of 2.4\,$\mu$m in an RGGB Bayer pattern (the FITS keyword \texttt{CAMERA} reads \texttt{Origin178-} followed by a unit identifier). The plate scale from the on-board plate solutions is 1.47$''$\,pixel$^{-1}$, the field about $1.2^\circ\times0.8^\circ$. Sub-exposures are 10--30\,s at ISO 200 or ISO 500. The sensor is not cooled to a set point; the sessions measured for the gain span 20.9--35.2$^\circ$C.
+
+For every session the telescope writes one raw FITS file per sub-exposure (16-bit, unsigned, with the Bayer data unresampled), a set of calibration frames (bias, dark and flat), an \texttt{info.json} with the site, pointing and a plate solution of the first sub-exposure, and its own stacked image (\texttt{FinalStackedMaster.tiff}). The FITS headers carry the exposure, the ISO setting, \texttt{EGAIN}, the sensor temperature, the pointing, a rotation angle \texttt{CROTA1}, \texttt{DATE-OBS} with a separate \texttt{TIMEZONE} offset, and the firmware version in \texttt{CREATOR}.
+
+All data come from one unit, operated by one observer at one city site (Bortle class 9: the sky reaches several thousand ADU in a 10--20\,s ISO 200 exposure). The archive holds 314 sessions and about 21{,}800 sub-exposures, 2025 September to 2026 December, under seven firmware versions (1.2.5227, 1.2.5282, 1.3.5317, 1.3.5330, 1.3.5343, 1.4.6084 and 1.5.6240). Each measurement below uses the subset it needs, stated with it. Fifteen sessions of the same unit, with location and serial number removed, are public \citep{samples}; the statements at the end of the paper list what else is released.
+
+\textbf{Use of an AI tool.} During the preparation of this work the author used Claude (Anthropic), through Claude Code, to draft text from the measurement records and to check the numbers in the text against them; the author reviewed and edited the content and takes full responsibility for it.
+
+\section{Gain}\label{sec:gain}
+
+\subsection{Method}
+
+The photon-transfer method \citep{janesick2007} relates the variance of a signal to its mean, in ADU: $\sigma^2 = S/g + \sigma_0^2$, with $g$ the gain in \eadu{} and $\sigma_0^2$ the read and dark noise. Its usual form fits the slope of variance against signal across a flat-field series. That fails on raw Origin frames. Their values come in coarse steps, so a median absolute deviation takes only a few discrete values, and over the narrow sky range of one frame the fitted slope is dominated by the quantisation: the session-to-session scatter was 10--16\%, and the three colour channels of one session differed by up to 30\%. Differencing consecutive frames to remove fixed structure did not cure it.
+
+A two-point ratio does. For two consecutive lights $F_1$ and $F_2$ of a session, the pixels of each colour plane are binned by their mean signal above the pedestal (the median of the session's bias), stars and other structure are removed by the difference itself, and the variance of $F_1-F_2$ in each bin is taken with sigma clipping:
+\begin{equation}
+g = \frac{S - P}{\mathrm{var}(F_1-F_2)/2 - \sigma_0^2},
+\end{equation}
+using the sky-dominated bins, with $P$ the pedestal. On a sky-limited night sky the signal is the sky itself, so no flat-field series is needed: any two consecutive lights of a session will do. The floor $\sigma_0^2$ is not known per session; it is fitted across sessions from
+\begin{equation}\label{eq:floor}
+\frac{1}{g_\mathrm{meas}} = \frac{1}{g} + \frac{\sigma_0^2}{S},
+\end{equation}
+where $g_\mathrm{meas}$ is the ratio computed with $\sigma_0^2 = 0$ and $S$ the sky level above the pedestal. Six pairs per session were used.
+
+\subsection{Results}
+
+The gain was measured on every session of the archive whose bias was taken at the lights' ISO (the pedestal comes from the bias; Section~\ref{sec:calibration}); Figure~\ref{fig:gain} and Table~\ref{tab:gain} summarise it. At ISO 200, the 166 sessions under firmware 1.2.5282 to 1.4.6084 give a raw two-point gain (without the floor) of 0.0161\,\eadu{} in G, with a robust scatter of 1.1\% between sessions and no dependence on sensor temperature over 17.5--33.5$^\circ$C (correlation $-0.02$). The three channels agree (R 0.0160, B 0.0161). The fit of Equation~(\ref{eq:floor}) gives $g = 0.0164$ (G) to 0.0166\,\eadu{} (R), with a per-channel floor of 6--18$\times10^3$\,ADU$^2$. The header's \texttt{EGAIN} is 0.0742\,\eadu{}: 4.5 times too high. At ISO 500, 16 sessions with an ISO 500 bias give a gain; in two short ones (six and eight lights, on the brightest skies) the G gain, 0.015 and 3.6\,\eadu{}, is unrelated to the same session's R and B (0.0065) and is left out. The other 14 give a raw gain of 0.0063\,\eadu{} (robust scatter 1.7\%), and the fit on an earlier set of eight gave 0.0063--0.0066, against an \texttt{EGAIN} of 0.0297: 4.6 times too high. The ratio of the two gains, about 2.6, is the ISO step; the firmware converts the app's ISO to the sensor's analogue gain with a quadratic whose coefficients are stored on the telescope, not in the files.
+
+\textbf{Firmware 1.2.5227.} The 51 ISO 200 sessions recorded under the earliest firmware read a different gain, 0.0205\,\eadu{} in G (robust scatter 1.4\%) and 0.024 in R and B, with the same \texttt{EGAIN}. Their files differ in three other ways: the bias pedestal is 3887\,ADU instead of about 4995, the header labels the Bayer pattern GBRG instead of RGGB, and the raw values come in different steps. The difference is not an error of the pedestal: a pedestal off by the 1100\,ADU needed would make the apparent gain fall steeply with sky brightness, and across these sessions, whose skies span a factor of six, it does not (correlation with $1/S$: 0.13). The values written by that firmware are therefore scaled differently, and by colour; why is not known. For those files \texttt{EGAIN} is 3.6 times too high in G.
+
+\begin{table}[t]
+\caption{Gain of one Origin unit against its header}\label{tab:gain}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & ISO 200 & ISO 200 & ISO 500 \\
+\midrule
+Firmware & 1.2.5282--1.4.6084 & 1.2.5227 & 1.3.5343, 1.5.6240 \\
+Sessions & 166 & 51 & 14 \\
+Raw two-point gain, G (\eadu) & 0.0161 & 0.0205 & 0.0063 \\
+Robust scatter & 1.1\% & 1.4\% & 1.7\% \\
+Gain with floor fit (\eadu) & 0.0164--0.0166 & --- & 0.0063--0.0066 \\
+Header \texttt{EGAIN} (\eadu) & 0.0742 & 0.0742 & 0.0297 \\
+Header / measured & 4.5 & 3.6 & 4.6 \\
+Bias pedestal (ADU) & $\sim$4995 & 3887 & $\sim$4975 \\
+\botrule
+\end{tabular}
+\footnotetext{Sessions whose bias was taken at the lights' ISO only. The ISO 500 floor fit is from eight sessions measured in 2026 October; the census's fourteen span too narrow a sky range to constrain the floor.}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/gain.pdf}
+\caption{Two-point gain of the G channel of every session (with a bias at the lights' ISO) against its sky level above the pedestal. The curve is the fit of Equation~(\ref{eq:floor}) to the ISO 200 sessions under firmware 1.2.5282 and later; sessions under 1.2.5227 (squares) read 27\% higher. Left out: two short ISO 500 sessions whose G gain (0.015 and 3.6\,\eadu{}) is unrelated to their own R and B.\label{fig:gain}}
+\end{figure}
+
+\subsection{Consequences}
+
+A Poisson error computed from \texttt{EGAIN} is $\sqrt{4.5}\approx2.1$ times too small: a photometric error budget built on the header will report errors half their real size, and a $\chi^2$ test of constancy will flag constant stars as variable. In practice the sky term dominates every aperture on this site (about 11{,}000\,ADU of sky per pixel on a 158-frame Sunflower galaxy session at ISO 200), and the bright-star scatter is not Poisson either (Section~\ref{sec:noise}), so the gain matters most for faint stars and for any measurement that converts ADU to electrons. Because two consecutive lights suffice, a pipeline can check an assumed gain on every session: OriginStack takes the middle two lights of a photometry run and refuses its stored profile if they disagree by more than 15\%. Dim-sky sessions with the floor applied gave 0.0164 (Whirlpool galaxy), 0.0157 (a 2800\,ADU sky in Sagittarius) and 0.0063 at ISO 500.
+
+\section{Calibration frames}\label{sec:calibration}
+
+The calibration frames saved with a session are not taken with it. Every session's bias frame \texttt{bias0009.fits} is the same file, and the noise between bias frames, 31.45\,ADU at ISO 200 (0.5\,e$^-$ at the measured gain), is the same in every ISO 200 session and low for a single read of a CMOS sensor: the bias frames are averaged masters from a library. The flat is likewise one pre-averaged master: blurring it as a pipeline would blur a single raw flat (15\,px) erased its real pixel-response pattern, which correlates with the lights' sensor-fixed pattern at $r=0.22$--$0.37$; a 4\,px blur kept it and lowered the 16\,px structure of the sky in a 158-frame stack by 1.8--3.7\%. The flat's \texttt{DATE-OBS} reads \texttt{0-00-00T00:00:00}, so the session's date must be taken from the lights.
+
+Darks come from a library at one exposure and are scaled by the firmware. The dark and bias are not a matched pair: the smoothed difference dark $-$ bias is $-70$ to $-170$\,ADU on most sessions and $+1600$\,ADU on one, with 150--280\,ADU of spatial structure, so ``dark minus bias'' is not the dark current. On one session a 1\,s dark had its pedestal already removed (median 16\,ADU against a bias of 4989); a calibration of the form light $-$ bias $-$ $k$(dark $-$ bias) with $k=20$ then added 100{,}000\,ADU to every pixel, ten times the sky. The library does not always match the lights' setting. Of the 70 ISO 500 sessions in the archive, only 18 came with an ISO 500 bias; 41 came with an ISO 200 bias and 11 with an ISO 2000 bias, and three of 33 sessions examined in detail paired ISO 500 lights with an ISO 200 dark. Scaling that dark by the gain ratio (2.58) on top of the exposure ratio corrected the edge glow in R and G but overshot in B, and on one session worsened the R residual from 276 to 440\,ADU and the pixel noise by 57\%; the ratio multiplies the dark--bias offset error too. Using no dark was worse still on two of the three. The safest course is to scale such a dark by exposure only and to say so.
+
+The dark's hot-pixel map flags 214{,}576 pixels (3.4\% of the sensor), probably over-flagged. Pixels that are $>6\sigma$ outliers in at least five of six calibrated frames in 33 sessions are almost all already in it: at most eight recurring hot pixels would be added by a per-unit library. A per-unit vignetting map built from 30 sessions' calibrated sky (a common pattern of 0.5--0.7\% rms, pairwise correlation $\sim$0.3 between sessions) improved the leave-one-out residual after a quadratic background by only 3\% in R, 5\% in G and 0\% in B. On one 209-frame session whose sky level varied by 28--40\% in clear frames, regressing each 64-pixel block on the frame's sky level (a flat made from the sky's own variation) found no flat-field error above 0.45--0.9\% per block after a quadratic, i.e.\ none above its noise. The session flat is adequate to that level.
+
+\section{Colour response}\label{sec:colour}
+
+No published quantum-efficiency curve of the IMX178 behind this optical train was available, so the colour response was measured against Gaia DR3 \citep{gaia2023} on linear stacks: the instrumental colours $-2.5\log_{10}(B/R)$ and $-2.5\log_{10}(G/R)$ of stars with signal-to-noise above 20 against their $G_\mathrm{BP}-G_\mathrm{RP}$. The B$-$R slope is 0.828 (median of 23 stacks with at least 30 such stars), stable to $\pm0.06$ between nights with bootstrap errors of 0.02--0.10 per session. The G$-$R slope varies from night to night well beyond its error (for example $0.27\pm0.01$ on one night and $0.61\pm0.04$ on another; range 0.27--0.77, median 0.40); the cause is not known. Used as a prior, the B$-$R slope lowers the white-point error of a colour calibration with 6--14 stars by about a third (median 0.043 to 0.029\,mag at 6 stars, 0.030 to 0.022\,mag at 14); a free fit is as good from 15 stars on.
+
+Inside a session the two green sites of the Bayer pattern differ in gain by $\pm0.00008$ and between sessions by $\pm0.0018$ (ISO 200), and the green offsets of the $2\times2$ cell, after demosaicing, by 0.35--0.8\,ADU within a session against 4--15\,ADU between sessions. Neither is explained by the sky level, so a camera-wide CFA correction would be worse than measuring it per session.
+
+\section{The `Nebula' filter}\label{sec:filter}
+
+Eleven sessions carry \texttt{FILTER = 'Nebula'}. Assuming a dual-band H$\alpha$/[O\,\textsc{iii}] filter, the two lines would appear in the IMX178 channels with ratios set by the sensor (H$\alpha$: G/R 0.185, B/R 0.07; [O\,\textsc{iii}]: R/G 0.035, B/G 0.56). A Lagoon Nebula session of $71\times25$\,s, stacked without white balance or colour calibration and with the flat's colour undone, has R/G 0.038 and B/G 0.541 in its brightest 10\% of nebulosity, and the same (R/G 0.041) where R is brightest: the [O\,\textsc{iii}] line alone, with no H$\alpha$ in R even on the Lagoon. The sky reads R/G 0.031--0.033 on the Lagoon, Eagle and Flaming Star raw frames. An Eagle session of the same night repeats it (R/G 0.032, B/G 0.517). A 2025 Ring Nebula session does not (R/G 0.138, B/G 1.109, with a flat of different colour), so the filter, or the flat taken with it, changed between 2025 and 2026. A dual-band separation therefore has nothing to separate on these sessions. Because R carries about 4\% of the signal and all of its own noise, a luminance of G $+$ 0.3\,B gains 4--8\% in signal-to-noise at 4--8\,px scales over the conventional $0.299R+0.587G+0.114B$ (16--21\% at 1\,px), i.e.\ 8--17\% less integration time for the same result.
+
+\section{Optics}\label{sec:optics}
+
+Star widths were measured on the linear stacks of five held-out sessions in a $4\times4$ grid, with adaptive Gaussian-weighted moments of unsaturated stars brighter than 25$\sigma$ (a moment estimator; the pipeline's own FWHM estimator is quantised and read an identical 1.732 ratio on three stacks). Every stack shows a linear gradient of FWHM along the sensor's $x$ axis, in the same direction (plane-fit direction $-179^\circ$ to $-163^\circ$), with flat rows and a plane-fit residual of 1.2--2.5\% (Table~\ref{tab:tilt}, Figure~\ref{fig:tilt}). The amplitude changes between sessions, with focus; the direction does not. This is a fixed property of the unit's optics, most likely a small tilt of the sensor or field curvature.
+
+\begin{table}[t]
+\caption{Star FWHM across the sensor in five stacks}\label{tab:tilt}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Stack & FWHM by column, & Left / right & Plane & R$-$G corner \\
+ & left to right (px) & & residual & shift (px) \\
+\midrule
+Sunflower galaxy & 4.02, 3.70, 3.39, 3.17 & 1.27 & 1.2\% & 0.15 \\
+Omega nebula & 5.11, 4.64, 3.98, 3.30 & 1.55 & 1.6\% & 0.25 \\
+Orion nebula & 5.64, 5.27, 4.88, 4.06 & 1.39 & 2.5\% & 0.21 \\
+Pleiades & 5.22, 4.70, 4.09, 3.41 & 1.53 & 1.4\% & 0.21 \\
+Sculptor galaxy & 3.26, 3.05, 2.92, 2.90 & 1.12 & 1.9\% & 0.16 \\
+\botrule
+\end{tabular}
+\footnotetext{Measured 2026 November 2 with \texttt{tools/stack\_optics\_census.py}. Cells with fewer than six usable stars are dropped.}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/tilt.pdf}
+\caption{Star FWHM in four columns across the sensor, relative to each stack's mean (Table~\ref{tab:tilt}). Rows are flat.\label{fig:tilt}}
+\end{figure}
+
+The variation is fixed to the sensor, not to the frame. Measuring the FWHM of 40 calibrated frames per session in $2\times2$ cells (in sensor coordinates), removing each frame's mean (the seeing) and each cell's mean (the static shape), the frame-by-cell remainder exceeds the measurement noise by 0.0--3.7\% in six sessions. Per-frame, per-cell weighting in a coaddition would gain about 0.4\% in sensitivity, which is not worth its cost. The static cell-to-cell ratio is 1.17--1.38 in single frames.
+
+Lateral chromatic aberration is small: the R$-$G centroid offset at the corner is 0.15--0.25\,px, B$-$G under 0.1\,px, against stars 3--5\,px wide. Colour-dependent widths show no consistent trend (B/G 0.87--1.09, R/G 0.93--0.99).
+
+\section{Field derotation}\label{sec:derotation}
+
+On an alt-azimuth mount the field turns about the optical axis with the parallactic angle during a session. The FITS headers record a per-frame \texttt{CROTA1}. Over 267 sessions of the archive (21{,}496 lights), we compared the span of \texttt{CROTA1} over the session with the swing of the parallactic angle computed from the pointing, the site and the time (Figure~\ref{fig:derotation}). A session is classed as derotated when the span is below a quarter of the swing, and is left undecided when the swing is under 1$^\circ$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/derotation.pdf}
+\caption{Span of the header rotation angle over each session against the parallactic-angle swing, by firmware. Open triangles: firmware before 1.3.5330; filled circles: 1.3.5330 and later. A field that turns with the sky lies on the dotted diagonal; a derotated one lies near zero. Both axes are linear below 1$^\circ$ and logarithmic above.\label{fig:derotation}}
+\end{figure}
+
+Firmware 1.2.x and 1.3.5317 rotate with the parallactic angle: 1 of 65 decided sessions is derotated. From 1.3.5330 on, 121 of 128 are. The header follows the pixels in both regimes. On a 2025 October Sculptor galaxy session (firmware 1.2), stars measured a rotation of 20.25$^\circ$, \texttt{CROTA1} 20.24$^\circ$ and the geometry predicts 20.34$^\circ$; on a 2026 March Sunflower galaxy session the field turned 0.13$^\circ$ in 53 minutes where the geometry predicts 7.06$^\circ$. The four Bayer sites keep distinct levels in the derotated raw frames, so the frames are not digitally rotated; this is consistent with the camera being turned mechanically.
+
+Derotation changes what averages out in a stack. Without it, a sensor-fixed artefact (the PSF gradient of Section~\ref{sec:optics}, a flat residual, an amplifier glow) is spread over a range of position angles on the sky; with it, every frame puts the artefact on the same sky. Instead the direction of the zenith, and with it any horizon-locked gradient, turns across the frame: by a median of 1.9$^\circ$ per session, 10$^\circ$ at the 90th percentile and up to 59$^\circ$ on one session. The only remaining diversity is the pointing drift, a median 81\,px (90th percentile 284\,px) over a session, and from firmware 1.4.6084 a deliberate dither of a median 22--26\,px between frames (sessions under 1.3.x step 0.5--3\,px). For methods that rely on field rotation to separate the instrument from the sky, such as angular differential imaging or a flat derived from rotating frames, 2026 data offer no lever.
+
+A related consequence for software: a rotation-spread model that predicts how far a session's field turns from the parallactic geometry over-predicts by an order of magnitude on derotated sessions, and should be gated on the firmware version or replaced by the header's \texttt{CROTA1}.
+
+\section{Noise of the stacked image}\label{sec:noise}
+
+Six sessions (35--272 frames) were stacked with odd and even frames separately, and half the difference of the two half-stacks taken as the noise of the full stack. Its properties (Table~\ref{tab:noise}) answer whether a physical noise model of the sensor \citep{wei2020} is needed to describe the stacked data: it is not. Row noise, quantisation and the read-noise shape average away in a dithered, sky-limited stack. What remains is Gaussian, uniform after flat division, and spatially correlated by the demosaicing and the resampling, which also couple the colour channels. Extended emission follows photon statistics; stars carry an extra term proportional to their signal (0.4--2\%, more in short sessions) from frame-to-frame seeing and registration differences, not from the sensor.
+
+\begin{table}[t]
+\caption{Noise of six stacked Origin sessions (odd/even half-stack difference)}\label{tab:noise}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{5.9cm}>{\raggedright\arraybackslash}p{3.0cm}@{}}
+\toprule
+Property & Measured & Reading \\
+\midrule
+Distribution on the sky & kurtosis $-0.00$ to $+0.02$; $>5\sigma$ fraction 0 to $7\times10^{-6}$ & Gaussian \\
+Across the field & $3\times3$ grid within 1\% of the centre & uniform after flat division \\
+Spatial correlation & lag 1: 0.39--0.57; lag 2: $\le0.13$; power at Nyquist $\sim$0.1 of white & strongly coloured \\
+Between channels & R--G 0.41--0.65, G--B 0.56--0.65, R--B 0.16--0.43 & coupled by demosaicing \\
+Fixed pattern (rows, columns) & stack 1.03--1.10$\times$ the noise-only value on clean fields & none to model \\
+Extended signal & 0.95--1.05 of $\sigma_\mathrm{sky}\sqrt{1+S/B}$ up to $S/B=4$ & photon noise \\
+Stars & 1.2--5$\times$ that; an extra 0.4--2\% of the signal & seeing and registration \\
+\botrule
+\end{tabular}
+\footnotetext{Sessions of 35--272 frames combined by proper coaddition \citep{zackay2017}; tool \texttt{tools/measure\_stack\_noise.py}.}
+\end{table}
+
+The spatial correlation matters for photometry: an aperture sum over $n$ pixels has more variance than $n$ times the pixel variance, by a factor of about 3 in G and 5 in R and B, measured on the difference of two aligned frames. With that factor and the measured gain, time-series photometry of 338 Gaia stars on a 158-frame session reaches a median reduced $\chi^2$ of 1.15--1.19 at $G=13$--15; brighter stars ($G=9$--12) stay at 6.4, an excess that is neither Poisson nor read noise and that we attribute to seeing-dependent aperture losses and scintillation.
+
+\section{The same checks on another smart telescope}\label{sec:others}
+
+The methods transfer; the header problems differ. For the DWARF mini telephoto camera (Sony IMX662, 12-bit values in a 16-bit container), public twilight series and a night session \citep{tepliyk2026} give a gain of 9.6\,\eadu{} at the scope's setting \texttt{GAIN 0} and 1.15\,\eadu{} at \texttt{GAIN 60}. There \texttt{GAIN} is the scope's setting, not a gain in \eadu{}, \texttt{CAMERA} names the lens (\texttt{TELE}) rather than the camera, and \texttt{DATE-OBS} records the end of the exposure in local time without a time-zone keyword. A pedestal error of 10\,ADU moves a two-point gain by 7\% at 150\,ADU of sky, so with 12-bit night skies the method needs a sky of at least about 150\,ADU above the pedestal.
+
+
+\section{Recommendations}\label{sec:recommend}
+
+For measurements with Origin raw files:
+\begin{enumerate}
+\item Do not use \texttt{EGAIN}. Use 0.0165\,\eadu{} (ISO 200) or 0.0064\,\eadu{} (ISO 500) for this unit, or measure the gain from two consecutive lights of the session (Section~\ref{sec:gain}); a pipeline can do this check on every run. Files written by firmware 1.2.5227 are scaled differently (0.0205\,\eadu{} in G, 0.024 in R and B) and need their own value.
+\item Check that the bias was taken at the lights' ISO; most ISO 500 sessions here came with a bias at another setting.
+\item Treat the bias, dark and flat as library masters: do not blur the flat as a single frame, check that the dark contains the bias before subtracting ``dark minus bias'', and scale an ISO-mismatched dark by exposure only.
+\item Take the session date from the lights, not the flat, and apply \texttt{TIMEZONE} to \texttt{DATE-OBS}.
+\item Expect a star-width gradient of 12--55\% across the sensor's $x$ axis; a PSF-dependent measurement (photometry with a fixed aperture, shape measurements) should allow for it.
+\item Under firmware 1.3.5330 or later, do not rely on field rotation to average out sensor-fixed artefacts; dithering (1.4.6084 and later) and drift are the only diversity.
+\item On 2026 `Nebula' sessions, treat the data as [O\,\textsc{iii}] only.
+\item Correct aperture-photometry errors for correlated noise (a factor of about 3 in G and 5 in R and B in variance).
+\end{enumerate}
+To the manufacturer we suggest writing the measured gain in \texttt{EGAIN}, marking library calibration frames as masters (\texttt{NCOMBINE}), writing a real date into flat headers, and recording whether a session was derotated.
+
+\section{Limitations}\label{sec:limits}
+
+All Origin results are from one unit, one observer and one city site. Whether other units share the header gain error, the PSF gradient or the filter behaviour is not known; the gain and the gradient can be checked on any session with the tools below, and we would welcome data from other units. Why firmware 1.2.5227 scales its values differently is not known; we report it only as measured. The gain is a sky-limited two-point estimate with a floor fitted across sessions, not a laboratory photon-transfer curve, and the read noise cannot be measured from the saved files because the bias frames are averaged masters. The colour slopes come from Gaia photometry, not from a measured spectral response. The optics census uses five stacks and coarse cells. The derotation test uses header angles checked on the pixels for two sessions.
+
+\backmatter
+
+\bmhead{Acknowledgements}
+We thank the author of the DWARF mini dataset \citep{tepliyk2026} for publishing raw data under an open licence. This work has made use of data from the European Space Agency (ESA) mission \emph{Gaia} (\url{https://www.cosmos.esa.int/gaia}), processed by the \emph{Gaia} Data Processing and Analysis Consortium (DPAC, \url{https://www.cosmos.esa.int/web/gaia/dpac/consortium}). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the \emph{Gaia} Multilateral Agreement.
+
+\section*{Declarations}
+
+% The Funding and Competing interests statements are drafts: the author confirms them before submitting.
+\bmhead{Funding}
+The author received no funding for this work.
+
+\bmhead{Competing interests}
+The author develops OriginStack, the open-source software (GPL-3.0) used for the measurements. The author declares no other competing interests.
+
+\bmhead{Ethics approval and consent to participate}
+Not applicable.
+
+\bmhead{Consent for publication}
+Not applicable.
+
+\bmhead{Data availability}
+Fifteen raw sessions of this unit, with calibration frames, are public under CC BY 4.0 \citep{samples}. The per-session values behind Figures~\ref{fig:gain} and~\ref{fig:derotation} (firmware, angles, sky levels and gains; no session names or locations) are archived with the preprint of this paper on Zenodo (\url{https://doi.org/10.5281/zenodo.25306455}) and are in \texttt{paper/instrument/data/} of the OriginStack repository (\url{https://github.com/hd152/originstack}), with the figure script.
+
+\bmhead{Materials availability}
+Not applicable.
+
+\bmhead{Code availability}
+The measurement tools (\texttt{tools/measure\_camera\_profile.py}, \texttt{stack\_optics\_census.py}, \texttt{psf\_census.py}, \texttt{measure\_stack\_noise.py}, \texttt{eval\_nebula\_filter.py}) are part of OriginStack \citep{originstack_software}, GPL-3.0; the results were measured with release 2.30.0 (\url{https://doi.org/10.5281/zenodo.25176340}). OriginStack uses Astropy \citep{astropy2022}, NumPy \citep{harris2020} and SciPy \citep{virtanen2020}.
+
+\bmhead{Author contributions}
+T.D. made the measurements, wrote the software and wrote the manuscript. The use of an AI tool is described in Section~\ref{sec:data}.
+
+\bibliography{references}
+
+\end{document}

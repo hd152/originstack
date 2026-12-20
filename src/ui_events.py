@@ -93,6 +93,25 @@ def render_compare_jpeg(rgb, starless, kw: dict, max_dim: int = 1600) -> bytes:
     return preview_jpeg_from_uint8(to_uint8(img), max_dim=max_dim)
 
 
+_IMMUTABLE = (str, int, float, bool, bytes, type(None))
+
+
+def _plain_copy(obj):
+    """``copy.deepcopy`` for the state's plain dicts, lists and scalars, several times faster:
+    ``snapshot`` copies up to 1500 frame rows under the lock on every poll of a long run.
+    Anything else still goes through ``deepcopy``."""
+    if isinstance(obj, _IMMUTABLE):
+        return obj
+    if type(obj) is dict:
+        return {k: _plain_copy(v) for k, v in obj.items()}
+    if type(obj) is list:
+        return [_plain_copy(v) for v in obj]
+    if type(obj) is tuple:
+        return tuple(_plain_copy(v) for v in obj)
+    import copy
+    return copy.deepcopy(obj)
+
+
 def _slugify(text: str) -> str:
     s = re.sub(r'[^a-z0-9]+', '-', str(text).lower()).strip('-')
     return s or 'preview'
@@ -160,6 +179,7 @@ class UIEvents:
             'progress': {'label': '', 'done': 0, 'total': 0,
                          'started': None, 'eta': None},
             'log': [],
+            'log_total': 0,            # lines logged this run, also those 'log' no longer keeps
             'frames': [],              # recent per-frame metric rows
             'frame_report': [],        # --frame-report: kept/rejected verdict per light
             'review': {'waiting': False, 'frames': []},   # the run is paused for the user's frame review
@@ -199,6 +219,7 @@ class UIEvents:
             for line in str(text).split('\n'):
                 if line.strip():
                     log.append(line)
+                    self._state['log_total'] += 1
             if len(log) > _MAX_LOG_LINES:
                 del log[:len(log) - _MAX_LOG_LINES]
             self._bump()
@@ -981,6 +1002,7 @@ class UIEvents:
             return
         with self._lock:
             self._state['log'] = []
+            self._state['log_total'] = 0
             self._state['frames'] = []
             self._state['frame_report'] = []
             self._state['review'] = {'waiting': False, 'frames': []}
@@ -1053,9 +1075,8 @@ class UIEvents:
         the in-process equivalent of what ``WebView``'s SSE endpoint used to
         JSON-serialize per client. No serialization needed here; the caller
         (tkinter, same process) can use the nested dicts/lists directly."""
-        import copy
         with self._lock:
-            snap = copy.deepcopy(self._state)
+            snap = _plain_copy(self._state)
             snap['version'] = self._version
             snap['app_version'] = self._app_version
             snap['preview_version'] = self._preview_version

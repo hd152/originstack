@@ -134,3 +134,15 @@ def test_macos_metadata_files_are_not_frames(tmp_path):
     frames = discover_frames(str(tmp_path))
     assert [f.path.split('\\')[-1].split('/')[-1] for f in frames['light']] == \
         ['Light_M 31_10.0s_IRCUT_20260915-002755.fit']
+
+
+def test_output_wcs_gate_counts_the_stack_wcs():
+    """--photometry / --field-check need a WCS on the output: a non-Origin session's
+    first-sub solve (args._stack_wcs, written to the output header) counts."""
+    hdr = fits.Header()
+    for k, (v, c) in _cards().items():
+        hdr[k] = v
+    assert pipeline._stack_wcs_in_header(SimpleNamespace(_stack_wcs=_cards()), hdr)
+    # no settled stack WCS, or a header without the cards: no
+    assert not pipeline._stack_wcs_in_header(SimpleNamespace(_stack_wcs=None), hdr)
+    assert not pipeline._stack_wcs_in_header(SimpleNamespace(_stack_wcs=_cards()), fits.Header())

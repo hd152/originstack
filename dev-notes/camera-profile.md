@@ -127,6 +127,26 @@ stars, scales R 0.715 B 1.042 (other nights R 0.71-0.76, B 1.05-1.13), B-R slope
 - *No dark:* worse than either on Messier 37 and Eyes (outliers 2-4x on Messier 37); on Pinwheel R better than the scaled dark, G/B worse.
 Not changed: the dark is used as before, scaled by exposure, and the run now says when its ISO differs from the lights' (`cli._warn_dark_iso_mismatch`).
 
+### Origin Mark II (Origin678C): what a profile needs (2026-12-18)
+
+**Status (2026-12-19).** Provisional profile at ISO 1000 only (`src/data/camera_profiles/Origin678C.json`, `"provisional": true`), built from figures that [astro-analyzer](https://github.com/dkorunic/astro-analyzer) (Dinko Korunic, MIT) published from its author's Mark II sessions, not measured by OriginStack. The Mark II uses a Sony IMX678-AAQR1 (colour, back-illuminated, 3856 x 2180, 2.0 um pixels, GBRG; [Celestron's Mark II page](https://www.celestron.com/products/used-celestron-origin-mark-ii-intelligent-home-observatory)) and its frames carry `CAMERA = 'Origin678C-<unit>'`.
+
+- **Gain:** the camera stores each ADC count as 25 ADU while `EGAIN` (0.2793) is per count, so the gain per stored ADU is 0.2793 / 25 = 0.01117 e-/ADU. astro-analyzer's photon transfer on consecutive lights gave 0.0091-0.0101 on cool sessions (0.0076 at 32 C), lower bounds because it takes the dark level as the pedestal. `verify_gain` (photometry runs) checks it on the session's own pair, within `GAIN_TOLERANCE`.
+- **Noise floor:** read noise at most 0.97 e- (two sessions' 9-frame bias masters, 0.93 and 0.97), so the floor 7540 ADU^2 is an upper bound, the same in all three channels.
+- **Pedestal:** not published; the session's master bias supplies it (`pipeline` takes the master bias median first). A session with no bias uses no profile pedestal, so photometry falls back as before.
+- **Not done:** other ISOs (no entry, so no table gain), flats/vignetting, colour slopes, and the learned steps (`NN_TRAINED_CAMERAS` stays Origin178 only). A run prints "provisional profile" on the camera line.
+
+Replace the entry with OriginStack's own measurement once an owner's sessions arrive, and drop `provisional`.
+
+**What to ask a Mark II owner for** (enough for an S50-style profile, section 8):
+1. Two or three whole session folders copied off the scope (FTP since firmware 1.2.5094, or USB): every `Light*.fits`, the session's `info.json`, and the `Calibration` folder (bias, dark, flat; on the FTP share since 1.2.5171). Not the finished TIFF: the raw subs.
+2. One session that runs into dawn or starts at dusk, so the sky climbs from dark to bright over a few hundred frames. That twilight series gives the gain per channel (variance against signal), as the m17 series did for the S50.
+3. At least one rich star field (an open cluster such as M37 or M35) for the colour slopes against Gaia.
+4. The firmware version and the ISO used; a second ISO if they can spare a night.
+5. Permission: whether the frames may ship as a public sample session (CC BY 4.0) or stay private.
+
+**Then:** run `tools/measure_camera_profile.py` on the sessions, fit the twilight series as in section 8, write `src/data/camera_profiles/Origin678C.json` (shape 3856 x 2180, 2.0 um, Bayer from `info.json`), and check the learned denoiser and deconvolver on one stack before adding `Origin678C` to `auto_settings.NN_TRAINED_CAMERAS` (the network was trained on Origin178 stars; the rescale handles the width, not the noise).
+
 ## 7. DWARF mini tele (2026-12-11)
 
 **Data.** From the public dataset GitHub `tepliyk/dwarf-mini-aavso` (data CC BY 4.0): the gain

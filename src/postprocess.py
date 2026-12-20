@@ -347,6 +347,26 @@ def _split_starless(stacked: np.ndarray, sources, final, args, nn_sky=None):
         return None, None
 
 
+def _protect_galaxies(img: np.ndarray, starless: np.ndarray, args) -> np.ndarray:
+    """``starless`` with the Gaia DR4 galaxies (nuclei, small background galaxies) the nn star
+    remover took put back (``gaia_dr4.protect_galaxies``); unchanged without a WCS or the
+    catalogue. Never fails the run."""
+    try:
+        from src import gaia_dr4
+        from src.pipeline import stack_header_for_phase4
+        hdr = stack_header_for_phase4(args)
+        if hdr is None or not gaia_dr4.enabled():
+            return starless
+        out, kept = gaia_dr4.protect_galaxies(img, starless, hdr)
+        if len(kept):
+            safe_print(f"  ✓ Kept {len(kept)} Gaia DR4 galax{'y' if len(kept) == 1 else 'ies'} "
+                       f"in the starless image")
+        return out
+    except Exception:
+        _log.debug("galaxy protection failed", exc_info=True)
+        return starless
+
+
 def _sanitize(img: np.ndarray, step_name: str = "") -> np.ndarray:
     """Replace NaN/Inf with zero and clip negatives."""
     if not np.isfinite(img).all():
@@ -1099,6 +1119,13 @@ def postprocess_stack(
             _rel = _noise_rel_map(args, stacked)     # shallow rims: flatten the noise first
             if _rel is not None:
                 stacked, _ped = noise_flatten(stacked, _rel)
+            # the restore's significance gate (nn_denoise.restore_gate). Not under the survey
+            # fusion (trained on the ungated deconvolver) or --nn-uncertainty (calibrated on it).
+            _gate_cfg = bool(getattr(args, 'nn_restore_gate', True))
+            if _gate_cfg and _nn_deconv and getattr(args, 'nn_uncertainty', False):
+                _gate_cfg = False
+                safe_print("    nn_restore_gate off: --nn-uncertainty is calibrated on the ungated restore")
+            _gate = _gate_cfg and not _survey
             nn_strength = float(getattr(args, 'nn_denoise_strength', 1.0))
             nn_restore = float(getattr(args, 'nn_deconv_restore_sigma' if _nn_deconv
                                        else 'nn_restore_sigma', 4.0))
@@ -1130,12 +1157,13 @@ def postprocess_stack(
                 _den_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='nn-denoise')
                 _den_fut = _den_pool.submit(
                     nn_denoise, _pre_nn, strength=nn_strength,
-                    restore_sigma=float(getattr(args, 'nn_restore_sigma', 4.0)))
+                    restore_sigma=float(getattr(args, 'nn_restore_sigma', 4.0)),
+                    restore_gate_on=_gate)
             try:
                 stacked = nn_denoise(stacked, strength=nn_strength, model_path=_nn_path,
                                      restore_sigma=nn_restore, fwhm_range=_fwhm_range,
                                      star_restore_frac=float(getattr(args, 'nn_deconv_star_restore_frac', 0.4))
-                                     if _nn_deconv else 0.0)
+                                     if _nn_deconv else 0.0, restore_gate_on=_gate)
                 _den = _den_fut.result() if _den_fut is not None else None
             finally:
                 if _den_pool is not None:
@@ -1156,7 +1184,8 @@ def postprocess_stack(
                                "kept the learned deconvolver's output")
                     if _blend < 1.0:
                         _den = nn_denoise(_pre_nn, strength=nn_strength,
-                                          restore_sigma=float(getattr(args, 'nn_restore_sigma', 4.0)))
+                                          restore_sigma=float(getattr(args, 'nn_restore_sigma', 4.0)),
+                                          restore_gate_on=_gate_cfg)
             if _den is not None:
                 stacked = (np.float32(_blend) * stacked + np.float32(1.0 - _blend) * _den).astype(np.float32)
                 del _den
@@ -1179,7 +1208,8 @@ def postprocess_stack(
                 def _second_pass(seg, strength):
                     return nn_denoise(seg, strength=strength, model_path=_nn_path,
                                       restore_sigma=nn_restore, fwhm_range=_fwhm_range,
-                                      star_restore_frac=float(getattr(args, 'nn_deconv_star_restore_frac', 0.4)))
+                                      star_restore_frac=float(getattr(args, 'nn_deconv_star_restore_frac', 0.4)),
+                                      restore_gate_on=_gate)
                 _eq_start = time.time()
                 stacked, _eq = equalise_tilt(stacked, _second_pass,
                                              float(_pixel_noise_sigma(luminance(stacked).astype(np.float32))))
@@ -1574,6 +1604,7 @@ def postprocess_stack(
                 safe_print("\n  Removing stars (nn, linear stack)...")
                 _rs_start = time.time()
                 starless, _ = star_n2n.remove_stars_nn(_rs_linear)
+                starless = _protect_galaxies(_rs_linear, starless, args)
                 _rs_linear = starless      # still not None (nn ran); drops the input copy
                 _output_path_rs = getattr(args, 'output', None)
                 if _output_path_rs:

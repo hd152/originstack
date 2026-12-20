@@ -245,3 +245,30 @@ class TestRestretch(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestLongRunState(unittest.TestCase):
+    def test_log_total_counts_lines_past_the_kept_ones(self):
+        ui = UIEvents()
+        ui.attach()
+        ui.run_started()
+        for i in range(700):
+            ui.log(f'line {i}\nsecond {i}')
+        snap = ui.snapshot()
+        self.assertEqual(snap['log_total'], 1400)
+        self.assertEqual(len(snap['log']), 500)
+        self.assertEqual(snap['log'][-1], 'second 699')
+        ui.run_started()
+        self.assertEqual(ui.snapshot()['log_total'], 0)
+
+    def test_snapshot_is_a_copy(self):
+        ui = UIEvents()
+        ui.attach()
+        ui.run_started()
+        ui.frame_metrics('a.fits', {'score': 5})
+        snap = ui.snapshot()
+        snap['frames'][0]['score'] = -1
+        snap['log'].append('x')
+        again = ui.snapshot()
+        self.assertEqual(again['frames'][0]['score'], 5.0)
+        self.assertEqual(again['log'], [])

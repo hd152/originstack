@@ -9,6 +9,7 @@ type: software
 authors:
   - family-names: Davenport
     given-names: Tom
+    orcid: "https://orcid.org/0009-0004-5561-1965"
 license: GPL-3.0-or-later
 identifiers:
   - type: doi
@@ -31,6 +32,7 @@ preferred-citation:
   authors:
     - family-names: Davenport
       given-names: Tom
+      orcid: "https://orcid.org/0009-0004-5561-1965"
   year: 2026
   publisher:
     name: Zenodo

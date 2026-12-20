@@ -174,6 +174,9 @@ class GaiaMatch:
     field_ra: float
     field_dec: float
     plate_scale: float
+    # Gaia DR4 large-amplitude variable (src/gaia_dr4.py): measured and written out, never
+    # used as a reference (zero point, colour calibration, time-series ensemble)
+    variable: Optional[np.ndarray] = None
 
 
 # The cone query ``match_gaia_field`` sends (the default colour calibration, ``solar``, and
@@ -270,9 +273,13 @@ def match_gaia_field(img_rgb, header, *, max_rows: int = GAIA_FIELD_ROWS,
     except Exception:
         source_id = np.arange(len(rows))
 
+    from src import gaia_dr4
+    variable = gaia_dr4.known_variable(
+        col("ra"), col("dec"), col("phot_g_mean_mag"),
+        gaia_dr4.field_flags(ra0, dec0, min(search_radius_deg, 2.0)))
     if verbose:
-        _log.info("Photometry: %d Gaia matches, FWHM %.2f px, aperture r=%d px",
-                  len(rows), fwhm, ap_radius)
+        _log.info("Photometry: %d Gaia matches (%d known variables), FWHM %.2f px, "
+                  "aperture r=%d px", len(rows), int(variable.sum()), fwhm, ap_radius)
 
     return GaiaMatch(
         source_id=source_id, ra=col("ra"), dec=col("dec"),
@@ -281,7 +288,18 @@ def match_gaia_field(img_rgb, header, *, max_rows: int = GAIA_FIELD_ROWS,
         rp=col("phot_rp_mean_mag"),
         det_peak=np.asarray(sources["peak"], float)[det_idx],
         fwhm=fwhm, ap_radius=ap_radius, r_in=r_in, r_out=r_out,
-        field_ra=ra0, field_dec=dec0, plate_scale=plate_scale)
+        field_ra=ra0, field_dec=dec0, plate_scale=plate_scale, variable=variable)
+
+
+_MIN_CONSTANT_REFS = 10
+
+
+def _variable_mask(gm) -> np.ndarray:
+    """``gm.variable`` as a boolean array of the match's length (all False when unknown)."""
+    v = getattr(gm, "variable", None)
+    if v is None or len(v) != len(gm.x):
+        return np.zeros(len(gm.x), bool)
+    return np.asarray(v, bool)
 
 
 def _resolve_extinction(args, airmass):
@@ -390,6 +408,7 @@ def _photometer_matched(gm, img_rgb, header, args, session_info):
     sat_level = header_get_first(header, ("SATURATE", "DATAMAX"), cast=float)
 
     color = gm.bp - gm.rp
+    variable = _variable_mask(gm)
     cat_channel_mag = {ch: getattr(gm, _GAIA_BAND_FOR_CHANNEL[ch]) for ch in _CHANNELS}
     n = len(gm.x)
     star_peak = row_nanmax(ap_peak, gm.det_peak)
@@ -424,7 +443,11 @@ def _photometer_matched(gm, img_rgb, header, args, session_info):
         snr[ch] = s
         magerr_flux[ch] = 1.0857 / np.clip(s, 1e-6, None)
         r = cat_channel_mag[ch] - mi + k[ch] * X
-        resid[ch] = np.where(ok & ~saturated, r, np.nan)
+        # Gaia DR4 variables are no references while enough constant stars remain
+        ref = ok & ~saturated & ~variable
+        if ref.sum() < _MIN_CONSTANT_REFS:
+            ref = ok & ~saturated
+        resid[ch] = np.where(ref, r, np.nan)
 
     finite_color = color[np.isfinite(color)]
     ref_color = float(np.median(finite_color)) if finite_color.size else 0.0
@@ -449,6 +472,7 @@ def _photometer_matched(gm, img_rgb, header, args, session_info):
             "gaia_bp": round(float(gm.bp[i]), 4),
             "gaia_rp": round(float(gm.rp[i]), 4),
             "saturated": int(bool(saturated[i])),
+            "gaia_dr4_variable": int(bool(variable[i])),
         }
         for ci, ch in enumerate(_CHANNELS):
             lc = ch.lower()
@@ -478,7 +502,7 @@ def _photometer_matched(gm, img_rgb, header, args, session_info):
 
 
 _PHOT_FIELDNAMES = (["source_id", "x", "y", "ra_deg", "dec_deg",
-                     "gaia_g", "gaia_bp", "gaia_rp", "saturated"]
+                     "gaia_g", "gaia_bp", "gaia_rp", "saturated", "gaia_dr4_variable"]
                     + [f"{p}_{c}" for c in ("r", "g", "b")
                        for p in ("flux", "mag", "magerr", "snr")])
 

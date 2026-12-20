@@ -1871,6 +1871,63 @@ def wavelet_combine(mem_aligned: np.ndarray, levels: int = 4, sigma: float = 3.0
 _PATCH_WEIGHTED_METHODS = ('mean', 'sigma_clip', 'winsorized', 'percentile', 'esd')
 
 
+def _imagemm_path(args, out_path: Optional[str]) -> Optional[str]:
+    """Where ``--imagemm`` writes for the stack ``out_path``: ``<output>_imagemm.fits``, or, when
+    a run stacks several sessions, ``<output>_<session>_imagemm.fits``. The sessions' own stacks
+    (``<temp>/<session>_stack.fits``) are deleted after the combine, and named after
+    ``args.output`` alone every session overwrote the one before."""
+    output = getattr(args, 'output', None)
+    if not output:
+        return None
+    base = os.path.splitext(output)[0]
+    if out_path and os.path.abspath(out_path) != os.path.abspath(output):
+        session = os.path.splitext(os.path.basename(out_path))[0]
+        if session.endswith('_stack'):
+            session = session[:-len('_stack')]
+        base = f'{base}_{session}'
+    return base + '_imagemm.fits'
+
+
+def _imagemm_side_file(args, mem_aligned, pc_stats: dict, coadd: np.ndarray,
+                       out_path: Optional[str] = None) -> None:
+    """``--imagemm N``: restore the aligned frames jointly (src/imagemm.py) and write the result
+    beside the stack as ``<output>_imagemm.fits`` (``--imagemm-scale 2``: on a grid twice as fine).
+    The stack itself is never changed, and a failure only costs the side file."""
+    iters = int(getattr(args, 'imagemm', 0) or 0)
+    out = _imagemm_path(args, out_path)
+    if iters <= 0 or not out or not pc_stats.get('frames_psf'):
+        return
+    _t = time.time()
+    try:
+        from astropy.io import fits as _fits
+
+        from src.imagemm import imagemm
+        _st = {}
+        scale = int(getattr(args, 'imagemm_scale', 1) or 1)
+        res = imagemm(mem_aligned, pc_stats['frames_psf'], coadd, iterations=iters,
+                      cancel_event=getattr(args, '_cancel_event', None), stats=_st, scale=scale)
+        if res is None:
+            safe_print("  ImageMM: too few frames with a measured PSF -- no restoration written")
+            return
+        path = out
+        # a multi-session run stacks its sessions before the output folder exists
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        h = _fits.Header()
+        h['IMAGEMM'] = (True, 'joint multi-frame restoration (Sukurdeep+ 2025)')
+        h['IMMITER'] = (iters, 'maximum MM iterations')
+        h['IMMGRP'] = (int(_st.get('groups', 0)), 'seeing groups')
+        h['IMMFRM'] = (int(_st.get('frames', 0)), 'frames used')
+        h['IMMSCALE'] = (scale, 'pixel grid scale vs the stack')
+        h['COMMENT'] = 'ImageMM restoration (deconvolved): not the stack, not for photometry'
+        _fits.PrimaryHDU(np.transpose(res, (2, 0, 1)).astype(np.float32), h).writeto(
+            path, overwrite=True)
+        safe_print(f"  ImageMM ({format_time(time.time() - _t)}) -> {os.path.basename(path)}")
+    except RunCancelled:
+        raise
+    except Exception as e:
+        safe_print(f"  WARNING: ImageMM failed ({e}); the stack is unchanged")
+
+
 def run_stacking_phase(
     final: List[FrameInfo],
     final_indices: List[int],
@@ -1888,6 +1945,7 @@ def run_stacking_phase(
     psf: Optional[np.ndarray] = None,
     sigma_out: Optional[dict] = None,
     phase_timings: Optional[dict] = None,
+    imagemm_output: Optional[str] = None,
 ) -> Tuple[np.ndarray, np.ndarray, int, int, int, int]:
     """Align and combine frames into a stacked image.
 
@@ -1898,6 +1956,9 @@ def run_stacking_phase(
     ``build_drizzle_psf_table``, used by drizzle (``drizzle_scale > 1``) when
     ``args.drizzle_kernel == 'psf'``. ``None`` (default, or PSF estimation
     failed upstream) keeps the standard Lanczos-3 drizzle kernel.
+
+    ``imagemm_output``: the stack this call makes (``--imagemm`` names its side file after it);
+    ``None`` (the comet stack) writes no ImageMM restoration.
 
     ``psf``: the raw estimated PSF array (not the tap table), used by
     ``iterative_back_projection`` when ``args.super_res_iters > 0``.
@@ -2179,6 +2240,12 @@ def run_stacking_phase(
                 _log.info("sky levels not matched: a frame's sky could not be measured")
         _phase_timings['local_normalize'] = time.perf_counter() - _t_local_normalize
 
+        # --outlier-masks: whole outlier regions (trails with their faint wings) replaced
+        # by the per-pixel median before any combine reads the stack
+        if getattr(args, 'outlier_masks', False):
+            from src import outlier_masks as _om
+            _om.run_if_enabled(args, mem_aligned, n_final)
+
         # Patch-weighted lucky-imaging combine (if quality maps were computed in
         # Phase 2). quality_maps holds small per-frame patch-score GRIDS in
         # aligned space (not full-res maps): both combine paths sample them
@@ -2329,6 +2396,11 @@ def run_stacking_phase(
         # --proper-coadd: replace the stack with the Zackay-Ofek proper coadd of the
         # same aligned frames (src/proper_coadd.py); the stack above is its outlier
         # reference and the fallback.
+        _want_imagemm = imagemm_output is not None and int(getattr(args, 'imagemm', 0) or 0) > 0
+        if _want_imagemm and not getattr(args, 'proper_coadd', False):
+            safe_print("  ImageMM skipped: it needs the proper coadd (--no-proper-coadd is set)")
+        elif _want_imagemm and n_final < 3:
+            safe_print(f"  ImageMM skipped: it needs the proper coadd, which needs 3 frames ({n_final} left)")
         if getattr(args, 'proper_coadd', False) and n_final >= 3:
             check_cancel(getattr(args, '_cancel_event', None), "cancelled before proper coaddition")
             _t_pc_perf = time.perf_counter()
@@ -2348,12 +2420,18 @@ def run_stacking_phase(
                     if _pc_stats.get('poisson_factor'):
                         args._stack_poisson_factor = list(_pc_stats['poisson_factor'])
                     safe_print(f"  Proper coadd ({format_time(time.time() - _t_pc)})")
+                    if imagemm_output is not None:
+                        _imagemm_side_file(args, mem_aligned, _pc_stats, _pc, imagemm_output)
                 else:
                     safe_print("  Proper coadd: PSF could not be measured -- keeping the normal stack")
+                    if _want_imagemm:
+                        safe_print("  ImageMM skipped: it needs the proper coadd's per-frame PSFs")
             except RunCancelled:
                 raise
             except Exception as _pce:
                 safe_print(f"  WARNING: proper coadd failed ({_pce}); keeping the normal stack")
+                if _want_imagemm:
+                    safe_print("  ImageMM skipped: it needs the proper coadd")
             finally:
                 _phase_timings['proper_coadd'] = time.perf_counter() - _t_pc_perf
 

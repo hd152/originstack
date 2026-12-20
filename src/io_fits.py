@@ -13,6 +13,7 @@ import numpy as np
 from astropy.io import fits
 
 from src.debayer import luminance
+from src.filter_sets import annotate_header, camera_is_mono
 from src.models import FrameInfo, ProcessingStats
 
 _log = logging.getLogger("originstack")
@@ -153,10 +154,22 @@ def load_frame(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict
     to the caller instead of being masked by a confusing downstream FITS-open
     failure on a path that was never a FITS file.
 
-    ``replicate_mono=False`` returns a monochrome FITS frame (``mono_reason``) as the 2-D
-    plane it is. The calibration code (masters, the frame processor) takes it that way: it
+    The header is completed by ``filter_sets.annotate_header`` (``FILTER`` from the frame's
+    folder, ``--mono``), so every format is judged monochrome or Bayer by one rule
+    (``mono_reason``), and a monochrome frame of any format comes back ``(H, W, 3)``.
+    ``replicate_mono=False`` returns a monochrome frame as the 2-D plane it is. The calibration code (masters, the frame processor) takes it that way: it
     calibrates one plane and replicates after the hot-pixel fix, instead of carrying three
     identical planes through every master and calibration pass."""
+    data, hdr = _load_any(path)
+    annotate_header(path, hdr)
+    if replicate_mono and data.ndim == 2 and mono_reason(hdr):
+        data = np.repeat(data[:, :, None], 3, axis=2)      # pass-through, like mono SER / XISF
+    return data, hdr
+
+
+def _load_any(path: str) -> Tuple[np.ndarray, dict]:
+    """``load_frame``'s format dispatch: the reader's own ``(pixels, header)``, a 2-D frame
+    left 2-D."""
     try:
         from src.io_ser import is_ser_virtual_path, read_ser_frame
     except ImportError:
@@ -186,7 +199,7 @@ def load_frame(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict
     else:
         if ext in XISF_EXTENSIONS:
             return read_xisf(path)
-    return load_fits(path, replicate_mono)
+    return load_fits(path, replicate_mono=False)
 
 
 _MONO_PATTERNS = frozenset({'MONO', 'NONE', 'N/A', 'NA', 'MONOCHROME', 'GRAY', 'GREY'})
@@ -198,8 +211,11 @@ def mono_reason(hdr) -> Optional[str]:
     ``'header'``: ``BAYERPAT`` (or ``COLORTYP``) says so (MONO, NONE, ...). ``'filter'``: no
     pattern keyword at all but a filter name (``FILTER = 'rp'``), which is how capture programs
     write a mono camera's frames; every colour camera this pipeline knows writes its pattern
-    (Origin ``RGGB``, Seestar ``GRBG``) and Origin's ``FILTER`` is empty. An unrecognised
-    pattern string is a Bayer pattern."""
+    (Origin ``RGGB``, Seestar ``GRBG``) and Origin's ``FILTER`` is empty. ``'camera'``: no
+    pattern keyword and a camera name only a mono model has (``ZWO ASI2600MM Pro``,
+    ``filter_sets.camera_is_mono``). An unrecognised pattern string is a Bayer pattern.
+    ``--mono`` and a filter named by the frame's folder reach this through the header
+    (``filter_sets.annotate_header``)."""
     bp = hdr.get('BAYERPAT', hdr.get('COLORTYP'))
     bp = str(bp).strip().upper() if bp is not None else ''
     if bp in _MONO_PATTERNS:
@@ -207,7 +223,9 @@ def mono_reason(hdr) -> Optional[str]:
     if bp:
         return None
     flt = str(hdr.get('FILTER') or '').strip().upper()
-    return 'filter' if flt and flt not in _MONO_PATTERNS else None
+    if flt and flt not in _MONO_PATTERNS:
+        return 'filter'
+    return 'camera' if camera_is_mono(hdr) else None
 
 
 def _pixels_of(hd) -> np.ndarray:
@@ -229,8 +247,6 @@ def load_fits(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict]
         with fits.open(path, memmap=True) as hd:
             data = _pixels_of(hd)
             hdr = _header_of(hd)
-        if replicate_mono and data.ndim == 2 and mono_reason(hdr):
-            data = np.repeat(data[:, :, None], 3, axis=2)      # pass-through, like mono SER / XISF
     except Exception as e:
         # Retry without memmap for files with BZERO/BSCALE/BLANK keywords or any memmap issue
         err_str = str(e).lower()
@@ -238,10 +254,11 @@ def load_fits(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict]
             with fits.open(path, memmap=False) as hd:
                 data = _pixels_of(hd)
                 hdr = _header_of(hd)
-            if replicate_mono and data.ndim == 2 and mono_reason(hdr):
-                data = np.repeat(data[:, :, None], 3, axis=2)
         else:
             raise
+    annotate_header(path, hdr)
+    if replicate_mono and data.ndim == 2 and mono_reason(hdr):
+        data = np.repeat(data[:, :, None], 3, axis=2)      # pass-through, like mono SER / XISF
     return data, hdr
 
 
@@ -269,6 +286,7 @@ def read_fits_be16(path: str):
         raw = np.fromfile(path, dtype=np.uint16, count=H * W, offset=off)
         if raw.size != H * W:
             return None
+        annotate_header(path, hdr)
         return raw.reshape(H, W), bzero, hdr
     except Exception:
         return None
@@ -1739,6 +1757,13 @@ def populate_fits_header(header: fits.Header, frames: List[FrameInfo],
         for key in copy_keys:
             if key in first_header:
                 header[key] = first_header[key]
+        # FILTER only when it names one (Origin writes an empty FILTER and its info.json
+        # names the filter, below): a hierarchical combine keeps each filter's stacks apart
+        # by it, and a mono filter set's colour combine finds its channels by it
+        _flt = str(first_header.get('FILTER') or '').strip()
+        if _flt:
+            header['FILTER'] = (_flt[:68], 'Filter' + (' (from the folder name)'
+                                if first_header.get('_FILTER_FROM') == 'folder' else ''))
 
         # Inferred target metadata (set by target_inference before this call)
         inferred_name = getattr(args, '_inferred_target', None)

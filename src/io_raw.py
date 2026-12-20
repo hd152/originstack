@@ -84,6 +84,19 @@ def _bayer_pattern_str(raw) -> str:
         return 'RGGB'
 
 
+def _is_monochrome(raw) -> bool:
+    """A RAW with no colour filter array: LibRaw reports one colour (``num_colors == 1``),
+    as for a monochrome DNG or a camera made monochrome. A missing CFA pattern alone is not
+    enough (a Foveon file has none and is colour)."""
+    n = getattr(raw, 'num_colors', None)
+    return isinstance(n, (int, np.integer)) and not isinstance(n, bool) and int(n) == 1
+
+
+def _pattern_str(raw) -> str:
+    """``BAYERPAT`` for this RAW: its CFA pattern, or ``'MONO'`` for a monochrome sensor."""
+    return 'MONO' if _is_monochrome(raw) else _bayer_pattern_str(raw)
+
+
 def _exif_from_pillow(path: str) -> dict:
     """Exposure, ISO and camera from the file's EXIF, through Pillow's public
     ``getexif()``: most RAW formats (CR2, NEF, ARW, DNG, ...) are TIFF containers, and
@@ -145,8 +158,8 @@ def read_raw_header(path: str) -> dict:
                 'NAXIS':   2,
                 'NAXIS1':  sz.width,
                 'NAXIS2':  sz.height,
-                'BAYERPAT': _bayer_pattern_str(raw),
-                'COLORTYP': _bayer_pattern_str(raw),
+                'BAYERPAT': _pattern_str(raw),
+                'COLORTYP': _pattern_str(raw),
             })
         hdr.update(_exif_from_pillow(path))
     except Exception:
@@ -171,7 +184,7 @@ def read_raw(path: str) -> tuple:
         )
     with _rawpy.imread(path) as raw:
         sz = raw.sizes
-        bayer_str = _bayer_pattern_str(raw)
+        bayer_str = _pattern_str(raw)
         hdr: dict = {
             'NAXIS':    2,
             'NAXIS1':   sz.width,

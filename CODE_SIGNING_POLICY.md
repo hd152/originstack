@@ -1,17 +1,22 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by the
-[SignPath Foundation](https://signpath.org/).
+OriginStack's releases are **not code-signed** with a publicly trusted certificate. The project
+does not use SignPath or any other signing service.
 
-Signed artifacts: the Windows `OriginStack.exe` (in the packaged zip) and the
-`OriginStack-*-setup.exe` installer, both produced by
-[`packaging/build_windows.ps1`](packaging/build_windows.ps1) and attached to
-[GitHub releases](https://github.com/hd152/originstack/releases). Signing runs via
-[`.github/workflows/release.yml`](.github/workflows/release.yml)'s `signpath/github-action-submit-signing-request`
-step, submitted straight from that CI build with no manual repackaging. Bundled `.pyd`/`.dll`
-files inside the onedir folder stay unsigned. See
-[`packaging/README.md`](packaging/README.md#code-signing-signpath-foundation) for the full
-setup.
+What this means for each download on the
+[GitHub releases](https://github.com/hd152/originstack/releases) page, all built by
+[`.github/workflows/release.yml`](.github/workflows/release.yml) from the tagged source:
+
+- **Windows** (`OriginStack-*-setup.exe`, the portable exe and the zip): unsigned. Windows
+  SmartScreen and some antivirus engines may warn on first run.
+- **macOS** (`.app` zip): ad-hoc signed by PyInstaller only, not signed with a Developer ID or
+  notarized, so Gatekeeper blocks the first launch. A `.sha256` checksum is attached.
+- **Linux** (tarball): unsigned; a `.sha256` checksum is attached.
+- **Microsoft Store** (MSIX), where offered: signed by Microsoft when the Store publishes it.
+
+Download OriginStack only from this repository's releases page (or the Microsoft Store); every
+release is built from its tag by CI. See [`packaging/README.md`](packaging/README.md) for how the
+packages are built.
 
 ## Privacy
 
@@ -44,11 +49,6 @@ self-update check's public releases API).
 ## Roles
 
 OriginStack is solo-maintained. [Tom Davenport](https://github.com/hd152) (one GitHub
-account, `hd152`) holds all three SignPath roles:
-
-- **Author** — commits directly without requiring review.
-- **Reviewer** — approves any change from a non-author contributor before merge.
-- **Approver** — the only person authorized to approve SignPath signing requests.
-
-There is no separate reviewer/approver team at this time; this will be updated here if that
-changes.
+account, `hd152`) is the only person who can merge changes, tag releases and publish release
+artifacts. There is no separate reviewer or release team at this time; this page will be updated
+if that changes.
