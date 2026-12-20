@@ -153,8 +153,18 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - Dust-map term in the H-alpha reference fit (`channel = a * H-alpha + d * dust + quadratic`, IRIS
   100 um) for reflection nebulae and cirrus. The map carries usable shape on every nebula sample
   (0.63-0.84 beyond a quadratic, Pleiades and Flaming Star included) and the Horsehead sample follows it
-  where the H-alpha map fails ([research-2026-12](research-2026-12.md) #14). Next: real Pleiades and
-  Flaming Star stacks with `tools/check_dust_reference.py --stack`. **code**, M.
+  where the H-alpha map fails ([research-2026-12](research-2026-12.md) #14). 2026-12-20: one raw sub of
+  each fell short of the 0.30 red gate (Flaming Star R +0.28, its glow on the dust peak where the
+  H-alpha map is too smooth to help; Pleiades R +0.11), too noisy and unflattened to decide.
+  **Next (on the PC that holds the stacks):** download IRIS_nohole_4_1024.fits (49 MB) from the IRIS
+  page at NASA LAMBDA (https://lambda.gsfc.nasa.gov/product/iras/iras_iris_get.html), then run
+  `python tools/check_dust_reference.py --dust-map IRIS_nohole_4_1024.fits --halpha-map <star index
+  folder>/lambda_halpha_fwhm06_0512.fits --stack Pleiades_2026-11-02_20-37-38_stacked.fits
+  <Flaming Star>_stacked.fits` on the linear (pre-stretch) stacks. A stack without a celestial WCS is
+  skipped: plate-solve it first. If red reaches 0.30 with a positive dust scale on either field, build
+  the term in `halpha_reference.py` (opt-in, beside `dbe_halpha_reference`) and score it with
+  `tools/eval_background_nights.py`; if neither does, record it as dropped in research #14 and the
+  tried-and-reverted list. **code**, M.
 - Plane plus a per-instrument template instead of DBE on nebula targets. On synthetic frames a plane
   keeps 90% of a broad faint glow (DBE 42%); on real samples a plane leaves 0.1-0.5 pixel sigma of a
   1-hour stack on 5 of 7 sessions and 1.4-1.7 on two GBRG sessions whose leftover is one shape (0.98),

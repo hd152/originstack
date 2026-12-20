@@ -537,6 +537,24 @@ acts as a target mask rather than a cirrus map. Next: the real Pleiades and Flam
 (neither is a sample) with `tools/check_dust_reference.py --stack`. WISE 12 um (Meisner & Finkbeiner
 2014) reaches 15" in its tiles if IRIS proves too coarse; the LAMBDA HEALPix copy is smoothed to 12'.
 
+**One raw sub of each field (2026-12-20).** The real stacks were too big to share, so one 20 s
+uncalibrated sub each (Pleiades 2026-11-02, Flaming Star 2026-04-10, Origin178, RGGB) stood in,
+plate-solved against Gaia (their header WCS carries no rotation), Bayer planes at half resolution,
+64 native-px blocks, quadratic removed from image and maps as `check_dust_reference` does:
+
+| Field | Dust beyond a quadratic | H-alpha beyond a quadratic | Image vs dust, R / G / B |
+|---|---|---|---|
+| Flaming Star | 0.71 (usable) | 0.13 (too close to a quadratic) | +0.28 / +0.23 / +0.18 |
+| Pleiades | 0.70 (usable) | 0.83 (usable) | +0.11 / +0.24 / +0.15 |
+
+Flaming Star's red and green glow sits on the dust peak, and there the H-alpha map cannot hold the
+nebula out, so the dust map is the only outside reference that sees it. Pleiades is weaker: bright
+stars fill many blocks and the dust peak sits a few arcminutes (about the map's 4.3') from the
+brightest glow. Both fall short of the 0.30 red gate, but one sub's block noise is about 18 times a
+339-frame stack's, and the subs carry uncorrected vignetting: an added r^4 term lowered every
+correlation (Flaming Star R 0.28 -> 0.18), so part of the single-sub signal may be vignetting. Not a
+verdict; the stacks still decide it.
+
 **Multi-night merge against the median gradient -- not tested.** `merge._sky_offset_surface` maps
 every stack's sky onto the deepest one, so the merged image keeps that night's gradient in full;
 fitting each night's quadratic to the median of all gain-matched nights would let gradients from
