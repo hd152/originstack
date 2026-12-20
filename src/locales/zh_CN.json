@@ -62,7 +62,7 @@
  "Automatic ({language})": "自动（{language}）",
  "Automatic rejection of the lowest-quality frames.": "自动剔除质量最差的帧。",
  "Background extraction": "背景提取",
- "Background extraction method (default: dbe). mesh: legacy polynomial grid (fastest). dbe: Dynamic Background Extraction, robust local regression (native/Rust accelerated). wavelet: starlet (a-trous) low-pass fit on the same sky-patch samples as dbe -- a hard pixel-scale cutoff instead of a blur radius, better at leaving faint extended nebulosity alone while still flattening the sky (see --bg-wavelet-scales).": "背景提取方法（默认：dbe）。mesh：旧版多项式网格（最快）。dbe：动态背景提取（DBE），稳健局部回归（原生/Rust 加速）。wavelet：在与 dbe 相同的天空采样块上做 starlet（à trous）低通拟合，以硬性像素尺度截止代替模糊半径，在压平天空的同时更好地保留暗弱的延展星云（见 --bg-wavelet-scales）。",
+ "Background extraction method (default: dbe). mesh: legacy polynomial grid (fastest). dbe: Dynamic Background Extraction, robust local regression (native/Rust accelerated). wavelet: starlet (a-trous) low-pass fit on the same sky-patch samples as dbe -- a hard pixel-scale cutoff instead of a blur radius, better at leaving faint extended nebulosity alone while still flattening the sky (see --bg-wavelet-scales). plane: one robust plane per channel on the same samples -- keeps far more of a nebula that fills the frame, but leaves any curved gradient; use it with --vignette-map (opt-in).": "背景提取方法（默认：dbe）。mesh：旧版多项式网格（最快）。dbe：动态背景提取（DBE），稳健局部回归（原生/Rust 加速）。wavelet：在与 dbe 相同的天空采样块上做 starlet（à trous）低通拟合，以硬性像素尺度截止代替模糊半径，在压平天空的同时更好地保留暗弱的延展星云（见 --bg-wavelet-scales）。 plane：在相同的样本上为每个通道拟合一个稳健平面——能保留更多铺满画面的星云，但会留下弯曲的梯度；请与 --vignette-map 一起使用（可选）。",
  "Background extraction method.": "背景提取方法。",
  "Background extraction.": "背景提取。",
  "Background method": "背景方法",

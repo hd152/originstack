@@ -1,0 +1,63 @@
+"""--bg-method plane: one robust plane per channel on DBE's own sky patches."""
+import numpy as np
+
+import src.background as bg
+
+H, W = 480, 720
+
+
+def _scene(glow_peak=0.0, seed=0):
+    """Sky + a planar gradient per channel + noise, optionally a broad faint glow that
+    fills the middle of the frame (the case DBE's local fit takes away)."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[:H, :W].astype(np.float64)
+    img = np.empty((H, W, 3))
+    for c, (gy, gx) in enumerate([(60.0, -40.0), (45.0, -30.0), (30.0, -20.0)]):
+        img[:, :, c] = 1000.0 + gy * (yy / H - 0.5) + gx * (xx / W - 0.5)
+    glow = glow_peak * np.exp(-0.5 * ((yy - H / 2) ** 2 + (xx - W / 2) ** 2) / 220.0 ** 2)
+    img += glow[:, :, None]
+    img += rng.normal(0, 10, img.shape)
+    return img.astype(np.float32), glow
+
+
+def _kept(method):
+    """Share of the glow's centre-to-corner contrast that survives ``method``."""
+    with_glow, glow = _scene(glow_peak=25.0)
+    without, _ = _scene(glow_peak=0.0)
+    d = method(with_glow) - method(without)            # same noise: only the glow's effect
+    lum = d.mean(axis=2)
+    centre = np.median(lum[H // 2 - 40:H // 2 + 40, W // 2 - 60:W // 2 + 60])
+    corner = np.median(lum[:60, :90])
+    true = np.median(glow[H // 2 - 40:H // 2 + 40, W // 2 - 60:W // 2 + 60]) - np.median(glow[:60, :90])
+    return (centre - corner) / true
+
+
+def test_robust_plane_fit_recovers_the_plane_through_outliers():
+    rng = np.random.default_rng(1)
+    coords = rng.uniform(0, 1, (400, 2))
+    values = 500.0 + 80.0 * (coords[:, 0] - 0.5) - 30.0 * (coords[:, 1] - 0.5) + rng.normal(0, 1, 400)
+    values[:40] += 200.0                                   # 10% of the patches on a nebula
+    a, b, c = bg._robust_plane_fit(coords, values, outlier_sigma=2.5, max_iter=3)
+    assert abs(a - 500.0) < 1.0 and abs(b - 80.0) < 2.0 and abs(c + 30.0) < 2.0
+
+
+def test_plane_removes_a_planar_gradient():
+    img, _ = _scene()
+    out = bg.plane_background_extraction(img, patch_size=32)
+    for c in range(3):
+        blocks = out[:, :, c][:H // 60 * 60, :W // 60 * 60].reshape(H // 60, 60, W // 60, 60)
+        med = np.median(blocks, axis=(1, 3))
+        assert np.ptp(med) < 4.0                          # gradient was 30-60 ADU across
+
+
+def test_plane_keeps_a_broad_glow_that_dbe_takes():
+    kept_plane = _kept(lambda im: bg.plane_background_extraction(im, patch_size=32))
+    kept_dbe = _kept(lambda im: bg.dynamic_background_extraction(im, patch_size=32))
+    assert kept_plane > 0.8
+    assert kept_plane > kept_dbe + 0.2
+
+
+def test_cli_accepts_bg_method_plane():
+    from src.cli import build_parser
+    args = build_parser().parse_args(['-d', 'lights', '--bg-method', 'plane'])
+    assert args.bg_method == 'plane'

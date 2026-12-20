@@ -158,8 +158,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - Plane plus a per-instrument template instead of DBE on nebula targets. On synthetic frames a plane
   keeps 90% of a broad faint glow (DBE 42%); on real samples a plane leaves 0.1-0.5 pixel sigma of a
   1-hour stack on 5 of 7 sessions and 1.4-1.7 on two GBRG sessions whose leftover is one shape (0.98),
-  about 0.3 with a template ([research-2026-12](research-2026-12.md) #15). Next: a `plane_vig` method in
-  `tools/eval_background_nights.py` on the eight weak two-night targets and six controls. **code**, M.
+  about 0.3 with a template ([research-2026-12](research-2026-12.md) #15). Built 2026-12-20 as the
+  opt-in `--bg-method plane` (pair with `--vignette-map`). Next: `tools/eval_background_nights.py
+  --method dbe plane` on the eight weak two-night targets and six controls, then on stacks made with
+  a vignette map; make it a nebula-preset default only if both hold. **data**, S.
 - Multi-night merge against the median gradient (`merge._sky_offset_surface` maps every night onto the
   deepest one, keeping its gradient). Check the parallactic-angle spread between nights first.
   **code**, S.
