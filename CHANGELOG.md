@@ -56,6 +56,15 @@ match the `VERSION` file and `v*` git tags.
   subs; the noise model now takes that into account. The S50 Pro is recognised but not yet
   profiled.
 
+### Changed
+- The Origin Mark II camera profile is measured, no longer provisional: 0.01055 e-/ADU at ISO 1000
+  (from 9 sessions) and 0.02109 at ISO 500 (one session), with per-channel noise floors and the bias
+  pedestal, about 6% under the header's EGAIN / 25. The sessions came from roelb on Cloudy Nights
+  (Belgium, Bortle 4 by his account), thank you. Photometry error bars and gain checks on Mark II
+  runs use them; a run no longer prints "provisional profile".
+- `tools/measure_camera_profile.py` finds an Origin session's bias in its `Calibration` folder
+  (or takes `--bias`) and measures the session's colour layout with its own Bayer pattern.
+
 ### Fixed
 - The calibration report reads Origin Mark II calibration frames correctly (checked on frames
   that roelb on Cloudy Nights shared, thank you): the flat's colour channels are named by the

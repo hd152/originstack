@@ -1,7 +1,6 @@
 {
   "model": "Origin678C",
-  "description": "Celestron Origin Mark II built-in colour camera, Sony IMX678 (FITS CAMERA = 'Origin678C-<unit id>'). PROVISIONAL: ISO 1000 only, from figures published by astro-analyzer (Dinko Korunic, MIT licence, https://github.com/dkorunic/astro-analyzer), not yet measured by OriginStack. The camera stores each ADC count as 25 ADU (every pixel a multiple of 25) while EGAIN is per count, so the gain per stored ADU is EGAIN / 25",
-  "provisional": true,
+  "description": "Celestron Origin Mark II built-in colour camera, Sony IMX678 (FITS CAMERA = 'Origin678C-<unit id>'). The camera stores each ADC count as 25 ADU (every pixel a multiple of 25) while EGAIN is per count, so EGAIN / 25 is the header's gain per stored ADU; the measured gain is about 6% below it",
   "shape": [
     2180,
     3856
@@ -9,25 +8,44 @@
   "pixel_size_um": 2.0,
   "bayer": "GBRG",
   "measured": {
-    "tool": "none in OriginStack yet; numbers taken from astro-analyzer (CLAUDE.md, README.md, internal/report/subs.go, internal/fits/fits_test.go at its default branch, read 2026-12-19)",
-    "units": "at least 1 (astro-analyzer's sessions; units not stated)",
+    "tool": "tools/measure_camera_profile.py",
+    "units": 1,
     "sessions": {
-      "1000": 2
+      "1000": 10,
+      "500": 1
     },
     "firmware": [
-      "Origin 1.5.6240 (astro-analyzer's test header)"
+      "Origin 1.2.5282",
+      "Origin 1.3.5330",
+      "Origin 1.4.6084",
+      "Origin 1.5.6286"
     ],
-    "method": "Gain: header EGAIN 0.2793 per ADC count / 25 ADU per count = 0.01117 e-/ADU. astro-analyzer's two-point photon transfer on consecutive raw lights gave 0.0091-0.0101 on cool sessions and 0.0076 at 32 C: lower bounds, because the pedestal used is the dark level (Origin darks sit 120-410 ADU below their bias) and dark current counts as noise. Read noise: at most 0.97 e- (0.93 and 0.97 from two sessions' 9-frame bias masters, neighbouring-pixel sigma 27.6-29.0 ADU x 3 x 0.0112), an upper bound because a master keeps its fixed pattern; the noise floor below is that bound squared in ADU. Pedestal: not published; the session's master bias supplies it",
-    "source": "https://github.com/dkorunic/astro-analyzer (MIT). Still needed from an owner: other ISOs, flats, a twilight series for a fit by tools/measure_camera_profile.py, and the per-channel floor"
+    "sensor_temp_c": [
+      8.5,
+      23.4
+    ],
+    "method": "two-point photon transfer on consecutive raw lights, pedestal from each session's master bias; ISO 1000 gain and per-channel noise floor from a fit of 1/g_measured = 1/g + floor/signal across 9 sessions (sky 5,500-38,500 ADU above the pedestal; per-channel gain 0.01064/0.01037/0.01063, +-0.1-1.3%). ISO 500 from one session: its raw two-point gain 0.0203 is a lower bound, so the entry is EGAIN/25 times the ISO 1000 ratio of measured to header gain (0.944), and the floor is the ISO 1000 floor / (0.02109/0.01055)^2",
+    "source": "sessions from roelb's Mark II (Cloudy Nights), one unit, shared with the maintainer in December 2026; not public"
   },
   "iso": {
-    "1000": {
-      "gain_e_per_adu": 0.01117,
+    "500": {
+      "gain_e_per_adu": 0.02109,
       "noise_floor_var_adu2": [
-        7540,
-        7540,
-        7540
+        11595,
+        5796,
+        14118
       ],
+      "pedestal_adu": 4989,
+      "header_egain": 0.5586
+    },
+    "1000": {
+      "gain_e_per_adu": 0.01055,
+      "noise_floor_var_adu2": [
+        46338,
+        23163,
+        56418
+      ],
+      "pedestal_adu": 4991,
       "header_egain": 0.2793
     }
   },

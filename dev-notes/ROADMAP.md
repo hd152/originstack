@@ -210,10 +210,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 
 ## 6. Science outputs
 
-- Photometry gain: the Origin178 and the Seestar S50 (GAIN 80) have measured profiles, and the Origin Mark II
-  (`Origin678C`) a provisional ISO 1000 one from astro-analyzer's figures (2026-12-19); other cameras use the
-  gain measured on the session's own lights (needs a bias) or the header's. Still open: S50 Pro, S30, the
-  Mark II measured by us at all ISOs (what to collect: camera-profile.md, "Origin Mark II") and DSLRs.
+- Photometry gain: the Origin178, the Seestar S50 (GAIN 80) and the Origin Mark II (`Origin678C`, ISO 1000
+  from 9 sessions, ISO 500 from one; 2026-12-20) have measured profiles; other cameras use the gain measured
+  on the session's own lights (needs a bias) or the header's. Still open: S50 Pro, S30, the Mark II's ISO 500
+  from more sessions and its colour slopes, and DSLRs.
   **data**, M.
 - Transient detection against a catalogue (Gaia / Minor Planet Center) to cut false positives before the
   CNN triage. **code**, M.

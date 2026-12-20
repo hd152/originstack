@@ -41,6 +41,23 @@ def _session_dirs(root):
 
 
 
+def _find_biases(session, override=None):
+    """The session's bias: ``--bias`` when given, else ``bias*.fits`` in the session folder,
+    in its ``Calibration`` subfolder, or in a ``Calibration`` folder beside it or one level
+    up (the Origin's FTP share keeps one Calibration folder for all sessions; an Origin
+    Mark II session folder holds only the lights and info.json)."""
+    if override:
+        return [override]
+    here = os.path.abspath(session)
+    for d in (here, os.path.join(here, 'Calibration'),
+              os.path.join(os.path.dirname(here), 'Calibration'),
+              os.path.join(os.path.dirname(os.path.dirname(here)), 'Calibration')):
+        found = sorted(glob.glob(os.path.join(d, '[Bb]ias*.fits')))
+        if found:
+            return found
+    return []
+
+
 def two_point_gain(lights, pattern, bias_path, n_pairs=6):
     """src/camera_profile.py's estimator (the one a run verifies with), the pedestal
     taken from the session's bias. Also returns the pedestal and the median sky above
@@ -54,7 +71,7 @@ def two_point_gain(lights, pattern, bias_path, n_pairs=6):
 
 
 
-def cfa_samples(session, light_paths):
+def cfa_samples(session, light_paths, pattern='RGGB'):
     """Per-frame CFA stats for rcd and malvar through the real Phase 1 calibration."""
     from src.cli import _build_masters, parse_args
     from src.frame_discovery import discover_frames
@@ -68,7 +85,7 @@ def cfa_samples(session, light_paths):
         rows = []
         for p in light_paths:
             res = _process_single_frame(p, {}, masters, method, args.white_balance,
-                                        session_bayer='RGGB', cfa_probe=True, allow_gpu=False)
+                                        session_bayer=pattern, cfa_probe=True, allow_gpu=False)
             st = res.get('cfa_stats')
             if res.get('error') or not st:
                 continue
@@ -79,7 +96,7 @@ def cfa_samples(session, light_paths):
     return out, masters
 
 
-def measure_session(session, n_frames, with_cfa=True):
+def measure_session(session, n_frames, with_cfa=True, bias_override=None):
     from astropy.io import fits
     lights = sorted(glob.glob(os.path.join(session, 'Light*.fits')))
     h = fits.getheader(lights[0])
@@ -90,7 +107,8 @@ def measure_session(session, n_frames, with_cfa=True):
            'camera': h.get('CAMERA'), 'firmware': h.get('CREATOR'),
            'iso': h.get('ISOSPEED'), 'egain': h.get('EGAIN'), 'exptime': h.get('EXPTIME'),
            'temp': h.get('CCD-TEMP'), 'n_lights': len(lights), 'pattern': pattern}
-    biases = sorted(glob.glob(os.path.join(session, 'bias*.fits')))
+    biases = _find_biases(session, bias_override)
+    rec['bias_path'] = biases[0] if biases else None
     if biases:
         g, ped, sky = two_point_gain(lights, pattern, biases[0])
         rec.update(gain=g, pedestal=ped, sky_above_pedestal=sky,
@@ -98,7 +116,7 @@ def measure_session(session, n_frames, with_cfa=True):
     if not with_cfa:
         return rec
     try:
-        rec['cfa'], _ = cfa_samples(session, pick)
+        rec['cfa'], _ = cfa_samples(session, pick, pattern)
     except Exception as e:      # a session without usable calibration still gives a gain
         rec['cfa_error'] = repr(e)
     return rec
@@ -164,6 +182,7 @@ def main():
     ap.add_argument('--out', default='camera_profile_measurements.jsonl')
     ap.add_argument('--frames', type=int, default=8)
     ap.add_argument('--no-cfa', action='store_true', help='gain only')
+    ap.add_argument('--bias', help='bias FITS to use as the pedestal when a session has none of its own')
     ap.add_argument('--summary', help='summarise an existing JSON-lines file and exit')
     a = ap.parse_args()
     if a.summary:
@@ -179,7 +198,7 @@ def main():
             continue
         safe_print(f"measuring {s}")
         try:
-            rec = measure_session(s, a.frames, with_cfa=not a.no_cfa)
+            rec = measure_session(s, a.frames, with_cfa=not a.no_cfa, bias_override=a.bias)
         except Exception as e:
             safe_print(f"  failed: {e!r}")
             continue
