@@ -138,6 +138,15 @@ Not changed: the dark is used as before, scaled by exposure, and the run now say
 
 Replace the entry with OriginStack's own measurement once an owner's sessions arrive, and drop `provisional`.
 
+**Checked on real Mark II frames (2026-12-19).** roelb (Cloudy Nights) shared Mark II frames: two 20 s ISO 1000 lights of M33 (firmware 1.5.6286, 12.7 C, 2026-11-15), the session's `info.json`, and the scope's 9-frame bias and 30 s dark masters (firmware 1.2.5282, 26 C, 2025-12-03) and 30-frame ISO 100 flat (1.4.6084). Kept outside the repo (not cleared for sharing). Findings:
+- The run recognises the camera (`Origin678C`, provisional profile line), debayers GBRG with natural colour, and registers and stacks both lights (FWHM 6.4-7.0 px, ~195 stars per sub).
+- The 25 ADU step is real: 99.96% of light pixels are multiples of 25 (the rest are 65535).
+- Gain: two-point photon transfer on the two lights (2040 blocks of 32 px per colour plane, master bias as the pedestal) gives 0.0100-0.0102 e-/ADU in all four planes, about 10% under EGAIN/25 = 0.01117, the same gap astro-analyzer found. The profile keeps 0.01117 (the bias is not the true zero: the dark sits 314 ADU below it).
+- The warm dark (26 C for 12.7 C lights) fits the lights' pixel pattern at about 0.43x its 30 s level (least squares on 5 px high-passed planes, 0.34-0.48 across warm-to-very-hot pixels) against the 0.67x exposure ratio. This does not matter as things stand: the master dark is smoothed (`_smooth_master`), so only its smooth level, a flat ~-314 ADU, is subtracted.
+- The 5-sigma hot pixel map flags 584,394 pixels (7%). Capping it at the hottest 0.5% made the two-frame stack's sky 6.6% noisier (sigma 594 -> 633) with the same FWHM, so the map stays as it is. Subtracting the dark's pixel pattern at 0.43x before a 0.5% map lowered single-frame noise 3% against no correction, but replacing 7% lowers the measured noise more (partly because a neighbour median is smoother than a pixel). Worth testing on a whole session before changing anything.
+- The calibration report misread these frames (flat channels named as RGGB, dark rated "Poor" from its raw median, bias noise taken after smoothing); fixed in the report only.
+Still needed for a measured profile: a whole session folder, ideally into dawn (list below).
+
 **What to ask a Mark II owner for** (enough for an S50-style profile, section 8):
 1. Two or three whole session folders copied off the scope (FTP since firmware 1.2.5094, or USB): every `Light*.fits`, the session's `info.json`, and the `Calibration` folder (bias, dark, flat; on the FTP share since 1.2.5171). Not the finished TIFF: the raw subs.
 2. One session that runs into dawn or starts at dusk, so the sky climbs from dark to bright over a few hundred frames. That twilight series gives the gain per channel (variance against signal), as the m17 series did for the S50.
