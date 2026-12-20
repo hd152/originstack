@@ -730,6 +730,41 @@ def _line_structure(master: np.ndarray, sigma: float) -> np.ndarray:
     return out
 
 
+def _report_bayer_pattern(frames: dict) -> str:
+    """The Bayer pattern the calibration report names the flat's channels by: the first
+    light's (else flat's) ``BAYERPAT``, RGGB when neither says."""
+    for kind in ('light', 'flat'):
+        for f in (frames.get(kind) or [])[:1]:
+            try:
+                p = str(f.header.get('BAYERPAT') or f.header.get('COLORTYP') or '').strip().upper()
+            except Exception:
+                _log.debug("_report_bayer_pattern: no header", exc_info=True)
+                continue
+            if len(p) == 4 and set(p) <= set('RGB') and p.count('G') == 2:
+                return p
+    return 'RGGB'
+
+
+def _flat_channel_ratios(flat: np.ndarray, flat_med: float, pattern: str) -> list:
+    """``[(label, ratio)]`` in R, G1, G2, B order: each colour plane's median over the
+    flat's. *pattern* (RGGB, GBRG, GRBG, BGGR) says which 2x2 position holds which colour;
+    the report used to read every flat as RGGB, so a Mark II (GBRG) flat's blue plane was
+    printed as G1."""
+    pattern = pattern if len(pattern) == 4 else 'RGGB'
+    offsets = [(0, 0), (0, 1), (1, 0), (1, 1)]
+    by_label = {}
+    g = 0
+    for (r_off, c_off), colour in zip(offsets, pattern):
+        if colour == 'G':
+            g += 1
+            label = f'G{g}'
+        else:
+            label = colour
+        ch_med = float(np.median(flat[r_off::2, c_off::2][::2, ::2]))
+        by_label[label] = ch_med / flat_med
+    return [(lbl, by_label[lbl]) for lbl in ('R', 'G1', 'G2', 'B') if lbl in by_label]
+
+
 def _smooth_master(master: np.ndarray, sigma: float, hot_map: "np.ndarray | None" = None,
                    frames: "dict | None" = None) -> np.ndarray:
     """A master bias or dark Gaussian-blurred by *sigma* to lower its noise, without
@@ -940,6 +975,11 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
             safe_print(f"  ✓ Hot pixel map: {n_hot} pixels from dark frame")
 
     if masters.get('bias') is not None:
+        # the calibration report's pedestal and noise: of the master as stacked, since the
+        # smoothing below takes its pixel noise away (a 9-frame Origin Mark II master with
+        # 28 ADU of noise read 1.0 ADU after it)
+        _b3 = np.asarray(masters['bias'])[::3, ::3].astype(np.float32)
+        masters['bias_report'] = (float(np.median(_b3)), float(np.std(_b3)))
         n_bias = _effective_count(frames['bias'])
         sigma_b = max(1, 30 // max(1, int(np.sqrt(n_bias))))
         masters['bias'] = _smooth_master(masters['bias'], sigma_b)
@@ -1778,9 +1818,12 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                     # positions): this is an
                     # informational report, and full-frame statistics of three 6 MP
                     # masters cost ~1 s on every run
-                    b = masters['bias'][::3, ::3]
-                    b_med = float(np.median(b))
-                    b_std = float(np.std(b))
+                    if masters.get('bias_report'):
+                        b_med, b_std = masters['bias_report']
+                    else:
+                        b = masters['bias'][::3, ::3]
+                        b_med = float(np.median(b))
+                        b_std = float(np.std(b))
                     if b_std < 20:
                         b_quality = "Good (low read noise)"
                     elif b_std < 60:
@@ -1799,15 +1842,28 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                     dark_hdr = frames['dark'][0].header if frames.get('dark') else {}
                     dark_temp_c = dark_hdr.get('CCD-TEMP')
                     dark_iso = header_get_first(dark_hdr, CAMERA_SETTING_KEYS)
-                    if dark_et and dark_et > 0:
-                        rate = dark_med / dark_et
+                    # thermal signal is the dark's level above the bias pedestal; the raw
+                    # median / exposure called every Origin dark "Poor" (4725 ADU / 30 s)
+                    _bias_ped = None
+                    if masters.get('bias_report'):
+                        _bias_ped = masters['bias_report'][0]
+                    elif masters.get('bias') is not None:
+                        _bias_ped = float(np.median(masters['bias'][::3, ::3]))
+                    if dark_et and dark_et > 0 and _bias_ped is not None and dark_med <= _bias_ped:
+                        # Origin library darks sit 100-400 ADU below their bias
+                        # (dev-notes/camera-profile.md): no thermal signal to rate
+                        rate_str = f"  ({_bias_ped - dark_med:.0f} ADU below the bias)"
+                        d_quality = "OK (no thermal signal above the bias)"
+                    elif dark_et and dark_et > 0:
+                        rate = (dark_med - (_bias_ped or 0.0)) / dark_et
                         if rate < 0.02:
                             d_quality = "Good (low thermal current)"
                         elif rate < 0.1:
                             d_quality = "OK (moderate thermal current)"
                         else:
                             d_quality = "Poor (warm sensor — cool camera or use shorter darks)"
-                        rate_str = f"  ({rate:.4f} ADU/s)"
+                        above = " above bias" if _bias_ped is not None else ""
+                        rate_str = f"  ({rate:.4f} ADU/s{above})"
                     else:
                         rate_str = ''
                         d_quality = "OK" if dark_med < 500 else "High dark current"
@@ -1835,14 +1891,10 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                     flat = masters['flat']
                     flat_med = float(np.median(flat[::3, ::3]))
                     if flat_med > 0:
-                        bayer_labels = ['R', 'G1', 'G2', 'B']
-                        bayer_ratios = []
-                        for r_off, c_off in [(0, 0), (0, 1), (1, 0), (1, 1)]:
-                            ch_med = float(np.median(flat[r_off::2, c_off::2][::2, ::2]))
-                            bayer_ratios.append(ch_med / flat_med)
                         ratio_str = '/'.join(
                             f'{lbl}={r:.3f}'
-                            for lbl, r in zip(bayer_labels, bayer_ratios))
+                            for lbl, r in _flat_channel_ratios(flat, flat_med,
+                                                               _report_bayer_pattern(frames)))
                         H_f, W_f = flat.shape
                         qh, qw = H_f // 8, W_f // 8
                         center_med = float(np.median(
