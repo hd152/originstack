@@ -14,6 +14,7 @@ catches it).
 Usage:
     python tools/eval_background_nights.py --bank C:/nn_work/nnbg/bank --method dbe wavelet
     python tools/eval_background_nights.py --bank BANK --stacks STACKS --method dbe dbe_ref
+    python tools/eval_background_nights.py --bank BANK --method dbe plane
 """
 from __future__ import annotations
 
@@ -80,6 +81,10 @@ def extract(cap, method):
             rgb = cap["rgb"].copy() if model is None else cap["rgb"] - model
             out = bg.dynamic_background_extraction(rgb, verbose=False, **kw)
             return out if model is None else out + model
+        if method == "plane":
+            # one robust plane per channel (--bg-method plane). The bank's inputs were stacked
+            # without --vignette-map, so any instrument curvature counts against it here.
+            return bg.plane_background_extraction(cap["rgb"].copy(), verbose=False, **kw)
         if method == "wavelet":
             for k in ("masked_frac_thresh", "outlier_sigma", "outlier_iters"):
                 kw.pop(k, None)
@@ -90,7 +95,7 @@ def extract(cap, method):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bank", required=True)
-    ap.add_argument("--method", nargs="+", default=["dbe"], choices=["dbe", "wavelet", "dbe_ref"])
+    ap.add_argument("--method", nargs="+", default=["dbe"], choices=["dbe", "wavelet", "dbe_ref", "plane"])
     ap.add_argument("--stacks", help="folder of the linear stacks the bank was captured from "
                                      "(their headers give dbe_ref the WCS)")
     ap.add_argument("--json")

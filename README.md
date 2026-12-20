@@ -257,7 +257,7 @@ Applied in order after stacking. Steps marked ✅ are on by default; ❌ must be
 
 1. ✅ Hot pixel removal on stacked image
 2. ✅ Star mask generation (protects structure in subsequent steps)
-3. ✅ Background extraction (DBE via Gaussian-weighted local-linear regression with Tukey-biweight IRLS, bounded by construction; or legacy mesh/wavelet)
+3. ✅ Background extraction (DBE via Gaussian-weighted local-linear regression with Tukey-biweight IRLS, bounded by construction; or legacy mesh/wavelet; or `--bg-method plane`, one robust plane per channel for frame-filling nebulae, with `--vignette-map`)
 4. ✅ Chroma noise reduction (fine pass; optional coarse pass for medium-scale colour blotches, auto-set for galaxy targets)
 5. ✅ Sky floor normalisation (per-channel pedestal removal)
 6. ✅ Sky residual correction (second pass after background extraction)

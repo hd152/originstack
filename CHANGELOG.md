@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- `--bg-method plane` (off by default): background extraction with one robust plane per
+  channel, on the same sky patches DBE samples. A plane cannot bend around a nebula that fills
+  the frame, so it keeps far more of it: on a simulated broad faint glow it kept 90% of the
+  glow against DBE's 42%. It leaves whatever curvature the gradient has; on 5 of 7 sample
+  sessions that was about as much as DBE's own night-to-night error, and on the other two it
+  was one fixed shape per instrument, which `--vignette-map` removes. Use it with a vignette
+  map on frame-filling nebulae. Not yet scored on real two-night nebula targets; galaxy and
+  cluster runs are unchanged (DBE stays the default).
 - Mono cameras and filter sets: a folder of L, R, G, B or Ha, OIII, SII lights from a mono
   camera is stacked once per filter, and the stacks are combined into a colour picture
   (`<output>_lrgb`, `_rgb`, `_sho` or `_hoo`, .fits and .jpg) after the per-filter stacks.

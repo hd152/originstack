@@ -18,6 +18,7 @@ from src.background import (
     apply_background_extraction,
     dynamic_background_extraction,
     gaussian_filter_ds,
+    plane_background_extraction,
     remove_edge_bands,
     remove_sky_residual,
     sky_floor_normalize,
@@ -641,6 +642,28 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                 stacked += _ha_model
                 del _ha_model
             safe_print(f"  ✓ Dynamic Background Extraction ({format_time(time.time() - bg_start)})")
+        elif bg_method == 'plane':
+            dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
+            safe_print(f"\n  Applying plane background extraction "
+                       f"(patch={dbe_patch}px, one robust plane per channel, sigma={args.bg_clip_sigma})...")
+            if not getattr(args, 'vignette_map', None):
+                safe_print("    Note: no --vignette-map; any curvature in the gradient stays in the image")
+            _ha_model = (_halpha_reference_model(stacked, args)
+                         if getattr(args, 'dbe_halpha_reference', False) else None)
+            if _ha_model is not None:
+                stacked = stacked - _ha_model
+            stacked = plane_background_extraction(
+                stacked, patch_size=dbe_patch, clip_sigma=args.bg_clip_sigma,
+                verbose=args.verbose, star_mask=_bg_star_mask,
+                use_entropy_weights=getattr(args, 'entropy_bg', False),
+                exclusion_mask=_bg_excl_mask,
+                diffuse_threshold_sigma=getattr(args, 'dbe_diffuse_threshold_sigma', 1.0),
+                halpha_sigma=(Config.DBE_HALPHA_SIGMA
+                              if getattr(args, 'dbe_halpha_mask', False) else 0.0))
+            if _ha_model is not None:
+                stacked += _ha_model
+                del _ha_model
+            safe_print(f"  ✓ Plane background extraction ({format_time(time.time() - bg_start)})")
         elif bg_method == 'wavelet':
             dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
             wavelet_scales = getattr(args, 'bg_wavelet_scales', 6)

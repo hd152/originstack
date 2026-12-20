@@ -623,10 +623,18 @@ large targets.
 
 **Verdict.** One-sided fit and quadratic: dropped. Plane plus a per-instrument template (the vignette
 map, built from galaxy and cluster sessions) for nebula targets: promising; it is where the vignette
-map earns more than the 0-5% it measured beside DBE. Next: add it as a method to
-`tools/eval_background_nights.py` and score the eight weak two-night nebula targets and six controls
-(mismatch and `kept`). Limits so far: two sessions from the GBRG instrument, unregistered means, no
-nebula session scored this way.
+map earns more than the 0-5% it measured beside DBE. Limits so far: two sessions from the GBRG
+instrument, unregistered means, no nebula session scored this way.
+
+**Built opt-in (2026-12-20)** as `--bg-method plane` (`background.plane_background_extraction`):
+DBE's patch sampler, masks, gradient admission and H-alpha reference hold-out, with one Tukey-IRLS
+plane per channel in place of the local fit. The template is not a Phase 4 step: the vignette map
+lives in sensor coordinates and `--vignette-map` already subtracts it per frame in Phase 1, before
+registration (a plane stays a plane under the registration's rotation and crop). The run notes when
+no vignette map was given. `tools/eval_background_nights.py --method dbe plane` scores it; the bank's
+inputs were stacked without a vignette map, so there any instrument curvature counts against the
+plane. Next: that bench on the eight weak nebula targets and six controls, then again on stacks made
+with `--vignette-map`.
 
 Sources: Siril background extraction docs (siril.readthedocs.io), Seti Astro Suite Pro `docs/srgc.html`
 and `docs/abe.html` (github.com/setiastro/setiastrosuitepro), NSNS HiPS record (dc.g-vo.org),

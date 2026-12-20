@@ -2119,6 +2119,73 @@ def wavelet_background_extraction(
         diffuse_threshold_sigma=diffuse_threshold_sigma)
 
 
+
+def _robust_plane_fit(coords: np.ndarray, values: np.ndarray, outlier_sigma: float,
+                      max_iter: int) -> np.ndarray:
+    """Coefficients (a, b, c) of ``a + b * (y - 0.5) + c * (x - 0.5)`` on normalised patch
+    coordinates, fitted with the same Tukey-biweight IRLS constant as DBE's local fit."""
+    y = coords[:, 0] - 0.5
+    x = coords[:, 1] - 0.5
+    A = np.column_stack([np.ones_like(y), y, x])
+    v = values.astype(np.float64)
+    tukey_c = 4.685 * (outlier_sigma / 2.5)
+    w = np.ones(len(v))
+    coef = np.array([float(np.median(v)), 0.0, 0.0])
+    for _ in range(max(1, max_iter) * 2):
+        sw = np.sqrt(w)
+        if sw.sum() < 3:
+            break
+        coef = np.linalg.lstsq(A * sw[:, None], v * sw, rcond=None)[0]
+        r = v - A @ coef
+        med = float(np.median(r))
+        s = 1.4826 * float(np.median(np.abs(r - med)))
+        if s < 1e-9:
+            break
+        u = (r - med) / (tukey_c * s)
+        w = np.where(np.abs(u) < 1.0, (1.0 - u * u) ** 2, 0.0)
+    return coef
+
+
+def plane_background_extraction(
+        rgb: np.ndarray,
+        patch_size: int = Config.DBE_PATCH_SIZE,
+        masked_frac_thresh: float = Config.DBE_MASKED_FRAC_THRESH,
+        clip_sigma: float = 3.0,
+        outlier_sigma: float = Config.DBE_OUTLIER_SIGMA,
+        outlier_iters: int = Config.DBE_OUTLIER_ITERS,
+        star_mask: Optional[np.ndarray] = None,
+        verbose: bool = False,
+        use_entropy_weights: bool = False,
+        exclusion_mask: Optional[np.ndarray] = None,
+        diffuse_threshold_sigma: float = 1.0,
+        halpha_sigma: float = 0.0) -> np.ndarray:
+    """Background extraction with one robust plane per channel (``--bg-method plane``, opt-in).
+
+    Same sky-patch sampling as DBE; only the surface differs. A plane cannot bend around a
+    nebula that fills the frame, so it keeps far more of it than DBE's local fit (synthetic
+    broad glow: 90% kept against 42%), at the cost of leaving whatever curvature the gradient
+    has. On the sample sessions that curvature was small on 5 of 7 and, where it was not, one
+    fixed sensor shape per instrument: the job of ``--vignette-map``, applied per frame in
+    Phase 1 (dev-notes/research-2026-12.md #15). Meant for frame-filling nebulae, together with
+    a vignette map of the instrument.
+    """
+    H, W = rgb.shape[:2]
+    yy = ((np.arange(H, dtype=np.float32) + 0.5) / H - 0.5)[:, None]
+    xx = ((np.arange(W, dtype=np.float32) + 0.5) / W - 0.5)[None, :]
+
+    def fit(coords: np.ndarray, values: np.ndarray, _emission_mask=None) -> np.ndarray:
+        a, b, c = _robust_plane_fit(coords, values, outlier_sigma, outlier_iters)
+        if verbose:
+            safe_print(f"    Plane BG: level {a:.1f}, tilt y {b:+.1f}, x {c:+.1f} across the frame")
+        return (np.float32(a) + np.float32(b) * yy + np.float32(c) * xx).astype(np.float64)
+
+    return _patch_background_extraction(
+        rgb, "Plane BG", fit, patch_size=patch_size, masked_frac_thresh=masked_frac_thresh,
+        clip_sigma=clip_sigma, star_mask=star_mask, verbose=verbose,
+        use_entropy_weights=use_entropy_weights, exclusion_mask=exclusion_mask,
+        diffuse_threshold_sigma=diffuse_threshold_sigma, admit_gradient=True,
+        halpha_sigma=halpha_sigma)
+
 _EDGE_BAND_MAX_SMOOTH = 3.0   # px, depth smoothing of the edge-band profile
 
 

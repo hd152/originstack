@@ -2994,7 +2994,7 @@ def build_parser() -> argparse.ArgumentParser:
     g_post.add_argument('--no-background-extraction', dest='background_extraction',
                    action='store_false',
                    help='Disable background extraction')
-    g_post.add_argument('--bg-method', choices=['mesh', 'dbe', 'wavelet'],
+    g_post.add_argument('--bg-method', choices=['mesh', 'dbe', 'wavelet', 'plane'],
                    default='dbe',
                    help='Background extraction method (default: dbe). '
                         'mesh: legacy polynomial grid (fastest). '
@@ -3003,7 +3003,10 @@ def build_parser() -> argparse.ArgumentParser:
                         'wavelet: starlet (a-trous) low-pass fit on the same sky-patch '
                         'samples as dbe -- a hard pixel-scale cutoff instead of a blur '
                         'radius, better at leaving faint extended nebulosity alone while '
-                        'still flattening the sky (see --bg-wavelet-scales).')
+                        'still flattening the sky (see --bg-wavelet-scales). '
+                        'plane: one robust plane per channel on the same samples -- keeps '
+                        'far more of a nebula that fills the frame, but leaves any curved '
+                        'gradient; use it with --vignette-map (opt-in).')
     g_post.add_argument('--transient-detect', metavar='REF.fits', default=None,
                    help='Compare this stack against an earlier epoch of the same field '
                         'and report what changed -- novae, dwarf-nova outbursts, '
