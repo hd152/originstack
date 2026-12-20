@@ -90,7 +90,7 @@ def session_id(light_paths: Sequence[str], hdr) -> str:
     """Stable for one session however it is stacked again (folder moved, outputs renamed)."""
     names = sorted(os.path.basename(p) for p in light_paths)
     key = f"{hdr.get('DATE-OBS', '')}|{len(names)}|{names[0] if names else ''}|{names[-1] if names else ''}"
-    return hashlib.sha1(key.encode('utf-8')).hexdigest()[:16]
+    return hashlib.sha1(key.encode('utf-8'), usedforsecurity=False).hexdigest()[:16]
 
 
 def _store_path(key: str, root: Optional[str] = None) -> str:
@@ -316,7 +316,7 @@ def prepare(frames: dict, masters: dict, args, root: Optional[str] = None) -> No
         vmap = None
     if vmap is not None:
         masters['vignette_frac'] = vmap
-        args._learned_vignette_digest = hashlib.sha1(vmap.tobytes()).hexdigest()[:12]
+        args._learned_vignette_digest = hashlib.sha1(vmap.tobytes(), usedforsecurity=False).hexdigest()[:12]
         span = [float(np.ptp(vmap[..., c])) * 100 for c in range(3)]
         safe_print(f"  ✓ Learned vignette: applied, from {n_other} earlier sessions of this camera "
                    f"(span R/G/B {span[0]:.1f}/{span[1]:.1f}/{span[2]:.1f}% of sky)")
@@ -348,7 +348,7 @@ _FULL_CACHE: Dict[tuple, np.ndarray] = {}
 
 def _full_res(frac_map: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
     """The coarse map at full frame size, made once per map and frame size (per process)."""
-    key = (hashlib.sha1(np.ascontiguousarray(frac_map).tobytes()).hexdigest(), shape)
+    key = (hashlib.sha1(np.ascontiguousarray(frac_map).tobytes(), usedforsecurity=False).hexdigest(), shape)
     full = _FULL_CACHE.get(key)
     if full is None:
         from scipy.ndimage import zoom
