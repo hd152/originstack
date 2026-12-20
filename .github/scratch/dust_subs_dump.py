@@ -12,7 +12,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.getcwd())
-sys.path.insert(0, os.path.join(os.getcwd(), 'tools'))
+sys.path.insert(0, os.path.join(os.getcwd(), '.github', 'scratch'))
 import check_dust_reference as cdr  # noqa: E402
 
 from src import local_solve  # noqa: E402
