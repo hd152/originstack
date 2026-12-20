@@ -1,0 +1,40 @@
+name: Scratch - dust maps and star index for two fields
+on:
+  push:
+    branches: [check/plane-curvature]
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install numpy scipy astropy requests
+      - name: Fetch the H-alpha and IRIS 100 um maps
+        run: |
+          mkdir -p maps
+          curl -sfL --retry 3 -o maps/halpha.fits https://lambda.gsfc.nasa.gov/data/foregrounds/halpha/lambda_halpha_fwhm06_0512.fits || echo "H-alpha map download failed"
+          python - <<'PY'
+          import re, subprocess, urllib.parse, urllib.request
+          for page in ("https://lambda.gsfc.nasa.gov/product/iras/iras_iris_get.html",
+                       "https://gs66-vdclambda.ndc.nasa.gov/product/iras/iras_iris_get.html"):
+              try:
+                  html = urllib.request.urlopen(page, timeout=60).read().decode("utf-8", "replace")
+              except Exception as e:
+                  print("page failed:", page, e); continue
+              m = re.search(r'["\'=]([^"\'= >]*IRIS_nohole_4_1024\.fits)', html)
+              if not m:
+                  print("no IRIS link on", page)
+                  print("\n".join(sorted(set(re.findall(r'(?:href|src)\s*=\s*["\']?([^"\' >]+)', html)))[:80]))
+                  continue
+              url = urllib.parse.urljoin(page, m.group(1))
+              print("IRIS map:", url)
+              if subprocess.call(["curl", "-sfL", "--retry", "6", "--retry-all-errors", "-o", "maps/iris100.fits", url]) == 0:
+                  break
+          PY
+          ls -la maps
+          python -c "from astropy.io import fits; h=fits.getheader('maps/iris100.fits',1); print(repr(h))" || true
+      - name: Download the sample, run both checks, delete
+      - run: python .github/scratch/dust_subs_dump.py
