@@ -138,7 +138,7 @@ Not changed: the dark is used as before, scaled by exposure, and the run now say
 
 Replace the entry with OriginStack's own measurement once an owner's sessions arrive, and drop `provisional`.
 
-**Checked on real Mark II frames (2026-12-19).** roelb (Cloudy Nights) shared Mark II frames: two 20 s ISO 1000 lights of M33 (firmware 1.5.6286, 12.7 C, 2026-11-15), the session's `info.json`, and the scope's 9-frame bias and 30 s dark masters (firmware 1.2.5282, 26 C, 2025-12-03) and 30-frame ISO 100 flat (1.4.6084). Kept outside the repo (not cleared for sharing). Findings:
+**Checked on real Mark II frames (2026-12-19).** roelb (Cloudy Nights) shared Mark II frames from his site in Belgium (Bortle 4, per roelb; OriginStack's background-level estimate read ~7, but that estimate is tuned to the Origin178 and is not valid for the Mark II's 25 ADU steps): two 20 s ISO 1000 lights of M33 (firmware 1.5.6286, 12.7 C, 2026-11-15), the session's `info.json`, and the scope's 9-frame bias and 30 s dark masters (firmware 1.2.5282, 26 C, 2025-12-03) and 30-frame ISO 100 flat (1.4.6084). Kept outside the repo (not cleared for sharing). Findings:
 - The run recognises the camera (`Origin678C`, provisional profile line), debayers GBRG with natural colour, and registers and stacks both lights (FWHM 6.4-7.0 px, ~195 stars per sub).
 - The 25 ADU step is real: 99.96% of light pixels are multiples of 25 (the rest are 65535).
 - Gain: two-point photon transfer on the two lights (2040 blocks of 32 px per colour plane, master bias as the pedestal) gives 0.0100-0.0102 e-/ADU in all four planes, about 10% under EGAIN/25 = 0.01117, the same gap astro-analyzer found. The profile keeps 0.01117 (the bias is not the true zero: the dark sits 314 ADU below it).
