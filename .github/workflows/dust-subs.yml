@@ -36,5 +36,4 @@ jobs:
           PY
           ls -la maps
           python -c "from astropy.io import fits; h=fits.getheader('maps/iris100.fits',1); print(repr(h))" || true
-      - name: Download the sample, run both checks, delete
       - run: python .github/scratch/dust_subs_dump.py
