@@ -79,7 +79,7 @@ def test_setup_form_follows_the_camera(qapp):
     camera_choice.choose('seestar')
     form.apply_camera()
     assert fv.label.isHidden()
-    assert '_sub' in form.camera_label.text() and 'other-cameras.html#seestar' in form.camera_label.text()
+    assert '_sub' in form.camera_label.text() and 'stack-seestar.html' in form.camera_label.text()
     assert not form.camera_label.isHidden()
 
     form.search.setText('origin')                # a search still finds it
