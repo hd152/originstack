@@ -14,7 +14,7 @@ REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, REPO)
 import src.pipeline as P  # noqa: E402
 
-SESSION, OUT = sys.argv[1], sys.argv[2]
+SESSION = OUT = None
 KEYS = ('background', 'sky_level', '_sky_block_pcts', 'noise', 'p01', 'p50', 'p75', 'p95', 'p99',
         'dynamic_range', 'star_count', 'snr', 'fwhm', 'strehl', 'dispersion_px', 'ellipticity')
 _orig = P._infer_target_and_advise
@@ -51,8 +51,11 @@ def hook(final, args, directory, use_simbad, prefetched=None):
     raise SystemExit(0)
 
 
-P._infer_target_and_advise = hook
-from src.cli import main  # noqa: E402
+if __name__ == '__main__':   # Phase 1's spawned workers import this file again
+    SESSION, OUT = sys.argv[1], sys.argv[2]
+    P._infer_target_and_advise = hook
+    from src.cli import main
 
-sys.argv = ['originstack.py', '-d', SESSION, '-o', os.path.join(os.path.dirname(OUT) or '.', 'scratch.fits'), '-v']
-main()
+    sys.argv = ['originstack.py', '-d', SESSION, '-o',
+                os.path.join(os.path.dirname(OUT) or '.', 'scratch.fits'), '-v']
+    main()
