@@ -95,6 +95,229 @@
 <p><strong>Bounded memory.</strong> Frames are processed one at a time unless a frame store decides the session fits in RAM: available memory minus 20% of total, minus a per-worker reserve. Otherwise the per-session arrays (about 12 + 4 + 10.6 GB for a 158-frame Origin session) live in temp-file memory maps. The aligned stack is stored as float16 with a per-frame median offset and power-of-two scale, and every read decodes to float32. Output is bit-identical across RAM and disk placement, which a test enforces through a real process-pool run.</p>
 <p><strong>Determinism and resumption.</strong> RANSAC is seeded, Rust reductions are summed in a fixed order, and catalogue queries are ordered brightest-first, so two identical runs produce identical bytes. Before ordering, the same stack matched 72–78 Gaia stars on four runs; ordered, 342 on every run. Checkpoints carry a fingerprint of the lights and of every setting Phases 1–3 read; a test fails when a Phase 1–3 module reads a setting the fingerprint misses.</p>
 <p><strong>Automatic settings.</strong> After Phase 1, an advisor (<code>--auto</code>) classifies the target from its headers, SIMBAD and per-frame metrics and blends presets for galaxies, nebulae, clusters and comets. It may not change Phase 1 settings, because Phase 1 has already run.</p>
+<figure class="paper-fig">
+<svg viewBox="0 0 1100 2830" role="img" aria-labelledby="detail-pipe-title detail-pipe-desc" font-size="16" font-family="Bricolage Grotesque, Segoe UI, system-ui, sans-serif">
+<title id="detail-pipe-title">Detailed OriginStack stacking process</title>
+<desc id="detail-pipe-desc">Lights are calibrated and quality-gated, registered to a reference, warped and combined into a linear FITS stack. Rejected frames leave the main path. The linear stack branches to scientific measurements and a detailed Phase 4 chain of optional cleanup, background, denoising, deconvolution, colour, contrast and stretch operations.</desc>
+<defs>
+  <marker id="detail-pipe-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#56667c"/></marker>
+  <marker id="detail-pipe-reject" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a34b38"/></marker>
+  <style>
+    .detail-pipe-box { fill: #fff; stroke: #56667c; stroke-width: 1.5; }
+    .detail-pipe-phase { fill: #f4f7fb; stroke: #c8d2df; stroke-width: 1.5; }
+    .detail-pipe-title { fill: #14213a; font-weight: 700; }
+    .detail-pipe-copy { fill: #43536a; font-size: 14px; }
+    .detail-pipe-label { fill: #56667c; font-size: 13px; font-weight: 600; }
+    .detail-pipe-line { fill: none; stroke: #56667c; stroke-width: 1.7; marker-end: url(#detail-pipe-arrow); }
+    .detail-pipe-bad { fill: none; stroke: #a34b38; stroke-width: 1.7; marker-end: url(#detail-pipe-reject); }
+  </style>
+</defs>
+<text x="550" y="34" text-anchor="middle" font-size="22" class="detail-pipe-title">From session files to a linear stack and finished image</text>
+
+<rect x="310" y="58" width="480" height="78" rx="10" class="detail-pipe-box"/>
+<text x="550" y="88" text-anchor="middle" class="detail-pipe-title">Session inputs</text>
+<text x="550" y="112" text-anchor="middle" class="detail-pipe-copy">Light frames + calibration frames + camera/session metadata</text>
+<path d="M550 136V176" class="detail-pipe-line"/>
+
+<rect x="80" y="176" width="940" height="340" rx="16" class="detail-pipe-phase"/>
+<text x="108" y="207" class="detail-pipe-title">Phase 1 · Process each frame and assess quality</text>
+<rect x="205" y="226" width="690" height="92" rx="9" class="detail-pipe-box"/>
+<text x="550" y="254" text-anchor="middle" class="detail-pipe-title">Load and calibrate</text>
+<text x="550" y="278" text-anchor="middle" class="detail-pipe-copy">Dispatch file format; make masters; correct bias, dark and flat</text>
+<text x="550" y="300" text-anchor="middle" class="detail-pipe-copy">Repair hot pixels; correct colour / optics; debayer and white-balance</text>
+<path d="M550 318V337" class="detail-pipe-line"/>
+<rect x="205" y="338" width="690" height="76" rx="9" class="detail-pipe-box"/>
+<text x="550" y="367" text-anchor="middle" class="detail-pipe-title">Measure frame quality</text>
+<text x="550" y="391" text-anchor="middle" class="detail-pipe-copy">Metrics feed hard-limit, statistical-outlier and session-score gates</text>
+<path d="M550 414V428" class="detail-pipe-line"/>
+<polygon points="550,428 665,468 550,508 435,468" fill="#fff" stroke="#56667c" stroke-width="1.5"/>
+<text x="550" y="464" text-anchor="middle" class="detail-pipe-title">Pass all quality gates?</text>
+<path d="M665 468H834" class="detail-pipe-bad"/>
+<text x="744" y="455" text-anchor="middle" class="detail-pipe-label" fill="#a34b38">No</text>
+<rect x="842" y="434" width="160" height="68" rx="8" fill="#fff8f5" stroke="#a34b38" stroke-width="1.5"/>
+<text x="922" y="460" text-anchor="middle" class="detail-pipe-title">Exclude frame</text>
+<text x="922" y="482" text-anchor="middle" class="detail-pipe-copy">record decision</text>
+<path d="M550 508V544" class="detail-pipe-line"/>
+<text x="567" y="531" class="detail-pipe-label">Yes · accepted frames</text>
+
+<rect x="80" y="544" width="940" height="350" rx="16" class="detail-pipe-phase"/>
+<text x="108" y="575" class="detail-pipe-title">Phase 2 · Register accepted frames</text>
+<rect x="205" y="594" width="690" height="68" rx="9" class="detail-pipe-box"/>
+<text x="550" y="621" text-anchor="middle" class="detail-pipe-title">Choose a reference frame</text>
+<text x="550" y="644" text-anchor="middle" class="detail-pipe-copy">Best score in middle 20% by time; --auto tunes later phases</text>
+<path d="M550 662V677" class="detail-pipe-line"/>
+<rect x="205" y="678" width="690" height="92" rx="9" class="detail-pipe-box"/>
+<text x="550" y="706" text-anchor="middle" class="detail-pipe-title">Find a transform for each frame</text>
+<text x="550" y="730" text-anchor="middle" class="detail-pipe-copy">Pyramid + subpixel shift; optional star-match affine / RANSAC</text>
+<text x="550" y="752" text-anchor="middle" class="detail-pipe-copy">Blind-match rescue; optional elastic re-score on held-out stars</text>
+<path d="M550 770V785" class="detail-pipe-line"/>
+<polygon points="550,785 665,830 550,875 435,830" fill="#fff" stroke="#56667c" stroke-width="1.5"/>
+<text x="550" y="825" text-anchor="middle" class="detail-pipe-title">Residuals acceptable?</text>
+<path d="M665 830H834" class="detail-pipe-bad"/>
+<text x="744" y="817" text-anchor="middle" class="detail-pipe-label" fill="#a34b38">No</text>
+<rect x="842" y="796" width="160" height="68" rx="8" fill="#fff8f5" stroke="#a34b38" stroke-width="1.5"/>
+<text x="922" y="822" text-anchor="middle" class="detail-pipe-title">Reject / flag</text>
+<text x="922" y="844" text-anchor="middle" class="detail-pipe-copy">registration failure</text>
+<path d="M550 875V930" class="detail-pipe-line"/>
+<text x="567" y="913" class="detail-pipe-label">Yes · registered frames</text>
+
+<rect x="80" y="930" width="940" height="340" rx="16" class="detail-pipe-phase"/>
+<text x="108" y="961" class="detail-pipe-title">Phase 3 · Align and combine</text>
+<rect x="205" y="980" width="690" height="70" rx="9" class="detail-pipe-box"/>
+<text x="550" y="1008" text-anchor="middle" class="detail-pipe-title">Warp once onto the common grid</text>
+<text x="550" y="1032" text-anchor="middle" class="detail-pipe-copy">Apply transforms; track valid coverage; avoid black-edge data</text>
+<path d="M550 1050V1063" class="detail-pipe-line"/>
+<rect x="205" y="1064" width="690" height="88" rx="9" class="detail-pipe-box"/>
+<text x="550" y="1092" text-anchor="middle" class="detail-pipe-title">Match sky and estimate combine inputs</text>
+<text x="550" y="1116" text-anchor="middle" class="detail-pipe-copy">Per-frame background; PSF, transparency and noise</text>
+<text x="550" y="1138" text-anchor="middle" class="detail-pipe-copy">Clean outliers against a reference stack</text>
+<path d="M550 1152V1165" class="detail-pipe-line"/>
+<rect x="205" y="1166" width="690" height="82" rx="9" class="detail-pipe-box"/>
+<text x="550" y="1194" text-anchor="middle" class="detail-pipe-title">Combine and extend the field</text>
+<text x="550" y="1218" text-anchor="middle" class="detail-pipe-copy">Proper coadd by default; configured combine otherwise</text>
+<text x="550" y="1240" text-anchor="middle" class="detail-pipe-copy">PSF failure: sigma-clipped fallback; extend field where enabled</text>
+<path d="M550 1248V1290" class="detail-pipe-line"/>
+<rect x="305" y="1290" width="490" height="78" rx="10" fill="#eaf5f3" stroke="#1d7f86" stroke-width="2"/>
+<text x="550" y="1320" text-anchor="middle" class="detail-pipe-title">Linear stack · main FITS</text>
+<text x="550" y="1345" text-anchor="middle" class="detail-pipe-copy">Flux-preserving, pre-Phase-4 data · RAWSTACK metadata</text>
+
+<path d="M550 1368V1392H265V1420" class="detail-pipe-line"/>
+<path d="M550 1392H825V1420" class="detail-pipe-line"/>
+<rect x="55" y="1420" width="420" height="112" rx="10" class="detail-pipe-box"/>
+<text x="265" y="1450" text-anchor="middle" class="detail-pipe-title">Scientific products</text>
+<text x="265" y="1475" text-anchor="middle" class="detail-pipe-copy">WCS, Gaia colour, photometry, noise, transients</text>
+<text x="265" y="1498" text-anchor="middle" class="detail-pipe-copy">All use linear data · see Figure 2 for workflows</text>
+<rect x="615" y="1420" width="420" height="112" rx="10" class="detail-pipe-box"/>
+<text x="825" y="1450" text-anchor="middle" class="detail-pipe-title">Phase 4 · process the linear stack</text>
+<text x="825" y="1475" text-anchor="middle" class="detail-pipe-copy">Optional and selectable image transformations</text>
+<text x="825" y="1498" text-anchor="middle" class="detail-pipe-copy">--from-stack enters this branch directly</text>
+
+<rect x="80" y="1550" width="940" height="1215" rx="16" class="detail-pipe-phase"/>
+<text x="108" y="1580" class="detail-pipe-title">Phase 4 · ordered processing workflow</text>
+<path d="M825 1532V1595" class="detail-pipe-line"/>
+<rect x="205" y="1595" width="690" height="92" rx="9" class="detail-pipe-box"/>
+<text x="550" y="1622" text-anchor="middle" class="detail-pipe-title">Hot-pixel cleanup and star detection</text>
+<text x="550" y="1646" text-anchor="middle" class="detail-pipe-copy">Remove residual per-channel hot pixels; detect stars once</text>
+<text x="550" y="1668" text-anchor="middle" class="detail-pipe-copy">Optional saturated-core repair and star-halo removal</text>
+<path d="M550 1687V1697" class="detail-pipe-line"/>
+<rect x="205" y="1697" width="690" height="100" rx="9" class="detail-pipe-box"/>
+<text x="550" y="1725" text-anchor="middle" class="detail-pipe-title">Background extraction (when enabled)</text>
+<text x="550" y="1749" text-anchor="middle" class="detail-pipe-copy">DBE by default; alternatives: mesh, wavelet-band, or plane</text>
+<text x="550" y="1771" text-anchor="middle" class="detail-pipe-copy">Optional H-alpha reference; masks protect stars and extended objects</text>
+<path d="M550 1797V1807" class="detail-pipe-line"/>
+<rect x="205" y="1807" width="690" height="105" rx="9" class="detail-pipe-box"/>
+<text x="550" y="1835" text-anchor="middle" class="detail-pipe-title">Chroma-noise and sky corrections</text>
+<text x="550" y="1859" text-anchor="middle" class="detail-pipe-copy">Chroma NR: fine pass + optional coarse pass (can be disabled)</text>
+<text x="550" y="1881" text-anchor="middle" class="detail-pipe-copy">Then per-channel sky floor → sky residual → sky pedestal</text>
+<path d="M550 1912V1922" class="detail-pipe-line"/>
+<rect x="205" y="1922" width="690" height="132" rx="9" class="detail-pipe-box"/>
+<text x="550" y="1950" text-anchor="middle" class="detail-pipe-title">Choose a denoising / neural-network route</text>
+<text x="550" y="1974" text-anchor="middle" class="detail-pipe-copy">Wavelet default; or bilateral, ACDNR, anisotropic, NN, or none</text>
+<text x="550" y="1996" text-anchor="middle" class="detail-pipe-copy">--auto may select NN; NN deconvolution can blend with NN denoising</text>
+<text x="550" y="2018" text-anchor="middle" class="detail-pipe-copy">Optional survey fusion / local-optics equalisation; starless route can rejoin stars</text>
+<path d="M550 2054V2064" class="detail-pipe-line"/>
+<rect x="205" y="2064" width="690" height="74" rx="9" class="detail-pipe-box"/>
+<text x="550" y="2092" text-anchor="middle" class="detail-pipe-title">Optional colour adjustments</text>
+<text x="550" y="2116" text-anchor="middle" class="detail-pipe-copy">SCNR and gray-locus calibration (subject to mono / Gaia-colour guards)</text>
+<path d="M550 2138V2148" class="detail-pipe-line"/>
+<rect x="205" y="2148" width="690" height="115" rx="9" class="detail-pipe-box"/>
+<text x="550" y="2176" text-anchor="middle" class="detail-pipe-title">Optional PSF-based deconvolution</text>
+<text x="550" y="2200" text-anchor="middle" class="detail-pipe-copy">Richardson–Lucy (including spatially variant), TV, or sparse FISTA</text>
+<text x="550" y="2222" text-anchor="middle" class="detail-pipe-copy">Uses a measured / selected PSF; skipped unless enabled</text>
+<text x="550" y="2244" text-anchor="middle" class="detail-pipe-copy">NN and survey deconvolution are in the neural-network route above</text>
+<path d="M550 2263V2273" class="detail-pipe-line"/>
+<rect x="205" y="2273" width="690" height="98" rx="9" class="detail-pipe-box"/>
+<text x="550" y="2301" text-anchor="middle" class="detail-pipe-title">Optional star and detail shaping</text>
+<text x="550" y="2325" text-anchor="middle" class="detail-pipe-copy">Star reduction; multiscale local contrast</text>
+<text x="550" y="2347" text-anchor="middle" class="detail-pipe-copy">Starless processing can target denoise / deconvolution / contrast steps</text>
+<path d="M550 2371V2381" class="detail-pipe-line"/>
+<rect x="205" y="2381" width="690" height="105" rx="9" class="detail-pipe-box"/>
+<text x="550" y="2409" text-anchor="middle" class="detail-pipe-title">Final sky finish</text>
+<text x="550" y="2433" text-anchor="middle" class="detail-pipe-copy">Optional edge-band correction, then masked large-scale flattening</text>
+<text x="550" y="2455" text-anchor="middle" class="detail-pipe-copy">Neutralise per-channel sky floors; requires background extraction</text>
+<path d="M550 2486V2496" class="detail-pipe-line"/>
+<rect x="205" y="2496" width="690" height="150" rx="9" fill="#eaf5f3" stroke="#1d7f86" stroke-width="1.8"/>
+<text x="550" y="2524" text-anchor="middle" class="detail-pipe-title">Preview stretch and processed exports</text>
+<text x="550" y="2548" text-anchor="middle" class="detail-pipe-copy">Choose: linear, arcsinh, GHS, masked, multiscale, SETI</text>
+<text x="550" y="2570" text-anchor="middle" class="detail-pipe-copy">Noisefloor, OKLab, CLAHE, or object stretch</text>
+<text x="550" y="2592" text-anchor="middle" class="detail-pipe-copy">Colour: preserve (default) or per-channel; preview / export only</text>
+<text x="550" y="2614" text-anchor="middle" class="detail-pipe-copy">The linear FITS is not rewritten by Phase 4</text>
+<text x="550" y="2684" text-anchor="middle" class="detail-pipe-copy">Optional sidecars: starless image, NN uncertainty map, comet radial / Larson–Sekanina views</text>
+<text x="550" y="2795" text-anchor="middle" class="detail-pipe-copy">Throughout: bounded-memory frame storage · checkpoints · progress and cancellation</text>
+</svg>
+<figcaption>Expanded flow chart for Figure 1. Phase 4 applies configured transformations in order and writes a separate processed image; the main FITS remains linear. Optional sidecars do not replace it.</figcaption>
+</figure>
+<figure class="paper-fig" id="scientific-products-workflow">
+<svg viewBox="0 0 1100 1150" role="img" aria-labelledby="science-pipe-title science-pipe-desc" font-size="16" font-family="Bricolage Grotesque, Segoe UI, system-ui, sans-serif">
+<title id="science-pipe-title">Scientific-product workflows from the OriginStack linear stack</title>
+<desc id="science-pipe-desc">The RAWSTACK FITS and registered session data provide the basis for WCS and Gaia matching, colour calibration, aperture and time-series photometry with measured noise, ZOGY difference imaging against a second linear stack, and optional multi-session merging.</desc>
+<defs>
+  <marker id="science-pipe-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#56667c"/></marker>
+  <style>
+    .science-pipe-box { fill: #fff; stroke: #56667c; stroke-width: 1.5; }
+    .science-pipe-phase { fill: #f4f7fb; stroke: #c8d2df; stroke-width: 1.5; }
+    .science-pipe-title { fill: #14213a; font-weight: 700; }
+    .science-pipe-copy { fill: #43536a; font-size: 14px; }
+    .science-pipe-line { fill: none; stroke: #56667c; stroke-width: 1.7; marker-end: url(#science-pipe-arrow); }
+  </style>
+</defs>
+<text x="550" y="34" text-anchor="middle" font-size="22" class="science-pipe-title">Scientific products from the linear stack</text>
+<rect x="310" y="60" width="480" height="84" rx="10" fill="#eaf5f3" stroke="#1d7f86" stroke-width="2"/>
+<text x="550" y="91" text-anchor="middle" class="science-pipe-title">Linear stack · RAWSTACK FITS</text>
+<text x="550" y="116" text-anchor="middle" class="science-pipe-copy">Pre-Phase-4 pixels + session metadata and registered frames</text>
+<path d="M550 144V180" class="science-pipe-line"/>
+<rect x="250" y="180" width="600" height="105" rx="10" class="science-pipe-box"/>
+<text x="550" y="210" text-anchor="middle" class="science-pipe-title">Settle astrometry and build Gaia context</text>
+<text x="550" y="234" text-anchor="middle" class="science-pipe-copy">Map session solve through registration and crop; plate-solve if needed</text>
+<text x="550" y="256" text-anchor="middle" class="science-pipe-copy">Refine against Gaia; output WCS cards and matched star positions</text>
+<path d="M550 285V315H295V350" class="science-pipe-line"/>
+<path d="M550 315H805V350" class="science-pipe-line"/>
+<rect x="55" y="350" width="480" height="190" rx="10" class="science-pipe-box"/>
+<text x="295" y="380" text-anchor="middle" class="science-pipe-title">Gaia colour calibration (optional)</text>
+<text x="295" y="408" text-anchor="middle" class="science-pipe-copy">Match suitable Gaia stars and fit RGB response to BP−RP</text>
+<text x="295" y="432" text-anchor="middle" class="science-pipe-copy">Derive per-channel colour scales</text>
+<text x="295" y="456" text-anchor="middle" class="science-pipe-copy">Apply to the linear FITS before Phase 4</text>
+<text x="295" y="508" text-anchor="middle" class="science-pipe-copy">Per-channel scaling preserves linearity</text>
+<rect x="565" y="350" width="480" height="190" rx="10" class="science-pipe-box"/>
+<text x="805" y="380" text-anchor="middle" class="science-pipe-title">Aperture photometry (optional)</text>
+<text x="805" y="408" text-anchor="middle" class="science-pipe-copy">Use the linear image, WCS and Gaia magnitudes</text>
+<text x="805" y="432" text-anchor="middle" class="science-pipe-copy">Measure per-channel fluxes and zero points</text>
+<text x="805" y="456" text-anchor="middle" class="science-pipe-copy">Model gain / shot noise from frame pixels; correlation from aligned pair</text>
+<text x="805" y="508" text-anchor="middle" class="science-pipe-copy">Report calibrated fluxes and uncertainties</text>
+<path d="M250 235H38V600H55" class="science-pipe-line"/>
+<path d="M850 235H1062V600H1045" class="science-pipe-line"/>
+<rect x="55" y="600" width="480" height="185" rx="10" class="science-pipe-box"/>
+<text x="295" y="630" text-anchor="middle" class="science-pipe-title">Time-series photometry (optional)</text>
+<text x="295" y="658" text-anchor="middle" class="science-pipe-copy">Registered individual frames + session WCS</text>
+<text x="295" y="682" text-anchor="middle" class="science-pipe-copy">Differential per-frame flux → light curves</text>
+<text x="295" y="706" text-anchor="middle" class="science-pipe-copy">Optional variability analysis and AAVSO report</text>
+<text x="295" y="757" text-anchor="middle" class="science-pipe-copy">Uses the calibrated noise model for error bars</text>
+<rect x="565" y="600" width="480" height="185" rx="10" class="science-pipe-box"/>
+<text x="805" y="630" text-anchor="middle" class="science-pipe-title">Difference imaging (optional)</text>
+<text x="805" y="658" text-anchor="middle" class="science-pipe-copy">Current linear stack + prior RAWSTACK reference</text>
+<text x="805" y="682" text-anchor="middle" class="science-pipe-copy">Align epochs; model sky and PSFs; run ZOGY</text>
+<text x="805" y="706" text-anchor="middle" class="science-pipe-copy">Threshold score using propagated and astrometric noise</text>
+<text x="805" y="757" text-anchor="middle" class="science-pipe-copy">Optional CNN triage / catalogue cross-match → candidates</text>
+<rect x="80" y="840" width="940" height="230" rx="16" class="science-pipe-phase"/>
+<text x="108" y="872" class="science-pipe-title">Optional multi-session merge (--merge)</text>
+<rect x="110" y="895" width="270" height="125" rx="9" class="science-pipe-box"/>
+<text x="245" y="925" text-anchor="middle" class="science-pipe-title">Inputs</text>
+<text x="245" y="952" text-anchor="middle" class="science-pipe-copy">New linear stack</text>
+<text x="245" y="976" text-anchor="middle" class="science-pipe-copy">+ previous RAWSTACK FITS</text>
+<path d="M380 958H425" class="science-pipe-line"/>
+<rect x="425" y="895" width="350" height="125" rx="9" class="science-pipe-box"/>
+<text x="600" y="925" text-anchor="middle" class="science-pipe-title">Register and combine</text>
+<text x="600" y="952" text-anchor="middle" class="science-pipe-copy">Blind-register; match flux and sky</text>
+<text x="600" y="976" text-anchor="middle" class="science-pipe-copy">Inverse-noise weighted mean per footprint</text>
+<path d="M775 958H820" class="science-pipe-line"/>
+<rect x="820" y="895" width="170" height="125" rx="9" fill="#eaf5f3" stroke="#1d7f86" stroke-width="1.5"/>
+<text x="905" y="925" text-anchor="middle" class="science-pipe-title">Merged linear</text>
+<text x="905" y="952" text-anchor="middle" class="science-pipe-copy">FITS</text>
+<text x="905" y="976" text-anchor="middle" class="science-pipe-copy">Phase 4 runs once</text>
+<text x="550" y="1110" text-anchor="middle" class="science-pipe-copy">Merge and difference imaging require linear stacks; processed previews are not valid inputs.</text>
+</svg>
+<figcaption>Figure 2. Scientific-product workflows from the linear stack. Colour calibration acts on the linear image; measurement and epoch-comparison products do not depend on Phase 4. Time-series reports are included for context and are outside this paper's validation.</figcaption>
+</figure>
 <h2 id="5-calibration-and-demosaicing">5. Calibration and demosaicing</h2>
 <p>Each light is calibrated as</p>
 <pre><code class="language-latex">L_{cal} = \frac{L - B - s\,(D - B)}{F_{norm}}</code></pre>
@@ -148,6 +371,7 @@
 <p><strong>Stretch.</strong> The default stretch applies the curve to luminance and keeps RGB ratios (after Lupton et al. 2004), which cut hue error on bright pixels from 3–7.5° to under 0.1°. The white point sits at the 99.5th percentile and clips star cores by design, but any extended region above it (at least 0.02% of the frame as one connected area) is rolled off instead, so a bright planetary nebula keeps its structure. For a frame-filling nebula the curve is strengthened until the lower quartile of the clearly-above-sky pixels displays at a quarter of white: when part of the nebula exceeds white, and when the nebula stays below it but its star-filtered extended light covers at least 5% of the frame (10 h of Soul Nebula Hα: faint-region L* 7.3 to 10.6). The white point never sits closer than 50 sky σ to the sky. After the learned denoiser that σ is the pre-denoise noise divided by the square root of the noise reduction: counting the full pre-denoise noise had pushed faint galaxy disks to near-black (faint zones 8–16σ above the sky went from L* 3.1 to 7.6 on M64 and from 6.2 to 16.1 on NGC 253). Generalised hyperbolic, arcsinh, masked and other stretches are available, with a live editor in the desktop app.</p>
 <h2 id="9-products-of-the-linear-stack">9. Products of the linear stack</h2>
 <p>All measurements run on the linear stack, and their error bars come from a noise model measured on the session itself; with it, the median reduced χ² of constant stars in a real light curve fell from 3.97 to 1.49.</p>
+<p><a href="#scientific-products-workflow">Figure 2</a> maps the WCS, Gaia calibration, photometry, noise-model, merge and difference-imaging workflows from that linear data.</p>
 <p><strong>Astrometry.</strong> The <code>info.json</code> solve of the first sub is mapped through that sub&#39;s registration transform and the crop, placing Gaia stars a median 3.9 px from their detections. A built-in solver then refines it against cached Gaia DR3 tiles: 49 of 52 stars within 2 px, median 0.24 px. Sessions without an on-board solve (Seestar and other capture apps) are solved on the first raw sub, 2×2 binned, which took 0.4 s where solving the stack directly failed. Frames with no pointing keywords (a Vaonis Stellina, or a DSLR whose header records a focal length of 0) are solved around the target, read from the folder name and resolved through SIMBAD or CDS Sesame, with the instrument&#39;s known plate scale or, where none is known, a search over 0.5–8″/px for at most 45 s. A Canon EOS 40D session solved in about 6 s at 2.72″/px, and a 72-frame Stellina session of IC 4756, whose stars had all come out blue-white, was colour calibrated on 247 Gaia stars.</p>
 <p><strong>Absolute photometry.</strong> Partial-pixel circular apertures with a robust sky annulus are fitted per channel to Gaia magnitudes:</p>
 <pre><code class="language-latex">m_{cal} = m_{inst} - kX + ZP + CT\,(BP - RP - c_{ref})</code></pre>
@@ -175,10 +399,10 @@
 <div class="paper-table"><table><thead><tr><th>Session</th><th>Frames</th><th>Width vs Siril</th><th>Width vs Origin stack</th><th>Noise vs Origin stack (R/G/B)</th></tr></thead><tbody><tr><td>Omega (M17)</td><td>114</td><td>4.42 / 4.56 px (0.969)</td><td>–</td><td>–</td></tr><tr><td>Sunflower (M63)</td><td>158</td><td>3.50 / 3.58 px (0.978)</td><td>3.54 / 4.25 px (0.833)</td><td>0.96 / 0.93 / 0.95</td></tr><tr><td>Sculptor (NGC 253)</td><td>532</td><td>2.66 / 3.01 px (0.884)</td><td>–</td><td>–</td></tr><tr><td>Crab (M1)</td><td>133</td><td>2.54 / 2.77 px (0.917)</td><td>2.54 / 3.50 px (0.726)</td><td>1.00 / 0.92 / 0.95</td></tr><tr><td>Black Eye (M64)</td><td>81</td><td>8.21 / 8.26 px (0.994)</td><td>8.15 / 8.38 px (0.973)</td><td>1.00 / 1.04 / 1.06</td></tr><tr><td>Hercules (M13)</td><td>56</td><td>5.68 / 5.74 px (0.990)</td><td>5.67 / 5.98 px (0.948)</td><td>0.99 / 0.96 / 1.01</td></tr></tbody></table></div>
 <p>Shared-star width, OriginStack against the other stack (ratio in brackets; below 1 is sharper), and noise at the scale of a star, OriginStack divided by the Origin&#39;s. Each row is one session and one run, made with releases earlier than 2.30.0 (October–December 2026); the Omega, Sunflower and Sculptor widths against Siril come from different runs from those in Section 10, which differ by up to 0.01.<!-- TODO(owner): repeat these six sessions with the archived 2.30.0 and replace this table. --> Against Siril the median width ratio is 0.973 (range 0.884–0.994, six sessions); at matched width OriginStack&#39;s noise was 0.80/0.86/0.88 of Siril&#39;s (R/G/B) on Omega, 0.84/0.66/0.93 on Sunflower and 0.82/0.72/0.89 on Sculptor. Against the telescope&#39;s own stack stars were 3–27% narrower on four sessions with noise at star scale within 8% of the Origin&#39;s. Six and four sessions of one telescope do not support a population estimate, so no mean effect or confidence interval is given.</p>
 <p><strong>Example results.</strong> Figures 2–5 show what the numbers above look like. They are taken from the project&#39;s documentation and were made with releases earlier than 2.30.0; each caption says what it shows.<!-- TODO(owner): regenerate Figures 2-5 with the archived 2.30.0 from the public sample sessions where possible, and add crops at 1:1 scale so reviewers can judge star profiles. --></p>
-<figure class="paper-fig"><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><img src="img/omega-nebula-m17-single-frame-celestron-origin-1200.jpg" width="1200" height="827" loading="lazy" alt="One 30-second Origin frame of the Omega Nebula, stretched: noisy, faint nebula."><img src="img/omega-nebula-m17-stacked-celestron-origin-1200.webp" width="1200" height="827" loading="lazy" alt="The same field after stacking 114 frames and processing: bright red gas with dark lanes."></div><figcaption>Figure 2. Omega Nebula (M17), Celestron Origin. Left: one 30 s frame, stretched. Right: 114 frames stacked and processed by OriginStack with default settings. Display stretches differ; the figure shows depth gained, not a measurement.</figcaption></figure>
-<figure class="paper-fig"><img src="img/before-after-trifid.jpg" width="1600" height="1055" loading="lazy" alt="Trifid Nebula: the Origin's own stack on the left, OriginStack's on the right." style="width:100%;height:auto"><figcaption>Figure 3. Trifid Nebula (M20), one Origin session. Left: the stack the telescope saves itself (<code>FinalStackedMaster.tiff</code>, shown with PixInsight&#39;s standard automatic stretch because the file is mid-grey). Right: OriginStack on the same session folder with default settings and no edits afterwards.</figcaption></figure>
-<figure class="paper-fig"><img src="img/crab-nebula-celestron-origin-vs-siril-vs-originstack-1460.webp" width="1460" height="514" loading="lazy" alt="Crab Nebula at full resolution from the same 133 frames: the Origin's own stack, Siril and OriginStack." style="width:100%;height:auto"><figcaption>Figure 4. Crab Nebula (M1) at full resolution, from the same 133 frames, all three given the same stretch. Left to right: the Origin&#39;s own stack, Siril (settings above) and OriginStack. Shared-star widths are in the table above (Crab row).</figcaption></figure>
-<figure class="paper-fig"><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><img src="img/p4-all-before.webp" width="1200" height="803" loading="lazy" alt="The Whirlpool sample stack before post-processing: green-blue haze."><img src="img/p4-all-after.webp" width="1200" height="803" loading="lazy" alt="The same stack after post-processing: black sky and the galaxy's spiral arms."></div><figcaption>Figure 5. The public Whirlpool (M51) sample session, stacked with default settings, before (left) and after (right) Phase 4. Both are shown with one fixed display curve, with each image&#39;s sky set to black, so the difference is the processing and not the display.</figcaption></figure>
+<figure class="paper-fig"><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><img src="img/omega-nebula-m17-single-frame-celestron-origin-1200.jpg" width="1200" height="827" loading="lazy" alt="One 30-second Origin frame of the Omega Nebula, stretched: noisy, faint nebula."><img src="img/omega-nebula-m17-stacked-celestron-origin-1200.webp" width="1200" height="827" loading="lazy" alt="The same field after stacking 114 frames and processing: bright red gas with dark lanes."></div><figcaption>Figure 3. Omega Nebula (M17), Celestron Origin. Left: one 30 s frame, stretched. Right: 114 frames stacked and processed by OriginStack with default settings. Display stretches differ; the figure shows depth gained, not a measurement.</figcaption></figure>
+<figure class="paper-fig"><img src="img/before-after-trifid.jpg" width="1600" height="1055" loading="lazy" alt="Trifid Nebula: the Origin's own stack on the left, OriginStack's on the right." style="width:100%;height:auto"><figcaption>Figure 4. Trifid Nebula (M20), one Origin session. Left: the stack the telescope saves itself (<code>FinalStackedMaster.tiff</code>, shown with PixInsight&#39;s standard automatic stretch because the file is mid-grey). Right: OriginStack on the same session folder with default settings and no edits afterwards.</figcaption></figure>
+<figure class="paper-fig"><img src="img/crab-nebula-celestron-origin-vs-siril-vs-originstack-1460.webp" width="1460" height="514" loading="lazy" alt="Crab Nebula at full resolution from the same 133 frames: the Origin's own stack, Siril and OriginStack." style="width:100%;height:auto"><figcaption>Figure 5. Crab Nebula (M1) at full resolution, from the same 133 frames, all three given the same stretch. Left to right: the Origin&#39;s own stack, Siril (settings above) and OriginStack. Shared-star widths are in the table above (Crab row).</figcaption></figure>
+<figure class="paper-fig"><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><img src="img/p4-all-before.webp" width="1200" height="803" loading="lazy" alt="The Whirlpool sample stack before post-processing: green-blue haze."><img src="img/p4-all-after.webp" width="1200" height="803" loading="lazy" alt="The same stack after post-processing: black sky and the galaxy's spiral arms."></div><figcaption>Figure 6. The public Whirlpool (M51) sample session, stacked with default settings, before (left) and after (right) Phase 4. Both are shown with one fixed display curve, with each image&#39;s sky set to black, so the difference is the processing and not the display.</figcaption></figure>
 <p><strong>Phase 4 benchmark.</strong> The delivered image (Phase 4 plus the display stretch) is scored on real stacks and a synthetic galaxy with known truth: same-star width relative to the linear stack, star colour rank correlation with the linear stack, hue error, display sky noise, faint-signal contrast, dark rings around stars, chroma mottle and the displayed colour of a Gaia G2V star.</p>
 <h2 id="12-negative-results">12. Negative results</h2>
 <p>Many plausible improvements failed when measured on real Origin data, usually because the data already met the method&#39;s premise or because a gain on synthetic scenes did not carry over. They are recorded here so they are not retried blind.</p>
