@@ -670,7 +670,9 @@ the nebula session was refused; beyond a plane the learned map matched the truth
 without a flat and 0.99 with a flat that leaves a 2% residual, and cut the curvature rms from 0.0077
 to 0.0015 of the sky (0.054 to 0.009 without a flat). The extraction mesh (4 grid cells) under-reads
 the corners by about a quarter. Limits: simulated only; targets that are mostly centred, bright and
-round in most of a camera's sessions could still leak in through the median.
+round in most of a camera's sessions could still leak in through the median. On by default through
+the auto advisor (2026-12-20, `--no-learned-vignette` to turn off): it learns from every Bayer session
+with a dark or bias, and stays silent for sessions that cannot take part.
 
 Sources: Siril background extraction docs (siril.readthedocs.io), Seti Astro Suite Pro `docs/srgc.html`
 and `docs/abe.html` (github.com/setiastro/setiastrosuitepro), NSNS HiPS record (dc.g-vo.org),

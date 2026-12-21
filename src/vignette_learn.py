@@ -1,4 +1,5 @@
-"""Self-learning vignette map (``--learned-vignette``).
+"""Self-learning vignette map (``--learned-vignette``; on with the auto advisor unless
+``--no-learned-vignette``).
 
 ``--vignette-map`` needs a map built offline with ``tools/build_vignette_map.py``; almost nobody
 does that, so the plane background (``--bg-method plane``) usually runs without the per-instrument
@@ -284,9 +285,15 @@ def remove_plane(shape: np.ndarray) -> np.ndarray:
 
 
 # ----------------------------------------------------------------------------- pipeline hooks
-def prepare(frames: dict, masters: dict, args, root: Optional[str] = None) -> None:
+def prepare(frames: dict, masters: dict, args, root: Optional[str] = None, quiet: bool = False) -> None:
     """Called from ``cli._build_masters``: learn from this session and, when the camera has
-    enough other sessions, put the map in ``masters['vignette_frac']``."""
+    enough other sessions, put the map in ``masters['vignette_frac']``. *quiet* (on through the
+    auto advisor rather than asked for): no line for a session that cannot take part (mono,
+    no dark or bias), since every such run would print it."""
+    def _skip(msg: str) -> None:
+        if not quiet:
+            safe_print(msg)
+
     items = list(frames.get('light') or [])
     masters['vignette_frac'] = None
     if not items:
@@ -300,13 +307,13 @@ def prepare(frames: dict, masters: dict, args, root: Optional[str] = None) -> No
             hdr = fits.getheader(lights[0])
         shape = (int(hdr.get('NAXIS2', 0) or 0), int(hdr.get('NAXIS1', 0) or 0))
     except Exception as e:
-        safe_print(f"  Learned vignette: skipped ({e})")
+        _skip(f"  Learned vignette: skipped ({e})")
         return
     if str(hdr.get('BAYERPAT', '')).strip().upper() not in _PLANES or min(shape) < 64:
-        safe_print("  Learned vignette: skipped (needs raw Bayer frames)")
+        _skip("  Learned vignette: skipped (needs raw Bayer frames)")
         return
     if masters.get('dark') is None and masters.get('bias') is None:
-        safe_print("  Learned vignette: skipped (needs a dark or bias to remove the sensor offset)")
+        _skip("  Learned vignette: skipped (needs a dark or bias to remove the sensor offset)")
         return
     key = camera_key(hdr, shape)
     sid = session_id(lights, hdr)

@@ -66,6 +66,12 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Changed
+- The auto advisor (on by default) now turns on `--learned-vignette`: every stacked Bayer session
+  with a dark or bias teaches OriginStack its camera's fixed background shape (about 12 frames
+  read again, a few seconds), and from the sixth session of a camera on, the shape learned from the
+  others is subtracted from each frame. The store lives in your user data folder (one small file
+  per camera). `--no-learned-vignette` turns it off; `--vignette-map` still wins when given.
+  Simulated sessions only so far.
 - The Origin Mark II camera profile is measured, no longer provisional: 0.01055 e-/ADU at ISO 1000
   (from 9 sessions) and 0.02109 at ISO 500 (one session), with per-channel noise floors and the bias
   pedestal, about 6% under the header's EGAIN / 25. The sessions came from roelb on Cloudy Nights
