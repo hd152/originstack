@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to stack Seestar images on your computer</title>
+<meta name="description" content="Step by step: save every frame on a ZWO Seestar S50 or S50 Pro, copy the _sub folder to your computer, and stack and finish the raw frames there with OriginStack. Free and open source.">
+<meta name="author" content="Tom Davenport">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/stack-seestar.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/stack-seestar.html">
+<meta property="og:title" content="How to stack Seestar images on your computer">
+<meta property="og:description" content="Restack the raw frames from a ZWO Seestar session on your own computer, free: calibrated, aligned for field rotation, colour set from Gaia stars.">
+<meta property="og:image" content="https://originstack.site/img/app-done-v232.png">
+<meta property="og:image:alt" content="The OriginStack window after a finished run">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "How to stack Seestar images on your computer",
+  "description": "Stack the raw FITS frames from a ZWO Seestar session on your own computer with OriginStack, a free, open-source astrophotography stacker.",
+  "url": "https://originstack.site/stack-seestar.html",
+  "image": "https://originstack.site/img/app-done-v232.png",
+  "author": { "@type": "Person", "name": "Tom Davenport" },
+  "about": { "@type": "SoftwareApplication", "name": "OriginStack", "url": "https://originstack.site/" },
+  "datePublished": "2026-12-21",
+  "dateModified": "2026-12-21"
+}
+</script>
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>How to stack Seestar images on your computer</h1>
+    <p class="lede">The Seestar app shows a stack as the night goes on, and it can also keep every frame it takes. Stacking those frames again on a computer lets you choose which frames go in, combine several nights on one target, and finish the picture with gradient removal, colour from Gaia stars and noise reduction. This guide does it with OriginStack, which is free and runs on your own machine.</p>
+    <p class="toc">
+      <a href="#save">Saving every frame</a>
+      <a href="#folder">What is in the folder</a>
+      <a href="#steps">Stacking it, step by step</a>
+      <a href="#nights">Several nights</a>
+      <a href="#notes">Good to know</a>
+      <a href="#problems">If something goes wrong</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="save">
+  <div class="wrap">
+    <h2>First, have the Seestar save every frame</h2>
+    <p class="intro measure">By default the Seestar keeps only its own stacked picture. Turn on <b>Save Each Frame</b> in the Seestar app's settings before the session, and it also keeps each sub-exposure as a FITS file. That is what OriginStack stacks. A session shot with the setting off cannot be restacked, because the frames were never saved.</p>
+  </div>
+</section>
+
+<section id="folder">
+  <div class="wrap">
+    <h2>What is in a Seestar frames folder</h2>
+    <p class="intro measure">The frames go into a folder named after the target with <code>_sub</code> at the end, for example <code>M 31_sub</code>, inside the Seestar's <code>MyWorks</code> folder. Copy that whole folder to your computer, over USB or Wi-Fi, and leave its contents as they are.</p>
+    <dl class="feat">
+      <div><dt>The light frames<code>.fit</code></dt>
+        <dd><p>One FITS file per sub-exposure, still in the camera's colour mosaic. These are what gets stacked.</p></dd></div>
+      <div><dt>No calibration frames needed</dt>
+        <dd><p>The Seestar subtracts its dark from every frame before saving it and takes no flats, so the folder holds lights only. Leave <code>--flat-from-lights</code> off: a flat made from the lights takes in the galaxy or nebula too, unless the target moves well across the frame.</p></dd></div>
+      <div><dt>Where the telescope pointed</dt>
+        <dd><p>Each frame records the pointing, the focal length and the pixel size. OriginStack plate-solves the first frame from them against Gaia, which places the stack on the sky and sets the colours from Gaia stars.</p></dd></div>
+      <div><dt>The Seestar's own stack</dt>
+        <dd><p>The stacked picture the app made sits in the target folder above <code>_sub</code>. It is not a raw frame, so choose the <code>_sub</code> folder, not the one above it.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="steps">
+  <div class="wrap">
+    <h2>Stacking it, step by step</h2>
+    <dl class="feat">
+      <div><dt>1. Install OriginStack<code>Windows, macOS, Linux</code></dt>
+        <dd><p>On Windows, the simplest way is the <a href="https://apps.microsoft.com/detail/9p7j005gdttn">Microsoft Store</a>. You can also download the setup file from the <a data-goatcounter-click="release-page-stack-seestar" href="https://github.com/hd152/originstack/releases/latest">latest release</a>; that installer is not code-signed yet, so SmartScreen may warn you: choose More info, then Run anyway. On a Mac, download the Apple silicon or Intel zip from the same page and drag OriginStack into Applications; the first launch needs one extra approval, described on the <a href="./#get">home page</a>. It needs no account and no Python. On first launch, tell the app which telescope you use, and it shows a tip for it beside the folder field.</p></dd></div>
+      <div><dt>2. Pick the <code>_sub</code> folder</dt>
+        <dd><p>Open the app and choose the folder you copied. It counts the frames and reads the target name from them.</p></dd></div>
+      <div><dt>3. Say what you imaged</dt>
+        <dd><p>Pick Galaxy, Nebula, Star cluster, Star field or Comet, or leave it on Auto-detect. Choose Full quality, or Quick look for a faster check.</p></dd></div>
+      <div><dt>4. Press Start</dt>
+        <dd><p>The frames are scored, aligned (including the slow field rotation of alt-az mode), stacked with outlier rejection, and finished: gradients, colour and noise are handled and the result is stretched for viewing. The preview follows each step as it happens.</p></dd></div>
+      <div><dt>5. Use the result</dt>
+        <dd><p>Leave the output blank and the stack is saved next to the frames folder, never overwriting an earlier one. You get a JPEG to look at and share, and a FITS file that stays linear, for further work in other software or for merging with another night later.</p></dd></div>
+    </dl>
+    <p class="plain measure">Prefer the command line? The same run is <code>python originstack.py -d "M 31_sub" -o m31.fits</code>.</p>
+  </div>
+</section>
+
+<section id="nights">
+  <div class="wrap">
+    <h2>Several nights on one target</h2>
+    <p class="intro measure">Put each night's <code>_sub</code> folder inside one parent folder and pick the parent. Each night is stacked, the nights are matched to each other in brightness and joined with a rotation-proof star match, and the result is finished once. To add tonight's frames to a stack you already made, use <code>--merge</code> with the linear FITS file from the earlier run. Details are on the <a href="advanced.html#rotation">advanced page</a>.</p>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <dl class="feat">
+      <div><dt>Alt-az and equatorial mode</dt>
+        <dd><p>In alt-az mode the field turns during the night (21&deg; over 45 minutes on one M101 session). Registration measures and removes it; the edges that at least half of the frames cover are kept, a little noisier than the middle. In equatorial mode there is little or no rotation to remove.</p></dd></div>
+      <div><dt>Which Seestars</dt>
+        <dd><p>Tested on an S50 (M101, 214 frames of 10 s, alt-az) and an S50 Pro (M31, 133 frames of 10 s, equatorial mode). The S30 and S30 Pro use the same app and settings, but OriginStack has not been tested on their frames yet. If you try one, an <a href="https://github.com/hd152/originstack/issues">issue</a> or a note in <a href="https://github.com/hd152/originstack/discussions">Discussions</a> saying how it went is very welcome.</p></dd></div>
+      <div><dt>Restacking the Seestar's own stack</dt>
+        <dd><p>If you only have the Seestar's stacked file, <em>Open a stacked image</em> in the app runs just the finishing steps on it: gradient removal, colour, noise reduction and the stretch. Stacking the raw frames gives OriginStack more to work with.</p></dd></div>
+      <div><dt>More detail</dt>
+        <dd><p>The <a href="other-cameras.html#seestar">other cameras page</a> covers the formats, headers and limits for every camera OriginStack reads.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="problems">
+  <div class="wrap">
+    <h2>If something goes wrong</h2>
+    <dl class="feat">
+      <div><dt>It found no frames</dt>
+        <dd><p>Check that you chose the <code>_sub</code> folder itself, and that Save Each Frame was on for that session. A target folder without <code>_sub</code> holds only the Seestar's own stack.</p></dd></div>
+      <div><dt>It picked the wrong kind of target</dt>
+        <dd><p>Choose the card yourself instead of Auto-detect. On the command line, pass <code>--target-type</code>.</p></dd></div>
+      <div><dt>You have no internet connection</dt>
+        <dd><p>Stacking works offline. Tick Offline in the app, or pass <code>--offline</code>, and OriginStack makes no network requests at all.</p></dd></div>
+      <div><dt>Anything else</dt>
+        <dd><p>Open an <a href="https://github.com/hd152/originstack/issues">issue on GitHub</a> with the log from the app's lower-left pane, or use <em>Report a problem</em> in the app, which fills in the version, system and log for you. A few sample frames help a lot.</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="advanced.html">Advanced features</a> &nbsp; <a href="how-it-works.html">How it works</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a data-goatcounter-click="source-github-stack-seestar" href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

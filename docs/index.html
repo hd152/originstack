@@ -78,14 +78,11 @@
   <div class="wrap">
     <div class="bar">
       <picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture>
-      <nav aria-label="Sections">
-        <a href="#how">How it works</a>
-        <a href="#oneclick">What you get</a>
-        <a href="#app">The app</a>
-        <a href="#get">Install</a>
-        <a href="stack-celestron-origin.html">Guide</a>
-        <a href="sample-sessions.html">Sample data</a>
-        <a href="#technical">Technical details</a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
       </nav>
     </div>
 
@@ -95,9 +92,9 @@
     <p class="lede">Point OriginStack at the folder your Celestron Origin saved, the frames folder of a Seestar S50 or S50 Pro, the session folder of a DWARF mini, or frames from any colour camera, and press Start. It calibrates, aligns and stacks, then finishes the picture too: gradients removed, colours set from Gaia stars, noise reduced, stars tightened and the result stretched, with settings chosen for your target. It runs on your own computer and needs no account; it goes online only for star catalogue data and target names, and <code>--offline</code> turns even that off.</p>
 
     <div class="actions">
-      <a data-goatcounter-click="download-hero-win" class="btn primary" id="download" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">Download for Windows</a>
+      <a data-goatcounter-click="download-hero-msstore" class="btn primary" id="store-btn" href="https://apps.microsoft.com/detail/9p7j005gdttn">Get it from Microsoft Store</a>
+      <a data-goatcounter-click="download-hero-win" class="btn quiet" id="download" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">Download for Windows</a>
       <a data-goatcounter-click="source-github-index" class="btn quiet" href="https://github.com/hd152/originstack">View the source on GitHub</a>
-      <a data-goatcounter-click="download-hero-msstore" class="btn quiet" id="store-btn" href="https://apps.microsoft.com/detail/9p7j005gdttn">Get it from Microsoft Store</a>
     </div>
     <p class="platforms">All downloads:
       <a data-goatcounter-click="download-list-win" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe" data-asset="-setup\.exe$">Windows</a> &middot;
@@ -106,7 +103,7 @@
       <a data-goatcounter-click="download-list-mac-x86_64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-x86_64.zip" data-asset="-macos-x86_64\.zip$">Mac (Intel)</a> &middot;
       <a data-goatcounter-click="download-list-linux" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-linux-x64.tar.gz" data-asset="-linux-x64\.tar\.gz$">Linux</a>
     </p>
-    <p class="fine" id="fine-win">Windows 10 or 11, 64-bit, free and open source (GPLv3). The installer is not code-signed yet, so SmartScreen may warn you: choose More info, then Run anyway.</p>
+    <p class="fine" id="fine-win">Windows 10 or 11, 64-bit, free and open source (GPLv3). The Microsoft Store version installs without a warning. The installer from GitHub is not code-signed yet, so SmartScreen may warn you about it: choose More info, then Run anyway.</p>
     <p class="fine" id="fine-mac" hidden>macOS, free and open source (GPLv3). The Apple silicon build needs macOS 14 or later. The app is not signed by Apple yet, so macOS blocks the first launch: Control-click OriginStack in Applications and choose Open, or allow it under System Settings, Privacy &amp; Security, Open Anyway. <a href="#mac">Details</a></p>
     <p class="fine" id="fine-linux" hidden>Linux x86-64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later), free and open source (GPLv3). Extract it and run <code>./install.sh</code>. <a href="#get">Details</a></p>
 
@@ -130,6 +127,20 @@
 </header>
 
 <main id="main-content">
+<section id="scopes">
+  <div class="wrap">
+    <h2>Pick your telescope</h2>
+    <p class="intro measure">Each guide shows which folder to copy off your telescope or camera and how to stack it, step by step.</p>
+    <div class="hub">
+      <a href="stack-celestron-origin.html"><h3>Celestron Origin</h3><p>Session folders, the Origin's own calibration frames, mosaics and several nights.</p></a>
+      <a href="stack-seestar.html"><h3>ZWO Seestar</h3><p>S50 and S50 Pro: saving every frame and stacking the _sub folder.</p></a>
+      <a href="stack-dwarf.html"><h3>DWARF</h3><p>DWARF mini and DWARF 3, with the scope's own darks, flats and bias.</p></a>
+      <a href="other-cameras.html#folder"><h3>DSLR or mirrorless camera</h3><p>RAW frames from Canon, Nikon, Sony and others, with your own calibration frames.</p></a>
+      <a href="other-cameras.html"><h3>Astronomy camera</h3><p>FITS frames from ZWO, QHY, Player One and others, colour or mono with filters.</p></a>
+    </div>
+  </div>
+</section>
+
 <section id="how">
   <div class="wrap">
     <h2>How it works, in three steps</h2>
@@ -248,7 +259,7 @@
         </select>
       </label>
     </div>
-    <p class="chooser-output" id="chooser-output">The Windows installer is the easiest way to begin.</p>
+    <p class="chooser-output" id="chooser-output">The Microsoft Store version is the easiest way to begin: it installs without a warning.</p>
     <div class="get">
       <div>
         <h3>Windows installer</h3>
@@ -524,6 +535,7 @@ python desktop_app.py</pre>
   dl.setAttribute('data-goatcounter-click', 'download-hero-' + plat);
   if (plat !== 'win') {
     document.getElementById('store-btn').hidden = true;
+    dl.className = 'btn primary';
     document.getElementById('fine-win').hidden = true;
     document.getElementById(plat === 'linux' ? 'fine-linux' : 'fine-mac').hidden = false;
   }
@@ -554,7 +566,7 @@ python desktop_app.py</pre>
   const update = () => {
     const messages = {
       windows: {
-        beginner: 'The Windows installer is the easiest way to begin.',
+        beginner: 'The Microsoft Store version is the easiest way to begin: it installs without a warning.',
         cli: 'Download the Windows zip or install from source, then use originstack.py from a terminal.'
       },
       mac: {

@@ -127,9 +127,9 @@ TEMPLATE = '''<!doctype html>
       <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="Pages">
         <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
         <a href="docs.html">Documentation</a>
-        <a href="stack-celestron-origin.html">Guide</a>
-        <a href="./#get">Install</a>
+        <a href="./#get">Download</a>
       </nav>
     </div>
     <h1>Command-line reference</h1>

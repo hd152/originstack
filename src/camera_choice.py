@@ -31,11 +31,11 @@ CAMERAS: Tuple[Camera, ...] = (
     Camera('seestar', N_('ZWO Seestar'), N_('S50, S30 and their Pro models'),
            N_('Turn on Save Each Frame in the Seestar app, then choose the target\'s _sub folder '
               '(for example M 31_sub), not the folder above it.'),
-           'other-cameras.html#seestar'),
+           'stack-seestar.html'),
     Camera('dwarf', N_('DWARF'), N_('DWARF mini, DWARF 3'),
            N_('Choose the session\'s DWARF_RAW_TELE folder. The scope\'s own darks, flats and '
               'bias can be used too: see the guide.'),
-           'other-cameras.html#dwarf'),
+           'stack-dwarf.html'),
     Camera('dslr', N_('DSLR or mirrorless camera'), N_('Canon, Nikon, Sony and others'),
            N_('Put the RAW light frames in one folder, with any darks, flats and bias, and choose '
               'it. The automatic settings were tuned on short exposures: for long exposures at a '

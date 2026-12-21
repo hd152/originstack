@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to stack DWARF images on your computer</title>
+<meta name="description" content="Step by step: copy a DWARF mini or DWARF 3 session folder to your computer and stack its raw tele frames with OriginStack, using the scope's own darks, flats and bias. Free and open source.">
+<meta name="author" content="Tom Davenport">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/stack-dwarf.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/stack-dwarf.html">
+<meta property="og:title" content="How to stack DWARF images on your computer">
+<meta property="og:description" content="Restack the raw frames from a DWARF mini or DWARF 3 session on your own computer, free, with the scope's own calibration frames.">
+<meta property="og:image" content="https://originstack.site/img/app-done-v232.png">
+<meta property="og:image:alt" content="The OriginStack window after a finished run">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "How to stack DWARF images on your computer",
+  "description": "Stack the raw FITS frames from a DWARF mini or DWARF 3 session on your own computer with OriginStack, a free, open-source astrophotography stacker.",
+  "url": "https://originstack.site/stack-dwarf.html",
+  "image": "https://originstack.site/img/app-done-v232.png",
+  "author": { "@type": "Person", "name": "Tom Davenport" },
+  "about": { "@type": "SoftwareApplication", "name": "OriginStack", "url": "https://originstack.site/" },
+  "datePublished": "2026-12-21",
+  "dateModified": "2026-12-21"
+}
+</script>
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>How to stack DWARF images on your computer</h1>
+    <p class="lede">The DWARF stacks as it goes, and it also keeps every raw frame of the session. Stacking those frames again on a computer lets you use the scope's own darks, flats and bias, combine several nights on one target, and finish the picture with gradient removal, colour from Gaia stars and noise reduction. This guide does it with OriginStack, which is free and runs on your own machine.</p>
+    <p class="toc">
+      <a href="#folder">What is in a session folder</a>
+      <a href="#calibration">The scope's calibration frames</a>
+      <a href="#steps">Stacking it, step by step</a>
+      <a href="#nights">Several nights</a>
+      <a href="#notes">Good to know</a>
+      <a href="#problems">If something goes wrong</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="folder">
+  <div class="wrap">
+    <h2>What is in a DWARF session folder</h2>
+    <p class="intro measure">The DWARF saves the raw frames of each session in a folder whose name starts with <code>DWARF_RAW_TELE</code>. Copy that whole folder to your computer and leave its contents as they are.</p>
+    <dl class="feat">
+      <div><dt>The light frames<code>.fits</code></dt>
+        <dd><p>One FITS file per exposure from the tele camera, still in the camera's colour mosaic. These are what gets stacked.</p></dd></div>
+      <div><dt>Where the scope pointed</dt>
+        <dd><p>Each frame records the pointing, the focal length and the pixel size. OriginStack plate-solves the first frame from them against Gaia, which places the stack on the sky and sets the colours from Gaia stars.</p></dd></div>
+      <div><dt>The scope's own stack<code>stacked-&hellip;.fits</code></dt>
+        <dd><p>The stack the DWARF made sits in the same folder. OriginStack recognises it and leaves it out, so it never gets stacked in as another frame.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="calibration">
+  <div class="wrap">
+    <h2>Using the scope's darks, flats and bias</h2>
+    <p class="intro measure">The DWARF keeps a calibration library of its own. OriginStack uses it when it sits beside the session folder: choose the folder that holds both. A session without calibration frames still stacks; it just skips that correction.</p>
+    <dl class="feat">
+      <div><dt>As the scope saves it</dt>
+        <dd><p>The <code>CALI_FRAME</code> folder (with <code>Bias</code>, <code>Dark</code> and <code>Flat</code> inside, each split into <code>cam_0</code> and <code>cam_1</code>) and the <code>DWARF_DARK</code> folder work as they are. Only <code>cam_0</code>, the tele camera, is used.</p></dd></div>
+      <div><dt>Or in a folder of your own</dt>
+        <dd><p>Put the frames in a folder named <code>calibration</code>, with <code>bias</code>, <code>dark</code> and <code>flat</code> folders inside, next to the session folder.</p></dd></div>
+      <div><dt>Matched to the lights</dt>
+        <dd><p>The calibration files' headers are almost empty, so exposure, gain, temperature and the number of frames each one averages are read from the file names. Darks are taken at the lights' gain; flats are matched to the lights' filter (Astro, Duo-Band or VIS), and flats of two filters are never averaged together. A session folder with calibration frames of its own keeps those.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="steps">
+  <div class="wrap">
+    <h2>Stacking it, step by step</h2>
+    <dl class="feat">
+      <div><dt>1. Install OriginStack<code>Windows, macOS, Linux</code></dt>
+        <dd><p>On Windows, the simplest way is the <a href="https://apps.microsoft.com/detail/9p7j005gdttn">Microsoft Store</a>. You can also download the setup file from the <a data-goatcounter-click="release-page-stack-dwarf" href="https://github.com/hd152/originstack/releases/latest">latest release</a>; that installer is not code-signed yet, so SmartScreen may warn you: choose More info, then Run anyway. On a Mac, download the Apple silicon or Intel zip from the same page and drag OriginStack into Applications; the first launch needs one extra approval, described on the <a href="./#get">home page</a>. It needs no account and no Python. On first launch, tell the app which telescope you use, and it shows a tip for it beside the folder field.</p></dd></div>
+      <div><dt>2. Pick the session folder</dt>
+        <dd><p>Choose the <code>DWARF_RAW_TELE</code> folder, or the folder above it that also holds the calibration library. The app counts the frames and reads the target name.</p></dd></div>
+      <div><dt>3. Say what you imaged</dt>
+        <dd><p>Pick Galaxy, Nebula, Star cluster, Star field or Comet, or leave it on Auto-detect. Choose Full quality, or Quick look for a faster check.</p></dd></div>
+      <div><dt>4. Press Start</dt>
+        <dd><p>The frames are calibrated, scored, aligned (including the field rotation of an alt-az session), stacked with outlier rejection, and finished: gradients, colour and noise are handled and the result is stretched for viewing. Hot pixels that sit still on the sensor are kept out of the star matching, so frames without darks still align. The preview follows each step as it happens.</p></dd></div>
+      <div><dt>5. Use the result</dt>
+        <dd><p>Leave the output blank and the stack is saved next to the session folder, never overwriting an earlier one. You get a JPEG to look at and share, and a FITS file that stays linear, for further work in other software or for merging with another night later.</p></dd></div>
+    </dl>
+    <p class="plain measure">Prefer the command line? Point <code>-d</code> at the session folder, for example <code>python originstack.py -d DWARF_RAW_TELE_NGC_869 -o ngc869.fits</code> (use your own folder's name).</p>
+  </div>
+</section>
+
+<section id="nights">
+  <div class="wrap">
+    <h2>Several nights on one target</h2>
+    <p class="intro measure">Put each night's session folder inside one parent folder and pick the parent. Each night is stacked, the nights are matched to each other in brightness and joined with a rotation-proof star match, and the result is finished once. A DWARF 3 Rosette Nebula from three sessions, 651 frames without darks, stacks this way. To add tonight's frames to a stack you already made, use <code>--merge</code>. Details are on the <a href="advanced.html#rotation">advanced page</a>.</p>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <dl class="feat">
+      <div><dt>Which DWARFs</dt>
+        <dd><p>Tested on a DWARF mini (NGC 869, 45 frames of 30 s at GAIN 60, equatorial mode, with the scope's calibration library, from the public <a href="https://github.com/tepliyk/dwarf-mini-aavso">tepliyk/dwarf-mini-aavso</a> dataset) and on the DWARF 3 Rosette above. The DWARF has had less use with OriginStack than the Origin and the Seestar; if something looks wrong, please <a href="https://github.com/hd152/originstack/issues">open an issue</a>.</p></dd></div>
+      <div><dt>Tele camera only</dt>
+        <dd><p>OriginStack stacks the tele camera's frames. The wide camera's frames and calibration (<code>cam_1</code>) are left out.</p></dd></div>
+      <div><dt>Camera gain</dt>
+        <dd><p>The DWARF mini's tele camera has a measured gain built in at GAIN 0 and GAIN 60, which photometry uses; at other settings it is measured from the session's own frames when their sky is bright enough. The DWARF 3 has no built-in gain yet, so photometry measures it from pairs of bias and flat frames when the folder has them. The <code>GAIN</code> header is the scope's setting, not electrons per count, and is never used as one.</p></dd></div>
+      <div><dt>Frame times</dt>
+        <dd><p>The DWARF mini records each frame's time as the end of the exposure in the phone's local time. Pictures are not affected, but anything that needs exact UTC times, such as AAVSO reports or asteroid positions, is off by your time zone.</p></dd></div>
+      <div><dt>More detail</dt>
+        <dd><p>The <a href="other-cameras.html#dwarf">other cameras page</a> covers the formats, headers and limits for every camera OriginStack reads.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="problems">
+  <div class="wrap">
+    <h2>If something goes wrong</h2>
+    <dl class="feat">
+      <div><dt>It found no frames</dt>
+        <dd><p>Pick the <code>DWARF_RAW_TELE</code> folder itself, or a folder that holds it and the calibration library, not a folder above that.</p></dd></div>
+      <div><dt>It picked the wrong kind of target</dt>
+        <dd><p>Choose the card yourself instead of Auto-detect. On the command line, pass <code>--target-type</code>.</p></dd></div>
+      <div><dt>You have no internet connection</dt>
+        <dd><p>Stacking works offline. Tick Offline in the app, or pass <code>--offline</code>, and OriginStack makes no network requests at all.</p></dd></div>
+      <div><dt>Anything else</dt>
+        <dd><p>Open an <a href="https://github.com/hd152/originstack/issues">issue on GitHub</a> with the log from the app's lower-left pane, or use <em>Report a problem</em> in the app, which fills in the version, system and log for you. A few sample frames help a lot.</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="advanced.html">Advanced features</a> &nbsp; <a href="how-it-works.html">How it works</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a data-goatcounter-click="source-github-stack-dwarf" href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>
