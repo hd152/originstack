@@ -86,8 +86,8 @@
   <div class="wrap">
     <div class="bar">
       <picture><source type="image/webp" srcset="../img/logo-dark-200.webp 200w, ../img/logo-dark-400.webp 400w" sizes="188px"><img src="../img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture>
-      <nav aria-label="Sections">
-        <a href="#how">Comment ça marche</a> <a href="#oneclick">Ce que vous obtenez</a> <a href="#app">L'application</a> <a href="#get">Installation</a> <a href="stack-celestron-origin.html">Guide</a> <a href="../sample-sessions.html">Données d'exemple</a> <a href="#technical">Détails techniques</a>
+      <nav aria-label="Pages">
+        <a href="./">Accueil</a> <a href="./#scopes">Guides</a> <a href="../docs.html">Documentation</a> <a href="./#get">Télécharger</a>
       </nav>
     </div>
 
@@ -97,11 +97,11 @@
     <p class="lede">Indiquez à OriginStack le dossier enregistré par votre Celestron Origin, le dossier d'images d'un Seestar S50 ou S50 Pro, le dossier de session d'un DWARF mini, ou des images de n'importe quelle caméra couleur, et cliquez sur Démarrer. Il calibre, aligne et empile, puis termine aussi l'image : gradients retirés, couleurs calibrées sur les étoiles Gaia, bruit réduit, étoiles resserrées et résultat étiré, avec des réglages choisis pour votre cible. Il fonctionne sur votre propre ordinateur, sans compte ; il ne se connecte qu'aux catalogues d'étoiles et pour les noms de cibles, et <code>--offline</code> coupe même cela.</p>
 
     <div class="actions">
-      <a data-goatcounter-click="download-hero-win" class="btn primary" id="download" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">Télécharger pour Windows</a> <a data-goatcounter-click="source-github-index" class="btn quiet" href="https://github.com/hd152/originstack">Voir le code source sur GitHub</a> <a data-goatcounter-click="download-hero-msstore" class="btn quiet" id="store-btn" href="https://apps.microsoft.com/detail/9p7j005gdttn">Obtenir sur le Microsoft Store</a>
+      <a data-goatcounter-click="download-hero-msstore" class="btn primary" id="store-btn" href="https://apps.microsoft.com/detail/9p7j005gdttn">Obtenir sur le Microsoft Store</a> <a data-goatcounter-click="download-hero-win" class="btn quiet" id="download" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">Télécharger pour Windows</a> <a data-goatcounter-click="source-github-index" class="btn quiet" href="https://github.com/hd152/originstack">Voir le code source sur GitHub</a>
     </div>
     <p class="platforms">Tous les téléchargements : <a data-goatcounter-click="download-list-win" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe" data-asset="-setup\.exe$">Windows</a> &middot; <a data-goatcounter-click="download-list-win-portable" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-windows-x64-portable.exe" data-asset="-windows-x64-portable\.exe$">Windows (portable)</a> &middot; <a data-goatcounter-click="download-list-mac-arm64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-arm64.zip" data-asset="-macos-arm64\.zip$">Mac (Apple silicon)</a> &middot; <a data-goatcounter-click="download-list-mac-x86_64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-x86_64.zip" data-asset="-macos-x86_64\.zip$">Mac (Intel)</a> &middot; <a data-goatcounter-click="download-list-linux" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-linux-x64.tar.gz" data-asset="-linux-x64\.tar\.gz$">Linux</a>
     </p>
-    <p class="fine" id="fine-win">Windows 10 ou 11, 64 bits, gratuit et open source (GPLv3). Le programme d'installation n'est pas encore signé, donc SmartScreen peut afficher un avertissement : choisissez Informations complémentaires, puis Exécuter quand même.</p>
+    <p class="fine" id="fine-win">Windows 10 ou 11, 64 bits, gratuit et open source (GPLv3). La version du Microsoft Store s’installe sans avertissement. Le programme d’installation de GitHub n’est pas encore signé, SmartScreen peut donc afficher un avertissement : choisissez « Informations complémentaires », puis « Exécuter quand même ».</p>
     <p class="fine" id="fine-mac" hidden>macOS, gratuit et open source (GPLv3). La version Apple silicon nécessite macOS 14 ou ultérieur. L'application n'est pas encore signée par Apple, donc macOS bloque le premier lancement : faites un Ctrl-clic sur OriginStack dans Applications et choisissez Ouvrir, ou autorisez-la dans Réglages Système, Confidentialité et sécurité, Ouvrir quand même. <a href="#mac">Détails</a></p>
     <p class="fine" id="fine-linux" hidden>Linux x86-64 avec glibc 2.35 ou plus récent (Ubuntu 22.04, Debian 12, Fedora 36 et ultérieurs), gratuit et open source (GPLv3). Décompressez l'archive et lancez <code>./install.sh</code>. <a href="#get">Détails</a></p>
 
@@ -125,6 +125,20 @@
 </header>
 
 <main id="main-content">
+<section id="scopes">
+  <div class="wrap">
+    <h2>Choisissez votre télescope</h2>
+    <p class="intro measure">Chaque guide indique quel dossier copier depuis votre télescope ou votre appareil et comment l’empiler, étape par étape.</p>
+    <div class="hub">
+      <a href="stack-celestron-origin.html"><h3>Celestron Origin</h3><p>Dossiers de session, les images de calibration de l’Origin, mosaïques et plusieurs nuits.</p></a>
+      <a href="../stack-seestar.html"><h3>ZWO Seestar</h3><p>S50 et S50 Pro : enregistrer chaque image et empiler le dossier _sub.</p></a>
+      <a href="../stack-dwarf.html"><h3>DWARF</h3><p>DWARF mini et DWARF 3, avec les darks, flats et bias du télescope lui-même.</p></a>
+      <a href="../other-cameras.html#folder"><h3>Reflex ou hybride</h3><p>Images RAW de Canon, Nikon, Sony et d’autres, avec vos propres images de calibration.</p></a>
+      <a href="../other-cameras.html"><h3>Caméra astronomique</h3><p>Images FITS de ZWO, QHY, Player One et d’autres, en couleur ou monochrome avec filtres.</p></a>
+    </div>
+  </div>
+</section>
+
 <section id="how">
   <div class="wrap">
     <h2>Comment ça marche, en trois étapes</h2>
@@ -243,7 +257,7 @@
         </select>
       </label>
     </div>
-    <p class="chooser-output" id="chooser-output">L’installateur Windows est le moyen le plus simple de commencer.</p>
+    <p class="chooser-output" id="chooser-output">La version du Microsoft Store est la façon la plus simple de commencer : elle s’installe sans avertissement.</p>
     <div class="get">
       <div>
         <h3>Programme d'installation Windows</h3>
@@ -519,6 +533,7 @@ python desktop_app.py</pre>
   dl.setAttribute('data-goatcounter-click', 'download-hero-' + plat);
   if (plat !== 'win') {
     document.getElementById('store-btn').hidden = true;
+    dl.className = 'btn primary';
     document.getElementById('fine-win').hidden = true;
     document.getElementById(plat === 'linux' ? 'fine-linux' : 'fine-mac').hidden = false;
   }
@@ -549,7 +564,7 @@ python desktop_app.py</pre>
   const update = () => {
     const messages = {
       windows: {
-        beginner: 'The Windows installer is the easiest way to begin.',
+        beginner: 'The Microsoft Store version is the easiest way to begin: it installs without a warning.',
         cli: 'Download the Windows zip or install from source, then use originstack.py from a terminal.'
       },
       mac: {
