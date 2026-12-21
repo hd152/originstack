@@ -65,6 +65,42 @@ class TestPieces(unittest.TestCase):
             # the returned shift brings ``moved`` back onto the reference
             np.testing.assert_allclose(s, [-true[0], -true[1]], atol=0.1)
 
+    def test_batched_measurement_matches_one_at_a_time(self):
+        # the multipoint pass measures every AP of a frame in one batch
+        rng = np.random.default_rng(11)
+        base = ndimage.gaussian_filter(rng.random((160, 160)).astype(np.float32), 3) * 1000
+        refs, imgs, want_s, want_q = [], [], [], []
+        win, lp = planetary._hann(48), planetary._lowpass((48, 48))
+        for k in range(6):
+            img = ndimage.shift(base, rng.uniform(-3, 3, 2), order=3, mode='nearest')
+            img = img + rng.normal(0, 0.5, img.shape).astype(np.float32)
+            y, x = 20 + 15 * k, 30 + 10 * k
+            refs.append(base[y:y + 48, x:x + 48])
+            imgs.append(img[y:y + 48, x:x + 48])
+            want_s.append(planetary.refine_shift(refs[-1], imgs[-1], win, lp))
+            want_q.append(planetary.sharpness(imgs[-1]))
+        got_s = planetary.refine_shift_batch(np.stack(refs), np.stack(imgs), win, lp)
+        np.testing.assert_allclose(got_s, np.array(want_s), atol=1e-4)
+        np.testing.assert_allclose(planetary.sharpness_batch(np.stack(imgs)), want_q, rtol=1e-5)
+
+    def test_shift_field_matches_map_coordinates(self):
+        centers = np.array([[40, 40], [40, 64], [64, 40], [88, 88]])
+        sf = planetary._ShiftField(centers, 48, 120)
+        g = np.random.default_rng(5).random((sf.ng, sf.ng)).astype(np.float32)
+        pix = (np.arange(120, dtype=np.float32) - 24) / 24
+        py, px = np.meshgrid(pix, pix, indexing='ij')
+        want = ndimage.map_coordinates(g, [py, px], order=1, mode='nearest')
+        np.testing.assert_allclose(sf._to_pixels(g), want, rtol=0, atol=1e-6)
+
+    def test_warp_numpy_mirror_reproduces_shift(self):
+        # a whole-pixel offset resamples exactly; a half-pixel one lands between the samples
+        img = np.random.default_rng(6).random((30, 34, 3)).astype(np.float32)
+        yy, xx = np.mgrid[0:20, 0:22].astype(np.float32)
+        out = planetary._warp_coords_lanczos3_numpy(img, yy + 3, xx + 5)
+        np.testing.assert_allclose(out, img[3:23, 5:27], rtol=0, atol=1e-6)
+        out = planetary.warp_coords_lanczos3(img, yy + 3, xx + 5)
+        np.testing.assert_allclose(out, img[3:23, 5:27], rtol=0, atol=1e-5)
+
     def test_find_planet_and_none_on_empty_sky(self):
         yy, xx = np.mgrid[:120, :120]
         disk = ((yy - 50) ** 2 + (xx - 70) ** 2 <= 20 ** 2).astype(np.float32) * 100

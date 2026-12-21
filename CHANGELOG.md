@@ -75,6 +75,12 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Changed
+- Planetary video stacking (`--planetary-align`) is about 3.4x faster: a simulated 1500-frame,
+  400 px Jupiter video took 11 s on 4 workers instead of 38 s (32 s instead of 133 s on one).
+  The alignment points of each frame are now measured in one batch, and each frame is resampled
+  by a new native (Rust) Lanczos-3 warp in place of scipy's cubic spline. Stacks of two
+  simulated videos with a known true image were as sharp as before (equivalent blur 1.45 and
+  1.50 px against 1.45 and 1.55 px). Without the native module the same warp runs in numpy.
 - The auto advisor (on by default) now turns on `--learned-vignette`: every stacked Bayer session
   with a dark or bias teaches OriginStack its camera's fixed background shape (about 12 frames
   read again, a few seconds), and from the sixth session of a camera on, the shape learned from the

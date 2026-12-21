@@ -50,7 +50,15 @@ from dataclasses import dataclass, field
 from typing import Callable, List, Optional, Sequence, Tuple
 
 import numpy as np
+from scipy import fft as _fft
 from scipy import ndimage
+
+try:
+    import astro_native as _native
+    _HAS_NATIVE = hasattr(_native, 'warp_coords_lanczos3')   # the warp; the shift is checked on its own
+except ImportError:
+    _native = None
+    _HAS_NATIVE = False
 
 _log = logging.getLogger("originstack")
 
@@ -237,17 +245,22 @@ def sharpness(lum: np.ndarray, mask: Optional[np.ndarray] = None) -> float:
     return float(e.mean()) / (m * m + 1e-12)
 
 
+def sharpness_batch(patches: np.ndarray) -> np.ndarray:
+    """``sharpness`` of each of ``n`` equal-size patches ``(n, h, w)`` in one pass (no
+    mask): the multipoint measurement rates every AP of a frame, and per-patch calls
+    were a third of its time in call overhead."""
+    a = np.asarray(patches, dtype=np.float32)
+    g = ndimage.gaussian_filter(a, (0.0, _SHARP_SIGMA, _SHARP_SIGMA))
+    gy, gx = np.gradient(g, axis=(1, 2))
+    e = (gx * gx + gy * gy).reshape(len(a), -1).mean(axis=1, dtype=np.float64)
+    m = g.reshape(len(a), -1).mean(axis=1, dtype=np.float64)
+    return e / (m * m + 1e-12)
+
+
 def _lowpass(shape: Tuple[int, int]) -> np.ndarray:
     fy = np.fft.fftfreq(shape[0])[:, None]
     fx = np.fft.rfftfreq(shape[1])[None, :]
     return np.exp(-(fy * fy + fx * fx) / (2 * _LOWPASS_CYC ** 2)).astype(np.float32)
-
-
-def _parabola(m1: float, c0: float, p1: float) -> float:
-    d = m1 - 2 * c0 + p1
-    if d >= 0:
-        return 0.0
-    return float(np.clip(0.5 * (m1 - p1) / d, -0.5, 0.5))
 
 
 def estimate_shift(ref: np.ndarray, img: np.ndarray, window: Optional[np.ndarray] = None,
@@ -259,38 +272,100 @@ def estimate_shift(ref: np.ndarray, img: np.ndarray, window: Optional[np.ndarray
     plain correlation, less noise gain than full phase correlation) and low-passed,
     then a parabola through the peak in each axis.
     """
-    a = ref.astype(np.float32, copy=False)
-    b = img.astype(np.float32, copy=False)
-    a = a - a.mean()
-    b = b - b.mean()
+    s = estimate_shift_batch(np.asarray(ref)[None], np.asarray(img)[None], window, lowpass)[0]
+    return float(s[0]), float(s[1])
+
+
+def estimate_shift_batch(refs: np.ndarray, imgs: np.ndarray, window: Optional[np.ndarray] = None,
+                         lowpass: Optional[np.ndarray] = None) -> np.ndarray:
+    """``estimate_shift`` of ``n`` pairs of equal-size images ``(n, h, w)`` at once:
+    ``(n, 2)`` float64 ``(dy, dx)``. One batched FFT per stage (``scipy.fft``, which on
+    a stack of small float32 images is several times faster than ``numpy.fft``) instead
+    of a Python call per pair."""
+    a = np.array(refs, dtype=np.float32)
+    b = np.array(imgs, dtype=np.float32)
+    n, h, w = a.shape
+    a -= a.mean(axis=(1, 2), keepdims=True, dtype=np.float32)
+    b -= b.mean(axis=(1, 2), keepdims=True, dtype=np.float32)
     if window is not None:
-        a = a * window
-        b = b * window
-    x = np.fft.rfft2(a) * np.conj(np.fft.rfft2(b))
+        a *= window
+        b *= window
+    x = _fft.rfft2(a) * np.conj(_fft.rfft2(b))
     x /= np.sqrt(np.abs(x)) + 1e-9
-    x *= lowpass if lowpass is not None else _lowpass(a.shape)
-    c = np.fft.irfft2(x, s=a.shape)
-    h, w = c.shape
-    iy, ix = np.unravel_index(int(np.argmax(c)), c.shape)
-    dy = _parabola(c[(iy - 1) % h, ix], c[iy, ix], c[(iy + 1) % h, ix])
-    dx = _parabola(c[iy, (ix - 1) % w], c[iy, ix], c[iy, (ix + 1) % w])
+    x *= lowpass if lowpass is not None else _lowpass((h, w))
+    c = _fft.irfft2(x, s=(h, w))
+    k = c.reshape(n, -1).argmax(axis=1)
+    iy, ix = np.unravel_index(k, (h, w))
+    r = np.arange(n)
+    c0 = c[r, iy, ix]
+    dy = _parabola_v(c[r, (iy - 1) % h, ix], c0, c[r, (iy + 1) % h, ix])
+    dx = _parabola_v(c[r, iy, (ix - 1) % w], c0, c[r, iy, (ix + 1) % w])
     sy = iy + dy
     sx = ix + dx
-    if sy > h / 2:
-        sy -= h
-    if sx > w / 2:
-        sx -= w
-    return float(sy), float(sx)
+    sy = np.where(sy > h / 2, sy - h, sy)
+    sx = np.where(sx > w / 2, sx - w, sx)
+    return np.stack([sy, sx], axis=1)
+
+
+def _parabola_v(m1: np.ndarray, c0: np.ndarray, p1: np.ndarray) -> np.ndarray:
+    """Vertex offset (-0.5..0.5) of the parabola through three samples around a peak,
+    elementwise (float64); 0 where the samples do not curve down."""
+    m1, c0, p1 = (np.asarray(v, np.float64) for v in (m1, c0, p1))
+    d = m1 - 2 * c0 + p1
+    with np.errstate(divide='ignore', invalid='ignore'):
+        v = np.clip(0.5 * (m1 - p1) / d, -0.5, 0.5)
+    return np.where(d >= 0, 0.0, v)
+
+
+def _shift_batch_order1(imgs: np.ndarray, shifts: np.ndarray) -> np.ndarray:
+    """``ndimage.shift(img, s, order=1, mode='nearest')`` for each of ``n`` images
+    ``(n, h, w)`` by its own ``(dy, dx)`` (bit for bit): the native kernel when built,
+    else its numpy mirror."""
+    shifts = np.ascontiguousarray(shifts, dtype=np.float64).reshape(-1, 2)
+    if _native is not None and hasattr(_native, 'shift_order1_nearest_batch'):
+        return np.asarray(_native.shift_order1_nearest_batch(
+            np.ascontiguousarray(imgs, dtype=np.float32), shifts))
+    return _shift_batch_order1_numpy(imgs, shifts)
+
+
+def _shift_batch_order1_numpy(imgs: np.ndarray, shifts: np.ndarray) -> np.ndarray:
+    """numpy mirror of ``astro_native.shift_order1_nearest_batch``: bilinear, the sample
+    taken at ``k - s`` with the coordinate held to the frame (what ``mode='nearest'`` does
+    for a linear tap), along x within each row and then between the two rows along y."""
+    a = np.asarray(imgs, dtype=np.float32)
+    n, h, w = a.shape
+
+    def taps(length: int, s: np.ndarray):
+        c = np.clip(np.arange(length, dtype=np.float64)[None, :] - s[:, None], 0.0, length - 1)
+        i0 = np.minimum(np.floor(c).astype(np.int64), max(length - 2, 0))
+        f = c - i0
+        return i0, np.minimum(i0 + 1, length - 1), 1.0 - f, f
+
+    y0, y1, wy0, wy1 = taps(h, np.asarray(shifts[:, 0], np.float64))
+    x0, x1, wx0, wx1 = taps(w, np.asarray(shifts[:, 1], np.float64))
+    # separable: along x within each row, then between the two rows along y
+    gx0 = np.take_along_axis(a, np.broadcast_to(x0[:, None, :], a.shape), axis=2)
+    gx1 = np.take_along_axis(a, np.broadcast_to(x1[:, None, :], a.shape), axis=2)
+    rows = gx0 * wx0[:, None, :] + gx1 * wx1[:, None, :]
+    t = (np.take_along_axis(rows, np.broadcast_to(y0[:, :, None], a.shape), axis=1) * wy0[:, :, None]
+         + np.take_along_axis(rows, np.broadcast_to(y1[:, :, None], a.shape), axis=1) * wy1[:, :, None])
+    return t.astype(np.float32)
 
 
 def refine_shift(ref: np.ndarray, img: np.ndarray, window: Optional[np.ndarray] = None,
                  lowpass: Optional[np.ndarray] = None) -> Tuple[float, float]:
     """``estimate_shift`` and one more pass on the shifted image: the parabola's bias
     shrinks with the residual it measures."""
-    s = estimate_shift(ref, img, window, lowpass)
-    moved = ndimage.shift(img.astype(np.float32, copy=False), s, order=1, mode='nearest')
-    r = estimate_shift(ref, moved, window, lowpass)
-    return s[0] + r[0], s[1] + r[1]
+    s = refine_shift_batch(np.asarray(ref)[None], np.asarray(img)[None], window, lowpass)[0]
+    return float(s[0]), float(s[1])
+
+
+def refine_shift_batch(refs: np.ndarray, imgs: np.ndarray, window: Optional[np.ndarray] = None,
+                       lowpass: Optional[np.ndarray] = None) -> np.ndarray:
+    """``refine_shift`` of ``n`` pairs ``(n, h, w)`` at once: ``(n, 2)``."""
+    s = estimate_shift_batch(refs, imgs, window, lowpass)
+    moved = _shift_batch_order1(imgs, s)
+    return s + estimate_shift_batch(refs, moved, window, lowpass)
 
 
 def auto_ap_size(disk_size: int) -> int:
@@ -335,6 +410,15 @@ def _hann(n: int) -> np.ndarray:
     return np.outer(w, w)
 
 
+def _linear_taps(coords: np.ndarray, n: int):
+    """Order-1 interpolation taps ``(i0, i1, w0, w1)`` for sampling an ``n``-long axis at
+    ``coords``, held to ``[0, n - 1]`` (``mode='nearest'``)."""
+    c = np.clip(np.asarray(coords, np.float64), 0.0, n - 1)
+    i0 = np.minimum(np.floor(c).astype(np.int64), max(n - 2, 0))
+    f = c - i0
+    return i0, np.minimum(i0 + 1, n - 1), 1.0 - f, f
+
+
 class _ShiftField:
     """Turns per-AP values into smooth full-ROI maps.
 
@@ -355,7 +439,7 @@ class _ShiftField:
         cover[self.gy, self.gx] = 1.0
         self.cover = ndimage.gaussian_filter(cover, self.sigma, mode='constant')
         pix = (np.arange(roi, dtype=np.float32) - self.half) / self.step
-        self.py, self.px = np.meshgrid(pix, pix, indexing='ij')
+        self.taps = _linear_taps(pix.astype(np.float64), self.ng)
 
     def _grid(self, values: np.ndarray, present: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         num = np.zeros((self.ng, self.ng), np.float32)
@@ -366,7 +450,15 @@ class _ShiftField:
                 ndimage.gaussian_filter(den, self.sigma, mode='constant'))
 
     def _to_pixels(self, grid: np.ndarray) -> np.ndarray:
-        return ndimage.map_coordinates(grid, [self.py, self.px], order=1, mode='nearest')
+        # ``map_coordinates(grid, [py, px], order=1, mode='nearest')``: py depends on the
+        # row only and px on the column only, so the bilinear resample separates into
+        # one gather-and-blend per axis (no matrix product: in the spawned workers BLAS
+        # starts its own thread pool before the pool initializer can cap it, and four of
+        # those spinning made this the slowest step).
+        i0, i1, w0, w1 = self.taps
+        g = np.asarray(grid, np.float64)
+        rows = g[i0] * w0[:, None] + g[i1] * w1[:, None]
+        return (rows[:, i0] * w0[None, :] + rows[:, i1] * w1[None, :]).astype(np.float32)
 
     def shifts(self, dy: np.ndarray, dx: np.ndarray, valid: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         ny, den = self._grid(dy, valid)
@@ -456,18 +548,23 @@ def _measure_chunk(idx: Sequence[int]) -> list:
     half = aps // 2
     win_ap = _hann(aps) if aps else None
     lp_ap = _lowpass((aps, aps)) if aps else None
-    ref_patches = [ref[y - half:y + half, x - half:x + half] for y, x in centers]
+    ref_patches = (np.stack([ref[y - half:y + half, x - half:x + half] for y, x in centers])
+                   if len(centers) else None)
     out = []
     for i in idx:
         lum = _roi_lum(i)
         s = refine_shift(ref, lum, win_roi, lp_roi)
-        aligned = ndimage.shift(lum, s, order=1, mode='nearest')
+        aligned = _shift_batch_order1(lum[None], np.array([s]))[0]
         lvl = float(np.median(aligned[ref_mask]))
         res = np.zeros((len(centers), 4), np.float32)
-        for j, (y, x) in enumerate(centers):
-            p = aligned[y - half:y + half, x - half:x + half]
-            d = refine_shift(ref_patches[j], p, win_ap, lp_ap)
-            res[j] = (d[0], d[1], sharpness(p), abs(d[0]) <= search and abs(d[1]) <= search)
+        if len(centers):
+            # every AP of the frame in one batch (see ``refine_shift_batch``)
+            p = np.stack([aligned[y - half:y + half, x - half:x + half] for y, x in centers])
+            d = refine_shift_batch(ref_patches, p, win_ap, lp_ap)
+            res[:, 0] = d[:, 0]
+            res[:, 1] = d[:, 1]
+            res[:, 2] = sharpness_batch(p)
+            res[:, 3] = (np.abs(d[:, 0]) <= search) & (np.abs(d[:, 1]) <= search)
         out.append((i, s, lvl, res))
     return out
 
@@ -508,11 +605,68 @@ def _warp_chunk(idx: Sequence[int]) -> Tuple[np.ndarray, np.ndarray]:
             w = wr if w is None else w * wr
         cy = qy + (oy - cy0)
         cx = qx + (ox - cx0)
-        for c in range(3):
-            plane = ndimage.map_coordinates(rgb[:, :, c], [cy, cx], order=3, mode='nearest')
-            num[:, :, c] += plane if w is None else plane * w
+        planes = warp_coords_lanczos3(rgb, cy, cx)
+        num += planes if w is None else planes * w[:, :, None]
         den += 1.0 if w is None else w
     return num, den
+
+
+def _lanczos3_weights(r: np.ndarray) -> np.ndarray:
+    """Normalised Lanczos-3 tap weights ``(..., 6)`` for fractional offsets ``r`` in
+    [0, 1), taps at floor - 2 .. floor + 3 (``warp.rs``'s ``lanczos6_weights``)."""
+    r = np.asarray(r, np.float64)[..., None]
+    x = np.arange(-2.0, 4.0) - r
+    px = np.pi * x
+    with np.errstate(divide='ignore', invalid='ignore'):
+        wt = np.where(np.abs(x) >= 3.0, 0.0, 3.0 * np.sin(px) * np.sin(px / 3.0) / (px * px))
+    wt = np.where(x == 0.0, 1.0, wt)
+    return wt / wt.sum(axis=-1, keepdims=True)
+
+
+def _warp_coords_lanczos3_numpy(img: np.ndarray, cy: np.ndarray, cx: np.ndarray) -> np.ndarray:
+    """numpy mirror of ``astro_native.warp_coords_lanczos3``: Lanczos-3 sample of ``img``
+    (h, w, c) at input coordinates ``(cy, cx)``, taps beyond the frame from the nearest
+    edge pixel. Same tap order and float64 sums as the kernel; the kernel's weights come
+    from a table, so the two agree to ~1e-7 relative, not bit for bit."""
+    a = np.asarray(img, np.float32)
+    h, w, c = a.shape
+    iy = np.asarray(cy, np.float32).astype(np.float64)
+    ix = np.asarray(cx, np.float32).astype(np.float64)
+    fy, fx = np.floor(iy), np.floor(ix)
+    wy, wx = _lanczos3_weights(iy - fy), _lanczos3_weights(ix - fx)
+    by, bx = fy.astype(np.int64) - 2, fx.astype(np.int64) - 2
+    acc = np.zeros(iy.shape + (c,), np.float64)
+    for ty in range(6):
+        yy = np.clip(by + ty, 0, h - 1)
+        ra = np.zeros_like(acc)
+        for tx in range(6):
+            xx = np.clip(bx + tx, 0, w - 1)
+            ra += wx[..., tx, None] * a[yy, xx].astype(np.float64)
+        acc += wy[..., ty, None] * ra
+    return acc.astype(np.float32)
+
+
+def warp_coords_lanczos3(img: np.ndarray, cy: np.ndarray, cx: np.ndarray) -> np.ndarray:
+    """Lanczos-3 resample of ``img`` (h, w, c) at per-pixel input coordinates ``(cy, cx)``
+    ((H, W) each), edges held (``mode='nearest'``): ``(H, W, c)`` float32. The native
+    kernel when built, else its numpy mirror."""
+    cy = np.ascontiguousarray(cy, dtype=np.float32)
+    cx = np.ascontiguousarray(cx, dtype=np.float32)
+    if _HAS_NATIVE:
+        return np.asarray(_native.warp_coords_lanczos3(
+            np.ascontiguousarray(img, dtype=np.float32), cy, cx))
+    return _warp_coords_lanczos3_numpy(img, cy, cx)
+
+
+def _one_thread_per_worker() -> None:
+    """Pool initializer: the frames already run in parallel across processes, so the
+    native kernels (``warp_coords_lanczos3``, the debayer) run single-threaded in each;
+    rayon's own pool on top would oversubscribe the cores. (BLAS has usually started its
+    threads by now, while the worker imports numpy, so it is kept out of the per-frame
+    work instead.)"""
+    for var in ('RAYON_NUM_THREADS', 'OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS',
+                'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
+        os.environ[var] = '1'
 
 
 def _chunks(idx: Sequence[int], n_chunks: int) -> List[List[int]]:
@@ -550,7 +704,8 @@ class _Runner:
             from concurrent.futures import ProcessPoolExecutor
 
             from src.utils import mp_context
-            self.pool = ProcessPoolExecutor(max_workers=self.workers, mp_context=mp_context())
+            self.pool = ProcessPoolExecutor(max_workers=self.workers, mp_context=mp_context(),
+                                            initializer=_one_thread_per_worker)
 
     def map(self, fn, idx: Sequence[int], label: str, per_worker: int = 6):
         chunks = _chunks(idx, self.workers * per_worker)
