@@ -347,7 +347,7 @@ footer .langs a[aria-current] { opacity: 1; font-weight: 600; text-decoration: u
 .status-card { min-width: 0; padding: 18px 20px; border: 1px solid var(--line); background: rgba(255, 255, 255, .62); }
 .status-card dt { color: var(--slate); font: 600 .96rem var(--display); }
 .status-card dd { margin: 8px 0 0; font: 700 clamp(1.55rem, 3vw, 2.25rem)/1.15 var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.status-card dd small { display: block; margin-top: 2px; color: var(--slate); font: 400 .88rem/1.45 var(--text); }
+.status-card dd small { display: block; margin-top: 10px; color: var(--slate); font: 400 .88rem/1.45 var(--text); }
 .status-card .status-date { font-size: clamp(1.15rem, 2vw, 1.6rem); }
 .status-total { margin: 24px 0 16px; font-family: var(--display); font-size: 1.1rem; }
 .status-total strong { font-size: 1.25em; font-variant-numeric: tabular-nums; }
