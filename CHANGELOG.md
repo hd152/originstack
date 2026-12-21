@@ -7,6 +7,15 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- `--learned-vignette` (off by default): OriginStack learns your camera's fixed background
+  shape (vignetting and flat residuals) from every session you stack with it, and subtracts it
+  from each frame once five earlier sessions of the same camera are stored, so `--bg-method
+  plane` gets its vignette map without building one by hand. The shape is stored as a fraction
+  of the sky, so it fits bright and dark skies alike; a session never corrects itself, and a
+  session whose target fills the frame is not learned from. `tools/learn_vignette.py --root
+  <folder>` learns from sessions you have already stacked. Each camera (by its name, frame size,
+  Bayer pattern and optics) has its own map. Tested on simulated sessions only: the learned shape
+  matched the true one (correlation 0.99) and removed about 80% of the curvature a plane leaves.
 - `--bg-method plane` (off by default): background extraction with one robust plane per
   channel, on the same sky patches DBE samples. A plane cannot bend around a nebula that fills
   the frame, so it keeps far more of it: on a simulated broad faint glow it kept 90% of the

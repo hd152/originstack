@@ -25,7 +25,7 @@ _SKIP = object()
 # are config-file/--auto-managed attributes with no flag of their own.
 _P1_GROUPS = ('Frames & calibration (Phase 1)',)
 _P23_GROUPS = ('Registration & stacking (Phases 2-3)', 'Comet mode')
-_P1_EXTRA = ('cal_dir', '_auto_cal_dirs', 'vignette_map', 'use_gpu', 'gpu_phase1', 'auto', 'preset',
+_P1_EXTRA = ('cal_dir', '_auto_cal_dirs', 'vignette_map', 'learned_vignette', '_learned_vignette_digest', 'use_gpu', 'gpu_phase1', 'auto', 'preset',
              'advanced_metrics', 'banding_amount', 'banding_sigma', 'pre_gradient_removal',
              'max_ellipticity', 'session_dark_scale')
 _P23_EXTRA = ('consensus_ref', 'drizzle_psf_wiener_k', 'esd_max_outliers', 'esd_significance',
@@ -79,7 +79,8 @@ def stack_fingerprint(args, lights: List[FrameInfo]) -> Dict:
 
 # Keys added to the fingerprint after checkpoints were already being written, with the
 # values that mean "as before": a checkpoint without the key still matches them.
-_ADDED_KEYS = {'_auto_cal_dirs': ('None', '[]')}
+_ADDED_KEYS = {'_auto_cal_dirs': ('None', '[]'), 'learned_vignette': ('None', 'False'),
+               '_learned_vignette_digest': ('None',)}
 
 
 def _changed(saved: Dict[str, str], now: Dict[str, str]) -> List[str]:

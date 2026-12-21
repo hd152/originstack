@@ -875,5 +875,8 @@
  "Lights shot through a mono filter set are stacked per filter, then combined into a colour picture (<stem>_lrgb, _rgb, _sho or _hoo .fits and .jpg). This flag keeps only the per-filter stacks": "モノクロ用フィルターセットで撮影したライトはフィルターごとにスタックされ、カラー画像に合成されます（<stem>_lrgb、_rgb、_sho または _hoo の .fits と .jpg）。このオプションではフィルターごとのスタックだけを残します",
  "Mono": "モノクロ",
  "The frames are from a monochrome camera: read every single-channel frame as greyscale, never as a colour mosaic, whatever its headers say. Not needed when the frames say so themselves: no BAYERPAT and a FILTER header, a filter-named folder (L, R, G, B, Ha, OIII, SII), or a mono camera name (ZWO ...MM, QHY ...M)": "モノクロカメラのフレームです：ヘッダーの内容にかかわらず、1チャンネルのフレームはすべてグレースケールとして読み、カラーモザイクとしては扱いません。フレーム自体がそう示している場合は不要です：BAYERPAT がなく FILTER ヘッダーがある、フィルター名のフォルダー（L、R、G、B、Ha、OIII、SII）、またはモノクロカメラ名（ZWO ...MM、QHY ...M）",
- "The frames are from a monochrome camera: read every single-channel frame as greyscale, never as a colour mosaic…": "モノクロカメラのフレームです：1チャンネルのフレームはすべてグレースケールとして読み、カラーモザイクとしては扱いません…"
+ "The frames are from a monochrome camera: read every single-channel frame as greyscale, never as a colour mosaic…": "モノクロカメラのフレームです：1チャンネルのフレームはすべてグレースケールとして読み、カラーモザイクとしては扱いません…",
+ "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once 5 earlier sessions of the same camera are stored -- --vignette-map without building one by hand. Pairs with --bg-method plane (opt-in).": "このオプションでスタックした各セッションから、このカメラ固有の背景の形を学習し、同じカメラの過去セッションが5つ保存されると各フレームから差し引きます -- 手作業でマップを作らずに使える --vignette-map です。--bg-method plane と組み合わせて使います（任意）。",
+ "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once…": "このオプションでスタックした各セッションから、このカメラ固有の背景の形を学習し、同じカメラの過去セッションが…",
+ "Learned vignette": "学習した周辺減光"
 }

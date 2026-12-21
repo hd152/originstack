@@ -654,6 +654,24 @@ inputs were stacked without a vignette map, so there any instrument curvature co
 plane. Next: that bench on the eight weak nebula targets and six controls, then again on stacks made
 with `--vignette-map`.
 
+**Learned template (2026-12-20)**, `--learned-vignette` (`src/vignette_learn.py`). Few users would
+build a vignette map, so the template is learned as a side effect of stacking. Per session: up to 12
+lights spread over it, calibrated with its masters, as half-resolution Bayer planes block-averaged
+to a 96-wide grid; each plane's background (`extract_background`, bright-source mask only: the
+diffuse rule takes a vignetted centre for emission) as a fraction of its own sky; the median over
+the frames, less its plane (each night's light-pollution tilt is as large as the sensor's and
+differs per session). A per-camera store keeps up to 60 sessions; the map is the median of the
+*other* sessions, applied once there are 5, as fraction x the frame's sky (30th percentile) right
+where `--vignette-map` is. A session where diffuse light stands more than 2% of the sky above a
+quadratic over more than 20% of the frame is not stored. Fractions, not ADU: vignetting and flat
+residuals scale with the sky, so an ADU map built under one sky is wrong under another. Simulated
+(6 sessions, skies 300-2500 ADU, random light-pollution tilts, stars, one frame-filling nebula):
+the nebula session was refused; beyond a plane the learned map matched the truth at r = 0.99
+without a flat and 0.99 with a flat that leaves a 2% residual, and cut the curvature rms from 0.0077
+to 0.0015 of the sky (0.054 to 0.009 without a flat). The extraction mesh (4 grid cells) under-reads
+the corners by about a quarter. Limits: simulated only; targets that are mostly centred, bright and
+round in most of a camera's sessions could still leak in through the median.
+
 Sources: Siril background extraction docs (siril.readthedocs.io), Seti Astro Suite Pro `docs/srgc.html`
 and `docs/abe.html` (github.com/setiastro/setiastrosuitepro), NSNS HiPS record (dc.g-vo.org),
 StarTools Wipe docs, stdpipe `photometry_background` (GP, morphology, percentile backgrounds),

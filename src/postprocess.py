@@ -646,8 +646,9 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
             safe_print(f"\n  Applying plane background extraction "
                        f"(patch={dbe_patch}px, one robust plane per channel, sigma={args.bg_clip_sigma})...")
-            if not getattr(args, 'vignette_map', None):
-                safe_print("    Note: no --vignette-map; any curvature in the gradient stays in the image")
+            if not (getattr(args, 'vignette_map', None) or getattr(args, '_learned_vignette_digest', None)):
+                safe_print("    Note: no vignette map (--vignette-map or a learned one from --learned-vignette); "
+                           "any curvature in the gradient stays in the image")
             _ha_model = (_halpha_reference_model(stacked, args)
                          if getattr(args, 'dbe_halpha_reference', False) else None)
             if _ha_model is not None:

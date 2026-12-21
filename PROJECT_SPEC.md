@@ -26,6 +26,7 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 | `src/debayer.py` | Debayering (RCD default, Malvar, Menon2007), hot pixels, white balance, CA correction, `autodetect_bayer_orientation` |
 | `src/matched_filter.py` | Point-source matched filter (`--matched-filter`) — post-stack SNR-optimal detection map, see feature 28 |
 | `src/vignette_calib.py` | Per-instrument vignetting/background calibration map load + apply (`--vignette-map`; built offline by `tools/build_vignette_map.py`) |
+| `src/vignette_learn.py` | `--learned-vignette`: learns each camera's fixed background shape (fraction of sky) from the sessions it stacks and applies the median of the others per frame |
 | `src/quality.py` | `compute_quality_metrics`, star detection, FWHM, `estimate_bortle` |
 | `src/star_detect.py` | `detect_stars_matched_filter` — default star detector, native Rust + numpy mirror |
 | `src/affine_fit.py` | `fit_rigid_ransac` — 2D rigid-transform RANSAC, native + numpy |
@@ -161,7 +162,7 @@ Phase 4  ──  Post-Processing
 - **Master frame creation**: `--master-method {median,mean,robust_pca}` combine bias/darks/flats per subfolder (default: median). `robust_pca` (opt-in, needs >= `Config.ROBUST_PCA_MIN_FRAMES` frames) splits the stack into a low-rank component (the true shared pattern — flat vignetting, fixed dark current) and a sparse component (dust motes that shifted between sessions, transient hot pixels) via Principal Component Pursuit — see feature 35. `--auto` narrowly upgrades median→robust_pca per calibration type when its frame count falls in a sweet-spot range
 - **Synthetic flats** (`--flat-from-lights`): when no dedicated flats exist, reuses the same robust-PCA decomposition on a capped sample of *light* frames — see feature 35
 - **Dark selection**: matches lights by ISO, exposure time, and sensor dimensions; `--dark-temp-model` interpolates dark current across sensor temperature instead of nearest-match selection — see feature 34
-- **Calibration order**: bias subtraction → dark subtraction (exposure-scaled) → flat division → optional `--vignette-map` subtraction (per-instrument map built offline from many past sessions; applied per-frame right after debayer, in native sensor pixel space)
+- **Calibration order**: bias subtraction → dark subtraction (exposure-scaled) → flat division → optional `--vignette-map` subtraction (per-instrument map built offline from many past sessions; applied per-frame right after debayer, in native sensor pixel space) or `--learned-vignette` (the same place; a per-camera fraction-of-sky map learned from earlier sessions, scaled by each frame's sky)
 - **Smoothing**: masters are Gaussian-smoothed (per-Bayer-channel for flats) to avoid adding correlated noise
 - **Hot pixel map**: built from dark frame before smoothing; applied per Bayer sub-channel
 - **Flat normalisation**: per Bayer channel; division-by-zero protected
@@ -638,6 +639,7 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--stream` | Two-pass streaming stack of a complete directory (feature 43); mutually exclusive with `--live` |
 | `--live` | Real-time stacking of a directory as frames land (feature 44); mutually exclusive with `--stream` |
 | `--vignette-map PATH` | Per-instrument vignetting/background calibration map, subtracted per-frame after debayer |
+| `--learned-vignette` | Learn the camera's fixed background shape from each stacked session; subtract it per frame once 5 earlier sessions are stored |
 
 ### Frames & calibration (Phase 1)
 
