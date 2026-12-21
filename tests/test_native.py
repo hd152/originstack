@@ -3566,3 +3566,44 @@ def test_nn_forward_buffers_recycled_without_changing_results(fma):
     np.testing.assert_array_equal(native.nn_forward(x, w, nd.LEAK, fma), first)
     native.nn_release_buffers()
     np.testing.assert_array_equal(native.nn_forward(x, w, nd.LEAK, fma), first)
+
+
+@pytest.mark.skipif(not hasattr(native, "warp_coords_lanczos3"),
+                    reason="astro_native lacks warp_coords_lanczos3")
+def test_warp_coords_lanczos3_matches_numpy_mirror():
+    # planetary._warp_chunk's per-pixel warp: smooth per-pixel offsets, some taps off
+    # every edge (held to the edge, mode='nearest'). The kernel's weights come from the
+    # Lanczos table, the mirror's from the closed form: ~1e-7 relative, not bit for bit.
+    from src import planetary
+    rng = np.random.default_rng(20261221)
+    for c in (3, 1):
+        img = (rng.random((70, 80, c)) * 1000).astype(np.float32)
+        yy, xx = np.mgrid[0:60, 0:66].astype(np.float32)
+        cy = yy + 4.3 + 0.8 * np.sin(xx / 9)
+        cx = xx + 5.6 - 0.4 * np.cos(yy / 7)
+        cy[:3] -= 9.0          # above the top edge
+        cx[:, -4:] += 30.0     # past the right edge
+        cy[10, 10], cx[10, 10] = 12.0, 20.0   # exactly on a sample
+        got = np.asarray(native.warp_coords_lanczos3(img, cy, cx))
+        want = planetary._warp_coords_lanczos3_numpy(img, cy, cx)
+        assert got.shape == want.shape == (60, 66, c)
+        np.testing.assert_allclose(got, want, rtol=1e-6, atol=1e-4)
+        np.testing.assert_allclose(got[10, 10], img[12, 20], rtol=0, atol=1e-3)
+
+
+@pytest.mark.skipif(not hasattr(native, "shift_order1_nearest_batch"),
+                    reason="astro_native lacks shift_order1_nearest_batch")
+def test_shift_order1_nearest_batch_bit_identical_to_scipy():
+    from scipy import ndimage
+
+    from src import planetary
+    rng = np.random.default_rng(20261222)
+    for shape in ((7, 48, 48), (1, 33, 51), (2, 1, 9)):
+        imgs = (rng.random(shape) * 1000).astype(np.float32)
+        sh = rng.uniform(-4, 4, (shape[0], 2))
+        sh[0] = (0.0, -60.0)   # every sample past an edge
+        got = np.asarray(native.shift_order1_nearest_batch(imgs, sh))
+        mirror = planetary._shift_batch_order1_numpy(imgs, sh)
+        ref = np.stack([ndimage.shift(a, s, order=1, mode='nearest') for a, s in zip(imgs, sh)])
+        assert np.array_equal(got, mirror)
+        assert np.array_equal(mirror, ref)

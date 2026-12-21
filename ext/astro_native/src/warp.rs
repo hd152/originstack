@@ -719,3 +719,184 @@ pub(crate) fn warp_affine_kernel_table<'py>(
     });
     Ok(numpy::ndarray::Array3::from_shape_vec((out_h, out_w, c), out).unwrap().into_pyarray(py))
 }
+
+/// Lanczos-3 resample of `img` (h, w, c) at arbitrary per-pixel input coordinates:
+/// `out[oy, ox, ch] = img(cy[oy, ox], cx[oy, ox], ch)`, taps beyond the frame taken from
+/// the nearest edge pixel (scipy's `mode='nearest'`). The planetary stacker's per-frame
+/// warp (`planetary._warp_chunk`): a whole-frame shift plus a smooth per-AP shift field
+/// (and the derotation field) is a different offset at every pixel, so neither the
+/// separable nor the affine path applies. Weights come from `lanczos6_weights_lut`, as the
+/// affine kernel's rotated path; the numpy mirror (`planetary._warp_coords_lanczos3_numpy`)
+/// uses the closed form, which agrees to ~1e-7 relative.
+#[pyfunction]
+pub(crate) fn warp_coords_lanczos3<'py>(
+    py: Python<'py>,
+    img: PyReadonlyArray3<'py, f32>,
+    cy: PyReadonlyArray2<'py, f32>,
+    cx: PyReadonlyArray2<'py, f32>,
+) -> PyResult<Bound<'py, PyArray3<f32>>> {
+    let a = img.as_array();
+    let (h, w, c) = (a.shape()[0], a.shape()[1], a.shape()[2]);
+    let (gy, gx) = (cy.as_array(), cx.as_array());
+    if gy.shape() != gx.shape() {
+        return Err(pyo3::exceptions::PyValueError::new_err("cy and cx must have the same shape"));
+    }
+    if h == 0 || w == 0 {
+        return Err(pyo3::exceptions::PyValueError::new_err("img must not be empty"));
+    }
+    let (oh, ow) = (gy.shape()[0], gy.shape()[1]);
+    let owned: Vec<f32>;
+    let src: &[f32] = match a.as_slice() {
+        Some(x) => x,
+        None => {
+            owned = a.iter().copied().collect();
+            &owned
+        }
+    };
+    let ycoord: Vec<f32> = gy.iter().copied().collect();
+    let xcoord: Vec<f32> = gx.iter().copied().collect();
+    let mut out = vec![0f32; oh * ow * c];
+    let row_stride = w * c;
+    py.detach(|| {
+        par_rows(&mut out, (ow * c).max(1), |oy, out_row| {
+            let mut wy = [0f64; 6];
+            let mut wx = [0f64; 6];
+            let mut acc = vec![0f64; c];
+            let mut ra = vec![0f64; c];
+            for ox in 0..ow {
+                let iy = ycoord[oy * ow + ox] as f64;
+                let ix = xcoord[oy * ow + ox] as f64;
+                let fy = iy.floor();
+                let fx = ix.floor();
+                lanczos6_weights_lut(iy - fy, &mut wy);
+                lanczos6_weights_lut(ix - fx, &mut wx);
+                let base_y = fy as isize - 2;
+                let base_x = fx as isize - 2;
+                let interior = base_y >= 0
+                    && base_y + 6 <= h as isize
+                    && base_x >= 0
+                    && base_x + 6 <= w as isize;
+                if interior && c == 3 {
+                    // RGB interior (nearly every pixel): each tap row's 18 contiguous floats
+                    // read once, all three channels together; per channel the same sums in
+                    // the same order as the generic loop below, so bit-identical to it.
+                    let (by, bx) = (base_y as usize, base_x as usize);
+                    let (mut a0, mut a1, mut a2) = (0.0f64, 0.0f64, 0.0f64);
+                    for ty in 0..6 {
+                        let base = (by + ty) * row_stride + bx * 3;
+                        let seg = &src[base..base + 18];
+                        let (mut r0, mut r1, mut r2) = (0.0f64, 0.0f64, 0.0f64);
+                        for tx in 0..6 {
+                            let wxt = wx[tx];
+                            r0 += wxt * seg[tx * 3] as f64;
+                            r1 += wxt * seg[tx * 3 + 1] as f64;
+                            r2 += wxt * seg[tx * 3 + 2] as f64;
+                        }
+                        let wyt = wy[ty];
+                        a0 += wyt * r0;
+                        a1 += wyt * r1;
+                        a2 += wyt * r2;
+                    }
+                    out_row[ox * 3] = a0 as f32;
+                    out_row[ox * 3 + 1] = a1 as f32;
+                    out_row[ox * 3 + 2] = a2 as f32;
+                    continue;
+                }
+                acc.iter_mut().for_each(|v| *v = 0.0);
+                for ty in 0..6 {
+                    let yy = if interior {
+                        base_y as usize + ty
+                    } else {
+                        (base_y + ty as isize).clamp(0, h as isize - 1) as usize
+                    };
+                    ra.iter_mut().for_each(|v| *v = 0.0);
+                    for tx in 0..6 {
+                        let xx = if interior {
+                            base_x as usize + tx
+                        } else {
+                            (base_x + tx as isize).clamp(0, w as isize - 1) as usize
+                        };
+                        let base = yy * row_stride + xx * c;
+                        let wxt = wx[tx];
+                        for ch in 0..c {
+                            ra[ch] += wxt * src[base + ch] as f64;
+                        }
+                    }
+                    let wyt = wy[ty];
+                    for ch in 0..c {
+                        acc[ch] += wyt * ra[ch];
+                    }
+                }
+                for ch in 0..c {
+                    out_row[ox * c + ch] = acc[ch] as f32;
+                }
+            }
+        });
+    });
+    Ok(numpy::ndarray::Array3::from_shape_vec((oh, ow, c), out).unwrap().into_pyarray(py))
+}
+
+/// One axis of `planetary._shift_batch_order1`'s taps: output index k samples input
+/// coordinate `k - s`, held to `[0, len - 1]` (`mode='nearest'`): `(i0, i1, w0, w1)`.
+#[inline]
+fn nearest_taps1(k: usize, s: f64, len: usize) -> (usize, usize, f64, f64) {
+    let c = (k as f64 - s).clamp(0.0, (len - 1) as f64);
+    let i0 = (c.floor() as usize).min(len.saturating_sub(2));
+    let f = c - i0 as f64;
+    (i0, (i0 + 1).min(len - 1), 1.0 - f, f)
+}
+
+/// `scipy.ndimage.shift(img, s, order=1, mode='nearest')` of each of `n` float32 images
+/// `(n, h, w)` by its own `(dy, dx)` (`shifts` `(n, 2)`), bit for bit with the numpy mirror
+/// `planetary._shift_batch_order1` (which matches scipy): each row is interpolated along x
+/// in float64 (`v0 * wx0 + v1 * wx1`), then the two rows along y (`r0 * wy0 + r1 * wy1`),
+/// rounded to float32 once. The planetary stacker's second shift pass runs this on every
+/// alignment-point patch of every frame; numpy's gathers cost ~3.5 ms a frame.
+#[pyfunction]
+pub(crate) fn shift_order1_nearest_batch<'py>(
+    py: Python<'py>,
+    imgs: PyReadonlyArray3<'py, f32>,
+    shifts: PyReadonlyArray2<'py, f64>,
+) -> PyResult<Bound<'py, PyArray3<f32>>> {
+    let a = imgs.as_array();
+    let (n, h, w) = (a.shape()[0], a.shape()[1], a.shape()[2]);
+    let s = shifts.as_array();
+    if s.shape() != [n, 2] {
+        return Err(pyo3::exceptions::PyValueError::new_err("shifts must be (n, 2)"));
+    }
+    if h == 0 || w == 0 {
+        return Err(pyo3::exceptions::PyValueError::new_err("images must not be empty"));
+    }
+    let owned: Vec<f32>;
+    let src: &[f32] = match a.as_slice() {
+        Some(x) => x,
+        None => {
+            owned = a.iter().copied().collect();
+            &owned
+        }
+    };
+    let sh: Vec<(f64, f64)> = (0..n).map(|i| (s[[i, 0]], s[[i, 1]])).collect();
+    let mut out = vec![0f32; n * h * w];
+    py.detach(|| {
+        out.par_chunks_mut((h * w).max(1)).enumerate().for_each(|(i, dst)| {
+            let img = &src[i * h * w..(i + 1) * h * w];
+            let (sy, sx) = sh[i];
+            let tx: Vec<(usize, usize, f64, f64)> = (0..w).map(|k| nearest_taps1(k, sx, w)).collect();
+            let mut r0 = vec![0f64; w];
+            let mut r1 = vec![0f64; w];
+            for oy in 0..h {
+                let (y0, y1, wy0, wy1) = nearest_taps1(oy, sy, h);
+                let (a0, a1) = (&img[y0 * w..y0 * w + w], &img[y1 * w..y1 * w + w]);
+                for (ox, &(x0, x1, wx0, wx1)) in tx.iter().enumerate() {
+                    r0[ox] = a0[x0] as f64 * wx0 + a0[x1] as f64 * wx1;
+                    r1[ox] = a1[x0] as f64 * wx0 + a1[x1] as f64 * wx1;
+                }
+                let row = &mut dst[oy * w..oy * w + w];
+                for ox in 0..w {
+                    row[ox] = (r0[ox] * wy0 + r1[ox] * wy1) as f32;
+                }
+            }
+        });
+    });
+    Ok(numpy::ndarray::Array3::from_shape_vec((n, h, w), out).unwrap().into_pyarray(py))
+}

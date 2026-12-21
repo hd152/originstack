@@ -158,6 +158,8 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ndimage_affine_order1, m)?)?;
     m.add_function(wrap_pyfunction!(ndimage_shift_order1, m)?)?;
     m.add_function(wrap_pyfunction!(warp_affine_lanczos3_into, m)?)?;
+    m.add_function(wrap_pyfunction!(warp_coords_lanczos3, m)?)?;
+    m.add_function(wrap_pyfunction!(shift_order1_nearest_batch, m)?)?;
     m.add_function(wrap_pyfunction!(anisotropic_diffusion, m)?)?;
     m.add_function(wrap_pyfunction!(lacosmic_reject_native, m)?)?;
     m.add_function(wrap_pyfunction!(median_filter_native, m)?)?;
