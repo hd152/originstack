@@ -1059,10 +1059,13 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
                        f"({vmap.shape[1]}×{vmap.shape[0]})")
 
     masters['vignette_frac'] = None
-    if args is not None and getattr(args, 'learned_vignette', False):
+    # --learned-vignette: on when asked, and with the auto advisor unless --no-learned-vignette
+    _lv = getattr(args, 'learned_vignette', None) if args is not None else None
+    _lv_auto = _lv is None and args is not None and getattr(args, 'auto', False)
+    if _lv or _lv_auto:
         try:
             from src.vignette_learn import prepare as _learned_vignette
-            _learned_vignette(frames, masters, args)
+            _learned_vignette(frames, masters, args, quiet=_lv_auto)
         except Exception as _e:
             masters['vignette_frac'] = None
             safe_print(f"  Learned vignette: skipped ({_e})")
@@ -2380,11 +2383,14 @@ def build_parser() -> argparse.ArgumentParser:
                         'per-frame right after debayer, before registration -- reduces '
                         'the gradient DBE/--bg-method wavelet has to guess at from one '
                         'session\'s sparse sky samples alone.')
-    g_core.add_argument('--learned-vignette', action='store_true',
+    g_core.add_argument('--learned-vignette', dest='learned_vignette', action='store_true',
                    help='Learn this camera\'s fixed background shape from every session stacked '
                         'with this option, and subtract it per frame once 5 earlier sessions of '
                         'the same camera are stored -- --vignette-map without building one by hand. '
-                        'Pairs with --bg-method plane (opt-in).')
+                        'Pairs with --bg-method plane. On by default with the auto advisor.')
+    g_core.add_argument('--no-learned-vignette', dest='learned_vignette', action='store_false',
+                   help='Neither learn nor apply the learned vignette map, even with the auto advisor on.')
+    g_core.set_defaults(learned_vignette=None)
     g_core.add_argument('--health-check', action='store_true',
                    help='Analyse input frames and calibration quality without stacking')
     g_core.add_argument('--quality-sweep', action='store_true',

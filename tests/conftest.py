@@ -105,3 +105,11 @@ def _isolated_app_settings(tmp_path, monkeypatch):
     that need a particular file patch ``_settings_path`` again, over this."""
     import src.i18n as i18n
     monkeypatch.setattr(i18n, '_settings_path', lambda: tmp_path / '_app_settings.json')
+
+
+@pytest.fixture(autouse=True)
+def _private_learned_vignette_store(tmp_path_factory, monkeypatch):
+    """The auto advisor turns on --learned-vignette, which keeps a per-camera store in the
+    user's data folder. Pipeline tests would add their synthetic sessions to the real one and
+    then correct the user's next stack with them: every test gets an empty store of its own."""
+    monkeypatch.setenv('ORIGINSTACK_VIGNETTE_DIR', str(tmp_path_factory.mktemp('learned_vignette')))

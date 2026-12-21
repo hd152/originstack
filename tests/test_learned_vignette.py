@@ -137,3 +137,24 @@ def test_needs_a_pedestal_and_bayer_frames(tmp_path):
     m['dark'] = None
     vl.prepare({'light': _session(tmp_path, 0, 800)}, m, args, root=root)
     assert vl.summary(root) == {} and m['vignette_frac'] is None
+
+
+def _flags(*argv):
+    from src.cli import build_parser
+    return build_parser().parse_args(list(argv))
+
+
+def test_flag_is_on_with_auto_and_can_be_turned_off(tmp_path, monkeypatch):
+    from src import cli
+    calls = []
+    monkeypatch.setattr(vl, 'prepare', lambda frames, masters, args, quiet=False: calls.append(quiet))
+    light = types.SimpleNamespace(path=str(tmp_path / 'Light0000.fits'),
+                                  header=fits.Header({'NAXIS1': 64, 'NAXIS2': 64}))
+    frames = lambda: {'light': [light], 'dark': [], 'flat': [], 'bias': []}  # noqa: E731
+    assert _flags().learned_vignette is None
+    cli._build_masters(frames(), None, _flags())                        # auto on: learns, quietly
+    cli._build_masters(frames(), None, _flags('--learned-vignette'))    # asked for: not quiet
+    cli._build_masters(frames(), None, _flags('--no-learned-vignette'))
+    cli._build_masters(frames(), None, _flags('--no-auto'))
+    cli._build_masters(frames(), None, _flags('--no-auto', '--learned-vignette'))
+    assert calls == [True, False, False]
