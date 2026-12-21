@@ -42,7 +42,7 @@ ENGLISH_ONLY = ['advanced.html', 'how-it-works.html', 'how-it-works-background.h
                 'docs.html', 'desktop-app.html', 'other-cameras.html', 'gallery.html',
                 'whats-new.html', 'command-line.html', 'compare.html',
                 'origin-vs-originstack.html', 'how-it-works-phase4.html', 'sample-sessions.html',
-                'whitepaper.html', 'stack-seestar.html', 'stack-dwarf.html']
+                'whitepaper.html', 'stack-seestar.html', 'stack-dwarf.html', 'papers.html']
 
 # catalog code, folder, hreflang / html lang, og:locale, own name
 LANGS = [

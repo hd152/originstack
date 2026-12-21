@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Papers about OriginStack</title>
+<meta name="description" content="The technical papers behind OriginStack: the software paper, the Celestron Origin as a measuring instrument, learned deconvolution, and an audit of invented detail in processed images. Free to read, CC BY 4.0.">
+<meta name="author" content="Tom Davenport">
+<link rel="author" href="https://orcid.org/0009-0004-5561-1965">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/papers.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/papers.html">
+<meta property="og:title" content="Papers about OriginStack">
+<meta property="og:description" content="The technical papers behind OriginStack: the software paper, the Celestron Origin as a measuring instrument, learned deconvolution, and an audit of invented detail in processed images. Free to read, CC BY 4.0.">
+<meta property="og:image" content="https://originstack.site/img/omega-nebula-m17-stacked-celestron-origin.jpg">
+<meta property="og:image:alt" content="The Omega Nebula stacked from 114 frames with OriginStack">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "headline": "Papers about OriginStack",
+  "description": "The technical papers behind OriginStack: the software paper, the Celestron Origin as a measuring instrument, learned deconvolution, and an audit of invented detail in processed images. Free to read, CC BY 4.0.",
+  "url": "https://originstack.site/papers.html",
+  "image": "https://originstack.site/img/omega-nebula-m17-stacked-celestron-origin.jpg",
+  "about": { "@type": "SoftwareApplication", "name": "OriginStack", "url": "https://originstack.site/" },
+  "datePublished": "2026-12-21",
+  "dateModified": "2026-12-21"
+}
+</script>
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Papers about OriginStack</h1>
+    <p class="lede">The research behind OriginStack, written up in full: what the software does and how it was validated, what the Celestron Origin's files actually record, how the learned deconvolver was trained and checked, and a way to measure whether a processed image shows detail the data never had. Each paper is free to read on Zenodo under CC BY 4.0. The preprints have not been peer reviewed yet.</p>
+    <p class="toc">
+      <a href="#software">The software</a>
+      <a href="#instrument">The Origin as an instrument</a>
+      <a href="#deconvolution">Learned deconvolution</a>
+      <a href="#invented-detail">Invented detail</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="software">
+  <div class="wrap">
+    <h2>OriginStack: a calibrated, noise-aware stacking pipeline for smart-telescope astrophotography</h2>
+    <p class="plain measure"><em>Tom Davenport &middot; 16 December 2026 &middot; Technical note, version 2.32.0</em></p>
+    <p class="intro measure">The software paper: how OriginStack calibrates, aligns, stacks and finishes a session, the corrections the Celestron Origin's files need, how the results were validated against Siril and the telescope's own stack, and the approaches that were measured and dropped.</p>
+    <p class="plain measure"><a href="whitepaper.html">Read it on this site</a> &middot; PDF on Zenodo: <a href="https://doi.org/10.5281/zenodo.25110572">doi.org/10.5281/zenodo.25110572</a></p>
+    <p class="caveat measure">Cite as: Davenport, T. (2026). <em>OriginStack: A Calibrated, Noise-Aware Stacking Pipeline for Smart-Telescope Astrophotography</em> (Version 2.32.0) [Technical note]. Zenodo. <a href="https://doi.org/10.5281/zenodo.25110572">doi.org/10.5281/zenodo.25110572</a></p>
+  </div>
+</section>
+<section id="instrument">
+  <div class="wrap">
+    <h2>The Celestron Origin as a measuring instrument: gain, calibration frames, optics, filter and field derotation of a smart telescope</h2>
+    <p class="plain measure"><em>Tom Davenport &middot; 16 December 2026 &middot; Preprint</em></p>
+    <p class="intro measure">Smart telescopes are increasingly used for photometry and astrometry, but their raw files have rarely been characterised by someone measuring with them. We characterise one Celestron Origin, a 152&nbsp;mm f/2.2 Rowe&ndash;Ackermann Schmidt astrograph with a Sony IMX178 colour sensor, from its own archive: 314 sessions and about 21,800 sub-exposures taken from a city site between 2025 September and 2026 December under seven firmware versions. The gain keyword <code>EGAIN</code> is 4.5 and 4.6 times the measured gain at the two ISO settings used (0.0165 and 0.0064&nbsp;e<sup>&minus;</sup>/ADU); taken at face value it understates Poisson errors 2.1-fold. Two-point photon transfer on consecutive lights recovers the gain to 1.1% between nights (166 sessions), where a variance-versus-signal slope fails on the quantised values; files from the earliest firmware are scaled differently and read 27% higher. The calibration frames are a reused library: every session's bias is the same file, and the dark and bias are not a matched pair. The stacked point-spread function widens by 12&ndash;55% across the sensor, in the same direction in every stack. The filter labelled &lsquo;Nebula&rsquo; passed only [O&nbsp;III] on 2026 sessions. From firmware 1.3.5330 the field no longer rotates during a session (121 of 128 sessions, against 1 of 65 before), while the raw Bayer data stay unresampled, so sensor-fixed artefacts land on the same sky in every frame. The stacked noise is Gaussian but spatially correlated (lag-1 correlation 0.39&ndash;0.57). We give the methods, which of them one session can repeat, and the header corrections a user should apply.</p>
+    <p class="plain measure">PDF and data on Zenodo: <a href="https://doi.org/10.5281/zenodo.25306455">doi.org/10.5281/zenodo.25306455</a></p>
+    <p class="caveat measure">Cite as: Davenport, T. (2026). <em>The Celestron Origin as a measuring instrument: gain, calibration frames, optics, filter and field derotation of a smart telescope</em> [Preprint]. Zenodo. <a href="https://doi.org/10.5281/zenodo.25306455">doi.org/10.5281/zenodo.25306455</a></p>
+  </div>
+</section>
+<section id="deconvolution">
+  <div class="wrap">
+    <h2>Learning to deconvolve a smart telescope from its own sky: seeing pairs, survey truth and calibrated uncertainty</h2>
+    <p class="plain measure"><em>Tom Davenport &middot; 16 December 2026 &middot; Preprint</em></p>
+    <p class="intro measure">Stacks from small smart telescopes are soft (star FWHM 3&ndash;5 pixels) and noisy, and classical deconvolution rings around their stars. Learned deconvolution avoids the ringing but can invent detail, and the commercial tools have no peer-reviewed account of their training or invention rate. We evaluate a small open deconvolution network (0.27&nbsp;M parameters, seconds on a CPU) for Celestron Origin stacks, trained without synthetic point-spread functions. A first model learned from <em>seeing pairs</em>, the stack of a session's sharpest 30% of frames paired with the stack of the rest; it narrowed stars by 8&ndash;19% without measurable ringing, and an independent stack confirmed 94&ndash;100% of its faint peaks. Synthetic blur, cross-night pairs, stricter frame selection, three times the data and four times the parameters all landed on the same width&ndash;noise curve: the training target set the limit. Pan-STARRS images of the same sky as the target, gated to sources the input detects, moved the curve: stars at equal noise went from 0.87 to 0.58 of their input width. Invented detail is measured against data independent of the training target, as a shallow sharp reference overstates a sharper model's invention rate. A conformal per-pixel interval calibrated on survey truth covers at least 90% of the pixels in 93&ndash;95% of held-out images. Fusing the field's own Pan-STARRS image comes closer to survey truth but agrees less with the stack, so it is only a disclosed opt-in. All code, weights and evaluation tools are open source.</p>
+    <p class="plain measure">PDF on Zenodo: <a href="https://doi.org/10.5281/zenodo.25306457">doi.org/10.5281/zenodo.25306457</a></p>
+    <p class="caveat measure">Cite as: Davenport, T. (2026). <em>Learning to deconvolve a smart telescope from its own sky: seeing pairs, survey truth and calibrated uncertainty</em> [Preprint]. Zenodo. <a href="https://doi.org/10.5281/zenodo.25306457">doi.org/10.5281/zenodo.25306457</a></p>
+  </div>
+</section>
+<section id="invented-detail">
+  <div class="wrap">
+    <h2>Measuring invented detail in processed astrophotography without ground truth: a cross-half audit of denoisers and deconvolvers</h2>
+    <p class="plain measure"><em>Tom Davenport &middot; 17 December 2026 &middot; Preprint</em></p>
+    <p class="intro measure">Learned denoisers and deconvolvers are now routine in small-telescope astronomy, and their output is searched for faint sources. Whether a processed image shows detail absent from the data is usually judged by eye or on simulations. We describe an audit that needs neither: a session is stacked as two independent halves, a tool processes one, and the other, which the tool never saw, judges the result. A kernel fitted across the halves absorbs any linear blur or sharpening, so a tool is scored only for structure no linear map of its output can reconcile with the independent half: per spatial band as a prediction error in reference-noise units, and per claimed faint source with a sign test. Injected sources and a control that pastes stars at a known density validate the counts: the audit recovers a median 0.81 of the pasted stars (0.56&ndash;1.08). On ten held-out sessions from a 152&nbsp;mm smart telescope we audit eleven settings of OriginStack, Siril and GraXpert. The denoisers cut unsupported faint claims from a median 24.5 per megapixel in the raw half to 1.1&ndash;4.3, and keep 75&ndash;85% of injected faint-source flux (raw half: 92%). OriginStack's learned deconvolver halves star widths with 0.7 unsupported claims per megapixel. Richardson&ndash;Lucy deconvolution rings around stars without reducing the claims, and a learned stellar deconvolver does well on sharp fields but turns noise into stars on the two widest-PSF fields (239&ndash;401 per megapixel). The audit and its data are open source.</p>
+    <p class="plain measure">PDF on Zenodo: <a href="https://doi.org/10.5281/zenodo.25353396">doi.org/10.5281/zenodo.25353396</a>. The abstract here is the shortened one prepared for journal submission; the Zenodo PDF (version 1) has the longer original with the same findings.</p>
+    <p class="caveat measure">Cite as: Davenport, T. (2026). <em>Measuring invented detail in processed astrophotography without ground truth: a cross-half audit of denoisers and deconvolvers</em> [Preprint]. Zenodo. <a href="https://doi.org/10.5281/zenodo.25353396">doi.org/10.5281/zenodo.25353396</a></p>
+  </div>
+</section>
+<section id="code">
+  <div class="wrap">
+    <h2>Code and data</h2>
+    <p class="intro measure">The source of every paper, its figures and the scripts that made them are in the <a href="https://github.com/hd152/originstack/tree/main/paper">paper folder</a> of the repository. The fifteen sample sessions used across them are on Zenodo under CC BY 4.0: see <a href="sample-sessions.html">sample sessions</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="advanced.html">Advanced features</a> &nbsp; <a href="how-it-works.html">How it works</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a data-goatcounter-click="source-github-papers" href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

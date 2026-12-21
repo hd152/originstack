@@ -7,6 +7,10 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- Website: a Papers page (`papers.html`) lists all four papers with their abstracts and Zenodo DOIs:
+  the software paper (also on the site as the whitepaper), the Celestron Origin as a measuring
+  instrument, learned deconvolution, and the invented-detail audit. Linked from the Documentation page
+  and the whitepaper.
 - Website: step-by-step guides for the ZWO Seestar (`stack-seestar.html`: saving every frame, the
   `_sub` folder, several nights) and the DWARF mini and DWARF 3 (`stack-dwarf.html`: session folders,
   the scope's own darks, flats and bias), like the Celestron Origin guide. English only for now. The
