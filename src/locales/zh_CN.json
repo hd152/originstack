@@ -876,7 +876,8 @@
  "Mono": "单色",
  "The frames are from a monochrome camera: read every single-channel frame as greyscale, never as a colour mosaic, whatever its headers say. Not needed when the frames say so themselves: no BAYERPAT and a FILTER header, a filter-named folder (L, R, G, B, Ha, OIII, SII), or a mono camera name (ZWO ...MM, QHY ...M)": "这些帧来自单色相机：无论头信息怎么写，都把每个单通道帧当作灰度读取，绝不当作彩色马赛克。如果帧本身已经说明则无需此项：没有 BAYERPAT 且有 FILTER 头、以滤镜命名的文件夹（L、R、G、B、Ha、OIII、SII）或单色相机型号（ZWO ...MM、QHY ...M）",
  "The frames are from a monochrome camera: read every single-channel frame as greyscale, never as a colour mosaic…": "这些帧来自单色相机：把每个单通道帧当作灰度读取，绝不当作彩色马赛克…",
- "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once 5 earlier sessions of the same camera are stored -- --vignette-map without building one by hand. Pairs with --bg-method plane (opt-in).": "从每个使用此选项叠加的会话中学习这台相机固定的背景形状，当同一相机已保存 5 个较早的会话后，在每帧中减去它 -- 无需手工制作地图的 --vignette-map。与 --bg-method plane 搭配使用（可选）。",
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once…": "从每个使用此选项叠加的会话中学习这台相机固定的背景形状，当同一相机已保存 5 个较早的会话后…",
- "Learned vignette": "学习的暗角"
+ "Learned vignette": "学习的暗角",
+ "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once 5 earlier sessions of the same camera are stored -- --vignette-map without building one by hand. Pairs with --bg-method plane. On by default with the auto advisor.": "从每个使用此选项叠加的会话中学习这台相机固定的背景形状，当同一相机已保存 5 个较早的会话后，在每帧中减去它 -- 无需手工制作地图的 --vignette-map。与 --bg-method plane 搭配使用。启用自动顾问时默认开启。",
+ "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "即使启用了自动顾问，也不学习、不应用学习到的暗角地图。"
 }

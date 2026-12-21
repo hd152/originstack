@@ -66,6 +66,12 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Changed
+- The auto advisor (on by default) now turns on `--learned-vignette`: every stacked Bayer session
+  with a dark or bias teaches OriginStack its camera's fixed background shape (about 12 frames
+  read again, a few seconds), and from the sixth session of a camera on, the shape learned from the
+  others is subtracted from each frame. The store lives in your user data folder (one small file
+  per camera). `--no-learned-vignette` turns it off; `--vignette-map` still wins when given.
+  Simulated sessions only so far.
 - `--auto` now says where its per-target settings come from: the target the session name, OBJECT
   header, folder or catalogue names, with an even share for every other type (75% for a target named
   with full confidence). Its own reading of the frames never told targets apart: two of its six
@@ -84,7 +90,6 @@ match the `VERSION` file and `v*` git tags.
   4 px (it only did with an explicit `--denoiser` or without the network's weights); RL rings every
   star of a crowded field. `--deconvolve rl` still asks for it.
 - The Setup tip for astronomy cameras no longer says mono cameras come out wrong.
-
 - The Origin Mark II camera profile is measured, no longer provisional: 0.01055 e-/ADU at ISO 1000
   (from 9 sessions) and 0.02109 at ISO 500 (one session), with per-channel noise floors and the bias
   pedestal, about 6% under the header's EGAIN / 25. The sessions came from roelb on Cloudy Nights
@@ -99,7 +104,6 @@ match the `VERSION` file and `v*` git tags.
   quad-band names. Their sessions skip grayworld white balance, SCNR and the gray-locus colour
   calibration, which took the OIII colour out of an OIII-filter Lagoon. Not yet checked on a real
   Seestar LP session.
-
 - The calibration report reads Origin Mark II calibration frames correctly (checked on frames
   that roelb on Cloudy Nights shared from his site in Belgium, Bortle 4 by his account, thank
   you): the flat's colour channels are named by the session's Bayer pattern instead of always

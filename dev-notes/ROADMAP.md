@@ -173,7 +173,8 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   --method dbe plane` on the eight weak two-night targets and six controls, then on stacks made with
   a vignette map; make it a nebula-preset default only if both hold. 2026-12-20: the template no
   longer needs building by hand: `--learned-vignette` learns it per camera from the sessions
-  stacked with it (`tools/learn_vignette.py` from past ones); simulated only so far. Next: fill the
+  stacked with it (`tools/learn_vignette.py` from past ones); simulated only so far. On by default
+  through the auto advisor since 2026-12-20 (`--no-learned-vignette` to turn off). Next: fill the
   store from the real sessions on the PC, then run the bench with `--learned-vignette`. **data**, S.
 - Multi-night merge against the median gradient (`merge._sky_offset_surface` maps every night onto the
   deepest one, keeping its gradient). Check the parallactic-angle spread between nights first.

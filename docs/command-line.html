@@ -75,7 +75,9 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
       <div id="opt-vignette-map"><dt><code>--vignette-map</code> <var>PATH</var></dt>
         <dd><p>Per-instrument vignetting/background calibration map (FITS, H x W x 3) built offline by tools/build_vignette_map.py from many past sessions of this same telescope+camera. Subtracted per-frame right after debayer, before registration -- reduces the gradient DBE/--bg-method wavelet has to guess at from one session&#x27;s sparse sky samples alone.</p></dd></div>
       <div id="opt-learned-vignette"><dt><code>--learned-vignette</code></dt>
-        <dd><p>Learn this camera&#x27;s fixed background shape from every session stacked with this option, and subtract it per frame once 5 earlier sessions of the same camera are stored -- --vignette-map without building one by hand. Pairs with --bg-method plane (opt-in).</p></dd></div>
+        <dd><p>Learn this camera&#x27;s fixed background shape from every session stacked with this option, and subtract it per frame once 5 earlier sessions of the same camera are stored -- --vignette-map without building one by hand. Pairs with --bg-method plane. On by default with the auto advisor.</p></dd></div>
+      <div id="opt-no-learned-vignette"><dt><code>--no-learned-vignette</code></dt>
+        <dd><p>Neither learn nor apply the learned vignette map, even with the auto advisor on.</p></dd></div>
       <div id="opt-health-check"><dt><code>--health-check</code></dt>
         <dd><p>Analyse input frames and calibration quality without stacking</p></dd></div>
       <div id="opt-quality-sweep"><dt><code>--quality-sweep</code></dt>

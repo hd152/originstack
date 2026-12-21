@@ -639,7 +639,7 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--stream` | Two-pass streaming stack of a complete directory (feature 43); mutually exclusive with `--live` |
 | `--live` | Real-time stacking of a directory as frames land (feature 44); mutually exclusive with `--stream` |
 | `--vignette-map PATH` | Per-instrument vignetting/background calibration map, subtracted per-frame after debayer |
-| `--learned-vignette` | Learn the camera's fixed background shape from each stacked session; subtract it per frame once 5 earlier sessions are stored |
+| `--learned-vignette` / `--no-learned-vignette` | Learn the camera's fixed background shape from each stacked session; subtract it per frame once 5 earlier sessions are stored. On with the auto advisor unless `--no-learned-vignette` |
 
 ### Frames & calibration (Phase 1)
 
