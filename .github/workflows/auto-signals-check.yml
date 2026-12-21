@@ -1,0 +1,59 @@
+name: Scratch - auto classification signals on the samples
+on:
+  push:
+    branches: [check/auto-signals]
+jobs:
+  signals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        sample:
+          - 01_face-on_spiral_galaxy_M51_Whirlpool
+          - 02_large_galaxy_NGC253_Sculptor
+          - 03_galaxy_group_Stephans_Quintet
+          - 04_emission_nebula_Flame
+          - 05_reflection_nebula_NGC7023_Iris
+          - 06_supernova_remnant_Eastern_Veil_NGC6995
+          - 07_planetary_nebula_M27_Dumbbell
+          - 08_globular_cluster_M13_Hercules
+          - 09_open_cluster_M37
+          - 10_wide_field_Sagittarius_Star_Cloud
+          - 11_comet_C2025_R2_SWAN
+          - 12_narrowband_OIII_Lagoon
+          - 13_interstellar_comet_3I_ATLAS
+          - 14_dark_nebula_Horsehead_IC434
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ext/astro_native
+      - name: Install dependencies and build astro_native
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt maturin
+          cd ext/astro_native
+          maturin build --release
+          pip install --force-reinstall --no-deps target/wheels/astro_native-*.whl
+      - name: Download the sample, measure, delete
+        env:
+          SAMPLE: ${{ matrix.sample }}
+        run: |
+          REC=$(python -c "import json,os; print(json.load(open('tools/data/zenodo_records.json'))[os.environ['SAMPLE']])")
+          mkdir -p "samples/$SAMPLE" out
+          curl -sfL --retry 3 -o sample.zip "https://zenodo.org/records/$REC/files/$SAMPLE.zip?download=1"
+          python -c "import zipfile,os; zipfile.ZipFile('sample.zip').extractall('samples/'+os.environ['SAMPLE'])"
+          rm sample.zip
+          D="samples/$SAMPLE"; if [ -d "$D/$SAMPLE" ] && [ "$(ls "$D" | wc -l)" = 1 ]; then D="$D/$SAMPLE"; fi
+          python .github/scratch/auto_signals_driver.py "$D" "out/$SAMPLE.json" 2>&1 | tail -40
+          rm -rf samples
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signals-${{ matrix.sample }}
+          path: out/*.json
