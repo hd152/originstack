@@ -8,7 +8,7 @@ Linux. This note is what to do to keep it that way, and where the knowledge live
 
 | Look at | Where | Why |
 |---|---|---|
-| CI, CodeQL, Pages deploy on `main` | GitHub Actions | a red `main` blocks everything else |
+| CI, Pages deploy on `main` | GitHub Actions | a red `main` blocks everything else |
 | Issues | https://github.com/hd152/originstack/issues | first route for users (the sample page and README point there) |
 | The contact mailbox | `originstack@originstack.site` | listed on the sample-sessions page, README and `SECURITY.md`; a security report arrives here |
 | Dependency updates | `requirements*.txt`, `ext/astro_native/Cargo.toml` | Python 3.12+ is the supported version; the installers ship 3.12 |
