@@ -1,0 +1,43 @@
+name: Scratch - patch weighting under the proper coadd
+on:
+  push:
+    branches: [check/patch-weighting]
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [01_face-on_spiral_galaxy_M51_Whirlpool, 04_emission_nebula_Flame, 10_wide_field_Sagittarius_Star_Cloud]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ext/astro_native
+      - name: Install dependencies and build astro_native
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt maturin
+          cd ext/astro_native
+          maturin build --release
+          pip install --force-reinstall --no-deps target/wheels/astro_native-*.whl
+      - name: Stack twice and compare
+        env:
+          SAMPLE: ${{ matrix.sample }}
+        run: |
+          REC=$(python -c "import json,os; print(json.load(open('tools/data/zenodo_records.json'))[os.environ['SAMPLE']])")
+          mkdir -p "samples/$SAMPLE" out
+          curl -sfL --retry 3 -o sample.zip "https://zenodo.org/records/$REC/files/$SAMPLE.zip?download=1"
+          python -c "import zipfile,os; zipfile.ZipFile('sample.zip').extractall('samples/'+os.environ['SAMPLE'])"
+          rm sample.zip
+          D="samples/$SAMPLE"; if [ -d "$D/$SAMPLE" ] && [ "$(ls "$D" | wc -l)" = 1 ]; then D="$D/$SAMPLE"; fi
+          python originstack.py -d "$D" -o out/on.fits -v > out/on.log 2>&1 || tail -30 out/on.log
+          python originstack.py -d "$D" -o out/off.fits -v --config patch_registration=false > out/off.log 2>&1 || tail -30 out/off.log
+          python .github/scratch/patch_ab.py out/on.fits out/off.fits out/on.log out/off.log | tee result.txt
+          grep -i "patch\|Phase 2\|Phase 3\|Stacking\|Registration" out/on.log | head -20
+          { echo '```'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
