@@ -54,7 +54,7 @@
 <section id="seestar">
   <div class="wrap">
     <h2>Seestar S50 and S50 Pro</h2>
-    <p class="intro measure">The Seestar keeps its individual frames only if <b>Save Each Frame</b> is on in the Seestar app's settings. They are saved in a folder named after the target with <code>_sub</code> at the end, for example <code>M 31_sub</code>, inside <code>MyWorks</code>. Copy that folder over USB or Wi-Fi and choose it in OriginStack.</p>
+    <p class="intro measure">The Seestar keeps its individual frames only if <b>Save Each Frame</b> is on in the Seestar app's settings. They are saved in a folder named after the target with <code>_sub</code> at the end, for example <code>M 31_sub</code>, inside <code>MyWorks</code>. Copy that folder over USB or Wi-Fi and choose it in OriginStack. The <a href="stack-seestar.html">Seestar guide</a> goes through it step by step.</p>
     <dl class="feat">
       <div><dt>No calibration frames needed</dt>
         <dd><p>The Seestar subtracts its dark from every frame before saving it and takes no flats, so the folder holds lights only. Leave <code>--flat-from-lights</code> off: a flat made from the lights takes in the galaxy or nebula too, unless the target moves well across the frame.</p></dd></div>
@@ -71,7 +71,7 @@
 <section id="dwarf">
   <div class="wrap">
     <h2>DWARF mini and DWARF 3</h2>
-    <p class="intro measure">The DWARF mini saves the raw frames of each session in a folder whose name starts with <code>DWARF_RAW_TELE</code>. Copy that folder and choose it in OriginStack. The scope's own stacked file in the same folder (<code>stacked-&hellip;.fits</code>) is recognised and left out.</p>
+    <p class="intro measure">The DWARF mini saves the raw frames of each session in a folder whose name starts with <code>DWARF_RAW_TELE</code>. Copy that folder and choose it in OriginStack. The scope's own stacked file in the same folder (<code>stacked-&hellip;.fits</code>) is recognised and left out. The <a href="stack-dwarf.html">DWARF guide</a> goes through it step by step.</p>
     <dl class="feat">
       <div><dt>The scope's calibration frames</dt>
         <dd><p>To use the darks, flats and bias the scope keeps, put them in a folder named <code>calibration</code>, with <code>bias</code>, <code>dark</code> and <code>flat</code> folders inside, next to the session folder, and choose the folder that holds both. The scope's own <code>CALI_FRAME</code> folder (with <code>Bias</code>, <code>Dark</code> and <code>Flat</code> inside, each split into <code>cam_0</code> and <code>cam_1</code>) and its <code>DWARF_DARK</code> folder work as they are; only <code>cam_0</code>, the tele camera, is used. Their headers are almost empty, so exposure, gain, temperature and the number of frames each one averages are read from the file names. Darks are taken at the lights' gain and weighted by the frames they average; flats are matched to the lights' filter (Astro, Duo-Band or VIS), and flats of two filters are never averaged together. A session folder with calibration frames of its own keeps those.</p></dd></div>

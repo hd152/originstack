@@ -7,6 +7,10 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- Website: step-by-step guides for the ZWO Seestar (`stack-seestar.html`: saving every frame, the
+  `_sub` folder, several nights) and the DWARF mini and DWARF 3 (`stack-dwarf.html`: session folders,
+  the scope's own darks, flats and bias), like the Celestron Origin guide. English only for now. The
+  desktop app's Seestar and DWARF tips link to them, and the Documentation page lists them.
 - `--learned-vignette` (off by default): OriginStack learns your camera's fixed background
   shape (vignetting and flat residuals) from every session you stack with it, and subtracts it
   from each frame once five earlier sessions of the same camera are stored, so `--bg-method
