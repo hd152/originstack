@@ -52,6 +52,7 @@ jobs:
           rm sample.zip
           D="samples/$SAMPLE"; if [ -d "$D/$SAMPLE" ] && [ "$(ls "$D" | wc -l)" = 1 ]; then D="$D/$SAMPLE"; fi
           set -o pipefail; python .github/scratch/auto_signals_driver.py "$D" "out/$SAMPLE.json" 2>&1 | tail -40
+          echo "SIGNALS_JSON_BEGIN"; python -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))" "out/$SAMPLE.json"; echo "SIGNALS_JSON_END"
           rm -rf samples
       - uses: actions/upload-artifact@v7
         with:
