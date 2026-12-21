@@ -10,6 +10,7 @@ from src import auto_settings as a
 from src.background import _halpha_excess_mask
 from src.io_fits import _feather_clipped_core
 from tests._helpers import auto_args as _args
+from tests._helpers import named_target_weights, neutral_signals
 
 
 def _plateau_image(H=200, W=300):
@@ -70,16 +71,16 @@ def test_halpha_mask_off_and_on_only_for_emission_nebulae():
     assert on[..., 0][band].mean() > off[..., 0][band].mean()
 
     for ttype, want in [('emission_nebula', True), ('galaxy', False), ('star_field', False)]:
-        sig = {**a._TYPE_ANCHORS[ttype], 'fwhm': 3.0}
+        sig = neutral_signals(ttype, fwhm=3.0)
         args = _args()
-        a._apply_dynamic_settings(sig, a._blend_weights(sig), args)
+        a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
         assert bool(getattr(args, 'dbe_halpha_mask', False)) is want, ttype
 
 
 def test_halpha_mask_respects_an_explicit_setting():
-    sig = dict(a._TYPE_ANCHORS['emission_nebula'])
+    sig = neutral_signals('emission_nebula')
     args = _args(dbe_halpha_mask=False, _explicit_cli_dests={'dbe_halpha_mask'})
-    a._apply_dynamic_settings(sig, a._blend_weights(sig), args)
+    a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
     assert args.dbe_halpha_mask is False
 
 

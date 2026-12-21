@@ -774,7 +774,7 @@ python originstack.py -d <dir> -o <output.fits> [options]
 | `-o, --output` | Output FITS path, or a folder to write `<session>_stacked.fits` into (default: `<session>_stacked.fits` in the current folder) |
 | `--preset NAME` | Apply named preset (quick, quality, galaxy, nebula, narrowband, starfield, planetary, lunar) |
 | `--config PATH` | Load parameters from TOML file |
-| `--no-auto` | Disable the heuristic target classifier (on by default; detects target type and optimises settings automatically) |
+| `--no-auto` | Disable the auto advisor (on by default; tunes settings for the target the session, header or folder names) |
 | `--target-type TYPE` | Tell `--auto` what you imaged: galaxy, emission_nebula, reflection_nebula, planetary_nebula, globular_cluster, star_field, wide_field |
 | `--stack-method METHOD` | Stacking algorithm (auto, mean, median, sigma_clip, percentile, esd, winsorized, linear_fit, ivw, wavelet) |
 | `--debayer-method METHOD` | Debayer algorithm: rcd (default), malvar, menon2007 |
@@ -1000,7 +1000,7 @@ originstack.py                  ← thin backward-compatibility entry point
     ├── psf_deconvolution.py    ← PSF estimation, Richardson-Lucy
     ├── io_fits.py              ← FITS load/save, master frame creation
     ├── frame_discovery.py      ← automatic frame classification
-    ├── auto_settings.py        ← heuristic target classifier (--auto)
+    ├── auto_settings.py        ← auto advisor: per-target settings (--auto)
     ├── plate_solve.py          ← built-in Gaia solver, ASTAP, astrometry.net
     ├── qt_app/                 ← the desktop app window (Qt / PySide6)
     ├── desktop_app.py          ← the desktop launcher (starts `qt_app`)

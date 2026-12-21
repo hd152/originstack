@@ -104,3 +104,22 @@ def write_rgb_star_frame(path, H=160, W=160, shift=(0, 0), n_stars=45, seed=0,
     for k, v in (header or {}).items():
         hdu.header[k] = v
     hdu.writeto(path, overwrite=True)
+
+
+def named_target_weights(ttype: str, confidence: float = 1.0) -> dict:
+    """--auto's blend weights for a session whose metadata names a ``ttype`` target with
+    ``confidence`` (a session name or catalogue entry: 1.0)."""
+    from src import auto_settings as a
+    return a._blend_weights(prior_type=ttype, prior_confidence=confidence)
+
+
+def neutral_signals(_type: str = 'unknown', **overrides) -> dict:
+    """A full set of --auto signals as a 10 s Origin sub gives them (sky-noise percentiles, a
+    few dozen stars), tagged with the target type ``_type`` a test means; ``overrides`` replace
+    any of them."""
+    sig = {'median_filling': 0.1, 'diffuse_excess': 0.75, 'peak_excess': 1.8,
+           'concentration': 2.4, 'star_count': 80.0, 'dynamic_range': 4.9,
+           'snr': 10.0, 'fwhm': 3.0, 'strehl': 0.0, 'dispersion': 0.0,
+           'n_frames': 50, 'depth_frames': 50.0, 'median_ellipticity': 0.0, '_type': _type}
+    sig.update(overrides)
+    return sig

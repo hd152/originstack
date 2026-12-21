@@ -319,7 +319,8 @@ def _run_auto_advisor(final: List[FrameInfo], args,
     _target_type, label, signals, changes, weights = apply_auto_settings(
         final, args, prior_type=prior_type, prior_confidence=prior_confidence)
     print(f"\n  Auto Advisor: detected '{label}'")
-    if weights:
+    # an even blend (no target named) has no top three to show
+    if weights and max(weights.values()) > 1.5 / len(weights):
         top = sorted(weights.items(), key=lambda kv: -kv[1])[:3]
         from src.auto_settings import TARGET_LABELS
         blend_str = ", ".join(f"{w * 100:.0f}% {TARGET_LABELS.get(t, t)}"
@@ -1742,11 +1743,17 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         # combined count, restoring toward the preset value it capped.
         _precap = getattr(args, '_preview_black_sigma_precap', None)
         if _precap is not None:
-            _n_total = merge_info['total_frames']
-            if _n_total >= 60:
-                args.preview_black_sigma = _precap
-            elif _n_total >= 20 and _precap > 2.0:
-                args.preview_black_sigma = 2.0
+            from src.auto_settings import DEPTH_SUB_S, cap_preview_black_sigma
+            # depth in 10 s subs, as the rule measured tonight's: tonight's plus the merged
+            # stacks' INTGTIME, or the frame count when either is unknown
+            _tonight = getattr(args, '_auto_depth_frames', None)
+            _merged_s = float(merge_info.get('total_intgtime', 0.0) or 0.0)
+            _n_merged = merge_info['total_frames'] - len(final)
+            if _tonight is not None and (_merged_s > 0 or _n_merged <= 0):
+                _depth = float(_tonight) + _merged_s / DEPTH_SUB_S
+            else:
+                _depth = float(merge_info['total_frames'])
+            args.preview_black_sigma = cap_preview_black_sigma(_precap, _depth)
 
     # Colour calibration against Gaia, on the LINEAR stack: before Phase 4 so
     # post-processing and the preview work on calibrated colour, and applied to

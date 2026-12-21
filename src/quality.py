@@ -924,7 +924,7 @@ def compute_quality_metrics(img: np.ndarray, level: str = 'full',
         background = _bg_median
         noise = max(1.4826 * _bg_mad, 1e-6)
         snr = (p95 - background) / noise
-        sky_level, _sky_pcts = _block_sky_level(img_s)
+        sky_level = _block_sky_level(img_s)[0]
     else:
         # Deferred completion runs on the same image as the gate pass. Reusing
         # these values avoids a second percentile/MAD/mean/std pass.
@@ -940,7 +940,6 @@ def compute_quality_metrics(img: np.ndarray, level: str = 'full',
         p95 = float(existing_metrics['p95'])
         p99 = float(existing_metrics['p99'])
         sky_level = float(existing_metrics.get('sky_level', background))
-        _sky_pcts = existing_metrics.get('_sky_block_pcts')
 
     # Star detection
     star_count = 0
@@ -1114,7 +1113,6 @@ def compute_quality_metrics(img: np.ndarray, level: str = 'full',
         'fwhm': fwhm,
         'background': float(background),
         'sky_level': float(sky_level),
-        '_sky_block_pcts': _sky_pcts,
         'noise': float(noise),
         'score': float(score),
         'p01': float(p01),

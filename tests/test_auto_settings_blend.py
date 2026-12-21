@@ -1,17 +1,14 @@
-"""Regression tests for the continuous target-type blend in
-src/auto_settings.py (_blend_weights / _apply_dynamic_settings), which
-replaced the old _classify()-then-bucket-lookup settings path.
+"""Regression tests for the target-type blend in src/auto_settings.py (_blend_weights /
+_apply_dynamic_settings).
 
-Three concerns:
-  1. Calibration: at each preset's own anchor point, the blend must
-     reproduce that preset's validated values (no regression from going
-     continuous).
-  2. Interpolation: a point between two anchors must produce values
-     strictly between the two presets', not a hard jump to either.
-  3. Real-data regression: replaying this session's actual Trifid Nebula
-     signals (with the same prior-type boost the real run exercised) must
-     keep the already-hand-validated deconvolve=False / ghs_b~5 / ghs_sp~0.10
-     behavior.
+Since 2026-12 the weights come from the target's metadata alone (an even share per type, the
+inferred type's raised by its confidence): measured on the sample sessions, a sub's pixel signals
+cannot tell one type from another, and the old pixel blend came out flat. These tests check:
+  1. the weights: sums, the prior's share, no prior = even shares;
+  2. calibration: a confidently named target gets its own preset's on/off choices, and numbers
+     pulled a quarter of the way toward the other presets (the 75/25 mix the presets were tuned
+     under on real runs);
+  3. real-data regressions (Trifid, sample-session signals) and the baseline / Phase 1 rules.
 """
 from __future__ import annotations
 
@@ -19,137 +16,111 @@ import pytest
 
 from src import auto_settings as a
 from tests._helpers import auto_args as _args
+from tests._helpers import named_target_weights, neutral_signals
+
+TYPES = list(a.TARGET_LABELS)
 
 
 class TestBlendWeights:
     def test_weights_sum_to_one(self):
-        sig = dict(a._TYPE_ANCHORS['galaxy'])
-        w = a._blend_weights(sig)
-        assert sum(w.values()) == pytest.approx(1.0, abs=1e-9)
+        for t in TYPES:
+            assert sum(named_target_weights(t).values()) == pytest.approx(1.0, abs=1e-9)
+        assert sum(a._blend_weights().values()) == pytest.approx(1.0, abs=1e-9)
 
-    def test_exact_anchor_dominates(self):
-        for ttype, anchor in a._TYPE_ANCHORS.items():
-            w = a._blend_weights(dict(anchor))
-            best = max(w, key=w.get)
-            assert best == ttype, f"{ttype}'s own anchor should be its own best match"
-            assert w[best] > 0.9, f"{ttype} anchor only got weight {w[best]:.3f}"
+    @pytest.mark.parametrize('conf, share', [(1.0, 0.75), (0.85, 0.69), (0.4, 0.37)])
+    def test_prior_share(self, conf, share):
+        w = a._blend_weights(prior_type='galaxy', prior_confidence=conf)
+        assert w['galaxy'] == pytest.approx(share, abs=0.01)
+        assert max(w, key=w.get) == 'galaxy'
 
-    def test_prior_type_boost_increases_weight(self):
-        # A signal profile far from every anchor -- prior should still be
-        # able to meaningfully pull weight toward it.
-        sig = {'median_filling': 0.6, 'diffuse_excess': 4.0, 'peak_excess': 9.0,
-              'concentration': 2.2, 'star_count': 70.0, 'dynamic_range': 120.0}
-        w_no_prior = a._blend_weights(sig)
-        w_with_prior = a._blend_weights(sig, prior_type='galaxy', prior_confidence=0.9)
-        assert w_with_prior['galaxy'] > w_no_prior['galaxy']
+    def test_no_prior_is_even(self):
+        w = a._blend_weights(neutral_signals())
+        assert all(v == pytest.approx(1 / len(TYPES)) for v in w.values())
 
     def test_zero_confidence_prior_has_no_effect(self):
-        sig = dict(a._TYPE_ANCHORS['unknown'])
-        w1 = a._blend_weights(sig, prior_type='galaxy', prior_confidence=0.0)
-        w2 = a._blend_weights(sig, prior_type=None, prior_confidence=0.0)
-        for t in w1:
-            assert w1[t] == pytest.approx(w2[t], abs=1e-9)
+        assert a._blend_weights(prior_type='galaxy', prior_confidence=0.0) == a._blend_weights()
+
+    def test_unknown_prior_type_has_no_effect(self):
+        assert a._blend_weights(prior_type='comet', prior_confidence=1.0) == a._blend_weights()
+
+    def test_pixel_signals_do_not_move_the_weights(self):
+        # the sample sessions' signals (Sculptor's and M27's, measured 2026-12) give the same
+        # weights as no signals at all
+        sculptor = neutral_signals(median_filling=0.25, diffuse_excess=0.93, peak_excess=1.94,
+                                   star_count=47.4, dynamic_range=4.72)
+        m27 = neutral_signals(median_filling=0.07, diffuse_excess=0.76, peak_excess=1.91,
+                              star_count=168.7, dynamic_range=5.38)
+        assert a._blend_weights(sculptor) == a._blend_weights(m27) == a._blend_weights()
+
+    def test_pixels_alone_classify_nothing(self):
+        assert a._classify(neutral_signals(star_count=300)) == 'unknown'
 
 
-class TestCalibrationAtAnchors:
-    """At each preset's own anchor, the blend must reproduce that preset's
-    values -- proves going continuous didn't regress the validated presets."""
+def _vote(ttype, attr, baseline):
+    listed = dict(a._TARGET_SETTINGS.get(ttype, []))
+    return listed.get(attr, baseline)
 
-    @pytest.mark.parametrize("ttype", list(a._TYPE_ANCHORS.keys()))
-    def test_matches_old_bucket_values(self, ttype):
-        sig = dict(a._TYPE_ANCHORS[ttype])
-        sig['fwhm'] = 3.0  # neutral -- avoid the star_field poor-seeing exception
-        w = a._blend_weights(sig)
+
+class TestCalibrationForNamedTargets:
+    """A target named with confidence 1 gets its preset's on/off choices, and each number a
+    quarter of the way from its preset's value toward the other presets' average."""
+
+    @pytest.mark.parametrize("ttype", TYPES)
+    def test_named_target_gets_its_preset(self, ttype):
         args = _args()
-        a._apply_dynamic_settings(sig, w, args)
-
+        base = _args()
+        w = named_target_weights(ttype)
+        a._apply_dynamic_settings(neutral_signals(ttype), w, args)
         for attr, expected in a._TARGET_SETTINGS.get(ttype, []):
             got = getattr(args, attr, None)
             assert got is not None, f"{ttype}.{attr} was never set"
             if isinstance(expected, (bool, str)):
                 assert got == expected, f"{ttype}.{attr}: got {got}, want {expected}"
-            else:
-                # Blending pulls in a few percent from neighboring presets even
-                # at a dominant (>90%) anchor match -- allow a loose tolerance,
-                # this is inherent to blending, not a bug (see class docstring).
-                tol = max(0.15 * abs(expected), 0.1)
-                assert abs(got - expected) < tol, (
-                    f"{ttype}.{attr}: got {got}, want ~{expected} (tol {tol})")
+                continue
+            baseline = getattr(base, attr, None)
+            others = [_vote(t, attr, baseline) for t in a._TARGET_SETTINGS if t != ttype]
+            others = [float(v) for v in others if v is not None]
+            pull = abs(sum(others) / len(others) - float(expected)) if others else 0.0
+            assert abs(got - expected) <= 0.26 * pull + 0.51, (
+                f"{ttype}.{attr}: got {got}, want ~{expected} (pull {pull:.3f})")
 
     def test_emission_nebula_local_contrast_is_conservative(self):
-        sig = dict(a._TYPE_ANCHORS['emission_nebula'])
-        sig['fwhm'] = 3.0
         args = _args()
-        a._apply_dynamic_settings(sig, a._blend_weights(sig), args)
-        assert 0.25 < args.local_contrast_strength < 0.45
-
-
-class TestInterpolation:
-    def test_midpoint_between_two_anchors_is_strictly_between(self):
-        em = a._TYPE_ANCHORS['emission_nebula']
-        rf = a._TYPE_ANCHORS['reflection_nebula']
-        mid = {k: (em[k] + rf[k]) / 2 for k in em}
-        mid['fwhm'] = 3.0
-
-        w = a._blend_weights(mid)
-        args = _args()
-        a._apply_dynamic_settings(mid, w, args)
-
-        em_ghs_sp = dict(a._TARGET_SETTINGS['emission_nebula'])['ghs_sp']
-        rf_ghs_sp = dict(a._TARGET_SETTINGS['reflection_nebula'])['ghs_sp']
-        lo, hi = sorted((em_ghs_sp, rf_ghs_sp))
-        assert lo < args.ghs_sp < hi
-
-    def test_boolean_choice_comes_from_nearest_contributing_preset(self):
-        """Booleans can't fractionally blend -- confirm the winner really is
-        whichever preset has the higher weight at a point closer to one side."""
-        em = a._TYPE_ANCHORS['emission_nebula']
-        rf = a._TYPE_ANCHORS['reflection_nebula']
-        # 90% of the way from reflection_nebula toward emission_nebula.
-        near_em = {k: rf[k] + 0.9 * (em[k] - rf[k]) for k in em}
-        near_em['fwhm'] = 3.0
-        w = a._blend_weights(near_em)
-        assert w['emission_nebula'] > w['reflection_nebula']
+        a._apply_dynamic_settings(neutral_signals('emission_nebula'),
+                                  named_target_weights('emission_nebula'), args)
+        assert 0.25 < args.local_contrast_strength < 0.6
 
 
 class TestRealTrifidRegression:
-    """Replays this session's actual measured Trifid Nebula signals (from a
-    real --stream run's Auto Advisor output) through the new blend, with the
-    same prior-type boost (header OBJECT='Trifid Nebula', conf=0.90) the
-    real run exercised, and checks it still lands close to the values
-    already hand-validated against the real render this session."""
+    """Replays a real Trifid Nebula run's Auto Advisor signals (header OBJECT='Trifid Nebula',
+    conf=0.90) and checks it still lands close to the values hand-validated on its render."""
 
     def _trifid_signals(self):
         return {
             'median_filling': 0.00, 'diffuse_excess': 0.69, 'peak_excess': 1.8,
-            'concentration': 1.8 / 0.69, 'star_count': 277, 'dynamic_range': 100.0,
+            'concentration': 1.8 / 0.69, 'star_count': 277, 'dynamic_range': 5.0,
             'fwhm': 7.8, 'snr': 10.0, 'n_frames': 239, 'strehl': 0.0,
             'dispersion': 0.0, 'median_ellipticity': 0.0,
         }
 
-    def test_deconvolve_stays_off(self):
+    def _run(self):
         sig = self._trifid_signals()
         w = a._blend_weights(sig, prior_type='emission_nebula', prior_confidence=0.90)
         args = _args()
         a._apply_dynamic_settings(sig, w, args)
-        assert args.deconvolve is False
+        return w, args
+
+    def test_deconvolve_stays_off(self):
+        assert self._run()[1].deconvolve is False
 
     def test_stretch_params_close_to_hand_validated_values(self):
-        sig = self._trifid_signals()
-        w = a._blend_weights(sig, prior_type='emission_nebula', prior_confidence=0.90)
-        args = _args()
-        a._apply_dynamic_settings(sig, w, args)
-        # Hand-validated this session: ghs_b=5.0, ghs_sp=0.10 (see
-        # auto_settings.py's emission_nebula preset comment). Real signals
-        # don't sit exactly on the anchor (star_count=277 pulls weight
-        # toward star_field/wide_field too), so allow real drift, not
-        # exact match.
+        args = self._run()[1]
+        # hand-validated: ghs_b=5.0, ghs_sp=0.10 (the emission_nebula preset's comment)
         assert 3.0 < args.ghs_b < 8.0
         assert 0.05 < args.ghs_sp < 0.20
 
     def test_emission_nebula_is_the_dominant_weight(self):
-        sig = self._trifid_signals()
-        w = a._blend_weights(sig, prior_type='emission_nebula', prior_confidence=0.90)
+        w = self._run()[0]
         assert max(w, key=w.get) == 'emission_nebula'
         assert w['emission_nebula'] > 0.5
 
@@ -169,32 +140,23 @@ class TestUnlistedAttrsKeepBaseline:
     every target (renormalized over the listing presets alone)."""
 
     def test_star_field_does_not_inherit_single_preset_settings(self):
-        sig = dict(a._TYPE_ANCHORS['star_field'])
-        sig['fwhm'] = 3.0
         base = _parser_args()
         args = _parser_args()
-        a._apply_dynamic_settings(sig, a._blend_weights(sig), args)
-        # galaxy-only / nebula-only settings stay at (or within a few percent
-        # of the preset-vs-default gap from) their defaults
+        a._apply_dynamic_settings(neutral_signals('star_field'), named_target_weights('star_field'),
+                                  args)
         for attr in ('denoise_aniso', 'masked_correlation', 'pre_gradient_removal'):
             assert getattr(args, attr) == getattr(base, attr), attr
-        assert args.chroma_nr_large_sigma < 2.0          # galaxy-only 50; was 50
+        assert args.chroma_nr_large_sigma < 5.0          # galaxy-only 50: a 3.6% share of it
         assert args.ghs_hp == pytest.approx(base.ghs_hp, abs=0.005)  # planetary-only 0.92
         assert abs(args.aniso_iterations - base.aniso_iterations) <= 1
 
-    @pytest.mark.parametrize("ttype", list(a._TYPE_ANCHORS.keys()))
-    def test_anchor_still_gets_its_own_values_with_real_baselines(self, ttype):
-        sig = dict(a._TYPE_ANCHORS[ttype])
-        sig['fwhm'] = 3.0
+    def test_no_prior_gives_the_presets_majority_and_average(self):
+        base = _parser_args()
         args = _parser_args()
-        a._apply_dynamic_settings(sig, a._blend_weights(sig), args)
-        for attr, expected in a._TARGET_SETTINGS.get(ttype, []):
-            got = getattr(args, attr)
-            if isinstance(expected, (bool, str)):
-                assert got == expected, f"{ttype}.{attr}: got {got}, want {expected}"
-            else:
-                tol = max(0.15 * abs(expected), 0.1)
-                assert abs(got - expected) < tol, f"{ttype}.{attr}: got {got}, want ~{expected}"
+        a._apply_dynamic_settings(neutral_signals(), a._blend_weights(), args)
+        assert args.galaxy_mode is False and args.deconvolve is False
+        vals = [float(_vote(t, 'ghs_b', base.ghs_b)) for t in a._TARGET_SETTINGS]
+        assert args.ghs_b == pytest.approx(sum(vals) / len(vals), abs=1e-3)
 
 
 class TestNoPhase1Settings:
@@ -213,12 +175,10 @@ class TestNoPhase1Settings:
             bad = [k for k, _ in settings if k in p1]
             assert not bad, f"{ttype}: {bad}"
 
-    @pytest.mark.parametrize("ttype", list(a._TYPE_ANCHORS.keys()))
+    @pytest.mark.parametrize("ttype", TYPES)
     def test_blend_leaves_phase1_attrs_alone(self, ttype):
-        sig = dict(a._TYPE_ANCHORS[ttype])
-        sig['fwhm'] = 3.0
         base = _parser_args()
         args = _parser_args()
-        a._apply_dynamic_settings(sig, a._blend_weights(sig), args)
+        a._apply_dynamic_settings(neutral_signals(ttype), named_target_weights(ttype), args)
         for attr in self._phase1_attrs() - {'auto', 'preset'}:
             assert getattr(args, attr, None) == getattr(base, attr, None), attr

@@ -18,23 +18,24 @@ from src import auto_settings as a
 from src.cli import _build_masters
 from src.models import Config
 from tests._helpers import auto_args as _args
+from tests._helpers import named_target_weights, neutral_signals
 
 
 class TestCurveletForFilamentTargets:
 
     @pytest.mark.parametrize('ttype', ['emission_nebula', 'reflection_nebula'])
     def test_nebula_anchor_prefers_curvelet(self, ttype):
-        sig = dict(a._TYPE_ANCHORS[ttype])
+        sig = neutral_signals(ttype)
         args = _args()
-        a._apply_dynamic_settings(sig, a._blend_weights(sig), args)
+        a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
         assert args.denoise_curvelet is True
 
     def test_galaxy_anchor_prefers_curvelet_over_acdnr(self):
         # _apply_dynamic_settings only sets the blended per-preset flags;
         # apply_auto_settings' rule 14 then resolves curvelet vs ACDNR --
         # exercise both, matching production usage.
-        sig = dict(a._TYPE_ANCHORS['galaxy'])
-        weights = a._blend_weights(sig)
+        sig = neutral_signals('galaxy')
+        weights = named_target_weights(sig['_type'])
         args = _args()
         a._apply_dynamic_settings(sig, weights, args)
         full_sig = {**sig, 'n_frames': 10, 'snr': 10, 'fwhm': 2.0,
@@ -45,8 +46,8 @@ class TestCurveletForFilamentTargets:
         assert args.denoise_acdnr is False
 
     def test_explicit_denoise_curvelet_flag_wins(self):
-        sig = dict(a._TYPE_ANCHORS['galaxy'])
-        weights = a._blend_weights(sig)
+        sig = neutral_signals('galaxy')
+        weights = named_target_weights(sig['_type'])
         args = _args(denoise_curvelet=True, _explicit_cli_dests={'denoise_curvelet'})
         a._apply_dynamic_settings(sig, weights, args)
         assert args.denoise_curvelet is True  # not overwritten to False
@@ -64,32 +65,29 @@ class TestGalaxySkipsSkyResidual:
 
     @pytest.mark.parametrize('ttype', ['galaxy', 'emission_nebula', 'reflection_nebula'])
     def test_extended_target_anchor_adds_sky_residual_to_skip_step(self, ttype):
-        sig = dict(a._TYPE_ANCHORS[ttype])
+        sig = neutral_signals(ttype)
         args = _args(skip_step=None)
-        a._apply_dynamic_settings(sig, a._blend_weights(sig), args)
+        a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
         assert args.skip_step == ['sky_residual']
 
     def test_non_galaxy_anchor_leaves_skip_step_untouched(self):
-        # star_field's own anchor also triggers the poor-seeing deconvolve
-        # exception a few lines below the skip_step check, which reads
-        # sig['fwhm'] -- add it, matching how test_galaxy_anchor_still_
-        # prefers_mmt above builds its own "full_sig" for the same reason.
-        sig = {**a._TYPE_ANCHORS['star_field'], 'fwhm': 2.0}
-        weights = a._blend_weights(sig)
+        # a full signal set (with fwhm), as the advisor builds it
+        sig = neutral_signals('star_field', fwhm=2.0)
+        weights = named_target_weights(sig['_type'])
         args = _args(skip_step=None)
         a._apply_dynamic_settings(sig, weights, args)
         assert args.skip_step is None
 
     def test_appends_without_clobbering_existing_skip_step(self):
-        sig = dict(a._TYPE_ANCHORS['galaxy'])
-        weights = a._blend_weights(sig)
+        sig = neutral_signals('galaxy')
+        weights = named_target_weights(sig['_type'])
         args = _args(skip_step=['background'])
         a._apply_dynamic_settings(sig, weights, args)
         assert args.skip_step == ['background', 'sky_residual']
 
     def test_no_duplicate_on_repeated_application(self):
-        sig = dict(a._TYPE_ANCHORS['galaxy'])
-        weights = a._blend_weights(sig)
+        sig = neutral_signals('galaxy')
+        weights = named_target_weights(sig['_type'])
         args = _args(skip_step=None)
         a._apply_dynamic_settings(sig, weights, args)
         a._apply_dynamic_settings(sig, weights, args)
@@ -99,23 +97,23 @@ class TestGalaxySkipsSkyResidual:
         """A user-supplied --skip-step must not be silently extended --
         they got exactly the list they asked for, same as any other
         explicit flag overriding the auto-advisor."""
-        sig = dict(a._TYPE_ANCHORS['galaxy'])
-        weights = a._blend_weights(sig)
+        sig = neutral_signals('galaxy')
+        weights = named_target_weights(sig['_type'])
         args = _args(skip_step=['background'], _explicit_cli_dests={'skip_step'})
         a._apply_dynamic_settings(sig, weights, args)
         assert args.skip_step == ['background']
 
     @pytest.mark.parametrize('ttype', ['galaxy', 'emission_nebula', 'reflection_nebula'])
     def test_extended_target_uses_more_sensitive_dbe_emission_mask(self, ttype):
-        sig = dict(a._TYPE_ANCHORS[ttype])
+        sig = neutral_signals(ttype)
         args = _args(dbe_diffuse_threshold_sigma=1.0)
-        a._apply_dynamic_settings(sig, a._blend_weights(sig), args)
+        a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
         assert args.dbe_diffuse_threshold_sigma == 0.25
 
     def test_non_extended_target_keeps_default_dbe_emission_mask(self):
-        sig = {**a._TYPE_ANCHORS['star_field'], 'fwhm': 2.0}
+        sig = neutral_signals('star_field', fwhm=2.0)
         args = _args(dbe_diffuse_threshold_sigma=1.0)
-        a._apply_dynamic_settings(sig, a._blend_weights(sig), args)
+        a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
         assert args.dbe_diffuse_threshold_sigma == 1.0
 
 

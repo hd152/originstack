@@ -27,6 +27,7 @@ from unittest import mock
 from src import auto_settings as a
 from src import cli
 from src.cli import _restore_args, _snapshot_args
+from tests._helpers import named_target_weights, neutral_signals
 
 
 def _fresh_args(**overrides):
@@ -47,8 +48,8 @@ def _fresh_args(**overrides):
 
 def _advise(args, anchor):
     """Run the real advisor for one target type against ``args``."""
-    signals = dict(a._TYPE_ANCHORS[anchor])
-    weights = a._blend_weights(signals)
+    signals = neutral_signals(anchor)
+    weights = named_target_weights(signals['_type'])
     a._apply_dynamic_settings(signals, weights, args)
     return args
 

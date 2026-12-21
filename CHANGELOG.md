@@ -66,6 +66,25 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Changed
+- `--auto` now says where its per-target settings come from: the target the session name, OBJECT
+  header, folder or catalogue names, with an even share for every other type (75% for a target named
+  with full confidence). Its own reading of the frames never told targets apart: two of its six
+  measurements were wrong (the "how much of the frame is filled" one was always 0, and the brightness
+  range was in raw units, which swamped the rest), and measured correctly on the 14 sample sessions
+  they still look the same on every target, because a single 10 s sub is too shallow. The settings
+  on the sample sessions are unchanged apart from the black point below. A session with no name now
+  shows as Unknown instead of a guess (the SWAN comet session showed as Wide Field).
+- `--auto` leaves values from `--preset` and from a `--config` file as they are, as it already did
+  for flags typed on the command line: `--preset narrowband` no longer loses its stretch and
+  denoiser, and a saved `_config.toml` given to `--config` repeats the run that wrote it.
+- The preview black point's shallow-stack limit goes by total exposure, not frame count: 45 subs of
+  15 s or 30 s (the M13 and M37 sample sessions) count as deep and keep their 3 sigma black point,
+  shown at about 2.25 sigma after the blend, instead of being held at 2.
+- `--auto` no longer turns Richardson-Lucy deconvolution on for star fields with stars wider than
+  4 px (it only did with an explicit `--denoiser` or without the network's weights); RL rings every
+  star of a crowded field. `--deconvolve rl` still asks for it.
+- The Setup tip for astronomy cameras no longer says mono cameras come out wrong.
+
 - The Origin Mark II camera profile is measured, no longer provisional: 0.01055 e-/ADU at ISO 1000
   (from 9 sessions) and 0.02109 at ISO 500 (one session), with per-channel noise floors and the bias
   pedestal, about 6% under the header's EGAIN / 25. The sessions came from roelb on Cloudy Nights
@@ -75,6 +94,12 @@ match the `VERSION` file and `v*` git tags.
   (or takes `--bias`) and measures the session's colour layout with its own Bayer pattern.
 
 ### Fixed
+- Dual-band filters other than the Origin's Nebula slot are recognised: the Seestar's LP position,
+  the DWARF's Duo-Band, and L-eXtreme, L-eNhance, L-Ultimate, ALP-T, NBZ, UHC and dual-, tri- and
+  quad-band names. Their sessions skip grayworld white balance, SCNR and the gray-locus colour
+  calibration, which took the OIII colour out of an OIII-filter Lagoon. Not yet checked on a real
+  Seestar LP session.
+
 - The calibration report reads Origin Mark II calibration frames correctly (checked on frames
   that roelb on Cloudy Nights shared from his site in Belgium, Bortle 4 by his account, thank
   you): the flat's colour channels are named by the session's Bayer pattern instead of always

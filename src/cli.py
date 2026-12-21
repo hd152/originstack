@@ -112,6 +112,18 @@ def split_config_args(values) -> Tuple[Optional[str], dict]:
     return path, overrides
 
 
+def _mark_user_set(args: argparse.Namespace, key: str) -> None:
+    """Record that ``key`` came from a ``--preset`` or a ``--config`` file. --auto leaves these alone
+    as it does flags typed on the command line (``auto_settings.user_set_dests``): it used to
+    overwrite them, so ``--preset narrowband`` lost its stretch and denoiser, and a saved
+    ``_config.toml`` replayed with ``--config`` did not repeat the run it came from."""
+    dests = getattr(args, '_preset_config_dests', None)
+    if not isinstance(dests, set):
+        dests = set()
+        args._preset_config_dests = dests
+    dests.add(key)
+
+
 def apply_config_overrides(args: argparse.Namespace) -> list:
     """Apply ``--config KEY=VALUE`` overrides (after any config file); unknown keys warn."""
     changes = []
@@ -192,6 +204,8 @@ def load_config_file(config_path: str, args: argparse.Namespace) -> list:
             if hasattr(args, key):
                 setattr(args, key, value)
                 changes.append(f"{key}={value}")
+                # --auto leaves a setting the file gives alone (auto_settings.user_set_dests)
+                _mark_user_set(args, key)
 
         if flat.get('bg_method') == 'physical' and getattr(args, 'bg_method', None) == 'physical':
             # Saved before the physical sky model was removed (after 2.32).
@@ -356,6 +370,7 @@ def apply_preset(args: argparse.Namespace) -> list:
             continue  # user explicitly passed this flag on the command line
         setattr(args, key, value)
         changes.append(f"{key}={value}")
+        _mark_user_set(args, key)   # the preset's choice wins over --auto's
 
     return changes
 
@@ -2441,8 +2456,9 @@ def build_parser() -> argparse.ArgumentParser:
     g_core.add_argument('--config', default=None, action=_ConfigAction, metavar='PATH|KEY=VALUE',
                    help='Load parameters from a TOML configuration file, or set one as KEY=VALUE. '
                         'Repeatable, e.g. --config nn_deconv_blend=0.5. CLI arguments override '
-                        'config file values; KEY=VALUE overrides the file and the automatic '
-                        'settings. Fine-grained tuning parameters removed from the CLI can '
+                        'config file values; KEY=VALUE overrides the file. --auto leaves every '
+                        'setting the file or KEY=VALUE gives as it is, so a saved _config.toml '
+                        'repeats its run. Fine-grained tuning parameters removed from the CLI can '
                         'still be set this way.')
     g_core.add_argument('--preset',
                    choices=['quick', 'quality', 'narrowband', 'galaxy', 'starfield',
