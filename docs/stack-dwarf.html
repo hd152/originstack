@@ -93,6 +93,12 @@
       <div><dt>Matched to the lights</dt>
         <dd><p>The calibration files' headers are almost empty, so exposure, gain, temperature and the number of frames each one averages are read from the file names. Darks are taken at the lights' gain; flats are matched to the lights' filter (Astro, Duo-Band or VIS), and flats of two filters are never averaged together. A session folder with calibration frames of its own keeps those.</p></dd></div>
     </dl>
+    <ol class="camera-flow" aria-label="From a DWARF session to a finished OriginStack image">
+      <li><strong>Copy the session</strong><p>Choose the <code>DWARF_RAW_TELE</code> folder.</p></li>
+      <li><strong>Include calibration</strong><p>Keep the scope's calibration library alongside it, if available.</p></li>
+      <li><strong>Stack in OriginStack</strong><p>Available calibration is applied before frames are scored, aligned and combined.</p></li>
+      <li><strong>Use both results</strong><p>Share the JPEG or keep the linear FITS for later editing.</p></li>
+    </ol>
   </div>
 </section>
 
@@ -111,6 +117,16 @@
       <div><dt>5. Use the result</dt>
         <dd><p>Leave the output blank and the stack is saved next to the session folder, never overwriting an earlier one. You get a JPEG to look at and share, and a FITS file that stays linear, for further work in other software or for merging with another night later.</p></dd></div>
     </dl>
+    <div class="camera-screens">
+      <figure class="shot-wide">
+        <picture><source type="image/webp" srcset="img/app-setup-v232-800.webp 800w, img/app-setup-v232-1200.webp 1200w, img/app-setup-v232-1600.webp 1600w" sizes="(min-width: 1000px) 57vw, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-setup-v232.png" width="1600" height="1100" loading="lazy" alt="OriginStack's setup window with a sample galaxy run, showing the light-frame folder field, target choices and quality options."></picture>
+        <figcaption>Choose the <code>DWARF_RAW_TELE</code> folder, or the folder holding it with calibration, in the Light frames field. This example screen uses a different dataset.</figcaption>
+      </figure>
+      <figure class="shot-wide">
+        <picture><source type="image/webp" srcset="img/app-done-v232-793.webp 793w" sizes="(min-width: 1000px) 38vw, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-done-v232.png" width="793" height="1052" loading="lazy" alt="OriginStack's finished-image preview and stretch editor, showing an example result from a different dataset."></picture>
+        <figcaption>After the run, the preview and stretch editor show your finished image. The example here is from another dataset.</figcaption>
+      </figure>
+    </div>
     <p class="plain measure">Prefer the command line? Point <code>-d</code> at the session folder, for example <code>python originstack.py -d DWARF_RAW_TELE_NGC_869 -o ngc869.fits</code> (use your own folder's name).</p>
   </div>
 </section>
