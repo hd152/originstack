@@ -330,6 +330,39 @@ footer .langs a { text-decoration: none; opacity: .8; }
 footer .langs a:hover { opacity: 1; text-decoration: underline; }
 footer .langs a[aria-current] { opacity: 1; font-weight: 600; text-decoration: underline; text-underline-offset: .25em; }
 
+/* ---------- live project status page ---------- */
+.status-section { padding-block: clamp(32px, 5vw, 68px); }
+.status-section + .status-section { border-top: 1px solid var(--line); }
+.status-refresh-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.status-message { margin: 0; max-width: 76ch; font-family: var(--display); font-size: .96rem; color: var(--slate); }
+.status-message[data-kind="error"] { color: var(--ha-dark); }
+.status-page .bar nav { flex-wrap: wrap; }
+.status-refresh {
+  flex: 0 0 auto; border: 2px solid var(--ink); border-radius: 4px; background: transparent;
+  color: var(--ink); padding: 9px 14px; font: 600 .95rem var(--display); cursor: pointer;
+}
+.status-refresh:hover { background: var(--ink); color: #fff; }
+.status-refresh:disabled { cursor: wait; opacity: .65; }
+.status-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 0; padding: 0; }
+.status-card { min-width: 0; padding: 18px 20px; border: 1px solid var(--line); background: rgba(255, 255, 255, .62); }
+.status-card dt { color: var(--slate); font: 600 .96rem var(--display); }
+.status-card dd { margin: 8px 0 0; font: 700 clamp(1.55rem, 3vw, 2.25rem)/1.15 var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.status-card dd small { display: block; margin-top: 8px; color: var(--slate); font: 400 .88rem/1.45 var(--text); }
+.status-card .status-date { font-size: clamp(1.15rem, 2vw, 1.6rem); }
+.status-total { margin: 24px 0 16px; font-family: var(--display); font-size: 1.1rem; }
+.status-total strong { font-size: 1.25em; font-variant-numeric: tabular-nums; }
+.status-downloads { margin-bottom: 36px; }
+.status-section h3 { margin: 0 0 14px; font-size: 1.45rem; }
+.status-table-scroll { overflow-x: auto; }
+.status-table { width: 100%; border-collapse: collapse; background: rgba(255, 255, 255, .62); }
+.status-table th, .status-table td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; }
+.status-table thead { font: 600 .95rem var(--display); }
+.status-table tbody th { font-weight: 600; }
+.status-table td:last-child { font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .status-refresh-row { align-items: flex-start; flex-direction: column; }
+}
+
 /* Japanese and Chinese pages: the Latin display and serif faces have no CJK
    glyphs, and a serif Latin face beside a sans CJK fallback reads unevenly. */
 :root:lang(ja) {

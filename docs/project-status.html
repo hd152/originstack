@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project status · OriginStack</title>
+<meta name="description" content="Current OriginStack project activity, release downloads, GitHub interest, and main-branch CI health.">
+<meta name="author" content="Tom Davenport">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/project-status.html">
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body class="status-page">
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Project status</h1>
+    <p class="lede">A live snapshot of OriginStack's releases, community interest, and automated build health.</p>
+  </div>
+</header>
+
+<main>
+<section class="status-section">
+  <div class="wrap">
+    <div class="status-refresh-row">
+      <p class="status-message" id="status-message" role="status" aria-live="polite">Loading public GitHub metrics...</p>
+      <button class="status-refresh" id="refresh-status" type="button">Refresh data</button>
+    </div>
+    <dl class="status-metrics">
+      <div class="status-card">
+        <dt>GitHub stars</dt>
+        <dd><span id="stars">-</span><small>People who starred the repository</small></dd>
+      </div>
+      <div class="status-card">
+        <dt>Forks</dt>
+        <dd><span id="forks">-</span><small>Public repository forks</small></dd>
+      </div>
+      <div class="status-card">
+        <dt>Open issues &amp; PRs</dt>
+        <dd><span id="open-items">-</span><small>GitHub's open-issues count includes pull requests</small></dd>
+      </div>
+      <div class="status-card">
+        <dt>Last repository push</dt>
+        <dd class="status-date"><span id="last-push">-</span><small>Across all branches</small></dd>
+      </div>
+      <div class="status-card">
+        <dt>Latest stable release</dt>
+        <dd class="status-date"><a id="latest-release" href="https://github.com/hd152/originstack/releases">-</a><small id="latest-release-date">Release date unavailable</small></dd>
+      </div>
+      <div class="status-card">
+        <dt>Latest CI run on main</dt>
+        <dd class="status-date"><a id="ci-status" href="https://github.com/hd152/originstack/actions">-</a><small id="ci-updated">Run date unavailable</small></dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section class="status-section" id="downloads">
+  <div class="wrap">
+    <h2>Release downloads</h2>
+    <p class="intro measure">Download totals count requests for published package files across stable releases. These are not unique people or confirmed installs: repeat downloads and automated requests can contribute, and versioned and canonical files are counted separately when both are published.</p>
+    <p class="status-total">Recognized package asset downloads: <strong id="total-downloads">-</strong></p>
+    <dl class="status-metrics status-downloads">
+      <div class="status-card"><dt>Windows installer</dt><dd id="downloads-windows-installer">-</dd></div>
+      <div class="status-card"><dt>Windows portable</dt><dd id="downloads-windows-portable">-</dd></div>
+      <div class="status-card"><dt>Windows ZIP</dt><dd id="downloads-windows-zip">-</dd></div>
+      <div class="status-card"><dt>macOS · Apple silicon</dt><dd id="downloads-macos-arm">-</dd></div>
+      <div class="status-card"><dt>macOS · Intel</dt><dd id="downloads-macos-intel">-</dd></div>
+      <div class="status-card"><dt>Linux</dt><dd id="downloads-linux">-</dd></div>
+    </dl>
+    <h3>Recent stable releases</h3>
+    <div class="status-table-scroll">
+      <table class="status-table">
+        <thead><tr><th scope="col">Release</th><th scope="col">Published</th><th scope="col">Package downloads</th></tr></thead>
+        <tbody id="release-rows"><tr><td colspan="3">Loading releases...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="status-section">
+  <div class="wrap">
+    <h2>About this page</h2>
+    <p class="intro measure">Metrics come from GitHub's public API when this page loads. To reduce repeat requests, this browser tab keeps only the public metrics snapshot in session storage for up to 30 minutes; it stores no visitor identifier, and no sign-in or API token is used. If GitHub is unavailable, the page will identify any cached data as stale.</p>
+    <p class="plain measure">Stars and forks indicate GitHub activity, not the number of people using the software. CI shows the latest automated run for the <code>main</code> branch; it is not an uptime monitor. <a href="https://github.com/hd152/originstack">View the repository</a> or <a href="https://github.com/hd152/originstack/releases">all releases</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const API = 'https://api.github.com/repos/hd152/originstack';
+  const CACHE_KEY = 'originstack-project-status-v1';
+  const CACHE_TTL_MS = 30 * 60 * 1000;
+  const PACKAGE_TYPES = [
+    { id: 'windows-installer', label: 'Windows installer', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?setup\.exe$/ },
+    { id: 'windows-portable', label: 'Windows portable', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?windows-x64-portable\.exe$/ },
+    { id: 'windows-zip', label: 'Windows ZIP', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?windows-x64\.zip$/ },
+    { id: 'macos-arm', label: 'macOS Apple silicon', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?macos-arm64\.zip$/ },
+    { id: 'macos-intel', label: 'macOS Intel', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?macos-x86_64\.zip$/ },
+    { id: 'linux', label: 'Linux', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?linux-x64\.tar\.gz$/ }
+  ];
+  const numberFormat = new Intl.NumberFormat('en');
+  const message = document.getElementById('status-message');
+  const refreshButton = document.getElementById('refresh-status');
+  let storageAvailable = true;
+
+  function safeLink(value, fallback) {
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'https:' && url.hostname === 'github.com' && url.pathname.startsWith('/hd152/originstack/')) return url.href;
+    } catch (error) {
+      console.warn('Invalid GitHub link in status response:', error);
+    }
+    return fallback;
+  }
+
+  function dateText(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? 'Not available'
+      : new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(date);
+  }
+
+  function timestampText(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? 'Not available'
+      : new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  }
+
+  function relativeText(value) {
+    const time = new Date(value).getTime();
+    if (!Number.isFinite(time)) return 'Date unavailable';
+    const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
+    if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 48) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+    const days = Math.floor(hours / 24);
+    return `${days} day${days === 1 ? '' : 's'} ago`;
+  }
+
+  function formatCount(value) {
+    return numberFormat.format(Math.max(0, Number(value) || 0));
+  }
+
+  async function fetchJson(url) {
+    const response = await fetch(url, {
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/vnd.github+json'
+      }
+    });
+    if (!response.ok) {
+      if (response.status === 403) throw new Error('GitHub API rate limit reached. Try again later.');
+      throw new Error(`GitHub returned HTTP ${response.status}.`);
+    }
+    return response.json();
+  }
+
+  async function fetchReleases() {
+    const releases = [];
+    for (let page = 1; page <= 10; page += 1) {
+      const items = await fetchJson(`${API}/releases?per_page=100&page=${page}`);
+      if (!Array.isArray(items)) throw new Error('GitHub returned an unexpected releases response.');
+      releases.push(...items);
+      if (items.length < 100) return { releases, historyComplete: true };
+    }
+    return { releases, historyComplete: false };
+  }
+
+  function packageCount(release, pattern) {
+    return (release.assets || [])
+      .filter(asset => pattern.test(asset.name || ''))
+      .reduce((sum, asset) => sum + Math.max(0, Number(asset.download_count) || 0), 0);
+  }
+
+  async function fetchSnapshot() {
+    const [repository, releaseResult, workflow] = await Promise.all([
+      fetchJson(API),
+      fetchReleases(),
+      fetchJson(`${API}/actions/workflows/ci.yml/runs?branch=main&per_page=1`)
+    ]);
+    const stableReleases = releaseResult.releases
+      .filter(release => !release.draft && !release.prerelease && release.published_at)
+      .sort((a, b) => new Date(b.published_at) - new Date(a.published_at))
+      .map(release => ({
+        tag: String(release.tag_name || 'Unknown release'),
+        url: safeLink(release.html_url, 'https://github.com/hd152/originstack/releases'),
+        publishedAt: release.published_at,
+        downloads: PACKAGE_TYPES.reduce((sum, type) => sum + packageCount(release, type.pattern), 0),
+        packageDownloads: PACKAGE_TYPES.map(type => ({
+          id: type.id,
+          count: packageCount(release, type.pattern)
+        }))
+      }));
+    const run = Array.isArray(workflow.workflow_runs) ? workflow.workflow_runs[0] : null;
+    return {
+      fetchedAt: new Date().toISOString(),
+      stars: Number(repository.stargazers_count) || 0,
+      forks: Number(repository.forks_count) || 0,
+      openItems: Number(repository.open_issues_count) || 0,
+      pushedAt: repository.pushed_at,
+      releases: stableReleases,
+      historyComplete: releaseResult.historyComplete,
+      ci: run ? {
+        status: String(run.status || 'unknown'),
+        conclusion: run.conclusion ? String(run.conclusion) : '',
+        updatedAt: run.updated_at || run.created_at,
+        url: safeLink(run.html_url, 'https://github.com/hd152/originstack/actions')
+      } : null
+    };
+  }
+
+  function setMessage(text, kind) {
+    message.textContent = text;
+    message.dataset.kind = kind;
+    message.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  }
+
+  function setText(id, value) {
+    document.getElementById(id).textContent = value;
+  }
+
+  function render(snapshot) {
+    setText('stars', formatCount(snapshot.stars));
+    setText('forks', formatCount(snapshot.forks));
+    setText('open-items', formatCount(snapshot.openItems));
+    setText('last-push', relativeText(snapshot.pushedAt));
+
+    const latest = snapshot.releases[0];
+    const latestLink = document.getElementById('latest-release');
+    latestLink.textContent = latest ? latest.tag : 'No stable release found';
+    latestLink.href = latest ? latest.url : 'https://github.com/hd152/originstack/releases';
+    setText('latest-release-date', latest ? `Published ${dateText(latest.publishedAt)}` : 'Release date unavailable');
+
+    const ciLink = document.getElementById('ci-status');
+    const ciLabel = snapshot.ci
+      ? (snapshot.ci.status === 'completed' ? snapshot.ci.conclusion || 'completed' : snapshot.ci.status)
+      : 'No run found';
+    const ciLabelText = ciLabel.replaceAll('_', ' ');
+    ciLink.textContent = ciLabelText.charAt(0).toUpperCase() + ciLabelText.slice(1);
+    ciLink.href = snapshot.ci ? snapshot.ci.url : 'https://github.com/hd152/originstack/actions';
+    setText('ci-updated', snapshot.ci && snapshot.ci.updatedAt ? `Updated ${relativeText(snapshot.ci.updatedAt)}` : 'Run date unavailable');
+
+    const totals = Object.fromEntries(PACKAGE_TYPES.map(type => [type.id, 0]));
+    let totalDownloads = 0;
+    for (const release of snapshot.releases) {
+      totalDownloads += release.downloads;
+      for (const item of release.packageDownloads) totals[item.id] += item.count;
+    }
+    for (const type of PACKAGE_TYPES) setText(`downloads-${type.id}`, formatCount(totals[type.id]));
+    setText('total-downloads', formatCount(totalDownloads));
+
+    const body = document.getElementById('release-rows');
+    body.replaceChildren();
+    for (const release of snapshot.releases.slice(0, 5)) {
+      const row = document.createElement('tr');
+      const releaseCell = document.createElement('th');
+      releaseCell.scope = 'row';
+      const link = document.createElement('a');
+      link.href = release.url;
+      link.textContent = release.tag;
+      releaseCell.append(link);
+      const publishedCell = document.createElement('td');
+      publishedCell.textContent = dateText(release.publishedAt);
+      const downloadsCell = document.createElement('td');
+      downloadsCell.textContent = formatCount(release.downloads);
+      row.append(releaseCell, publishedCell, downloadsCell);
+      body.append(row);
+    }
+    if (!snapshot.releases.length) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 3;
+      cell.textContent = 'No stable releases found.';
+      row.append(cell);
+      body.append(row);
+    }
+  }
+
+  function readCache() {
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      const cached = JSON.parse(raw);
+      if (cached && Number.isFinite(Date.parse(cached.fetchedAt)) && Array.isArray(cached.releases)
+          && cached.releases.every(release => release && Array.isArray(release.packageDownloads))) return cached;
+    } catch (error) {
+      storageAvailable = false;
+      console.warn('Could not read the status page session cache:', error);
+    }
+    return null;
+  }
+
+  function writeCache(snapshot) {
+    try {
+      sessionStorage.setItem(CACHE_KEY, JSON.stringify(snapshot));
+      storageAvailable = true;
+    } catch (error) {
+      storageAvailable = false;
+      console.warn('Could not save the status page session cache:', error);
+    }
+  }
+
+  function showUnavailable() {
+    for (const id of [
+      'stars', 'forks', 'open-items', 'last-push', 'latest-release', 'latest-release-date',
+      'ci-status', 'ci-updated', 'total-downloads',
+      ...PACKAGE_TYPES.map(type => `downloads-${type.id}`)
+    ]) {
+      setText(id, 'Unavailable');
+    }
+    document.getElementById('latest-release').href = 'https://github.com/hd152/originstack/releases';
+    document.getElementById('ci-status').href = 'https://github.com/hd152/originstack/actions';
+    const body = document.getElementById('release-rows');
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 3;
+    cell.textContent = 'Release data unavailable.';
+    row.append(cell);
+    body.replaceChildren(row);
+  }
+
+  async function refresh(cachedSnapshot) {
+    refreshButton.disabled = true;
+    setMessage(cachedSnapshot ? 'Refreshing GitHub metrics; showing the previous snapshot until it finishes...' : 'Loading public GitHub metrics...', 'loading');
+    try {
+      const snapshot = await fetchSnapshot();
+      render(snapshot);
+      writeCache(snapshot);
+      const cacheNote = storageAvailable
+        ? ' Cached in this tab for up to 30 minutes.'
+        : ' This browser tab could not cache the data; it will be fetched again next visit.';
+      const historyNote = snapshot.historyComplete ? '' : ' Only the most recent 1,000 releases were included.';
+      setMessage(`Updated ${timestampText(snapshot.fetchedAt)}.${cacheNote}${historyNote}`, 'success');
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      if (cachedSnapshot) {
+        render(cachedSnapshot);
+        setMessage(`Could not refresh GitHub data. Cached data from ${timestampText(cachedSnapshot.fetchedAt)} is shown. Error: ${detail}`, 'error');
+      } else {
+        showUnavailable();
+        setMessage(`Could not load GitHub data. Error: ${detail}`, 'error');
+      }
+    } finally {
+      refreshButton.disabled = false;
+    }
+  }
+
+  const cached = readCache();
+  if (cached) render(cached);
+  const cacheAge = cached ? Date.now() - new Date(cached.fetchedAt).getTime() : NaN;
+  if (cached && cacheAge >= 0 && cacheAge < CACHE_TTL_MS) {
+    setMessage(`Showing cached data checked ${relativeText(cached.fetchedAt)}.`, 'cached');
+  } else {
+    refresh(cached);
+  }
+  refreshButton.addEventListener('click', () => refresh(readCache()));
+})();
+</script>
+
+</body>
+</html>
