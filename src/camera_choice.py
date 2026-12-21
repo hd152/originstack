@@ -42,9 +42,9 @@ CAMERAS: Tuple[Camera, ...] = (
               'wide field, say what you imaged rather than leaving it on Auto-detect.'),
            'other-cameras.html#folder'),
     Camera('astro', N_('Astronomy camera'), N_('ZWO, QHY, Player One and others'),
-           N_('Choose the folder of FITS light frames, with any calibration frames. Colour '
-              'cameras only for now: frames from a mono camera are read as a colour mosaic and '
-              'come out wrong.'),
+           N_('Choose the folder of FITS light frames, with any calibration frames. Frames from a '
+              'mono camera are stacked once per filter, and L, R, G, B or Ha, OIII, SII stacks are '
+              'combined into a colour picture.'),
            'other-cameras.html#limits'),
     Camera('other', N_('Something else'), '',
            N_('Choose the folder of light frames. FITS, camera RAW, TIFF, XISF and SER files are '

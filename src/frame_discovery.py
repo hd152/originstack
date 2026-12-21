@@ -579,16 +579,29 @@ def select_matching_darks(lights: List[FrameInfo], darks: List[FrameInfo]) -> Li
 # unlike a mono narrowband Ha/OIII/SII sub, this stays fully debayered) rather
 # than a plain clear/no-filter exposure. Confirmed against a real Unistellar
 # Origin FITS header (FILTER='Nebula', BAYERPAT='RGGB').
-_NEBULA_FILTER_NAMES = {'nebula'}
+# FITS FILTER values of dual-band and other emission-line filters in front of a colour camera,
+# compared lower case with everything but letters and digits removed ('Duo-Band' -> 'duoband'):
+# the Origin's 'Nebula' slot; the Seestar's built-in dual-band filter, which it writes as 'LP' (its
+# other position is 'IRCUT'); the DWARF's 'Duo-Band' position (_DWARF_IR_FILTER); and common
+# dual-, tri- and quad-band filters as capture programs write their names. Broadband
+# light-pollution filters (CLS, L-Pro) pass the continuum and are not here.
+_NEBULA_FILTER_NAMES = {
+    'nebula', 'lp', 'duoband', 'dualband', 'duonarrowband', 'triband', 'quadband',
+    'lextreme', 'lenhance', 'lultimate', 'alpt', 'nbz', 'uhc',
+}
 
 
 def is_nebula_filter(filter_name: Optional[str]) -> bool:
     """True when *filter_name* (a FITS FILTER header value) designates a
-    nebula/light-pollution filter rather than a clear/OSC exposure. Such a
+    nebula/dual-band filter rather than a clear/OSC exposure. Such a
     filter suppresses the continuum, which breaks grayworld/whitepatch white
     balance's neutral-scene assumption -- see the white-balance step in
-    src/frame_processor.py::_process_single_frame."""
-    return bool(filter_name) and filter_name.strip().lower() in _NEBULA_FILTER_NAMES
+    src/frame_processor.py::_process_single_frame -- and --auto's SCNR and
+    gray-locus colour calibration (auto_settings._apply_nebula_filter)."""
+    if not filter_name:
+        return False
+    key = re.sub(r'[^a-z0-9]+', '', str(filter_name).strip().lower())
+    return key in _NEBULA_FILTER_NAMES
 
 
 def _sanitize_filter_tag(name: str) -> str:

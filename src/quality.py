@@ -817,6 +817,31 @@ def decompose_psf_zernike(img: np.ndarray, star_positions,
     }
 
 
+# Block grid for the sky level (``_block_sky_level``): the frame's sample is cut into about this
+# many blocks per side, and the sky is a low percentile of their medians.
+SKY_BLOCKS = 16
+SKY_BLOCK_PERCENTILE = 10.0
+
+
+def _block_sky_level(img_s: np.ndarray) -> Tuple[float, Optional[list]]:
+    """The sky level of a frame: the ``SKY_BLOCK_PERCENTILE``th percentile of the medians of a
+    ``SKY_BLOCKS`` x ``SKY_BLOCKS`` grid of blocks. ``background`` (the frame median) is not the sky
+    when a nebula or a star cloud covers most of the frame; the darkest blocks still are, and a block
+    median ignores the stars in it. Returns ``(sky, [5th, 10th, 25th, 50th percentile])``."""
+    a = np.asarray(img_s, np.float32)
+    if a.ndim != 2 or min(a.shape) < SKY_BLOCKS * 4:
+        v = float(np.median(a))
+        return v, None
+    bh, bw = a.shape[0] // SKY_BLOCKS, a.shape[1] // SKY_BLOCKS
+    blocks = a[:bh * SKY_BLOCKS, :bw * SKY_BLOCKS].reshape(SKY_BLOCKS, bh, SKY_BLOCKS, bw)
+    med = np.median(blocks.transpose(0, 2, 1, 3).reshape(SKY_BLOCKS * SKY_BLOCKS, bh * bw), axis=1)
+    med = med[np.isfinite(med)]
+    if med.size == 0:
+        return float(np.median(a)), None
+    pcts = [float(x) for x in np.percentile(med, [5, 10, 25, 50])]
+    return float(np.percentile(med, SKY_BLOCK_PERCENTILE)), pcts
+
+
 def compute_quality_metrics(img: np.ndarray, level: str = 'full',
                             advanced_metrics: bool = True,
                             frame_stats: Optional[FrameStatistics] = None,
@@ -899,6 +924,7 @@ def compute_quality_metrics(img: np.ndarray, level: str = 'full',
         background = _bg_median
         noise = max(1.4826 * _bg_mad, 1e-6)
         snr = (p95 - background) / noise
+        sky_level = _block_sky_level(img_s)[0]
     else:
         # Deferred completion runs on the same image as the gate pass. Reusing
         # these values avoids a second percentile/MAD/mean/std pass.
@@ -913,6 +939,7 @@ def compute_quality_metrics(img: np.ndarray, level: str = 'full',
         p75 = float(existing_metrics['p75'])
         p95 = float(existing_metrics['p95'])
         p99 = float(existing_metrics['p99'])
+        sky_level = float(existing_metrics.get('sky_level', background))
 
     # Star detection
     star_count = 0
@@ -1085,6 +1112,7 @@ def compute_quality_metrics(img: np.ndarray, level: str = 'full',
         'wavelet_entropy_ratio': float(wavelet_entropy_ratio),
         'fwhm': fwhm,
         'background': float(background),
+        'sky_level': float(sky_level),
         'noise': float(noise),
         'score': float(score),
         'p01': float(p01),
