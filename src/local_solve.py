@@ -32,8 +32,11 @@ import logging
 import math
 import os
 import threading
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -49,6 +52,8 @@ _N_BANDS = int(round(180.0 / BAND_DEG))
 IMG_STARS = 40            # brightest image stars used for the pattern match
 MIN_INLIERS = 8
 MAX_RMS_PX = 1.5
+TRIAL_THREADS = 6         # the matcher releases the GIL; most of a failed solve is spent in it
+TRIALS_BEFORE_THREADS = 2  # both parities at the hint: where a good hint solves
 SCALE_STEP = 1.02         # trial-scale ratio; the matcher tolerates ~1% in pair distances
 
 
@@ -484,6 +489,27 @@ def _trial(img_xy: np.ndarray, cat: np.ndarray, ra0: float, dec0: float,
     return to_arcsec @ M, len(i), rms, (i, j)
 
 
+def _map_in_order(fn: Callable, items: Iterable) -> Iterator:
+    """``map(fn, items)`` with the calls after the first ``TRIALS_BEFORE_THREADS`` in threads: the
+    results come in the order of ``items``, which is read only a few calls ahead. Close it
+    (``contextlib.closing``) to drop the calls not needed any more."""
+    items = iter(items)
+    for _, item in zip(range(TRIALS_BEFORE_THREADS), items):
+        yield fn(item)
+    n = min(TRIAL_THREADS, os.cpu_count() or 1)
+    pool = ThreadPoolExecutor(max_workers=n, thread_name_prefix='solve-trial')
+    ahead: deque = deque()
+    try:
+        for item in items:
+            ahead.append(pool.submit(fn, item))
+            if len(ahead) >= 2 * n:
+                yield ahead.popleft().result()
+        while ahead:
+            yield ahead.popleft().result()
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def _scales(hint: SolveHint) -> List[float]:
     if hint.scale and hint.scale_tol > 0:
         lo, hi = hint.scale * (1 - hint.scale_tol), hint.scale * (1 + hint.scale_tol)
@@ -580,36 +606,43 @@ def solve_local(lum: np.ndarray, hint: SolveHint, fetch: bool = True,
     n_cat = int(np.clip(1.5 * min(len(img_xy), IMG_STARS), 30, 80))
 
     def search(big, t_start):
-        best = None
-        for ra0, dec0 in cands:
-            if time.time() - t_start > time_budget_s:
-                break
-            sep = angular_sep_deg(big[:, 0], big[:, 1], ra0, dec0)
-            cat = big[sep <= half_diag * 1.05]
-            if len(cat) < MIN_INLIERS:
-                continue
-            for scale in scales:
-                for parity in (1, -1):
-                    if time.time() - t_start > time_budget_s:
-                        break
-                    try:
-                        r = _trial(img_xy, cat, ra0, dec0, scale, parity, center, n_cat)
-                    except Exception as e:           # a degenerate trial must not end the search
-                        _log.debug("local solve trial failed: %s", e)
-                        r = None
-                    if r is None:
-                        continue
-                    M, n, rms, _pairs = r
-                    need = max(MIN_INLIERS, int(0.25 * min(len(img_xy), len(cat))))
-                    if n >= need and rms <= MAX_RMS_PX:
-                        if best is None or n > best[1]:
-                            best = (M, n, rms, ra0, dec0, cat)
-                        if n >= 0.5 * min(len(img_xy), len(cat)):
-                            break
-                if best is not None and best[1] >= 0.5 * min(len(img_xy), len(best[5])):
+        def trials():
+            for k, (ra0, dec0) in enumerate(cands):
+                sep = angular_sep_deg(big[:, 0], big[:, 1], ra0, dec0)
+                cat = big[sep <= half_diag * 1.05]
+                if len(cat) < MIN_INLIERS:
+                    continue
+                for scale in scales:
+                    for parity in (1, -1):
+                        if time.time() - t_start > time_budget_s:
+                            return
+                        yield k, ra0, dec0, cat, scale, parity
+
+        def run(trial):
+            k, ra0, dec0, cat, scale, parity = trial
+            try:
+                r = _trial(img_xy, cat, ra0, dec0, scale, parity, center, n_cat)
+            except Exception as e:                   # a degenerate trial must not end the search
+                _log.debug("local solve trial failed: %s", e)
+                r = None
+            return trial, r
+
+        # Judged in the order of the trials, whichever thread finishes first: the best of the
+        # first centre that matches, and no further than a match of half the stars
+        best = best_k = None
+        with closing(_map_in_order(run, trials())) as results:
+            for (k, ra0, dec0, cat, _scale, _parity), r in results:
+                if best is not None and k != best_k:
                     break
-            if best is not None:
-                break
+                if r is None:
+                    continue
+                M, n, rms, _pairs = r
+                need = max(MIN_INLIERS, int(0.25 * min(len(img_xy), len(cat))))
+                if n >= need and rms <= MAX_RMS_PX:
+                    if best is None or n > best[1]:
+                        best, best_k = (M, n, rms, ra0, dec0, cat), k
+                    if n >= 0.5 * min(len(img_xy), len(cat)):
+                        break
         return best
 
     best = search(big, t0)
