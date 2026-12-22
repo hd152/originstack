@@ -60,15 +60,14 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
-    # Deliberately NOT listing numpy/astropy/scipy/PIL/psutil/rawpy/
+    # Deliberately NOT listing numpy/scipy/PIL/psutil/rawpy/
     # tifffile/astro_native here -- every import in src/ (including all 10
     # try/except-wrapped `import astro_native` sites) is a plain static
     # `import x` statement, which PyInstaller's AST-based modulegraph finds
-    # on its own. numpy self-registers its own hook; scipy/astropy don't,
-    # which is what `pyinstaller-hooks-contrib` (installed by
-    # build_windows.ps1) covers -- their curated hooks handle astropy's
-    # IERS/leap-second/units data files and scipy's non-statically-visible
-    # compiled submodules better than a blind collect_all would.
+    # on its own. numpy self-registers its own hook; scipy's
+    # comes from `pyinstaller-hooks-contrib` (installed by build_windows.ps1),
+    # which finds its non-statically-visible compiled submodules better than
+    # a blind collect_all would. astropy is a test-only tool: excluded below.
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
@@ -97,7 +96,7 @@ a = Analysis(
     # The Qt window imports only QtCore/QtGui/QtWidgets. requirements.txt installs
     # only PySide6_Essentials; the excludes also keep WebEngine, Pdf and the Addons (hundreds of MB)
     # out when the build venv has the full PySide6.
-    excludes=['cupy', 'tkinter.test', 'matplotlib.tests',
+    excludes=['cupy', 'astropy', 'tkinter.test', 'matplotlib.tests',
               'scipy.io', 'PIL.AvifImagePlugin',
               'PySide6.QtWebEngineCore', 'PySide6.QtWebEngineWidgets', 'PySide6.QtWebEngineQuick',
               'PySide6.QtPdf', 'PySide6.QtPdfWidgets', 'PySide6.QtQml', 'PySide6.QtQuick',
@@ -142,29 +141,6 @@ def _keep(dest):
     return not any(tok in d for tok in _DROP_TOKENS)
 a.binaries = [b for b in a.binaries if _keep(b[0])]
 a.datas = [d for d in a.datas if _keep(d[0])]
-
-# astropy_iers_data (Earth-rotation/leap-second tables, ~8.5MB).
-#
-# CORRECTED: the original claim here -- "nothing in src/ touches
-# astropy.time.Time/EarthLocation/AltAz" -- was already false when written.
-# observing_geometry.py and photometry_timeseries.py both use Time and
-# EarthLocation. Dropping the tables therefore made those calls raise
-# FileNotFoundError('finals2000A.all') inside the frozen app, where their
-# fail-soft `except Exception: return None` swallowed it: --photometry lost
-# its airmass extinction term, silently and only in the packaged build. Once
-# cli._predict_rotation_spread started calling parallactic_angle_deg on the
-# DEFAULT path, the exe and a source checkout began producing different
-# stacks from the same directory.
-#
-# The exclusion is kept, and is now safe, because observing_geometry no
-# longer needs the tables: parallactic_angle_deg computes sidereal time in
-# closed form via observing_geometry.gmst_deg, and altaz falls back to
-# observing_geometry.altaz_from_equatorial when astropy or its tables are missing.
-# If anything in src/ ever needs *apparent* sidereal time, UT1-UTC or
-# sub-arcsecond frame conversion, delete this line rather than re-deriving
-# the claim -- and do not trust a grep alone, since every caller here fails
-# soft and will hide the breakage.
-a.datas = [d for d in a.datas if 'astropy_iers_data' not in d[0]]
 
 # TRIED TWICE AND REVERTED: numpy.libs/ and scipy.libs/ both contain a
 # byte-identical libscipy_openblas64_-*.dll (numpy 2.x vendors the same
@@ -222,7 +198,7 @@ coll = COLLECT(
     upx=False,
     name='OriginStack',   # -> dist/OriginStack/ (onedir -- see build_windows.ps1
                             # for why: onefile re-extracts the whole numpy/
-                            # scipy/astropy payload to a temp dir on every
+                            # scipy payload to a temp dir on every
                             # launch, multi-second delay each time).
 )
 

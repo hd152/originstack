@@ -9,7 +9,7 @@
     proves the packaged exe works two ways:
 
     1. A normal launch: polls for a window with the right title to appear
-       (proves every bundled import -- astropy/scipy/astro_native/rawpy/
+       (proves every bundled import -- scipy/astro_native/rawpy/
        tifffile/PySide6 -- actually resolved at runtime and the
        app didn't crash on startup), then reads the startup log
        (`desktop_startup.py::_log_startup_status`) to confirm astro_native

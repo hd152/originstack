@@ -60,7 +60,6 @@
   ],
   "softwareRequirements": [
     "numpy>=2.4.6",
-    "astropy>=8.0.3",
     "scipy>=1.7",
     "Pillow>=13.0.0",
     "PySide6_Essentials>=6.12.1"

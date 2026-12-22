@@ -14,9 +14,10 @@ import struct
 import sys
 
 import numpy as np
-from astropy.io import fits
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from src import fits_file as fits  # noqa: E402
 
 
 def make_star_image(shape=(256, 256), n_stars=30, seed=None, bg=1000.0):
@@ -60,11 +61,11 @@ def make_mixed_format_dataset(outdir: str) -> None:
 
     for i in range(2):
         d = np.random.default_rng(i).normal(50.0, 1.5, shape).astype(np.float32)
-        fits.writeto(os.path.join(outdir, f'dark_{i:03d}.fit'), d, overwrite=True)
+        fits.PrimaryHDU(d).writeto(os.path.join(outdir, f'dark_{i:03d}.fit'), overwrite=True)
     yy, xx = np.indices(shape)
     r = np.sqrt((yy - 128) ** 2 + (xx - 128) ** 2)
     fimg = (1000.0 * (1.0 - 0.0003 * r)).astype(np.float32)
-    fits.writeto(os.path.join(outdir, 'flat_000.fit'), fimg, overwrite=True)
+    fits.PrimaryHDU(fimg).writeto(os.path.join(outdir, 'flat_000.fit'), overwrite=True)
 
     # All 5 lights share ONE base star field with small integer dithers (like
     # the single-format generator above) rather than independent random star
@@ -81,8 +82,7 @@ def make_mixed_format_dataset(outdir: str) -> None:
     # Light 0: FITS (Bayer mosaic, header-declared pattern)
     hdr = fits.Header()
     hdr['BAYERPAT'] = 'RGGB'
-    fits.writeto(os.path.join(outdir, 'light_000.fit'), _dithered(0).astype(np.float32),
-                 header=hdr, overwrite=True)
+    fits.PrimaryHDU(_dithered(0).astype(np.float32), header=hdr).writeto(os.path.join(outdir, 'light_000.fit'), overwrite=True)
 
     # Light 1: TIFF (Bayer mosaic; TIFF can't carry BAYERPAT itself, so a
     # .json sidecar supplies it -- same mechanism used for FITS/RAW gaps)
@@ -123,14 +123,14 @@ def main():
     # Darks — thermal background ~50 ADU
     for i in range(3):
         d = np.random.default_rng(i).normal(loc=50.0, scale=1.5, size=(256, 256)).astype(np.float32)
-        fits.writeto(os.path.join(outdir, f'dark_{i:03d}.fit'), d, overwrite=True)
+        fits.PrimaryHDU(d).writeto(os.path.join(outdir, f'dark_{i:03d}.fit'), overwrite=True)
 
     # Flats — normalised to ~1000 ADU with slight vignetting
     yy, xx = np.indices((256, 256))
     r = np.sqrt((yy - 128) ** 2 + (xx - 128) ** 2)
     for i in range(2):
         fimg = (1000.0 * (1.0 - 0.0003 * r)).astype(np.float32)
-        fits.writeto(os.path.join(outdir, f'flat_{i:03d}.fit'), fimg, overwrite=True)
+        fits.PrimaryHDU(fimg).writeto(os.path.join(outdir, f'flat_{i:03d}.fit'), overwrite=True)
 
     # Lights — 30 stars, small dither shifts between frames
     shifts = [(0, 0), (2, -2), (-3, 3), (1, 4), (4, 1), (-2, -3)]
@@ -140,8 +140,7 @@ def main():
         img = np.roll(np.roll(img, dy, axis=0), dx, axis=1)
         hdr = fits.Header()
         hdr['BAYERPAT'] = 'RGGB'
-        fits.writeto(os.path.join(outdir, f'light_{i:03d}.fit'),
-                     img.astype(np.float32), header=hdr, overwrite=True)
+        fits.PrimaryHDU(img.astype(np.float32), header=hdr).writeto(os.path.join(outdir, f'light_{i:03d}.fit'), overwrite=True)
 
     print('Created synthetic dataset in', outdir)
 

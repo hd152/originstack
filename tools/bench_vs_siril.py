@@ -167,7 +167,7 @@ def run_siril(siril, lights, cal, workdir):
 
 
 def load_linear(path, siril=False):
-    from astropy.io import fits
+    from src import fits_file as fits
     data = fits.getdata(path).astype(np.float64)
     return data * 65535.0 if siril else data
 
@@ -178,7 +178,7 @@ def load_external(path):
     [0, 1] (32-bit float output of Siril, APP and others) is scaled by 65535. The scale does
     not change any reported figure -- star widths are scale-free and every noise ratio fits
     a gain -- it only keeps the numbers readable."""
-    from astropy.io import fits
+    from src import fits_file as fits
     with fits.open(path) as hdul:
         data = next((h.data for h in hdul if h.data is not None and h.data.ndim == 3), None)
     if data is None:
