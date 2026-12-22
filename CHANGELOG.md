@@ -143,6 +143,14 @@ match the `VERSION` file and `v*` git tags.
   complete". The same happened with `--hierarchical` on a folder holding a single session.
 - A run that makes no stack at all, because every frame was rejected, now ends with an error (exit
   code 1 on the command line) instead of "All processing complete".
+- Resuming an interrupted run: a frame that cannot be read again is tried once more and then left
+  out of the stack, with a warning; it used to go in as an all-black frame.
+- Changing a registration or stacking setting and running again reuses Phase 1 with every frame it
+  had accepted. Frames that the earlier registration had dropped were missing from the new stack,
+  whatever the new settings. A checkpoint written by an earlier version cannot tell which those
+  were, so with changed settings it starts over once.
+- Cancel works while a resumed run reloads its frames, and `--matched-filter` and `--drizzle-kernel
+  psf` work when a run resumes after registration (they were skipped).
 - A stack made from the only session of its filter keeps its frame count and the rest of its header,
   so `--merge` accepts it.
 - The calibration report reads Origin Mark II calibration frames correctly (checked on frames

@@ -1782,8 +1782,11 @@ def reload_accepted_frames(
     mm_lum_path: str = '',
     rgb_shape: tuple = (),
     lum_shape: tuple = (),
-) -> None:
+) -> Dict[int, str]:
     """Re-load and calibrate accepted frames into memmaps after a checkpoint restore.
+
+    Returns ``{position in final: reason}`` for the frames that could not be loaded, also not
+    on a second try: their place in the frame store is empty, so the caller must drop them.
 
     Skips quality analysis — metrics were already restored from the checkpoint JSON.
     Mirrors execute_frame_processing: uses ProcessPoolExecutor when args.parallel != 1
@@ -1828,7 +1831,22 @@ def reload_accepted_frames(
                         and n >= 4
                         and bool(mm_rgb_path and mm_lum_path and rgb_shape and lum_shape))
 
-    n_failed = 0
+    failed: Dict[int, str] = {}
+
+    def _process(f: FrameInfo, preloaded=None) -> dict:
+        return _process_single_frame(
+            f.path, f.header, masters, args.debayer_method, args.white_balance,
+            ca_correction=_ca,
+            cosmic_ray_rejection=_cr,
+            skip_quality=True,
+            session_bayer=_sb,
+            pre_gradient_removal=_pgr,
+            preloaded_data=preloaded,
+            ca_shifts=_ca_shifts,
+            trail_reject=_tr,
+            banding=_banding_cfg(args),
+            spike_reject=getattr(args, 'spike_reject', False),
+            quality_level='gate')
 
     if use_process_pool:
         workers, _rayon_threads = phase1_layout(args, n)
@@ -1854,20 +1872,21 @@ def reload_accepted_frames(
                                                getattr(args, 'spike_reject', False),
                                                _rayon_threads)) as pool:
                 futures = {pool.submit(_parallel_frame_worker, t): t[1] for t in tasks}
-                for future in tqdm(as_completed(futures), total=n,
-                                   desc="  Reloading", unit="frame",
-                                   disable=progress_disabled(getattr(args, 'verbose', False))):
-                    orig_idx, _, error, _ = future.result()
-                    if error:
-                        j = _orig_to_j.get(orig_idx, -1)
-                        fname = (os.path.basename(final[j].path)
-                                 if j >= 0 else str(orig_idx))
-                        safe_print(f"  WARNING: Could not reload {fname}: {error}")
-                        n_failed += 1
-                    elif args.verbose:
-                        j = _orig_to_j.get(orig_idx, -1)
-                        if j >= 0:
+                try:
+                    for future in tqdm(as_completed(futures), total=n,
+                                       desc="  Reloading", unit="frame",
+                                       disable=progress_disabled(getattr(args, 'verbose', False))):
+                        _check_cancel(args)
+                        orig_idx, _, error, _ = future.result()
+                        j = _orig_to_j[orig_idx]
+                        if error:
+                            failed[j] = error
+                        elif args.verbose:
                             safe_print(f"    Reloaded: {os.path.basename(final[j].path)}")
+                except BaseException:
+                    # leaving the `with` waits for every submitted frame otherwise
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    raise
         finally:
             for shm in shm_blocks:
                 try:
@@ -1912,19 +1931,7 @@ def reload_accepted_frames(
                 return j, orig_idx, None, None, f'load error: {e}'
             try:
                 with gpu.stream_context():
-                    result = _process_single_frame(
-                        f.path, f.header, masters, args.debayer_method, args.white_balance,
-                        ca_correction=_ca,
-                        cosmic_ray_rejection=_cr,
-                        skip_quality=True,
-                        session_bayer=_sb,
-                        pre_gradient_removal=_pgr,
-                        preloaded_data=preloaded,
-                        ca_shifts=_ca_shifts,
-                        trail_reject=_tr,
-                        banding=_banding_cfg(args),
-                        spike_reject=getattr(args, 'spike_reject', False),
-                        quality_level='gate')
+                    result = _process(f, preloaded)
                 if result.get('error'):
                     return j, orig_idx, None, None, result['error']
                 return j, orig_idx, result['rgb'], result['lum'], None
@@ -1943,9 +1950,7 @@ def reload_accepted_frames(
                     j, orig_idx, rgb, lum, error = future.result()
                     futures.pop(future)
                     if error:
-                        safe_print(f"  WARNING: Could not reload "
-                                   f"{os.path.basename(final[j].path)}: {error}")
-                        n_failed += 1
+                        failed[j] = error
                     else:
                         mem_rgb[orig_idx] = rgb
                         mem_lum[orig_idx] = lum
@@ -1961,11 +1966,31 @@ def reload_accepted_frames(
         mem_rgb.flush()
         mem_lum.flush()
 
-    if n_failed > 0:
-        safe_print(f"  WARNING: {n_failed}/{n} frames failed to reload")
-        if n_failed == n:
-            raise RuntimeError("All frames failed to reload — cannot proceed "
-                               "(likely out of memory)")
+    # A second try, one frame at a time: a disk that hiccuped answers again, and a frame that
+    # ran out of memory beside the others has room now
+    for j in sorted(failed):
+        _check_cancel(args)
+        try:
+            with gpu.stream_context():
+                result = _process(final[j])
+            error = result.get('error')
+            if not error:
+                mem_rgb[final_indices[j]] = result['rgb']
+                mem_lum[final_indices[j]] = result['lum']
+        except RunCancelled:
+            raise
+        except Exception as e:
+            error = str(e) or type(e).__name__
+        if error:
+            failed[j] = error
+            safe_print(f"  WARNING: Could not reload {os.path.basename(final[j].path)}: {error}")
+        else:
+            del failed[j]
+    if len(failed) == n:
+        raise RuntimeError("All frames failed to reload — cannot proceed "
+                           "(likely out of memory)")
+    return failed
+
 
 def parse_frame_names(text) -> set:
     """File names from a comma, semicolon or newline separated list (``--exclude-frames``)."""
