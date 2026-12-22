@@ -669,6 +669,8 @@ def _one_thread_per_worker() -> None:
     for var in ('RAYON_NUM_THREADS', 'OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS',
                 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
         os.environ[var] = '1'
+    from src.worker_pool import exit_with_parent
+    exit_with_parent()
 
 
 def _chunks(idx: Sequence[int], n_chunks: int) -> List[List[int]]:

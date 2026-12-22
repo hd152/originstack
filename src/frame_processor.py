@@ -8,6 +8,8 @@ import os
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import closing
 from multiprocessing.shared_memory import SharedMemory
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -57,6 +59,7 @@ from src.utils import (
     safe_print,
     tqdm,
 )
+from src.worker_pool import exit_with_parent, pool_results
 
 _log = logging.getLogger("originstack")
 
@@ -921,6 +924,7 @@ def _pin_worker_to_single_thread(rayon_threads: int = _RAYON_WORKER_CAP) -> None
                'NUMEXPR_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
         os.environ[var] = '1'
     os.environ['RAYON_NUM_THREADS'] = str(max(1, int(rayon_threads)))
+    exit_with_parent()
 
 
 def phase1_uses_gpu(args: argparse.Namespace) -> bool:
@@ -1384,17 +1388,23 @@ def execute_frame_processing(
         _pgr = getattr(args, 'pre_gradient_removal', False)
         _tr = getattr(args, 'trail_reject', False)
 
+        def _new_pool(k: int) -> ProcessPoolExecutor:
+            return ProcessPoolExecutor(max_workers=k, mp_context=mp_context(),
+                                       initializer=_init_worker_shm,
+                                       initargs=(shm_specs, _tr, _banding_cfg(args),
+                                                 None, scalar_masters,
+                                                 getattr(args, 'spike_reject', False),
+                                                 _rayon_threads))
+
         try:
-            with ProcessPoolExecutor(max_workers=workers, mp_context=mp_context(),
-                                     initializer=_init_worker_shm,
-                                     initargs=(shm_specs, _tr, _banding_cfg(args),
-                                               None, scalar_masters,
-                                               getattr(args, 'spike_reject', False),
-                                               _rayon_threads)) as pool:
+            with _new_pool(workers) as pool:
                 # start every worker now (one trivial task each): they spawn and import
                 # while the main process measures the session below
-                for _ in range(workers):
-                    pool.submit(_worker_ready)
+                try:
+                    for _ in range(workers):
+                        pool.submit(_worker_ready)
+                except BrokenProcessPool:       # pool_results starts another
+                    _log.debug("a worker died while starting", exc_info=True)
                 # The two session probes are independent: measure them concurrently. The
                 # session CFA values are installed only after both finish, so the CA
                 # measurement's green_equalize never sees them half-way (deterministic).
@@ -1418,15 +1428,17 @@ def execute_frame_processing(
                           mm_rgb_path, mm_lum_path, rgb_shape, lum_shape, _ca, _cr, _adv, _sb, _pgr,
                           False, _ca_shifts, _session_cfa)
                          for i in range(n)]
-                futures = {pool.submit(_parallel_frame_worker, t): t[1] for t in tasks}
                 _wv = _get_ui_events()
                 _wv_done = 0
-                try:
-                    for future in tqdm(as_completed(futures), total=n,
-                                       desc="  Processing", unit="frame",
-                                       disable=progress_disabled(getattr(args, 'verbose', False))):
+                # closing: on a cancel or an error the frames not yet started are dropped, and
+                # the `with` block's own shutdown waits only for those already in a worker
+                with closing(pool_results(_new_pool, _parallel_frame_worker, tasks, workers,
+                                          pool)) as results:
+                    for frame_idx, result, died in tqdm(
+                            results, total=n, desc="  Processing", unit="frame",
+                            disable=progress_disabled(getattr(args, 'verbose', False))):
                         _check_cancel(args)
-                        frame_idx, metrics, error, timings = future.result()
+                        _, metrics, error, timings = result or (frame_idx, None, died, None)
                         _accum(timings)
                         f = lights[frame_idx]
                         _wv_done += 1
@@ -1456,15 +1468,6 @@ def execute_frame_processing(
                                            f'brightness={m.get("brightness",0):.1f}  '
                                            f'contrast={m.get("contrast",0):.1f}  '
                                            f'dynamic_range={m.get("dynamic_range",0):.0f}')
-                except RunCancelled:
-                    # Cancel every not-yet-started future so the `with` block's
-                    # own shutdown(wait=True) on the way out only waits for
-                    # whatever's already mid-frame in the worker processes --
-                    # not the full remainder of the session (every future was
-                    # submitted upfront, so a plain exit here would otherwise
-                    # wait for all n frames regardless of the cancel).
-                    pool.shutdown(wait=False, cancel_futures=True)
-                    raise
         finally:
             # Release shared memory after all workers are done.
             for shm in shm_blocks:
@@ -1615,11 +1618,11 @@ def execute_frame_processing(
                     # from accumulating unused cached blocks across many completed frames.
                     if gpu.active and (_completed % _free_interval == 0):
                         gpu.free_pool()
-            except RunCancelled:
-                # Same reasoning as the ProcessPool path above: every future
-                # was submitted upfront, so cancel the ones not yet started
-                # before letting the `with` block's own shutdown wait only on
-                # whatever's already in flight.
+            except BaseException:
+                # A cancel, or an error no frame recovers from: every future was
+                # submitted upfront, so cancel the ones not yet started before
+                # letting the `with` block's own shutdown wait only on whatever's
+                # already in flight.
                 if _use_qpool:
                     _qpool.shutdown(wait=False, cancel_futures=True)
                 _load_pool.shutdown(wait=False, cancel_futures=True)
@@ -1832,6 +1835,7 @@ def reload_accepted_frames(
                         and bool(mm_rgb_path and mm_lum_path and rgb_shape and lum_shape))
 
     failed: Dict[int, str] = {}
+    fatal: set = set()              # ended their worker process: never tried in this one
 
     def _process(f: FrameInfo, preloaded=None) -> dict:
         return _process_single_frame(
@@ -1862,31 +1866,28 @@ def reload_accepted_frames(
                   _ca, _cr, False, _sb, _pgr, True, _ca_shifts)
                  for i in range(n)]
 
-        _orig_to_j = {orig: j for j, orig in enumerate(final_indices)}
+        def _new_pool(k: int) -> ProcessPoolExecutor:
+            return ProcessPoolExecutor(max_workers=k, mp_context=mp_context(),
+                                       initializer=_init_worker_shm,
+                                       initargs=(shm_specs, _tr, _banding_cfg(args),
+                                                 _session_cfa, scalar_masters,
+                                                 getattr(args, 'spike_reject', False),
+                                                 _rayon_threads))
 
         try:
-            with ProcessPoolExecutor(max_workers=workers, mp_context=mp_context(),
-                                     initializer=_init_worker_shm,
-                                     initargs=(shm_specs, _tr, _banding_cfg(args),
-                                               _session_cfa, scalar_masters,
-                                               getattr(args, 'spike_reject', False),
-                                               _rayon_threads)) as pool:
-                futures = {pool.submit(_parallel_frame_worker, t): t[1] for t in tasks}
-                try:
-                    for future in tqdm(as_completed(futures), total=n,
-                                       desc="  Reloading", unit="frame",
-                                       disable=progress_disabled(getattr(args, 'verbose', False))):
-                        _check_cancel(args)
-                        orig_idx, _, error, _ = future.result()
-                        j = _orig_to_j[orig_idx]
-                        if error:
-                            failed[j] = error
-                        elif args.verbose:
-                            safe_print(f"    Reloaded: {os.path.basename(final[j].path)}")
-                except BaseException:
-                    # leaving the `with` waits for every submitted frame otherwise
-                    pool.shutdown(wait=False, cancel_futures=True)
-                    raise
+            with closing(pool_results(_new_pool, _parallel_frame_worker, tasks,
+                                      workers)) as results:
+                for j, result, died in tqdm(
+                        results, total=n, desc="  Reloading", unit="frame",
+                        disable=progress_disabled(getattr(args, 'verbose', False))):
+                    _check_cancel(args)
+                    error = died or result[2]
+                    if died:
+                        fatal.add(j)
+                    if error:
+                        failed[j] = error
+                    elif args.verbose:
+                        safe_print(f"    Reloaded: {os.path.basename(final[j].path)}")
         finally:
             for shm in shm_blocks:
                 try:
@@ -1971,12 +1972,15 @@ def reload_accepted_frames(
     for j in sorted(failed):
         _check_cancel(args)
         try:
-            with gpu.stream_context():
-                result = _process(final[j])
-            error = result.get('error')
-            if not error:
-                mem_rgb[final_indices[j]] = result['rgb']
-                mem_lum[final_indices[j]] = result['lum']
+            if j in fatal:
+                error = failed[j]
+            else:
+                with gpu.stream_context():
+                    result = _process(final[j])
+                error = result.get('error')
+                if not error:
+                    mem_rgb[final_indices[j]] = result['rgb']
+                    mem_lum[final_indices[j]] = result['lum']
         except RunCancelled:
             raise
         except Exception as e:

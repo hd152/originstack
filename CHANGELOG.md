@@ -155,6 +155,11 @@ match the `VERSION` file and `v*` git tags.
   had accepted. Frames that the earlier registration had dropped were missing from the new stack,
   whatever the new settings. A checkpoint written by an earlier version cannot tell which those
   were, so with changed settings it starts over once.
+- A worker process that dies (out of memory, or a crash in native code on one frame) no longer ends
+  the run. The frames left are done again with fewer workers, and a frame that ends its worker
+  every time is rejected by name. When workers keep dying the run stops and says why.
+- Worker processes no longer stay behind, holding memory, when OriginStack is killed or crashes.
+- An error that ends Phase 1 shows at once instead of after the remaining frames were processed.
 - Cancel works while a resumed run reloads its frames, and `--matched-filter` and `--drizzle-kernel
   psf` work when a run resumes after registration (they were skipped).
 - A stack made from the only session of its filter keeps its frame count and the rest of its header,
