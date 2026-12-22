@@ -15,8 +15,8 @@ match the `VERSION` file and `v*` git tags.
   without the desktop window, from the GitHub release into Siril's user data folder and installs
   numpy, scipy and Pillow into Siril's Python; it runs as a separate process, with its log and
   progress in Siril's. Window in PyQt6, and a command-line mode (`pyscript OriginStack.py -d
-  <folder>`). Its finished picture opens stretched, as a 16-bit PNG. The command-line mode was run in
-  Siril 1.4.5 on Windows, on a synthetic and a real session; the window has not been tried in Siril yet.
+  <folder>`). Its finished picture opens stretched, as a 16-bit PNG. The window and the
+  command-line mode were tested in Siril 1.4.5 on Windows; not yet in Siril on Linux or macOS.
 - Releases carry the engine for it: `originstack-engine-<version>-<platform>.zip` for Windows x64,
   Linux x86_64 and macOS (arm64, x86_64) with the Rust kernels, a pure-Python
   `originstack-engine-<version>.zip`, their `.sha256` files and `OriginStack.py`.
