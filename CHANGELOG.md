@@ -140,6 +140,15 @@ match the `VERSION` file and `v*` git tags.
   0-byte light files that an interrupted copy leaves behind.
 
 ### Fixed
+- A winsorized combine no longer crashes on a pixel that holds infinite samples.
+- Files of yours in the temp folder are no longer deleted. The clean-up of files left by a crashed
+  run went by name, and `--temp-dir` can be a folder with your own images in it: an `M31_stack.fits`
+  there (with its `.jpg`, `_config.toml` and `_coverage.fits`) or a `master_*.dat` older than a few
+  hours was removed at the next start, and a stack named after one of the session folders was
+  overwritten. The per-session stacks of a multi-session run now go into a subfolder of their own,
+  `originstack_sessions`, and the clean-up looks for them only there. Session stacks kept after a
+  failed combine stay until you delete them. Session stacks that a crashed earlier version left in
+  the temp folder are not cleaned up any more; delete them by hand.
 - Files from other programs that were misread:
   - XISF from PixInsight: colour images came out scrambled (the file leaves out that its colours are
     stored one after the other) and the header keywords (filter, exposure, camera) were not found.
@@ -157,15 +166,6 @@ match the `VERSION` file and `v*` git tags.
 - XISF export (`--export xisf`) follows the XISF specification: keywords are written where other
   programs look for them, and the range of the values is given. Checked in Siril 1.4.5; not yet in
   PixInsight.
-- A winsorized combine no longer crashes on a pixel that holds infinite samples.
-- Files of yours in the temp folder are no longer deleted. The clean-up of files left by a crashed
-  run went by name, and `--temp-dir` can be a folder with your own images in it: an `M31_stack.fits`
-  there (with its `.jpg`, `_config.toml` and `_coverage.fits`) or a `master_*.dat` older than a few
-  hours was removed at the next start, and a stack named after one of the session folders was
-  overwritten. The per-session stacks of a multi-session run now go into a subfolder of their own,
-  `originstack_sessions`, and the clean-up looks for them only there. Session stacks kept after a
-  failed combine stay until you delete them. Session stacks that a crashed earlier version left in
-  the temp folder are not cleaned up any more; delete them by hand.
 - A damaged file (a copy that was cut short, or an empty file) costs that file, not the run. A
   damaged first light ended the run before anything was stacked. A damaged first dark, flat or bias
   left the session without that calibration, and nothing said so. An empty light among frames with

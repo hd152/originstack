@@ -307,6 +307,10 @@ def test_other_frames_keep_their_values(tmp_path):
     data, hdr = load_frame(p, replicate_mono=False)
     np.testing.assert_array_equal(data, _sky(1)[0])
     assert '_ADU_SCALE' not in hdr
+    r = str(tmp_path / 'dark.fits')         # a dark with its bias removed: around zero, max ~4
+    near_zero = np.random.default_rng(1).normal(0, 1, (40, 60)).astype(np.float32)
+    fits.PrimaryHDU(near_zero).writeto(r)
+    np.testing.assert_array_equal(load_frame(r, replicate_mono=False)[0], near_zero)
     for dtype in (np.uint16, np.int16):                                # an empty bias: 0s and 1s
         q = str(tmp_path / f'{dtype.__name__}.fits')
         fits.PrimaryHDU((np.arange(2400).reshape(40, 60) % 2).astype(dtype)).writeto(q)
@@ -334,9 +338,10 @@ def test_from_stack_still_scales_a_foreign_stack_once(tmp_path):
         os.remove(path)
 
 
-def test_unit_range_lights_are_stacked(tmp_path, capsys):
+def test_unit_range_lights_are_stacked(tmp_path, capsys, monkeypatch):
     """End to end: every one of these lights used to be rejected as a "flat image"."""
-    from src import cli
+    from src import cli, net_query
+    monkeypatch.setattr(net_query, '_OFFLINE', net_query._OFFLINE)      # --offline is process-wide
     rng = np.random.default_rng(4)
     h, w = 220, 260
     yy, xx = np.mgrid[:h, :w]

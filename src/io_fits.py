@@ -176,8 +176,9 @@ def load_frame(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict
 
 
 # Frames other programs save as floats run from 0 to 1 (PixInsight, Siril: the camera's 16-bit
-# value / 65535). A flat's division can push a clipped star somewhat above 1; a frame in camera
-# units reaches hundreds.
+# value / 65535). A flat's division can push a clipped star somewhat above 1, so the maximum may
+# exceed it, but not 1% of the pixels: a dark in camera units with its bias removed scatters by a
+# unit or more around zero, and can have a small maximum too.
 _UNIT_RANGE_MAX = 10.0
 
 
@@ -191,6 +192,8 @@ def to_adu_scale(data: np.ndarray, hdr: dict) -> np.ndarray:
         return data
     top = float(np.nanmax(data))
     if not 0.0 < top <= _UNIT_RANGE_MAX:
+        return data
+    if float(np.nanpercentile(np.abs(data[::4, ::4] if data.shape[0] > 512 else data), 99)) > 1.0:
         return data
     hdr['_ADU_SCALE'] = 65535.0
     return data * np.float32(65535.0)
