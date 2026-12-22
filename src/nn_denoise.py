@@ -61,6 +61,7 @@ STAR_RESTORE_FWHM = (3.6, 4.0)   # px: star-aware restore at full strength below
 # Significance gate on the low-frequency restore (``restore_gate``): the restored low-pass is
 # smoothed at each of these widths (px) and kept where it stands out of its own noise in any of
 # them, by RESTORE_GATE_Z (none below the first, all above the second, linear between).
+GATE_THREADS_MAX_PX = 16_000_000    # above it one scale at a time: each needs ~5 float64 copies
 RESTORE_GATE_SIGMAS = (4.0, 8.0, 16.0)
 RESTORE_GATE_Z = (2.0, 3.5)
 FIT_HALF = 8           # star cutout half-width (px) for the FWHM fit
@@ -545,14 +546,20 @@ def restore_gate(low: np.ndarray, valid: Optional[np.ndarray] = None) -> np.ndar
     (weight 1); faint sources of a few px are caught at the 4 px width, faint discs at 16 px.
     ``valid`` (H, W) marks the pixels the noise is measured on (all, when None)."""
     lum = low.mean(axis=2).astype(np.float64) if low.ndim == 3 else low.astype(np.float64)
-    z = np.zeros(lum.shape, np.float64)
-    for s in RESTORE_GATE_SIGMAS:
+
+    def ratio(s: float) -> Optional[np.ndarray]:
         d = ndi.gaussian_filter(lum, s, mode='reflect')
         vals = d[valid] if valid is not None else d.ravel()
         vals = vals[np.isfinite(vals)]
-        if vals.size < 100:
-            return np.ones(lum.shape, np.float32)
-        z = np.maximum(z, np.abs(d) / _robust_sigma(vals))
+        return np.abs(d) / _robust_sigma(vals) if vals.size >= 100 else None
+
+    z = np.zeros(lum.shape, np.float64)
+    n = len(RESTORE_GATE_SIGMAS) if lum.size <= GATE_THREADS_MAX_PX else 1
+    with ThreadPoolExecutor(max_workers=n, thread_name_prefix='nn-gate') as pool:
+        for r in pool.map(ratio, RESTORE_GATE_SIGMAS):
+            if r is None:
+                return np.ones(lum.shape, np.float32)
+            z = np.maximum(z, r)
     lo, hi = RESTORE_GATE_Z
     return np.clip((z - lo) / (hi - lo), 0.0, 1.0).astype(np.float32)
 
