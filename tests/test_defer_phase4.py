@@ -40,7 +40,8 @@ class TestCliSetsDeferFlag(unittest.TestCase):
                         'dark': [], 'flat': [], 'bias': []}), \
                  mock.patch.object(cli, 'group_lights_by_filter', side_effect=lambda l: {'L': l}), \
                  mock.patch.object(cli, '_build_masters', return_value={}), \
-                 mock.patch.object(cli, 'stack_target', side_effect=fake_stack_target):
+                 mock.patch.object(cli, 'stack_target', side_effect=fake_stack_target), \
+                 self.assertRaises(SystemExit):      # the fake makes no stack
                 cli.process_directory(root, os.path.join(root, 'out.fits'), args)
             self.assertFalse(getattr(args, '_defer_phase4', False),
                              "the flag must not outlive the stack_target call")

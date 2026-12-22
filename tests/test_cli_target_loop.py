@@ -9,6 +9,7 @@ import tempfile
 from unittest import mock
 
 import numpy as np
+import pytest
 
 from src import cli
 
@@ -38,7 +39,8 @@ def test_each_target_gets_its_own_directory_when_darks_exist():
                                side_effect=lambda lights: {'L': lights}), \
              mock.patch.object(cli, '_build_masters', side_effect=lambda f, s, a: {
                     'dark': np.full((8, 8), 50.0, np.float32), 'dark_exptime': 10.0}), \
-             mock.patch.object(cli, 'stack_target', side_effect=fake_stack_target):
+             mock.patch.object(cli, 'stack_target', side_effect=fake_stack_target), \
+             pytest.raises(SystemExit, match='No stack was made'):      # the fake makes none
             cli.process_directory(root, os.path.join(root, 'out.fits'), args)
 
     assert seen == sorted(dirs)
