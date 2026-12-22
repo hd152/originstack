@@ -80,19 +80,25 @@ Authors*, and the siril-scripts README) and how this script meets them:
 Submission is a merge request on GitLab: fork https://gitlab.com/free-astro/siril-scripts, add
 `OriginStack.py` to `preprocessing/`, open the merge request with the text below.
 
-> **OriginStack: stack a folder with OriginStack**
+> **Add OriginStack.py: stack a folder with OriginStack**
 >
-> Adds `preprocessing/OriginStack.py`, a wrapper for OriginStack (GPL-3.0, https://github.com/hd152/originstack),
-> an open-source stacker written for the Celestron Origin that also reads Seestar, DWARF, DSLR and
-> astronomy-camera sessions. The script stacks a session folder (calibration, registration,
-> stacking, gradient removal, colour calibration, denoising) and loads the linear stack or the
-> finished picture into Siril.
+> ### Description
+> Adds `preprocessing/OriginStack.py`, a wrapper for [OriginStack](https://github.com/hd152/originstack) (GPL-3.0), an open-source stacker written for the Celestron Origin that also reads Seestar, DWARF, DSLR and astronomy-camera sessions. The script stacks the session folder open in Siril and loads the result: the linear stack, to process in Siril, or OriginStack's finished picture, already stretched.
 >
-> On first use it downloads the OriginStack engine (the command-line stacker, 6-9 MB, checked
-> against the release's SHA-256) from the project's GitHub releases into Siril's user data folder
-> and installs numpy, scipy and Pillow (plus psutil, tifffile and rawpy where available) with
-> `ensure_installed`. The engine runs as a separate process with Siril's Python; its log and
-> progress go to Siril's log and progress bar. GUI in PyQt6; also runs headless
-> (`pyscript OriginStack.py -d <folder>`). Needs Python 3.11+ in Siril's environment.
+> ### Changes Made
+> One new file, `preprocessing/OriginStack.py`. It has a PyQt6 window and a command-line mode:
 >
-> Support: https://github.com/hd152/originstack/issues
+> `pyscript OriginStack.py -d <folder> [-o out.fits] [--processed] [-- OriginStack options]`
+>
+> ### Related Issues
+> None.
+>
+> ### Additional Notes
+> - **What it downloads:** on first use, the OriginStack engine (the command-line stacker, 6-9 MB, checked against the release's SHA-256) from the project's GitHub releases into Siril's user data folder. It contains compiled Rust kernels for Windows x64, Linux x86_64 and macOS; elsewhere a pure-Python engine is used.
+> - **Python packages:** numpy, scipy, Pillow and PyQt6, plus psutil, tifffile, rawpy and certifi where they install, all through `ensure_installed` with `>=` constraints only. Needs Python 3.11 or later.
+> - **How it runs:** the engine is a separate process using Siril's Python. Its log and progress go to Siril's log and progress bar, and Cancel stops it.
+> - **Network use:** GitHub for the engine; OriginStack itself looks up the target on SIMBAD and Gaia stars for colour calibration.
+> - **Tested:** in Siril 1.4.5 on Windows, both the window and `siril-cli`. The engine is run on each platform in the project's CI, but the script has not been tried inside Siril on Linux or macOS.
+
+The rest of their template is a checklist. Its last line, the promise to maintain the script, is for the
+person submitting to tick.
