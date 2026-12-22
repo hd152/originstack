@@ -93,6 +93,13 @@ match the `VERSION` file and `v*` git tags.
   applied, that step takes about 50 ms per frame instead of 1.7 s: a 60-frame session with a
   learned map took 1m30s instead of 1m53s. The alignment's resampling, star detection and wide
   blurs are faster too (1.2-3x each), which shows less in a whole run.
+- The clean-up step after the learned denoiser and sharpening is faster again (1.3 s -> 0.5 s on an
+  Origin frame), and background extraction around a galaxy or nebula takes about 15% less time, with
+  identical results (native module 0.72.0).
+- The default star-sharpening stack (proper coadd) uses its fast path again with scipy 1.18 and
+  later, where it had silently fallen back to a slower one: its combining pass took 5.8 s instead
+  of 7.9 s on 60 Origin frames. Pixels are the same or differ by less than 0.01% of the noise. If a future scipy breaks the
+  fast path again, the run says so.
 - Installing from source takes about 460 MB less disk space: `requirements.txt` asks for
   `PySide6_Essentials` instead of the full `PySide6`, whose web engine, PDF and add-on modules the
   app never used. An environment that already has `PySide6` keeps working. The packaged downloads

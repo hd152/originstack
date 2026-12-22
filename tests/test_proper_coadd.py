@@ -235,11 +235,21 @@ def test_scatter_tiles_and_accum32_tile_match_accum32():
     np.testing.assert_array_equal(den.transpose(0, 2, 1, 3).reshape(C, PH, -1)[..., :NF], d_ref)
 
 
+@pytest.mark.skipif(not (_NATIVE and hasattr(pc._native, 'proper_coadd_accum32_tile')),
+                    reason='astro_native lacks the tiled proper_coadd kernels')
+def test_the_fast_combine_runs_with_the_installed_scipy():
+    """scipy 1.18 moved the FFT binding the tiled combine needs; the import failed quietly and
+    every stack took the slower path, while the test below skipped itself."""
+    assert pc._pfft is not None
+    assert pc._tiled_ok(np.zeros((1, 1, 1, 3), np.float32))
+
+
 @pytest.mark.skipif(not _TILED, reason='astro_native lacks the tiled proper_coadd kernels')
 @pytest.mark.parametrize('batch', [1, 2])
-def test_tiled_combine_bit_identical(field, monkeypatch, tmp_path, batch):
-    """The tiled combine (_combine_tiled) gives exactly the per-frame path's output, from
-    RAM and from a memmap, including a frame skipped for unusable noise."""
+def test_tiled_combine_matches_the_per_frame_path(field, monkeypatch, tmp_path, batch):
+    """The tiled combine (_combine_tiled) gives the per-frame path's output to float32 rounding
+    (ducc0's last bit depends on the batch's shape; with pocketfft it was exact), the same bits
+    from RAM and from a memmap, including a frame skipped for unusable noise."""
     A, _ = field
     ref = A.mean(0)
     real_sky_noise = pc._sky_noise
@@ -260,12 +270,15 @@ def test_tiled_combine_bit_identical(field, monkeypatch, tmp_path, batch):
     want, st_want = run(A, False)
     assert st_want['frames'] == A.shape[0] - 1
     got, st_got = run(A, True)
-    np.testing.assert_array_equal(got, want)
-    assert st_got == st_want
+    noise = 1.4826 * np.median(np.abs(want - np.median(want)))
+    np.testing.assert_allclose(got, want, rtol=2e-6, atol=1e-4 * noise)
+    assert st_got.keys() == st_want.keys()
+    for key, value in st_want.items():
+        np.testing.assert_equal(st_got[key], value, err_msg=key)
     mm = np.memmap(tmp_path / 'aligned.dat', np.float32, 'w+', shape=A.shape)
     mm[:] = A
     got_mm, _ = run(mm, True)
-    np.testing.assert_array_equal(got_mm, want)
+    np.testing.assert_array_equal(got_mm, got)
     del mm
 
 

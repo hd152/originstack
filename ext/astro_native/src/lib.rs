@@ -150,6 +150,7 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(dwt2_native, m)?)?;
     m.add_function(wrap_pyfunction!(idwt2_native, m)?)?;
     m.add_function(wrap_pyfunction!(sigma_clipped_median_native, m)?)?;
+    m.add_function(wrap_pyfunction!(robust_sigma, m)?)?;
     m.add_function(wrap_pyfunction!(hot_pixel_box_replace_native, m)?)?;
     m.add_function(wrap_pyfunction!(blind_match_hypotheses, m)?)?;
     m.add_function(wrap_pyfunction!(warp_affine_lanczos3, m)?)?;

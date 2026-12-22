@@ -23,6 +23,8 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 from scipy import ndimage as ndi
 
+from src.background import _gaussian_blur
+
 try:
     import astro_native as _native
     _HAS_NATIVE = hasattr(_native, 'nn_conv3x3')
@@ -516,6 +518,18 @@ def _rescale(a: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
                     axis=-1).astype(np.float32)
 
 
+def _masked_sigma(d: np.ndarray, valid: Optional[np.ndarray]) -> Tuple[int, float]:
+    """``(n, sigma)`` of the finite pixels of ``d`` (H, W) float64 that ``valid`` marks (all,
+    when None): how many there are and their ``_robust_sigma``. The native kernel gives the
+    same bits without copying them out or sorting them (six medians of the whole image)."""
+    if _native is not None and hasattr(_native, 'robust_sigma'):
+        return _native.robust_sigma(np.ascontiguousarray(d, np.float64), 3,
+                                    None if valid is None else np.ascontiguousarray(valid, bool))
+    vals = d[valid] if valid is not None else d.ravel()
+    vals = vals[np.isfinite(vals)]
+    return vals.size, _robust_sigma(vals) if vals.size else 1e-12
+
+
 def _robust_sigma(x: np.ndarray, iters: int = 3) -> float:
     """Noise sigma of ``x`` (1-D, finite): MAD, recomputed ``iters`` times within 3 sigma of the
     median so the tails (sources) do not set it."""
@@ -548,10 +562,9 @@ def restore_gate(low: np.ndarray, valid: Optional[np.ndarray] = None) -> np.ndar
     lum = low.mean(axis=2).astype(np.float64) if low.ndim == 3 else low.astype(np.float64)
 
     def ratio(s: float) -> Optional[np.ndarray]:
-        d = ndi.gaussian_filter(lum, s, mode='reflect')
-        vals = d[valid] if valid is not None else d.ravel()
-        vals = vals[np.isfinite(vals)]
-        return np.abs(d) / _robust_sigma(vals) if vals.size >= 100 else None
+        d = _gaussian_blur(lum, s)
+        n, sigma = _masked_sigma(d, valid)
+        return np.abs(d) / sigma if n >= 100 else None
 
     z = np.zeros(lum.shape, np.float64)
     n = len(RESTORE_GATE_SIGMAS) if lum.size <= GATE_THREADS_MAX_PX else 1
@@ -638,9 +651,9 @@ def nn_denoise(img: np.ndarray, strength: float = 1.0, model_path: Optional[str]
         smask = star_mask(src, fw) * np.float32(ramp) if ramp > 0 else None
         def restored(c):
             if smask is None:
-                return ndi.gaussian_filter(res[..., c], restore_sigma, mode='reflect')
-            return (ndi.gaussian_filter(res[..., c] * (1 - smask), restore_sigma, mode='reflect')
-                    + ndi.gaussian_filter(res[..., c] * smask, star_restore_frac * fw, mode='reflect'))
+                return _gaussian_blur(res[..., c], restore_sigma)
+            return (_gaussian_blur(res[..., c] * (1 - smask), restore_sigma)
+                    + _gaussian_blur(res[..., c] * smask, star_restore_frac * fw))
         lows = _per_channel(restored, res.shape[2])
         gate = restore_gate(np.stack(lows, axis=-1), finite.all(axis=2)) if restore_gate_on else None
         for c, low in enumerate(lows):
