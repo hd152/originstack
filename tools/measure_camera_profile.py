@@ -98,7 +98,8 @@ def cfa_samples(session, light_paths, pattern='RGGB'):
 
 def measure_session(session, n_frames, with_cfa=True, bias_override=None):
     from astropy.io import fits
-    lights = sorted(glob.glob(os.path.join(session, 'Light*.fits')))
+    # an interrupted copy leaves 0-byte lights behind
+    lights = sorted(p for p in glob.glob(os.path.join(session, 'Light*.fits')) if os.path.getsize(p) > 0)
     h = fits.getheader(lights[0])
     pattern = str(h.get('BAYERPAT', 'RGGB')).strip().upper()
     pick = [lights[int((j + 0.5) * len(lights) / min(n_frames, len(lights)))]

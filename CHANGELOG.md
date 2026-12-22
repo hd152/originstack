@@ -114,8 +114,12 @@ match the `VERSION` file and `v*` git tags.
   pedestal, about 6% under the header's EGAIN / 25. The sessions came from roelb on Cloudy Nights
   (Belgium, Bortle 4 by his account), thank you. Photometry error bars and gain checks on Mark II
   runs use them; a run no longer prints "provisional profile".
+- The Origin Mark II profile also covers ISO 200 (0.0515 e-/ADU, from the twilight start of one
+  session), so ISO 200 Mark II runs get a gain from the table instead of the session's own estimate.
+  ISO 500 and 1000 were re-measured on all 21 of roelb's sessions and agree within 1.5%.
 - `tools/measure_camera_profile.py` finds an Origin session's bias in its `Calibration` folder
-  (or takes `--bias`) and measures the session's colour layout with its own Bayer pattern.
+  (or takes `--bias`) and measures the session's colour layout with its own Bayer pattern. It skips
+  0-byte light files that an interrupted copy leaves behind.
 
 ### Fixed
 - Dual-band filters other than the Origin's Nebula slot are recognised: the Seestar's LP position,
