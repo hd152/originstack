@@ -136,6 +136,13 @@ match the `VERSION` file and `v*` git tags.
   bias (every Origin dark sits below its bias and was called "Poor, warm sensor"), and the bias
   noise is measured before the master is smoothed (a Mark II bias master with 31 ADU of noise
   read 1.0 ADU). Report only: calibration and the stack are unchanged.
+- A crash in post-processing (out of memory, for example) no longer costs the stack. The linear
+  stack is saved before that phase starts, and when the run fails it becomes the output FITS, so
+  `--from-stack` can finish it without stacking again. It used to be written only at the end. A run
+  you cancel still leaves an earlier output as it was.
+- A full disk, a crash or a power cut while a FITS file is written no longer destroys the earlier
+  file of that name: the new one replaces it only once it is complete. The same goes for
+  checkpoints.
 - The window no longer stops responding on long runs (reported on a 16-panel mosaic). The
   frames table rebuilt every row for each new frame and the frame graph redrew in time that
   grew with the square of the frame count; the table now adds only the new rows and the graph

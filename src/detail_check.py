@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from src.utils import safe_print
+from src.utils import safe_print, write_fits
 
 try:
     from scipy import ndimage
@@ -376,7 +376,7 @@ def write_outputs(res: Dict[str, Any], output_path: str, preview_uint8: Optional
     hdr['DCREPRO'] = (res['reproduced_power'] if res['reproduced_power'] is not None else -1.0,
                       'fraction of claimed detail power reproduced')
     data = np.stack([res['support'], res['claimed'].astype(np.float32)])
-    fits.PrimaryHDU(data, hdr).writeto(stem + '_detail_check.fits', overwrite=True)
+    write_fits(fits.PrimaryHDU(data, hdr), stem + '_detail_check.fits')
     paths.append(stem + '_detail_check.fits')
     with open(stem + '_detail_check.json', 'w', encoding='utf-8') as fh:
         json.dump({k: res[k] for k in ('bands', 'reproduced_power', 'regions')}, fh, indent=2)

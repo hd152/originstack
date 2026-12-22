@@ -10,7 +10,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from src.models import FrameInfo, ProcessingStats
-from src.utils import safe_print
+from src.utils import atomic_path, safe_print
 
 _log = logging.getLogger("originstack")
 
@@ -99,6 +99,11 @@ def _raw_stack_path(ckpt_dir: str) -> str:
     return os.path.join(ckpt_dir, 'raw_stack.npy')
 
 
+def early_linear_path(output_path: str) -> str:
+    """Where the linear stack waits while Phase 4 runs (``pipeline._save_linear_early``)."""
+    return os.path.join(_checkpoint_dir(output_path), 'linear_stack.fits')
+
+
 def _ckpt_json_path(ckpt_dir: str) -> str:
     return os.path.join(ckpt_dir, 'checkpoint.json')
 
@@ -113,12 +118,17 @@ def _field_list_path(ckpt_dir: str, name: str) -> str:
     return os.path.join(ckpt_dir, f'{name}.npy')
 
 
+def _save_npy(path: str, arr: np.ndarray, **kw) -> None:
+    with atomic_path(path) as tmp, open(tmp, 'wb') as fh:       # np.save(name) appends .npy
+        np.save(fh, arr, **kw)
+
+
 def save_raw_stack(output_path: str, stacked: np.ndarray) -> None:
     """Save the pre-post-processing stacked array to the checkpoint directory."""
     ckpt_dir = _checkpoint_dir(output_path)
     os.makedirs(ckpt_dir, exist_ok=True)
     arr32 = stacked.astype(np.float32)
-    np.save(_raw_stack_path(ckpt_dir), arr32)
+    _save_npy(_raw_stack_path(ckpt_dir), arr32)
     size_mb = arr32.nbytes / (1024 ** 2)
     safe_print(f"  Raw stack saved to checkpoint ({size_mb:.0f} MB)")
 
@@ -248,7 +258,7 @@ def save_checkpoint(output_path: str, phase: int,
             'rejected_frames': stats.rejected_frames,
         }
 
-    with open(_ckpt_json_path(ckpt_dir), 'w') as f:
+    with atomic_path(_ckpt_json_path(ckpt_dir)) as tmp, open(tmp, 'w') as f:
         json.dump(state, f, indent=2)
     safe_print(f"  Checkpoint saved: phase {phase} complete")
 
@@ -276,7 +286,7 @@ def _save_transforms(ckpt_dir: str, transforms: List) -> None:
             arr[i] = np.array(t.params, dtype=np.float64)
         else:
             arr[i] = np.array(t, dtype=np.float64)
-    np.save(_transforms_path(ckpt_dir), arr, allow_pickle=True)
+    _save_npy(_transforms_path(ckpt_dir), arr, allow_pickle=True)
 
 
 def _save_field_list(ckpt_dir: str, name: str, fields: List) -> None:
@@ -290,7 +300,7 @@ def _save_field_list(ckpt_dir: str, name: str, fields: List) -> None:
     arr = np.empty(len(fields), dtype=object)
     for i, fld in enumerate(fields):
         arr[i] = None if fld is None else np.asarray(fld)
-    np.save(_field_list_path(ckpt_dir, name), arr, allow_pickle=True)
+    _save_npy(_field_list_path(ckpt_dir, name), arr, allow_pickle=True)
 
 
 def load_field_list(output_path: str, name: str, n_frames: int) -> Optional[List]:

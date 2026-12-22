@@ -5,6 +5,8 @@ import logging
 import os
 import re
 import sys
+import time
+from contextlib import contextmanager
 from typing import Optional
 
 try:
@@ -456,3 +458,50 @@ def mp_context():
     platforms behave alike, at the cost of each worker importing the stack once."""
     import multiprocessing
     return multiprocessing.get_context("spawn")
+
+
+_COMPRESSED_EXTS = ('.gz', '.bz2', '.xz', '.zip', '.z')     # astropy compresses by the name's ending
+
+
+@contextmanager
+def atomic_path(path: str):
+    """Yield a temporary name beside ``path`` to write to; it becomes ``path`` only when the
+    block ends without an error. Written in place, a full disk or a crash cut the file off and
+    the good one it replaced was already gone."""
+    path = os.fspath(path)
+    ext = os.path.splitext(path)[1]
+    tmp = f"{path}.{os.getpid()}.tmp{ext if ext.lower() in _COMPRESSED_EXTS else ''}"
+    complete = False
+    try:
+        yield tmp
+        complete = True
+        _replace_file(tmp, path)
+    except BaseException:
+        if not complete or os.path.exists(path):      # else tmp is the only copy left
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass            # never made
+        raise
+
+
+def _replace_file(tmp: str, path: str, tries: int = 6) -> None:
+    """``os.replace``, tried again for about a second: Windows refuses while a virus scanner
+    or a viewer has ``path`` open. A viewer that allows deletion still blocks the replace but
+    not a delete and rename, which is safe here: ``tmp`` is complete."""
+    for attempt in range(tries):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt < tries - 1:
+                time.sleep(0.07 * (attempt + 1))
+    os.remove(path)         # still refused when the file is really locked: path stays as it was
+    os.rename(tmp, path)
+
+
+def write_fits(hdu, path: str) -> None:
+    """Write an astropy HDU or HDUList to ``path``, replacing what is there only once the new
+    file is complete. Every FITS output goes through here."""
+    with atomic_path(path) as tmp:
+        hdu.writeto(tmp, overwrite=True)

@@ -24,6 +24,8 @@ from typing import Optional, Tuple
 import numpy as np
 from scipy import ndimage as ndi
 
+from src.utils import write_fits
+
 logger = logging.getLogger("originstack")
 
 ALPHA = 0.1          # share of a picture's pixels allowed outside the interval
@@ -138,4 +140,4 @@ def save_map(h: np.ndarray, info: dict, path: str, camera: Optional[str] = None)
     hd.add_comment("|true - output| <= value on >= 1-NNUALPHA of the pixels, for >= 1-NNUBETA of "
                    "images like the calibration set; fine scales (< NNUKEEP px) of the luminance "
                    "after --deconvolve nn. NaN: saturated cores, not calibrated.")
-    hdu.writeto(path, overwrite=True)
+    write_fits(hdu, path)

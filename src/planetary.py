@@ -53,6 +53,8 @@ import numpy as np
 from scipy import fft as _fft
 from scipy import ndimage
 
+from src.utils import write_fits
+
 try:
     import astro_native as _native
     _HAS_NATIVE = hasattr(_native, 'warp_coords_lanczos3')   # the warp; the shift is checked on its own
@@ -1107,8 +1109,7 @@ def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -
         hdr['SWCREATE'] = f'OriginStack {read_version()}'
     except Exception:
         _log.debug("planetary: no version for header", exc_info=True)
-    fits.PrimaryHDU(np.transpose(rgb, (2, 0, 1)).astype(np.float32), header=hdr).writeto(
-        output, overwrite=True)
+    write_fits(fits.PrimaryHDU(np.transpose(rgb, (2, 0, 1)).astype(np.float32), header=hdr), output)
     from PIL import Image
     Image.fromarray(render_preview(rgb)).save(os.path.splitext(output)[0] + '.jpg', quality=92)
     export = (getattr(args, 'export', None) or '') if args is not None else ''

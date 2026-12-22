@@ -58,7 +58,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 |--------|----------|
 | `gpu_context.py` | `GpuContext` (`xp` = numpy/cupy), `get_gpu()`; `--use-gpu` |
 | `models.py` | `Config` (all magic numbers), `FrameInfo`, `ProcessingStats`, `RunCancelled` |
-| `utils.py` | `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `disable_astropy_network`, `embed_to_shape`, `native_status`, `read_version`, `tqdm` (the one guarded import) |
+| `utils.py` | `write_fits`/`atomic_path` (every FITS output: temp name, then replace), `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `disable_astropy_network`, `embed_to_shape`, `native_status`, `read_version`, `tqdm` (the one guarded import) |
 | `io_fits.py` | FITS I/O, `load_frame` (the format dispatcher), `make_master`, `populate_fits_header`, preview rendering (`render_preview_float`; stretches linear/arcsinh/ghs/masked/multiscale/seti/noisefloor/oklab/clahe), `preview_stretch_kw(args)` |
 | `io_raw.py` / `io_tiff.py` / `io_xisf.py` / `io_ser.py` / `xisf_writer.py` | RAW (rawpy), TIFF, XISF read/write, SER video (virtual frames `path::index`; `open_ser` memmaps a whole file) |
 | `io_avi.py` | Uncompressed AVI reader (`open_avi`: Y800/8-bit/24-bit BI_RGB/Y16, no video library; compressed AVI refused), used by `planetary.py` |
@@ -149,6 +149,10 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - The main output FITS is the linear pre-Phase-4 stack (`RAWSTACK=True`, `NFRAMES`/`INTGTIME`/`TOTEXP`); `--merge` and `--transient-detect` refuse inputs without it. Photometry, colour calibration and difference imaging run on the linear stack only.
 - `--merge`: gain from pixels bright in both, sky offset as a robust quadratic surface (`_sky_offset_surface`; a constant left seams), clipped cores neutralised (`_clipped_weight`), inverse-variance mean per footprint, `embed_to_shape` before registration, headers summed, no `--drizzle-scale > 1`. Hierarchical combine uses the same code, reference = most `INTGTIME`, Phase 4 once on the result (`args._defer_phase4`).
 - Pooling vs splitting sessions follows predicted field rotation (`_predict_rotation_spread`, 3 deg); lights come from `discover_frames`, never a glob.
+
+- `stack_target` saves the linear stack to `<stem>_checkpoint/linear_stack.fits` before Phase 4 and makes it the output
+  when the run fails later (`_rescue_linear`); a cancelled run drops it and leaves an earlier output alone. Write FITS
+  outputs with `utils.write_fits`, never `hdu.writeto(path, overwrite=True)`.
 
 **Phase 4**
 - A Phase 4 step that writes a file or uses the network goes in `uncertainty._QUIET_OFF`.
