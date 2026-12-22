@@ -27,12 +27,12 @@ SCRIPT = ROOT / 'packaging' / 'siril' / 'OriginStack.py'
 # ---------------------------------------------------------------------------------------------
 
 class _LogColor(enum.Enum):
+    # exactly sirilpy's members (1.0.26, Siril 1.4.5): one more here hides a crash in Siril
     DEFAULT = 0
-    BOLD = 1
-    RED = 2
+    RED = 1
+    SALMON = 2
     GREEN = 3
     BLUE = 4
-    SALMON = 5
 
 
 class FakeSiril:
@@ -330,6 +330,21 @@ def test_default_output_is_never_inside_the_session(script, tmp_path):
     out = Path(script.default_output(str(session), str(elsewhere)))
     assert out == elsewhere / 'OriginStack' / 'M42_2026-12-20.fits'
     assert Path(script.default_output(str(session) + os.sep, None)).name == 'M42_2026-12-20.fits'
+
+
+def test_log_colours_exist_in_sirilpy():
+    used = {n.attr for n in ast.walk(ast.parse(SCRIPT.read_text(encoding='utf-8')))
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Attribute)
+            and n.value.attr == 'LogColor'}
+    assert used and used <= set(_LogColor.__members__)
+
+
+def test_default_output_with_siril_on_another_drive(script, tmp_path, monkeypatch):
+    def commonpath(paths):   # what Windows does for C: and D:
+        raise ValueError("Paths don't have the same drive")
+    monkeypatch.setattr(script.os.path, 'commonpath', commonpath)
+    out = Path(script.default_output(str(tmp_path / 'M42'), str(tmp_path / 'work')))
+    assert out == tmp_path / 'work' / 'OriginStack' / 'M42.fits'
 
 
 def test_build_command(script, tmp_path):

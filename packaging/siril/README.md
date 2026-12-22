@@ -9,11 +9,14 @@ opens the result in Siril. It is one file, as Siril's script repository asks, wi
 **Install, until the script is in Siril's repository:** download `OriginStack.py` from the latest
 [release](https://github.com/hd152/originstack/releases/latest), put it in a folder listed under
 Siril's *Preferences > Scripts > Script storage directories*, and click *Refresh* there (or restart
-Siril). It appears in the *Scripts* menu as **OriginStack**.
+Siril). It appears as *Scripts > Python Scripts > (name of that folder) > **OriginStack.py***: Siril
+groups Python scripts by the folder they are in.
 
-**Install, once it is in Siril's repository:** *Scripts > Get Scripts*, tick **OriginStack**, *Apply*.
+**Install, once it is in Siril's repository:** *Scripts > Get Scripts*, tick **OriginStack**, *Apply*. It
+then appears under *Scripts > Python Scripts > Preprocessing*.
 
-**Use:** open the session folder in Siril (`cd`, or the home button), then *Scripts > OriginStack*.
+**Use:** open the session folder in Siril (`cd`, or the home button), then start the
+script from the *Scripts* menu.
 The window shows the folder, where the stack goes (an `OriginStack` folder beside the session
 folder, never inside it), and what to open in Siril afterwards: the linear stack, to process in
 Siril, or OriginStack's finished picture. *Stack* runs it; the log and the progress bar are
