@@ -101,8 +101,8 @@
       <tbody>
         <tr><td>FITS</td><td><code>.fit</code> <code>.fits</code></td><td>The usual astro-camera format (N.I.N.A., SharpCap, ASIAIR, the Origin). Raw colour mosaics, or already debayered RGB.</td></tr>
         <tr><td>Camera RAW</td><td><code>.cr2</code> <code>.cr3</code> <code>.nef</code> <code>.arw</code> <code>.dng</code> <code>.orf</code> <code>.rw2</code> <code>.raf</code> <code>.pef</code> and more</td><td>Canon, Nikon, Sony, Olympus/OM System, Panasonic, Fujifilm, Pentax and others. The undemosaiced sensor data is read, so RAW frames are calibrated and debayered like FITS; exposure time and ISO come from the file. Since 2.32 the data is read in the camera's own units with its offset, as a FITS camera delivers it; earlier versions did not stack RAW frames correctly. Tested on a Canon EOS 40D.</td></tr>
-        <tr><td>TIFF</td><td><code>.tif</code> <code>.tiff</code></td><td>16- or 32-bit linear TIFF from capture or other stacking software. A colour TIFF is taken as debayered RGB; a single-channel TIFF as a colour mosaic (see <a href="#colour">below</a>).</td></tr>
-        <tr><td>XISF</td><td><code>.xisf</code></td><td>PixInsight's format: uncompressed, mono or RGB. Compressed files are refused with a clear message.</td></tr>
+        <tr><td>TIFF</td><td><code>.tif</code> <code>.tiff</code></td><td>16- or 32-bit linear TIFF from capture or other stacking software. A colour TIFF is taken as debayered RGB; a single-channel TIFF as a colour mosaic (see <a href="#colour">below</a>). One image per file.</td></tr>
+        <tr><td>XISF</td><td><code>.xisf</code></td><td>PixInsight's format: uncompressed, mono or RGB, or a calibrated colour mosaic. Compressed files are refused with a clear message.</td></tr>
         <tr><td>SER</td><td><code>.ser</code></td><td>Video from FireCapture, SharpCap and similar. Each frame in the file becomes one light frame.</td></tr>
       </tbody>
     </table>

@@ -140,6 +140,23 @@ match the `VERSION` file and `v*` git tags.
   0-byte light files that an interrupted copy leaves behind.
 
 ### Fixed
+- Files from other programs that were misread:
+  - XISF from PixInsight: colour images came out scrambled (the file leaves out that its colours are
+    stored one after the other) and the header keywords (filter, exposure, camera) were not found.
+    A calibrated frame that is not debayered yet is debayered now. Checked on files from PixInsight
+    1.9.3 to 1.9.5. A `Master Light` in a session folder is left out, like other programs' stacks.
+  - 16-bit SER video: the two bytes of each value were swapped in files from most capture programs.
+    The order is found from the pixels now. A video that was cut short gives the frames it holds.
+  - Lights stored as 0..1 values (calibrated in PixInsight or Siril; FITS, TIFF or XISF) were all
+    rejected as a "flat image". They are put on the camera's 0..65535 scale.
+  - Colour TIFFs with the colours stored one after the other were cut to three columns. A TIFF that
+    holds many images is refused with a reason.
+  - `XBAYROFF`, `YBAYROFF` and `ROWORDER` are followed, as Siril does. Frames with an odd offset
+    (a subframe) or stored bottom row first had wrong colours. Origin, Seestar and DWARF frames do
+    not have these keywords and are unchanged.
+- XISF export (`--export xisf`) follows the XISF specification: keywords are written where other
+  programs look for them, and the range of the values is given. Checked in Siril 1.4.5; not yet in
+  PixInsight.
 - A winsorized combine no longer crashes on a pixel that holds infinite samples.
 - Files of yours in the temp folder are no longer deleted. The clean-up of files left by a crashed
   run went by name, and `--temp-dir` can be a folder with your own images in it: an `M31_stack.fits`

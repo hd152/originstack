@@ -425,9 +425,14 @@ def classify_frame(path: str, header: dict, masters_ok: bool = False) -> str:
     # among the raw Bayer subs set the shape of the whole frame store when its name
     # sorted first, and every real sub then failed to fit. Only lights are checked:
     # master calibration frames carry NCOMBINE legitimately.
-    if _combined_count(header) > 1 and not masters_ok:
+    if not masters_ok and (_combined_count(header) > 1 or _is_master_light(header)):
         return 'skip'
     return 'light'
+
+
+def _is_master_light(header) -> bool:
+    """PixInsight's integrated image: ``IMAGETYP = 'Master Light'``, with no frame count."""
+    return re.sub(r'[^a-z]', '', str(header.get('IMAGETYP') or '').lower()) == 'masterlight'
 
 
 def _is_dwarf_onboard_stack(name: str, header) -> bool:
@@ -466,6 +471,7 @@ def _imagetyp_kind(value) -> Optional[str]:
     v = re.sub(r'[^a-z]', '', str(value or '').lower())
     if not v:
         return None
+    v = v.removeprefix('master')         # PixInsight: 'Master Dark', 'Master Flat'
     if v.startswith(('darkflat', 'flatdark')):
         return 'darkflat'
     if v.startswith('dark'):
