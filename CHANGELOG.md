@@ -156,6 +156,23 @@ match the `VERSION` file and `v*` git tags.
   `originstack_sessions`, and the clean-up looks for them only there. Session stacks kept after a
   failed combine stay until you delete them. Session stacks that a crashed earlier version left in
   the temp folder are not cleaned up any more; delete them by hand.
+- Files from other programs that were misread:
+  - XISF from PixInsight: colour images came out scrambled (the file leaves out that its colours are
+    stored one after the other) and the header keywords (filter, exposure, camera) were not found.
+    A calibrated frame that is not debayered yet is debayered now. Checked on files from PixInsight
+    1.9.3 to 1.9.5. A `Master Light` in a session folder is left out, like other programs' stacks.
+  - 16-bit SER video: the two bytes of each value were swapped in files from most capture programs.
+    The order is found from the pixels now. A video that was cut short gives the frames it holds.
+  - Lights stored as 0..1 values (calibrated in PixInsight or Siril; FITS, TIFF or XISF) were all
+    rejected as a "flat image". They are put on the camera's 0..65535 scale.
+  - Colour TIFFs with the colours stored one after the other were cut to three columns. A TIFF that
+    holds many images is refused with a reason.
+  - `XBAYROFF`, `YBAYROFF` and `ROWORDER` are followed, as Siril does. Frames with an odd offset
+    (a subframe) or stored bottom row first had wrong colours. Origin, Seestar and DWARF frames do
+    not have these keywords and are unchanged.
+- XISF export (`--export xisf`) follows the XISF specification: keywords are written where other
+  programs look for them, and the range of the values is given. Checked in Siril 1.4.5; not yet in
+  PixInsight.
 - A damaged file (a copy that was cut short, or an empty file) costs that file, not the run. A
   damaged first light ended the run before anything was stacked. A damaged first dark, flat or bias
   left the session without that calibration, and nothing said so. An empty light among frames with

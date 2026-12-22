@@ -144,13 +144,47 @@ def _sidecar_pattern(path: str) -> Optional[str]:
         return None
 
 
+_BAYER_PATTERNS = frozenset({'RGGB', 'BGGR', 'GRBG', 'GBRG'})
+
+
+def _settle_bayer_origin(hdr) -> None:
+    """Rewrite ``BAYERPAT`` to the pattern of the first stored pixel, which is what the rest of
+    the pipeline takes it for. ``XBAYROFF``/``YBAYROFF`` shift the pattern (a subframe that
+    starts on an odd column or row); ``ROWORDER = 'BOTTOM-UP'`` says the pattern was named for
+    the top row while the bottom one is stored first, which flips it when the height is even.
+    Without these keywords nothing changes. The rule is Siril 1.4.5's, compared for all 30
+    combinations (``tests/test_bayer_origin.py``). The header's own pattern stays in
+    ``_BAYERPAT_FILE``, which also keeps a second pass from shifting it again."""
+    key = 'BAYERPAT' if hdr.get('BAYERPAT') is not None else 'COLORTYP'
+    pattern = str(hdr.get(key) or '').strip().upper()
+    if pattern not in _BAYER_PATTERNS or hdr.get('_BAYERPAT_FILE') is not None:
+        return
+
+    def _offset(name):
+        try:
+            return int(float(hdr.get(name) or 0))
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
+    dx, dy = _offset('XBAYROFF') % 2, _offset('YBAYROFF') % 2
+    if str(hdr.get('ROWORDER') or '').strip().upper() == 'BOTTOM-UP':
+        height = _offset('NAXIS2')
+        if height:
+            dy = (dy + height - 1) % 2
+    if dx or dy:
+        hdr['_BAYERPAT_FILE'] = pattern
+        hdr[key] = ''.join(pattern[2 * ((r + dy) % 2) + (c + dx) % 2]
+                           for r in (0, 1) for c in (0, 1))
+
+
 def annotate_header(path: str, hdr) -> None:
     """Fill in what a frame's own header leaves out, in place: a ``.json`` sidecar's
     ``bayerPattern`` when the header names no pattern (as frame discovery reads it, so a
     loaded frame and its discovered header agree), ``FILTER`` from its folder when the
     header has none (``_FILTER_FROM = 'folder'`` records that), and, under ``--mono``,
     ``BAYERPAT = 'MONO'`` (``_MONO_FROM = 'flag'``). A header that already names its filter
-    or its pattern keeps them, ``--mono`` aside."""
+    or its pattern keeps them, ``--mono`` aside; the pattern is settled for the first stored
+    pixel (``_settle_bayer_origin``)."""
     if hdr is None:
         return
     try:
@@ -158,6 +192,7 @@ def annotate_header(path: str, hdr) -> None:
             pattern = _sidecar_pattern(path)
             if pattern:
                 hdr['BAYERPAT'] = pattern
+        _settle_bayer_origin(hdr)
         flt = str(hdr.get('FILTER') or '').strip()
         if not flt and path:
             folder_filter = filter_from_path(path)

@@ -125,6 +125,9 @@ def _header_of(hd) -> dict:
     out = dict(hd[0].header)
     if i:
         out.update({k: v for k, v in hd[i].header.items() if k not in _STRUCTURAL_KEYS})
+        for k in ('NAXIS1', 'NAXIS2'):      # the empty primary has none; the row order needs it
+            if hd[i].header.get(k) is not None:
+                out.setdefault(k, hd[i].header[k])
     return out
 
 
@@ -157,12 +160,39 @@ def load_frame(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict
     (``mono_reason``), and a monochrome frame of any format comes back ``(H, W, 3)``.
     ``replicate_mono=False`` returns a monochrome frame as the 2-D plane it is. The calibration code (masters, the frame processor) takes it that way: it
     calibrates one plane and replicates after the hot-pixel fix, instead of carrying three
-    identical planes through every master and calibration pass."""
+    identical planes through every master and calibration pass.
+
+    A frame stored as 0..1 floats comes back on the 0..65535 scale (``to_adu_scale``)."""
     data, hdr = _load_any(path)
+    data = to_adu_scale(data, hdr)
     annotate_header(path, hdr)
     if replicate_mono and data.ndim == 2 and mono_reason(hdr):
         data = np.repeat(data[:, :, None], 3, axis=2)      # pass-through, like mono SER / XISF
     return data, hdr
+
+
+# Frames other programs save as floats run from 0 to 1 (PixInsight, Siril: the camera's 16-bit
+# value / 65535). A flat's division can push a clipped star somewhat above 1, so the maximum may
+# exceed it, but not 1% of the pixels: a dark in camera units with its bias removed scatters by a
+# unit or more around zero, and can have a small maximum too.
+_UNIT_RANGE_MAX = 10.0
+
+
+def to_adu_scale(data: np.ndarray, hdr: dict) -> np.ndarray:
+    """A frame of 0..1 floats on the 0..65535 scale of the camera's own frames, which the
+    calibration, the noise figures and the quality gates work in (left alone, every such light
+    was rejected as a "flat image"). Only a file that stores floats is looked at; the factor is
+    kept in ``hdr['_ADU_SCALE']``. Lights and masters are judged alike, so calibration frames
+    still in camera units match."""
+    if not hdr.get('_FLOAT_DATA') or data.size == 0:
+        return data
+    top = float(np.nanmax(data))
+    if not 0.0 < top <= _UNIT_RANGE_MAX:
+        return data
+    if float(np.nanpercentile(np.abs(data[::4, ::4] if data.shape[0] > 512 else data), 99)) > 1.0:
+        return data
+    hdr['_ADU_SCALE'] = 65535.0
+    return data * np.float32(65535.0)
 
 
 def _load_any(path: str) -> Tuple[np.ndarray, dict]:
@@ -226,6 +256,12 @@ def mono_reason(hdr) -> Optional[str]:
     return 'camera' if camera_is_mono(hdr) else None
 
 
+def _stores_floats(hd) -> bool:
+    """Whether the image is stored as floating point. Asked before the pixels are read:
+    astropy rewrites ``BITPIX`` when it applies ``BZERO``/``BSCALE``."""
+    return int(hd[_image_hdu_index(hd)].header.get('BITPIX', 16) or 16) < 0
+
+
 def _pixels_of(hd) -> np.ndarray:
     """Float32 pixels of the image HDU. A colour cube (FITS ``NAXIS3`` 3, numpy ``(3, H, W)``)
     comes back ``(H, W, 3)`` like every other loader's colour frame, and a one-plane cube
@@ -243,6 +279,7 @@ def load_fits(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict]
     A monochrome 2-D frame comes back as ``(H, W, 3)`` unless ``replicate_mono`` is False."""
     try:
         with fits.open(path, memmap=True) as hd:
+            is_float = _stores_floats(hd)
             data = _pixels_of(hd)
             hdr = _header_of(hd)
     except Exception as e:
@@ -250,10 +287,13 @@ def load_fits(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict]
         err_str = str(e).lower()
         if 'memmap' in err_str or 'bzero' in err_str or 'bscale' in err_str or 'blank' in err_str:
             with fits.open(path, memmap=False) as hd:
+                is_float = _stores_floats(hd)
                 data = _pixels_of(hd)
                 hdr = _header_of(hd)
         else:
             raise
+    if is_float:
+        hdr['_FLOAT_DATA'] = True
     annotate_header(path, hdr)
     if replicate_mono and data.ndim == 2 and mono_reason(hdr):
         data = np.repeat(data[:, :, None], 3, axis=2)      # pass-through, like mono SER / XISF

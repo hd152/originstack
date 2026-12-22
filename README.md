@@ -210,9 +210,10 @@ SUMMARY
 ### Input Formats
 - **FITS** — always supported, no extra dependencies. RGB FITS cubes in the standard channel-first `(3, H, W)` layout are converted to the pipeline's channel-last `(H, W, 3)` layout during Phase 1.
 - **Camera RAW** (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF, 3FR, MRW, X3F, IIQ) — needs `pip install rawpy`; reads the undemosaiced sensor mosaic, so RAW lights go through the same debayer step as OSC FITS
-- **TIFF** (16/32-bit) — needs `pip install tifffile`; common intermediate/export format from N.I.N.A., SharpCap, PixInsight, DeepSkyStacker
-- **XISF** (PixInsight's native format) — no extra dependency; OriginStack can also write XISF (`--export xisf`)
+- **TIFF** (16/32-bit) — needs `pip install tifffile`; common intermediate/export format from N.I.N.A., SharpCap, PixInsight, DeepSkyStacker; one image per file, colours interleaved or planar
+- **XISF** (PixInsight's native format, uncompressed) — no extra dependency; colour, mono, and calibrated frames that are still a Bayer mosaic; OriginStack can also write XISF (`--export xisf`)
 - **SER** (FireCapture/SharpCap planetary/lucky-imaging video) — no extra dependency; each `.ser` file's frames are treated as individual lights
+- Frames stored as 0..1 floats (PixInsight, Siril) are put on the 0..65535 scale of the camera's own frames; `XBAYROFF`/`YBAYROFF`/`ROWORDER` are followed when present
 - Formats can be freely mixed within one input directory — calibration matching, quality filtering, and stacking don't care what format a frame came from
 
 ### Registration & Alignment

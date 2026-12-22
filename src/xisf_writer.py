@@ -11,15 +11,36 @@ XISF layout:
   Bytes N-4095: zero padding to 4096-byte boundary
   Bytes 4096+: raw image data (planar float32, (C, H, W))
 
-Reference: PixInsight XISF 1.0 Specification §7
+Reference: PixInsight XISF 1.0 Specification (monolithic files, Image, FITSKeyword)
 """
 from __future__ import annotations
 
 import struct
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from typing import Dict, Optional
 
 import numpy as np
+
+FULL_SCALE = 65535.0
+
+
+def _keyword_text(val) -> str:
+    """A keyword value as FITS writes it: text in single quotes, logicals as T / F."""
+    if isinstance(val, (bool, np.bool_)):
+        return "T" if val else "F"
+    if isinstance(val, (int, float, np.integer, np.floating)):
+        return str(val.item() if isinstance(val, np.generic) else val)
+    return "'" + str(val).replace("'", "''") + "'"
+
+
+def _bounds(data: np.ndarray) -> str:
+    """The ``lower:upper`` range the values lie in, which the spec requires for floating point
+    images: a reader maps it to black and white. 0:1 for normalised data, else 0:65535, widened
+    where pixels reach further so that none is out of range."""
+    lo, hi = float(np.nanmin(data)), float(np.nanmax(data))
+    top = 1.0 if hi <= 1.0 else FULL_SCALE
+    return f"{min(lo, 0.0):.9g}:{max(hi, top):.9g}"
 
 
 def write_xisf(img: np.ndarray, output_path: str,
@@ -56,25 +77,31 @@ def write_xisf(img: np.ndarray, output_path: str,
             "http://pixinsight.com/xisf/xisf-1.0.xsd",
     })
 
-    ET.SubElement(root, "Metadata")
+    from src.utils import atomic_path, read_version
+    meta_el = ET.SubElement(root, "Metadata")
+    ET.SubElement(meta_el, "Property", {
+        "id": "XISF:CreationTime", "type": "TimePoint",
+        "value": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    ET.SubElement(meta_el, "Property", {
+        "id": "XISF:CreatorApplication", "type": "String",
+    }).text = f"OriginStack {read_version()}"
 
     image_el = ET.SubElement(root, "Image", {
-        "type": "Float32",
         "geometry": f"{W}:{H}:3",
         "sampleFormat": "Float32",
+        "bounds": _bounds(data),
         "colorSpace": "RGB",
         "pixelStorage": "Planar",
         "location": f"attachment:{data_offset}:{data_len}",
     })
 
     if header_meta:
-        fits_kw_el = ET.SubElement(image_el, "FITSKeywords")
         for key, val in header_meta.items():
             if val is None:
                 continue
-            ET.SubElement(fits_kw_el, "Keyword", {
+            ET.SubElement(image_el, "FITSKeyword", {
                 "name": str(key)[:8].upper(),
-                "value": str(val),
+                "value": _keyword_text(val),
                 "comment": "",
             })
 
@@ -89,7 +116,8 @@ def write_xisf(img: np.ndarray, output_path: str,
     header_block = preamble + xml_bytes
     if len(header_block) > data_offset:
         # Shouldn't happen for typical metadata sizes; extend block if needed
-        data_offset_actual = ((len(header_block) + 4095) // 4096) * 4096
+        # (16: the new offset can have more digits)
+        data_offset_actual = ((len(header_block) + 16 + 4095) // 4096) * 4096
         # Rewrite location attribute with corrected offset
         image_el.set("location", f"attachment:{data_offset_actual}:{data_len}")
         xml_bytes = ET.tostring(root, encoding="utf-8", xml_declaration=True)
@@ -102,6 +130,6 @@ def write_xisf(img: np.ndarray, output_path: str,
 
     header_block = header_block.ljust(pad_to, b"\x00")
 
-    with open(output_path, "wb") as fh:
+    with atomic_path(output_path) as tmp, open(tmp, "wb") as fh:
         fh.write(header_block)
         fh.write(data_bytes)

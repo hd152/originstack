@@ -1170,6 +1170,8 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         return None
     first_data, first_hdr, first_path = _first
     del _first
+    if first_hdr.get('_ADU_SCALE'):
+        safe_print("  Frames stored as 0..1 values: put on the 0..65535 scale")
     from src.io_fits import mono_reason
     _mono_why = mono_reason(first_hdr)
     if _mono_why and first_data.ndim == 3 and os.path.splitext(
