@@ -56,7 +56,7 @@ from src.psf_deconvolution import (
     tv_regularized_deconvolve,
 )
 from src.quality import detect_stars_auto, generate_star_mask
-from src.utils import format_time, safe_print, write_fits
+from src.utils import format_time, load_arrays, safe_print, save_arrays, write_fits
 
 _log = logging.getLogger('originstack')
 
@@ -1751,14 +1751,13 @@ def _early_cache_load(key, args, _diag_dir):
     if not os.path.exists(path):
         return None
     try:
-        import pickle
-        with open(path, 'rb') as fh:
-            blob = pickle.load(fh)  # nosec B301 -- our own file, next to the user's stack
-        if blob.get('key') != key:
+        blob = load_arrays(path)
+        if str(blob['key']) != key:
             return None
         safe_print(f"  Phase 4: background/sky steps reused from {os.path.basename(path)} "
                    f"(settings unchanged)")
-        return blob['stacked'], blob['star_mask'], blob['sources'], blob['excl_mask']
+        return (blob['stacked'], blob.get('star_mask'), blob.get('sources'),
+                blob.get('excl_mask'))
     except Exception as e:
         _log.debug("phase-4 early cache unreadable: %s", e)
         return None
@@ -1770,13 +1769,11 @@ def _early_cache_save(key, stacked, star_mask, sources, excl_mask, args, _diag_d
     if key is None or not _early_cache_usable(args, _diag_dir):
         return
     try:
-        import pickle
-        path = args._pp_early_cache
-        tmp = path + '.tmp'
-        with open(tmp, 'wb') as fh:
-            pickle.dump({'key': key, 'stacked': stacked, 'star_mask': star_mask,
-                         'sources': sources, 'excl_mask': excl_mask}, fh,
-                        protocol=pickle.HIGHEST_PROTOCOL)
-        os.replace(tmp, path)
+        save_arrays(args._pp_early_cache, key=key, stacked=stacked, star_mask=star_mask,
+                    sources=sources, excl_mask=excl_mask)
+        # up to 2.32 the cache was a pickle; it is never read now, and as large as the stack
+        old = os.path.splitext(args._pp_early_cache)[0] + '.pkl'
+        if os.path.exists(old):
+            os.remove(old)
     except Exception as e:
         _log.debug("phase-4 early cache not written: %s", e)

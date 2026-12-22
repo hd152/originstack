@@ -30,7 +30,7 @@ python tools/check_samples.py SAMPLES_DIR [--only 01,11] [--update]   # Zenodo s
   Convention linter: **OS001** `logging.getLogger("originstack")`; **OS002** optional imports in `src/` `try/except`-guarded;
   **OS003** (warn) no bare `print()` in library code, use `safe_print`; **OS004** (warn) every native `#[pyfunction]`
   has a test reference; **OS005** (warn, `--git`) bump `ext/astro_native/Cargo.toml` when the crate changes;
-  **OS006** no `except Exception: pass` (log at debug).
+  **OS006** no `except Exception: pass` (log at debug); **OS007** no pickle in `src/` (`utils.save_arrays`/`load_arrays`).
 - The pipeline's "Peak memory" counts the main process only; use `perf_budget.py` for the process tree.
 - Sample sessions, `samples.yml` (weekly, never on PRs), Zenodo uploads (`--publish` is irreversible), releases:
   [maintenance](dev-notes/maintenance.md).
@@ -190,7 +190,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 
 **Experiments and profiling**
 - Spawned pool workers don't inherit monkeypatches: load hooks via `sitecustomize.py` on `PYTHONPATH`.
-- `--from-stack` and `tools/bench_phase4.py` reuse `<stem>_phase4cache.pkl` while settings match: delete it between runs that patch an early-step `Config` constant.
+- `--from-stack` and `tools/bench_phase4.py` reuse `<stem>_phase4cache.npz` while settings match: delete it between runs that patch an early-step `Config` constant.
 - Profile with nothing else running (timings move up to ~40%).
 - Compare with Siril by shared-star widths, per channel, at matched resolution (`tools/bench_vs_siril.py`, `--os-args=...`); never single-frame FWHM against stack FWHM.
 

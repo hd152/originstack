@@ -147,6 +147,10 @@ match the `VERSION` file and `v*` git tags.
   0-byte light files that an interrupted copy leaves behind.
 
 ### Fixed
+- Security: the files OriginStack keeps beside a stack to save time (`<stem>_phase4cache` and the
+  arrays in `<stem>_checkpoint`) are plain number arrays now. They were stored in a format that can
+  carry code, so opening a stack from someone else together with such a file could have run it. A
+  cache or an unfinished run's checkpoint from an earlier version is not read; it is made again.
 - A winsorized combine no longer crashes on a pixel that holds infinite samples.
 - Files of yours in the temp folder are no longer deleted. The clean-up of files left by a crashed
   run went by name, and `--temp-dir` can be a folder with your own images in it: an `M31_stack.fits`

@@ -77,3 +77,10 @@ def test_os006_flags_only_silent_broad_except():
     # narrow type, or a handler that does something, is fine
     assert _run(lc.check_silent_except, "try:\n    f()\nexcept OSError:\n    pass\n") == []
     assert _run(lc.check_silent_except, "try:\n    f()\nexcept Exception:\n    log()\n") == []
+
+
+def test_os007_flags_pickle_in_library_code():
+    for code in ("import pickle\n", "from pickle import load\n", "import numpy as np, joblib\n",
+                 "np.load(p, allow_pickle=True)\n", "np.load(p, allow_pickle=flag)\n"):
+        assert _run(lc.check_no_pickle, code) == ["OS007"], code
+    assert _run(lc.check_no_pickle, "np.load(p, allow_pickle=False)\nimport json\n") == []

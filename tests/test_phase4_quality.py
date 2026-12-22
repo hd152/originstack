@@ -473,7 +473,7 @@ def test_early_cache_key_ignores_the_output_name_and_side_file_runs_skip_the_cac
     a = cli.parse_args(['--from-stack', str(f), '-o', str(tmp_path / 'a.fits')])
     b = cli.parse_args(['--from-stack', str(f), '-o', str(tmp_path / 'b.fits')])
     assert _early_cache_key(img, a, set()) == _early_cache_key(img, b, set())
-    a._pp_early_cache = str(tmp_path / 's_phase4cache.pkl')
+    a._pp_early_cache = str(tmp_path / 's_phase4cache.npz')
     assert _early_cache_usable(a, None)
     for flag in ('export_masks', 'keep_intermediates'):
         setattr(a, flag, True)
