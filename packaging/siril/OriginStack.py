@@ -403,7 +403,10 @@ def default_output(session: str, wd: Optional[str] = None) -> str:
     if wd:
         wd = os.path.abspath(wd)
         # Siril's working folder, unless it is the session or inside it
-        inside = os.path.commonpath([wd, session]) == session
+        try:
+            inside = os.path.commonpath([wd, session]) == session
+        except ValueError:   # Windows: on different drives
+            inside = False
         if not inside:
             parent = wd
     return os.path.join(parent, RESULT_FOLDER, name + ".fits")
@@ -585,14 +588,14 @@ class Job:
         if self.cancelled:
             return None
         cmd = build_command(eng, self.session, self.output, self.auto, self.processed, self.extra)
-        self.log("Stacking {} with {}".format(self.session, eng.describe()), s.LogColor.BOLD)
+        self.log("Stacking {} with {}".format(self.session, eng.describe()), s.LogColor.BLUE)
         self.log("Result: " + self.output)
         out_dir = os.path.dirname(self.output)
         os.makedirs(out_dir, exist_ok=True)
 
         def _line(text):
             if text.startswith("PHASE ") or text.startswith("OVERALL SUMMARY"):
-                self.log(text, s.LogColor.BOLD)
+                self.log(text, s.LogColor.BLUE)
                 self.progress("OriginStack: " + text.title(), -1.0)
             elif "ERROR" in text or text.startswith("Traceback"):
                 self.log(text, s.LogColor.RED)
