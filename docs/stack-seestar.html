@@ -14,8 +14,8 @@
 <meta property="og:url" content="https://originstack.site/stack-seestar.html">
 <meta property="og:title" content="How to stack Seestar images on your computer">
 <meta property="og:description" content="Restack the raw frames from a ZWO Seestar session on your own computer, free: calibrated, aligned for field rotation, colour set from Gaia stars.">
-<meta property="og:image" content="https://originstack.site/img/app-done-v232.png">
-<meta property="og:image:alt" content="The OriginStack window after a finished run">
+<meta property="og:image" content="https://originstack.site/img/pinwheel-galaxy-m101-seestar-s50.jpg">
+<meta property="og:image:alt" content="The Pinwheel Galaxy (M101) stacked by OriginStack from 207 Seestar S50 frames">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
@@ -24,7 +24,7 @@
   "headline": "How to stack Seestar images on your computer",
   "description": "Stack the raw FITS frames from a ZWO Seestar session on your own computer with OriginStack, a free, open-source astrophotography stacker.",
   "url": "https://originstack.site/stack-seestar.html",
-  "image": "https://originstack.site/img/app-done-v232.png",
+  "image": "https://originstack.site/img/pinwheel-galaxy-m101-seestar-s50.jpg",
   "author": { "@type": "Person", "name": "Tom Davenport" },
   "about": { "@type": "SoftwareApplication", "name": "OriginStack", "url": "https://originstack.site/" },
   "datePublished": "2026-12-21",
@@ -113,14 +113,18 @@
     </dl>
     <div class="camera-screens">
       <figure class="shot-wide">
-        <picture><source type="image/webp" srcset="img/app-setup-v232-800.webp 800w, img/app-setup-v232-1200.webp 1200w, img/app-setup-v232-1600.webp 1600w" sizes="(min-width: 1000px) 57vw, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-setup-v232.png" width="1600" height="1100" loading="lazy" alt="OriginStack's setup window with a sample galaxy run, showing the light-frame folder field, target choices and quality options."></picture>
-        <figcaption>Choose the Seestar <code>_sub</code> folder in the Light frames field. This example screen uses a different dataset.</figcaption>
+        <picture><source type="image/webp" srcset="img/stack-seestar-setup-m101-800.webp 800w, img/stack-seestar-setup-m101-1200.webp 1200w, img/stack-seestar-setup-m101-1600.webp 1600w" sizes="(min-width: 1000px) 57vw, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/stack-seestar-setup-m101.png" width="1600" height="1100" loading="lazy" alt="OriginStack's setup window with a Seestar S50 M 101_sub folder chosen: 214 lights, the Pinwheel Galaxy read from the FITS header, the camera recognised as a Seestar S50, and no calibration frames."></picture>
+        <figcaption>A real Seestar S50 folder, <code>M 101_sub</code>, chosen in the Light frames field. The app counts 214 lights, reads the target from the frames and recognises the camera. It finds no calibration frames, which is expected for a Seestar.</figcaption>
       </figure>
       <figure class="shot-wide">
-        <picture><source type="image/webp" srcset="img/app-done-v232-793.webp 793w" sizes="(min-width: 1000px) 38vw, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-done-v232.png" width="793" height="1052" loading="lazy" alt="OriginStack's finished-image preview and stretch editor, showing an example result from a different dataset."></picture>
-        <figcaption>After the run, the preview and stretch editor show your finished image. The example here is from another dataset.</figcaption>
+        <picture><source type="image/webp" srcset="img/stack-seestar-done-m101-797.webp 797w" sizes="(min-width: 1000px) 38vw, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/stack-seestar-done-m101.png" width="797" height="1060" loading="lazy" alt="OriginStack's finished-image preview of the Pinwheel Galaxy from the Seestar session, with the stretch editor and histogram below it."></picture>
+        <figcaption>The same session after the run: the finished picture, still in the Seestar's tall frame, with the stretch editor below it.</figcaption>
       </figure>
     </div>
+    <figure class="shot camera-result square">
+      <picture><source type="image/webp" srcset="img/pinwheel-galaxy-m101-seestar-s50-800.webp 800w, img/pinwheel-galaxy-m101-seestar-s50.jpg 857w" sizes="(min-width: 700px) 620px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/pinwheel-galaxy-m101-seestar-s50.jpg" width="857" height="857" loading="lazy" alt="The Pinwheel Galaxy, M101, a face-on spiral, stacked from a Seestar S50 session."></picture>
+      <figcaption>The result: M101 from 207 of 214 frames of 10 s on a Seestar S50 in alt-az mode, with the default settings. The crop is centred on the galaxy; the frame turned during the session, and registration took the rotation out.</figcaption>
+    </figure>
     <p class="plain measure">Prefer the command line? The same run is <code>python originstack.py -d "M 31_sub" -o m31.fits</code>.</p>
   </div>
 </section>

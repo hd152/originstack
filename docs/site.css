@@ -315,6 +315,8 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
 .camera-screens .shot-wide { min-width: 0; margin: 0; }
 .camera-screens .shot-wide img { width: 100%; height: auto; }
 .camera-screens .shot-wide figcaption { margin-top: 10px; color: #33435c; font-size: 1rem; }
+.camera-result { margin-top: 40px; max-width: 980px; }
+.camera-result.square { max-width: 620px; }
 @media (max-width: 800px) {
   .camera-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .camera-screens { grid-template-columns: 1fr; }

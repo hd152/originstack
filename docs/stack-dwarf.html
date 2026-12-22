@@ -14,8 +14,8 @@
 <meta property="og:url" content="https://originstack.site/stack-dwarf.html">
 <meta property="og:title" content="How to stack DWARF images on your computer">
 <meta property="og:description" content="Restack the raw frames from a DWARF mini or DWARF 3 session on your own computer, free, with the scope's own calibration frames.">
-<meta property="og:image" content="https://originstack.site/img/app-done-v232.png">
-<meta property="og:image:alt" content="The OriginStack window after a finished run">
+<meta property="og:image" content="https://originstack.site/img/double-cluster-ngc869-dwarf-mini.jpg">
+<meta property="og:image:alt" content="The Double Cluster stacked by OriginStack from 44 DWARF mini frames">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
@@ -24,7 +24,7 @@
   "headline": "How to stack DWARF images on your computer",
   "description": "Stack the raw FITS frames from a DWARF mini or DWARF 3 session on your own computer with OriginStack, a free, open-source astrophotography stacker.",
   "url": "https://originstack.site/stack-dwarf.html",
-  "image": "https://originstack.site/img/app-done-v232.png",
+  "image": "https://originstack.site/img/double-cluster-ngc869-dwarf-mini.jpg",
   "author": { "@type": "Person", "name": "Tom Davenport" },
   "about": { "@type": "SoftwareApplication", "name": "OriginStack", "url": "https://originstack.site/" },
   "datePublished": "2026-12-21",
@@ -119,14 +119,18 @@
     </dl>
     <div class="camera-screens">
       <figure class="shot-wide">
-        <picture><source type="image/webp" srcset="img/app-setup-v232-800.webp 800w, img/app-setup-v232-1200.webp 1200w, img/app-setup-v232-1600.webp 1600w" sizes="(min-width: 1000px) 57vw, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-setup-v232.png" width="1600" height="1100" loading="lazy" alt="OriginStack's setup window with a sample galaxy run, showing the light-frame folder field, target choices and quality options."></picture>
-        <figcaption>Choose the <code>DWARF_RAW_TELE</code> folder, or the folder holding it with calibration, in the Light frames field. This example screen uses a different dataset.</figcaption>
+        <picture><source type="image/webp" srcset="img/stack-dwarf-setup-ngc869-800.webp 800w, img/stack-dwarf-setup-ngc869-1200.webp 1200w, img/stack-dwarf-setup-ngc869-1600.webp 1600w" sizes="(min-width: 1000px) 57vw, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/stack-dwarf-setup-ngc869.png" width="1600" height="1100" loading="lazy" alt="OriginStack's setup window with a DWARF mini NGC 869 session chosen: 45 lights, 14 darks, 2 flats and 1 bias found, h Persei read from the FITS header, and the camera recognised as the DWARF mini tele camera."></picture>
+        <figcaption>A real DWARF mini session chosen in the Light frames field: the folder holds the lights in <code>raw</code> and the scope's darks, flats and bias in <code>calibration</code>. The app finds 45 lights, 14 darks, 2 flats and 1 bias, reads the target from the frames and recognises the tele camera.</figcaption>
       </figure>
       <figure class="shot-wide">
-        <picture><source type="image/webp" srcset="img/app-done-v232-793.webp 793w" sizes="(min-width: 1000px) 38vw, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-done-v232.png" width="793" height="1052" loading="lazy" alt="OriginStack's finished-image preview and stretch editor, showing an example result from a different dataset."></picture>
-        <figcaption>After the run, the preview and stretch editor show your finished image. The example here is from another dataset.</figcaption>
+        <picture><source type="image/webp" srcset="img/stack-dwarf-done-ngc869-797.webp 797w" sizes="(min-width: 1000px) 38vw, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/stack-dwarf-done-ngc869.png" width="797" height="1060" loading="lazy" alt="OriginStack's finished-image preview of the Double Cluster from the DWARF session, with the stretch editor and histogram below it."></picture>
+        <figcaption>The same session after the run: the finished picture with the stretch editor below it.</figcaption>
       </figure>
     </div>
+    <figure class="shot camera-result">
+      <picture><source type="image/webp" srcset="img/double-cluster-ngc869-dwarf-mini-800.webp 800w, img/double-cluster-ngc869-dwarf-mini-1200.webp 1200w, img/double-cluster-ngc869-dwarf-mini.jpg 1859w" sizes="(min-width: 1100px) 980px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/double-cluster-ngc869-dwarf-mini.jpg" width="1859" height="1025" loading="lazy" alt="The Double Cluster, NGC 869 and NGC 884, two dense open star clusters side by side, stacked from a DWARF mini session."></picture>
+      <figcaption>The result: the Double Cluster from 44 of 45 frames of 30 s at GAIN 60 on a DWARF mini in equatorial mode, calibrated with the scope's own darks, flats and bias, with the default settings. Raw data: the <a href="https://github.com/tepliyk/dwarf-mini-aavso">tepliyk/dwarf-mini-aavso</a> dataset (CC BY 4.0).</figcaption>
+    </figure>
     <p class="plain measure">Prefer the command line? Point <code>-d</code> at the session folder, for example <code>python originstack.py -d DWARF_RAW_TELE_NGC_869 -o ngc869.fits</code> (use your own folder's name).</p>
   </div>
 </section>
