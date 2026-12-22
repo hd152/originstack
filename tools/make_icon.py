@@ -12,6 +12,7 @@ Writes:
     assets/icon.png             the mark alone, 512 px
     assets/logo.png, logo-dark.png      mark + wordmark for light / dark pages
     docs/img/                   the website's favicon, logo and header images
+    packaging/siril/OriginStack.py      the Siril script's window icon, as text inside it
 
 ``--sheet`` also writes a contact sheet: each icon size on light and dark.
 Look at 16 and 32 px there before committing a change.
@@ -28,7 +29,11 @@ Needs Pillow, numpy and scipy, which the project already depends on.
 from __future__ import annotations
 
 import argparse
+import base64
+import io
+import re
 import sys
+import textwrap
 from functools import lru_cache
 from pathlib import Path
 
@@ -170,6 +175,21 @@ def render_tile(width: int, height: int) -> Image.Image:
     return img
 
 
+def write_siril_icon() -> Path:
+    """Put the 64 px mark into the Siril script, which has to be a single file."""
+    path = ROOT / 'packaging' / 'siril' / 'OriginStack.py'
+    buf = io.BytesIO()
+    render_mark(64).save(buf, format='PNG', optimize=True)
+    lines = textwrap.wrap(base64.b64encode(buf.getvalue()).decode('ascii'), 96)
+    block = 'ICON_PNG = (\n' + ''.join(f'    "{ln}"\n' for ln in lines) + ')\n'
+    text, n = re.subn(r'^ICON_PNG = \(\n(?:    "[^"\n]*"\n)*\)\n', lambda _m: block,
+                      path.read_text(encoding='utf-8'), flags=re.M)
+    if n != 1:
+        raise ValueError('the Siril script has no ICON_PNG block')
+    path.write_text(text, encoding='utf-8')
+    return path
+
+
 def render_sheet() -> Image.Image:
     sizes = (256, 128, 64, 48, 32, 24, 16)
     row = 296
@@ -217,7 +237,7 @@ def main() -> int:
     ico = ROOT / 'packaging' / 'icon.ico'
     frames[-1].save(ico, format='ICO', sizes=[f.size for f in frames],
                     append_images=frames[:-1])
-    for path in (*out, ico):
+    for path in (*out, ico, write_siril_icon()):
         print(f'wrote {path.relative_to(ROOT)}')
     if opts.sheet:
         render_sheet().save(opts.sheet)

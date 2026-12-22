@@ -19,7 +19,9 @@ then appears under *Scripts > Python Scripts > Preprocessing*.
 script from the *Scripts* menu.
 The window shows the folder, where the stack goes (an `OriginStack` folder beside the session
 folder, never inside it), and what to open in Siril afterwards: the linear stack, to process in
-Siril, or OriginStack's finished picture. *Stack* runs it; the log and the progress bar are
+Siril, or OriginStack's finished picture. For the linear stack OriginStack leaves out its own
+post-processing (`--linear-only`, releases after 2.33), which saves time; options that need
+it, such as `--remove-stars`, switch it back on. *Stack* runs it; the log and the progress bar are
 Siril's own, and *Cancel* stops it.
 
 The first run downloads the OriginStack engine from this project's GitHub releases (about 6-7 MB)

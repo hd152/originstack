@@ -487,13 +487,18 @@ def run_stream_stack(args) -> int:
 
     from src import fits_file as fits
     from src.io_fits import populate_fits_header, preview_stretch_kw, save_preview_rgb
-    from src.pipeline import _save_tiff
+    from src.pipeline import _save_tiff, _sky_neutral_preview
     from src.postprocess import postprocess_stack
 
     fits_stacked = stacked.copy()
 
     t2 = time.time()
-    processed = postprocess_stack(stacked, args, frame_infos, stats)
+    linear_only = bool(getattr(args, 'linear_only', False))
+    if linear_only:
+        safe_print("  Post-processing (Phase 4) left out (--linear-only)")
+        processed = stacked
+    else:
+        processed = postprocess_stack(stacked, args, frame_infos, stats)
     stats.post_processing_time = time.time() - t2
 
     output_path = args.output
@@ -512,7 +517,7 @@ def run_stream_stack(args) -> int:
         _save_tiff(processed, output_path, args)
 
     preview_path = os.path.splitext(output_path)[0] + '.jpg'
-    save_preview_rgb(processed, preview_path, **preview_stretch_kw(args))
+    save_preview_rgb(_sky_neutral_preview(processed) if linear_only else processed, preview_path, **preview_stretch_kw(args))
 
     safe_print(f"\n  STREAM complete: {len(frame_infos)}/{n_total} frames, "
               f"{n_rej} pixel-samples rejected, total {format_time(time.time() - t0)}")

@@ -1893,14 +1893,16 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
     # the linear FITS too (a per-channel scale keeps it linear, RAWSTACK).
     _colour_calibrate_stack(args, stacked, fits_stacked)
 
-    if not getattr(args, '_defer_phase4', False):
+    if not getattr(args, '_defer_phase4', False) and not getattr(args, 'linear_only', False):
         _save_linear_early(args, output_path, fits_stacked, final, stats, fits_stacked.shape,
                            shifts, masters, dither_info, merge_info)
 
     # ======================================================================
     # PHASE 4: Post-processing
     # ======================================================================
-    print_phase(4, "Post-processing")
+    _linear_only = bool(getattr(args, 'linear_only', False))
+    if not _linear_only:
+        print_phase(4, "Post-processing")
     phase_start = time.time()
 
     _set_diagnostic_dir(args, output_path, stacked.shape)
@@ -1913,15 +1915,21 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
     # is only an input to that combine skips it: the combine reads the linear FITS,
     # nothing Phase 4 does here can reach the result, and it is the slowest phase.
     _defer_phase4 = bool(getattr(args, '_defer_phase4', False))
+    # --linear-only: the linear FITS is the product (Siril, PixInsight), so Phase 4 and what
+    # is built on it are left out, for this stack and for a combine of several.
+    _skip_phase4 = _defer_phase4 or _linear_only
     _unc_input = (stacked.copy() if getattr(args, 'uncertainty_propagate', False)
-                  and not _defer_phase4 else None)
+                  and not _skip_phase4 else None)
     # --detail-check re-runs Phase 4 on the half-stacks, matched to this exact input
     _dc_input = (stacked.copy() if getattr(args, 'detail_check', False)
-                 and not _defer_phase4 else None)
+                 and not _skip_phase4 else None)
 
     if _defer_phase4:
         safe_print("\n  Phase 4 deferred: this session's stack is combined with the others "
-                   "first, then post-processed once")
+                   "first" + ("" if _linear_only else ", then post-processed once"))
+    elif _linear_only:
+        safe_print("\n  Post-processing (Phase 4) left out (--linear-only): the linear stack is "
+                   "the result; --from-stack post-processes it later")
     else:
         # The desktop app lets the user switch Phase 4 steps off and on afterwards: keep the
         # linear stack and a snapshot of the image at each step (postprocess.StepSnapshots).
@@ -2015,7 +2023,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         del _dc_input
 
     # HDR multi-exposure blend (applied to post-processed stack)
-    if getattr(args, 'hdr_combine', None):
+    if getattr(args, 'hdr_combine', None) and not _linear_only:
         safe_print(f"\n  Applying HDR blend from {os.path.basename(args.hdr_combine)}...")
         hdr_start = time.time()
         stacked = _hdr_blend(stacked, args.hdr_combine, verbose=args.verbose,
@@ -2258,7 +2266,8 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
 
     preview_path = os.path.splitext(output_path)[0] + '.jpg'
     stretch_method = getattr(args, 'stretch', 'linear')
-    _preview_src = stacked
+    # without Phase 4 the sky keeps its colour, which the preview's shared black point shows
+    _preview_src = _sky_neutral_preview(stacked) if _linear_only else stacked
     _eas = getattr(args, 'error_aware_stretch', None)
     if _eas is not None:
         if _snr_map is None:
@@ -2291,7 +2300,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
     # Compare with the Origin's own stack (FinalStackedMaster.tiff in a single-session folder).
     # Before the final preview is published below: the desktop viewer follows the newest
     # picture, and that must stay the finished one.
-    if getattr(args, 'origin_compare', True) and not _defer_phase4:
+    if getattr(args, 'origin_compare', True) and not _skip_phase4:
         _oc_dir = os.path.dirname(frames[0].path) if frames else None
         try:
             from src.origin_compare import find_origin_stack, run_origin_compare
@@ -2313,7 +2322,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         if _wcs_available:
             try:
                 from src.annotation import run_annotation
-                run_annotation(stacked, hdu.header, output_path, args)
+                run_annotation(_preview_src if _linear_only else stacked, hdu.header, output_path, args)
             except Exception as e:
                 safe_print(f"  WARNING: annotation failed: {e}")
         else:
@@ -2328,8 +2337,8 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         from src.ui_events import get_ui_events
         _wv = get_ui_events()
         if _wv.active:
-            _wv.preview(_sky_neutral_preview(stacked) if _defer_phase4 else stacked,
-                        'Session stack (linear)' if _defer_phase4 else 'Final (post-processed)',
+            _wv.preview(_sky_neutral_preview(stacked) if _skip_phase4 else stacked,
+                        'Session stack (linear)' if _skip_phase4 else 'Final (post-processed)',
                         args=args,
                         slot='final', min_interval=0.0)
             _fw = [f.metrics.get('fwhm', 0) for f in final

@@ -808,6 +808,7 @@ python originstack.py -d <dir> -o <output.fits> [options]
 | `--nn-deconv-blend FRAC` | With `--deconvolve nn`: share (0-1) of the deconvolver kept, the rest the neural denoiser (default automatic: 0.75, galaxies 0.35 under `--auto`) |
 | `--plate-solve` | Plate solve (built-in local Gaia solver by default; `--plate-solver` picks ASTAP/astrometry.net) |
 | `--from-stack STACK.fits` | Re-run post-processing only, on an earlier run's linear stack |
+| `--linear-only` | Stop at the linear stack, for finishing in Siril or PixInsight: no post-processing (the output FITS is the same either way) and a plain preview. `--from-stack` can post-process it later |
 | `--spike-reject` | Remove cosmic-ray / hot-pixel spikes on the raw mosaic before debayering (cheap; `--auto` turns it on for < 20 frames, mean stacking or drizzle) |
 | `--frame-store {auto,ram,disk}` | Keep per-session frame arrays in RAM when there is room (auto), always (ram), or in temp files (disk) |
 | `--aligned-stack {half,full}` | How the aligned frames are held before the combine: `half` (default) as 16-bit floats relative to each frame's sky level -- half the memory and half the disk traffic, rounding thousands of times below the noise; `full` as 32-bit floats, as in earlier releases. Other stack methods, `--local-normalize`, `--moving-objects` and `--gpu-coadd` always use 32-bit |
