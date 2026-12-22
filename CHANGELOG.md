@@ -137,6 +137,14 @@ match the `VERSION` file and `v*` git tags.
   quad-band names. Their sessions skip grayworld white balance, SCNR and the gray-locus colour
   calibration, which took the OIII colour out of an OIII-filter Lagoon. Not yet checked on a real
   Seestar LP session.
+- Several sessions stacked separately, of which only one gave a stack (the other nights were
+  clouded out): that stack is now finished and written to your output, and the sessions left out
+  are named. It used to be deleted with the temporary files while the run said "All processing
+  complete". The same happened with `--hierarchical` on a folder holding a single session.
+- A run that makes no stack at all, because every frame was rejected, now ends with an error (exit
+  code 1 on the command line) instead of "All processing complete".
+- A stack made from the only session of its filter keeps its frame count and the rest of its header,
+  so `--merge` accepts it.
 - The calibration report reads Origin Mark II calibration frames correctly (checked on frames
   that roelb on Cloudy Nights shared from his site in Belgium, Bortle 4 by his account, thank
   you): the flat's colour channels are named by the session's Bayer pattern instead of always

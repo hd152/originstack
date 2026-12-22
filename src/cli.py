@@ -7,6 +7,7 @@ import logging
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -1286,7 +1287,8 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
         _in = next((d for d in sorted(subdirs)
                     if any(os.path.isfile(os.path.join(d, f)) for f in _INFO_FILENAMES)),
                    sorted(subdirs)[0])
-        _stack_filter_groups(combined, filter_groups, _in, output, args)
+        if not _stack_filter_groups(combined, filter_groups, _in, output, args):
+            _no_stack_made([os.path.basename(d) for d in sorted(subdirs)])
         safe_print(f"\n  Total elapsed: {format_time(time.time() - overall_start)}")
         return
 
@@ -1307,7 +1309,8 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
     )
 
     all_frames = [f for ftype in combined.values() for f in (ftype if isinstance(ftype, list) else [])]
-    stack_target(all_frames, output, args, masters, stats)
+    if not stack_target(all_frames, output, args, masters, stats):
+        _no_stack_made([os.path.basename(d) for d in sorted(subdirs)])
     save_effective_config(args, output)
     safe_print(f"\n  Total elapsed: {format_time(time.time() - overall_start)}")
 
@@ -1744,6 +1747,10 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
         safe_print(f"  Mode: Combined sessions ({len(subdirs)} subfolders -> single unified stack)")
         _run_combined_sessions(subdirs, output, args)
         return
+    elif len(subdirs) == 1:
+        # --hierarchical over one session: nothing to combine, so its stack is the output
+        targets = [(subdirs[0], output)]
+        safe_print(f"  Mode: Single folder ({os.path.basename(subdirs[0])})")
     elif subdirs:
         # hierarchical: produce per-subfolder stacks then combine
         from src.cleanup import session_stack_dir
@@ -1759,7 +1766,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
             for _side in (outp, outp[:-5] + '.jpg', outp[:-5] + '_config.toml', outp[:-5] + '_coverage.fits'):
                 _cleanup_register(_side)
         safe_print(f"  Mode: Hierarchical ({len(targets)} subfolders)")
-        defer_phase4 = len(targets) > 1
+        defer_phase4 = True
         # final combined output will be combined from tmp_stacks
     else:
         safe_print('  ERROR: No FITS files found')
@@ -1781,6 +1788,8 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
 
     produced = []
     _effective_args: dict = {}   # produced stack path -> the args it was made with
+    empty: list = []             # targets that were stacked but gave no stack
+    n_made = 0                   # targets that gave one
     for target_idx, (d, outp) in enumerate(targets, 1):
         _cancel_event = getattr(args, '_cancel_event', None)
         if _cancel_event is not None and _cancel_event.is_set():
@@ -1831,6 +1840,10 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                 # by its FILTER header and then makes the colour picture
                 produced.extend(_parts.values())
                 tmp_stacks.extend(_parts.values())
+            if _parts:
+                n_made += 1
+            else:
+                empty.append(os.path.basename(os.path.abspath(d)))
             continue
 
         if getattr(args, 'health_check', False):
@@ -1992,21 +2005,33 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
             res = stack_target([f for t in frames.values() for f in t], outp, args, masters, stats)
         finally:
             args._defer_phase4 = False   # before the snapshot below: it is not part of the target's settings
-        if res:
+        if not res:
+            empty.append(os.path.basename(os.path.abspath(d)))
+        else:
+            n_made += 1
             produced.append(res)
             save_effective_config(args, outp)
             # Kept for the hierarchical combine: --auto's per-target settings live
             # only on this shared args object and are reset before the next
             # target, so the combined stack's Phase 4 would otherwise have none.
             _effective_args[res] = argparse.Namespace(**_snapshot_args(args))
-    # If hierarchical combine
-    if len(produced) > 1:
+    if empty and not n_made:
+        _no_stack_made(empty)
+    # If hierarchical combine. A lone survivor (the other nights were clouded out) goes the
+    # same way: its stack is a linear temp file that still needs Phase 4 and the output's name.
+    if len(targets) > 1 and produced:
         print_header("HIERARCHICAL COMBINING", "=")
-        safe_print(f"  Combining {len(produced)} target stacks into final output...")
+        if empty:
+            safe_print(f"  ⚠ WARNING: {len(empty)} of {len(targets)} sessions gave no stack and "
+                       f"are left out: {', '.join(empty)}")
+        if len(produced) > 1:
+            safe_print(f"  Combining {len(produced)} target stacks into final output...")
+        else:
+            safe_print("  Only one stack to finish: nothing to combine it with")
 
         # --- Mosaic path (WCS reprojection) ---
         mosaic_done = False
-        if getattr(args, 'mosaic', False):
+        if getattr(args, 'mosaic', False) and len(produced) > 1:
             from src.mosaic import stitch_mosaic_panels
             mosaic_done = stitch_mosaic_panels(produced, output, args)
             if mosaic_done:
@@ -2047,12 +2072,21 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
     # Overall summary
     total_time = time.time() - overall_start
     print_header("OVERALL SUMMARY", "=")
-    if len(produced) > 1:
-        safe_print(f"  Targets processed: {len(produced)}")
+    if len(targets) > 1 and n_made:
+        safe_print(f"  Targets processed: {n_made}"
+                   + (f" of {len(targets)} (no stack from {', '.join(empty)})" if empty else ''))
     safe_print(f"  Total time: {format_time(total_time)}")
     safe_print("\n  ✓ All processing complete!")
     safe_print(f"{'=' * 70}\n")
 
+
+
+def _no_stack_made(names: list) -> None:
+    """End a run in which every target failed to give a stack (all frames rejected, or none
+    found) as the failure it is: it used to print "All processing complete" and exit 0."""
+    msg = f"No stack was made: no usable light frames in {', '.join(names)}. The log says why."
+    safe_print(f"\n  ERROR: {msg}")
+    raise SystemExit(msg)
 
 
 def _stack_filter_groups(frames: dict, filter_groups: dict, input_dir: str, outp: str,
@@ -2287,6 +2321,10 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
     Hf, Wf = combined.shape[:2]
     out_hdu = fits.PrimaryHDU()
     out_hdu.data = np.transpose(combined, (2, 0, 1))
+    if merge_info is None:
+        # the pixels are this stack's own, so all it records about itself holds (NFRAMES,
+        # FILTER, camera, COLCAL); seeding alone left NFRAMES out and --merge refused the result
+        out_hdu = fits.PrimaryHDU(out_hdu.data, header=fits.getheader(ref_path))
     out_hdu.header['NTARGETS'] = len(paths)
     try:
         seed_reference_header(out_hdu.header, ref_meta)
@@ -2327,6 +2365,9 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
     # choices): without them --from-stack on the combined stack fell back to
     # the command line and rendered another image (Ring Nebula).
     save_effective_config(_eff if _processed is not None else args, output)
+    _cov = os.path.splitext(ref_path)[0] + '_coverage.fits'
+    if merge_info is None and os.path.isfile(_cov):
+        shutil.copyfile(_cov, os.path.splitext(output)[0] + '_coverage.fits')   # --from-stack reads it
 
     safe_print(f"  ✓ Combined output: {os.path.basename(output)} ({Hf}×{Wf}×3)")
     safe_print(f"  ✓ Preview: {os.path.basename(preview_path)}")
