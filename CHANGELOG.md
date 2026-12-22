@@ -256,6 +256,8 @@ match the `VERSION` file and `v*` git tags.
     Frames now return to the host right after the GPU calibration.
 
 ### Removed
+- The `tqdm` dependency. The command line draws its own progress line, with the same count, elapsed
+  and remaining time and speed; the remaining time now comes from the average speed so far.
 - The `tomli` fallback for `--config` files on Python 3.10: the required numpy and astropy already
   need Python 3.11 or later, which reads TOML by itself.
 - The SignPath signing steps in the release workflow: the project does not use SignPath, and

@@ -63,7 +63,7 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
-    # Deliberately NOT listing numpy/astropy/scipy/tqdm/PIL/psutil/rawpy/
+    # Deliberately NOT listing numpy/astropy/scipy/PIL/psutil/rawpy/
     # tifffile/astro_native here -- every import in src/ (including all 10
     # try/except-wrapped `import astro_native` sites) is a plain static
     # `import x` statement, which PyInstaller's AST-based modulegraph finds
