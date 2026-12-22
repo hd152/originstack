@@ -14,18 +14,20 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       - name: Cache cargo build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ext/astro_native
 
@@ -55,7 +57,12 @@ jobs:
       - name: Build installer (Inno Setup)
         shell: pwsh
         run: |
-          choco install innosetup --no-progress -y
+          # The runner image normally has Inno Setup already; if not, install the version the
+          # releases were built with rather than the newest.
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version=6.7.1 --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "installing Inno Setup failed" }
+          }
           .\packaging\build_installer.ps1
 
       - name: Verify the installer installs a working app
@@ -68,7 +75,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "installer exited $($p.ExitCode)" }
           .\packaging\verify_build.ps1 -ExePath "$dir\OriginStack.exe"
 
-      - name: Attach zip, installer and portable exe to existing GitHub Release
+      - name: Attach zip, installer, portable exe and checksums to existing GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
@@ -82,28 +89,38 @@ jobs:
           $stablePortable = Join-Path $portable.DirectoryName 'OriginStack-windows-x64-portable.exe'
           Copy-Item $setup.FullName $stableSetup -Force
           Copy-Item $portable.FullName $stablePortable -Force
-          gh release upload "${{ github.ref_name }}" $zip.FullName $setup.FullName $portable.FullName $stableSetup $stablePortable --clobber
+          # One .sha256 per versioned file, in sha256sum's format like the Linux and macOS ones.
+          $sums = foreach ($f in @($zip, $setup, $portable)) {
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            $out = "$($f.FullName).sha256"
+            [IO.File]::WriteAllText($out, "$hash  $($f.Name)`n")
+            $out
+          }
+          gh release upload "${{ github.ref_name }}" $zip.FullName $setup.FullName $portable.FullName $stableSetup $stablePortable @sums --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
 
   # Linux bundle: built on the oldest runner still offered so the result runs on any glibc at
-  # least as new (Ubuntu 22.04 / Debian 12 / Fedora 36 and later). The Windows job above signs;
-  # this one does not (Linux has no equivalent of Authenticode).
+  # least as new (Ubuntu 22.04 / Debian 12 / Fedora 36 and later). Unsigned, like the Windows
+  # files; a .sha256 is attached.
   build-linux:
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       - name: Cache cargo build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ext/astro_native
 
@@ -128,7 +145,7 @@ jobs:
 
       - name: Keep the bundle as a workflow artifact (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OriginStack-linux-x64
           path: |
@@ -166,18 +183,20 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       - name: Cache cargo build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ext/astro_native
           key: macos-${{ matrix.arch }}
@@ -202,7 +221,7 @@ jobs:
 
       - name: Keep the app as a workflow artifact (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OriginStack-macos-${{ matrix.arch }}
           path: |

@@ -251,3 +251,33 @@ def test_sensor_positions_invert_the_registration_shift():
     ax = float((a * xx).sum() / a.sum())
     rx, ry = sensor_positions(np.array([ax]), np.array([ay]), None, (3.0, -5.0), 0, 0)
     assert abs(rx[0] - 30.0) < 0.05 and abs(ry[0] - 22.0) < 0.05
+
+
+def test_light_curves_carry_each_exposure(synthetic_run):
+    for j, f in enumerate(synthetic_run["final"]):
+        f.header["EXPTIME"] = 10.0 if j % 2 else 30.0
+    summary = _run(synthetic_run)
+    with open(summary["lightcurves_csv"], newline="") as fh:
+        exps = {int(r["frame"]): float(r["exptime"]) for r in csv.DictReader(fh)}
+    assert exps == {j: (10.0 if j % 2 else 30.0) for j in range(synthetic_run["N"])}
+
+
+def test_interpolated_times_do_not_move_when_frames_are_rejected(synthetic_run):
+    """Frames without DATE-OBS get a time from their place in the session, so dropping the
+    first ones must not shift the others."""
+    sr = synthetic_run
+    for f in sr["final"]:
+        f.header = {}
+    sr["si"].total_duration_ms = 1000 * (sr["N"] - 1)       # 1 s per frame
+
+    def times(keep):
+        k = len(keep)
+        with patch("src.net_query.gaia_cone_search", return_value=sr["catalog"]):
+            out = run_timeseries_photometry(
+                [sr["final"][i] for i in keep], keep, sr["frames"], [(0.0, 0.0)] * k, [None] * k,
+                None, (0, sr["H"], 0, sr["W"]), sr["stacked"], sr["si"], _Args(), sr["out_path"])
+        with open(out["lightcurves_csv"], newline="") as fh:
+            return {r["filename"]: float(r["mjd"]) for r in csv.DictReader(fh)}
+    every = times(list(range(sr["N"])))
+    kept = times(list(range(3, sr["N"])))
+    assert kept == {name: every[name] for name in kept}

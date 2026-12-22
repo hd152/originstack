@@ -358,11 +358,6 @@ def _has_wcs(hdr: fits.Header) -> bool:
     return bool(hdr.get('PLTSOLVD', False)) or all(k in hdr for k in ('CTYPE1', 'CRVAL1', 'CRPIX1'))
 
 
-def _pixel_scale_deg(w: "WCS") -> float:
-    m = w.pixel_scale_matrix
-    return float(math.sqrt(abs(np.linalg.det(m))))
-
-
 def _output_wcs(wcss: List["WCS"], shapes: List[Tuple[int, int]], ref: int) -> Tuple["WCS", Tuple[int, int]]:
     """A TAN grid covering every panel: the reference (deepest) panel's own projection --
     tangent point, scale, orientation, parity -- extended by whole pixels, so that panel

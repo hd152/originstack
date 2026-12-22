@@ -303,7 +303,7 @@ def run_double_star(final, final_indices, mem_rgb, shifts, transforms, displacem
                                   local_field=lf)
         sub = luminance(aligned[top:bottom, left:right])
         fit = fit_pair(sub, p1, p2, fwhm0=sfit.fwhm)
-        iso = _frame_time_iso(final[j], session_info, j, len(final))
+        iso = _frame_time_iso(final[j], session_info, final_indices[j], len(mem_rgb))
         isos.append(iso)
         row = {'frame': os.path.basename(getattr(final[j], 'path', f'frame{j}')),
                'date_obs': iso or '', 'ok': int(fit.ok)}

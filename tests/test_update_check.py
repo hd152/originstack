@@ -158,3 +158,35 @@ class TestCliWiring:
 
         cli.main()
         assert 'Update available' not in capsys.readouterr().out and 'newer OriginStack' not in capsys.readouterr().out
+
+    @pytest.mark.parametrize('extra', [['--offline'], ['--config', 'CONFIG']])
+    def test_offline_starts_no_check(self, monkeypatch, tmp_path, extra):
+        """``offline = true`` in a config file counts as much as the flag: the check used to start
+        before the file was read."""
+        import sys
+
+        from src import cli, net_query
+        cfg = tmp_path / 'my.toml'
+        cfg.write_text('offline = true\n', encoding='utf-8')
+        monkeypatch.setattr(net_query, '_OFFLINE', False)
+        monkeypatch.setattr(utils, 'running_from_store_package', lambda: False)
+        monkeypatch.delenv('ORIGINSTACK_NO_UPDATE_CHECK', raising=False)
+        monkeypatch.setattr(cli, 'process_directory', lambda *a, **k: None)
+        checked = []
+        monkeypatch.setattr('src.net_query.check_for_update', lambda *a, **k: checked.append(1))
+
+        class ImmediateThread:
+            def __init__(self, target=None, daemon=None):
+                self._target = target
+
+            def start(self):
+                self._target()
+        monkeypatch.setattr(threading, 'Thread', ImmediateThread)
+        argv = ['originstack', '-d', str(tmp_path), '-o', str(tmp_path / 'out.fits')]
+        monkeypatch.setattr(sys, 'argv', argv)
+        cli.main()
+        assert checked == [1]                       # online: it does run
+        monkeypatch.setattr(sys, 'argv', argv + [str(cfg) if e == 'CONFIG' else e for e in extra])
+        cli.main()
+        assert checked == [1]
+        assert net_query.is_offline()

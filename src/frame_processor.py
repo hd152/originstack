@@ -287,6 +287,11 @@ def raw_saturated_fraction(data, be16_bzero=None, step: int = 3):
     return float(np.count_nonzero(v >= 0.99 * full)) / v.size
 
 
+# Key in a frame's ``timings`` for the steps the user asked for that failed on it,
+# {option: reason}. It travels with the timings because every dispatch path already returns them.
+_SKIPPED = '_skipped'
+
+
 def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[np.ndarray]],
                           debayer_method: str, white_balance: str,
                           ca_correction: bool = False,
@@ -314,7 +319,7 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
     Returns dict with keys: 'rgb', 'lum', 'metrics', 'error'.
     Used by both sequential and parallel paths.
     """
-    timings: Dict[str, float] = {}
+    timings: Dict[str, Any] = {}    # seconds per step, plus _SKIPPED
     _t = time.perf_counter()
 
     _be16 = None        # BZERO when `data` is a raw BITPIX=16 block still to be converted
@@ -479,8 +484,9 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
     if spike_reject and isinstance(data, np.ndarray) and data.ndim == 2 and not _mono:
         try:
             data, _n_spk = remove_spikes_bayer(data)
-        except Exception:
-            _log.debug("_process_single_frame: ignored error", exc_info=True)
+        except Exception as e:
+            _log.debug("_process_single_frame: spike rejection failed", exc_info=True)
+            timings.setdefault(_SKIPPED, {})['--spike-reject'] = str(e) or type(e).__name__
     timings['spike_reject'], _t = time.perf_counter() - _t, time.perf_counter()
 
     # Row/column banding removal (--banding-removal): on the calibrated mosaic,
@@ -494,8 +500,9 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
             data = (remove_banding_2d(data, _amt, _sig) if _mono
                     else remove_banding_bayer(data, _amt, _sig) if data.ndim == 2
                     else remove_banding_rgb(data, _amt, _sig))
-        except Exception:
-            _log.debug("_process_single_frame: ignored error", exc_info=True)
+        except Exception as e:
+            _log.debug("_process_single_frame: banding removal failed", exc_info=True)
+            timings.setdefault(_SKIPPED, {})['--banding-removal'] = str(e) or type(e).__name__
     timings['banding'], _t = time.perf_counter() - _t, time.perf_counter()
 
     # Session CFA probe (`_measure_session_cfa`): report what the per-frame
@@ -1325,6 +1332,7 @@ def execute_frame_processing(
     # dominates "Quality+Load" instead of leaving it as one opaque number.
     _step_totals: Dict[str, float] = {}
     _step_frames = 0
+    _skipped: Dict[str, List[str]] = {}     # option -> one reason per frame it failed on
     _worker_count_used = 1  # updated below once the real dispatch path is known
     _wv_thumb_count = [0]   # accepted frames seen, for per-frame thumbnails
 
@@ -1333,6 +1341,8 @@ def execute_frame_processing(
         if not timings:
             return
         _step_frames += 1
+        for option, reason in timings.pop(_SKIPPED, {}).items():
+            _skipped.setdefault(option, []).append(reason)
         for k, v in timings.items():
             _step_totals[k] = _step_totals.get(k, 0.0) + v
 
@@ -1712,6 +1722,14 @@ def execute_frame_processing(
         mem_lum.flush()
 
     _print_step_breakdown(_step_totals, _step_frames, _worker_count_used)
+    _print_skipped_steps(_skipped, _step_frames)
+
+
+def _print_skipped_steps(skipped: Dict[str, List[str]], n_frames: int) -> None:
+    """One warning per requested step that failed: those frames are in the stack without it."""
+    for option, reasons in skipped.items():
+        safe_print(f"  WARNING: {option} failed on {len(reasons)} of {n_frames} frames, which are "
+                   f"used without it ({reasons[0]})")
 
 
 _STEP_ORDER = ('load', 'calibrate', 'banding', 'debayer', 'hotpix', 'vignette', 'white_balance',
