@@ -19,7 +19,8 @@ data files here (checked 2026-12-16).
 | `manuscript.tex` | The manuscript (`aastex701`, two-column, 250-word abstract, UAT keywords) |
 | `aastex701.cls`, `aasjournalv7.bst` | AASTeX 7.0.1 from github.com/AASJournals/AASTeX7, unmodified (LPPL 1.3c); not in Tectonic's bundle |
 | `references.bib` | Entries copied from [../references.bib](../references.bib) |
-| `data/derotation_census.csv` | Per session: firmware, lights, parallactic swing, CROTA1 span, derotated, drift. No names, dates or site |
+| `data/derotation_census.csv` | Per session: firmware, lights, parallactic swing, CROTA1 span, derotated (= steady field), drift, period (`before` = until 2025-12-06, `after` = from 2025-12-09). No names, dates or site |
+| `data/derotation_census_mark2.csv`, `data/gain_census_mark2.csv` | The same for 21 sessions of roelb's Origin Mark II, with the rotation measured from the stars. The raw data is not public and must not be released |
 | `data/gain_census.csv` | Per session: ISO, firmware, sensor temperature, exposure, sky above pedestal, two-point gain R/G/B, header EGAIN |
 | `figures/make_figures.py` | Figures 1-3 |
 
@@ -34,7 +35,7 @@ cd paper/instrument && tectonic -X compile manuscript.tex
 - **Gain** (`gain.pdf`): `tools/measure_camera_profile.py --root <archive> --out gain.jsonl --no-cfa` over every
   session of the archive drive (2026-12-16), then
   `python make_figures.py gain gain.jsonl --out gain.pdf --csv ../data/gain_census.csv`.
-- **Derotation** (`derotation.pdf`): `python make_figures.py derotation ../data/derotation_census.csv --out derotation.pdf`.
+- **Derotation** (`derotation.pdf`): `python make_figures.py derotation ../data/derotation_census.csv --mark2 ../data/derotation_census_mark2.csv --out derotation.pdf`.
   The CSV was cut from `zenith_swing.csv` of the 2026-12-15 census (`zenith_swing.py`, outside the repository),
   keeping only firmware and angles.
 - **Tilt** (`tilt.pdf`): `python make_figures.py tilt --out tilt.pdf`; the numbers are typed in from
@@ -74,6 +75,12 @@ Left for the author:
 - A referee may ask for a second unit; the limitations section already says the results are one unit's.
 
 ## History
+
+- Revision of 2026-12-22 (after submission to Experimental Astronomy and after Zenodo version 1): the steady field was
+  wrongly put down to firmware 1.3.5330. Sessions of 2025-12-05/06 on that firmware rotate; the steady ones follow the
+  mount's set-up (an equatorial wedge; confirmed by the observers of both units). A Mark II section was added.
+  `measure_stack_noise.py`'s proper-coadd halves share the reference stack in bright cores since 2026-12-08, so its
+  signal-dependent rows are only valid for the `mean` and `clip` kinds.
 
 - Seestar S50 results (gain 0.0813 e-/ADU in G; firmware 7.75 scaling R by 1.635 and B by 1.600) were
   taken out on 2026-12-16: the sessions were downloaded publicly but their terms are unknown. They can go

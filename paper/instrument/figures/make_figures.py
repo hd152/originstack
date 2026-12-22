@@ -1,13 +1,13 @@
 """Figures for the instrument manuscript (paper/instrument).
 
-    python make_figures.py derotation ../data/derotation_census.csv --out derotation.pdf
+    python make_figures.py derotation ../data/derotation_census.csv --mark2 ../data/derotation_census_mark2.csv --out derotation.pdf
     python make_figures.py tilt --out tilt.pdf
     python make_figures.py gain GAIN.jsonl --out gain.pdf [--csv ../data/gain_census.csv]
 
 ``derotation``: per session, the span of the per-frame header rotation (CROTA1) against the swing
-of the parallactic angle over the session, by firmware (zenith_swing.py on the archive drive; the
-CSV keeps firmware and angles only, no session names). A field that turns with the sky lies on the
-diagonal, a derotated one on the floor.
+of the parallactic angle over the session, by date (zenith_swing.py on the archive drive; the
+CSV keeps firmware, angles and the period only, no session names). A field that turns with the sky lies on the
+diagonal, a steady one on the floor.
 
 ``tilt``: star FWHM in four columns across the sensor for five held-out stacks
 (tools/stack_optics_census.py, 2026-11-02; dev-notes/stack-optics.md, typed in below).
@@ -35,33 +35,28 @@ OLD = "#c0392b"
 NEW = "#2f6db3"
 
 
-def _fw_key(fw):
-    return tuple(int(x) for x in fw.split("."))
-
-
-def derotation(path, out):
+def derotation(path, out, mark2=None):
+    """Grouped by date, not firmware: 1.3.5330 has sessions on both sides (period 'before' = until 2025-12-06)."""
     rows = list(csv.DictReader(open(path)))
     fig, ax = plt.subplots(figsize=(3.4, 2.7))
-    groups = {}
-    for r in rows:
-        groups.setdefault(r["firmware"], []).append(r)
-    for fw in sorted(groups, key=_fw_key):
-        g = groups[fw]
-        new = _fw_key(fw) >= (1, 3, 5330)
-        x = np.array([float(r["parallactic_swing_deg"]) for r in g])
-        y = np.array([float(r["crota1_span_deg"]) for r in g])
-        ax.scatter(x, y, s=7, marker="o" if new else "^", lw=0.3,
-                   facecolor=NEW if new else "none", edgecolor=NEW if new else OLD,
-                   alpha=0.75, label=f"{fw} ({len(g)})")
-    lim = 70
+    for period, name, mk, col in (("before", "until 2025 Dec 6", "^", OLD), ("after", "from 2025 Dec 9", "o", NEW)):
+        g = [r for r in rows if r["period"] == period]
+        ax.scatter([float(r["parallactic_swing_deg"]) for r in g], [float(r["crota1_span_deg"]) for r in g],
+                   s=7, marker=mk, lw=0.3, facecolor=col if mk == "o" else "none", edgecolor=col,
+                   alpha=0.75, label=f"{name} ({len(g)})")
+    if mark2:
+        g = list(csv.DictReader(open(mark2)))
+        ax.scatter([float(r["parallactic_swing_deg"]) for r in g], [float(r["star_rotation_deg"]) for r in g],
+                   s=14, marker="x", lw=0.8, color="k", label=f"Mark II, from stars ({len(g)})")
+    lim = 90
     ax.plot([0.1, lim], [0.1, lim], color="k", lw=0.5, ls=":")
     ax.set_xscale("symlog", linthresh=1)
     ax.set_yscale("symlog", linthresh=1)
     ax.set_xlim(0, lim)
     ax.set_ylim(0, lim)
     ax.set_xlabel("parallactic-angle swing over the session (deg)")
-    ax.set_ylabel("span of header CROTA1 (deg)")
-    ax.legend(fontsize=5.5, frameon=False, loc="upper left", title="firmware (sessions)",
+    ax.set_ylabel("field rotation over the session (deg)")
+    ax.legend(fontsize=5.5, frameon=False, loc="upper left", title="sessions",
               title_fontsize=5.5, handletextpad=0.2)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
@@ -181,6 +176,7 @@ def main():
     d = sp.add_parser("derotation")
     d.add_argument("csv")
     d.add_argument("--out", required=True)
+    d.add_argument("--mark2", help="derotation_census_mark2.csv")
     t = sp.add_parser("tilt")
     t.add_argument("--out", required=True)
     g = sp.add_parser("gain")
@@ -189,7 +185,7 @@ def main():
     g.add_argument("--csv")
     a = ap.parse_args()
     if a.cmd == "derotation":
-        derotation(a.csv, a.out)
+        derotation(a.csv, a.out, a.mark2)
     elif a.cmd == "tilt":
         tilt(a.out)
     else:

@@ -17,7 +17,7 @@ was); only the layout and the end matter changed.
 ```bash
 cd paper/experimental-astronomy && latexmk -pdf manuscript.tex     # TeX Live 2023; 13 pages
 ```
-Not tried with Tectonic.
+Tectonic builds it too (2026-12-22).
 
 ## What changed from the PASP version
 
@@ -42,3 +42,9 @@ Not tried with Tectonic.
 - In the submission system: choose the subscription route (no charge to the author), not Open Choice (paid);
   upload `manuscript.tex`, `references.bib` (or the `.bbl`), `sn-jnl.cls`, `sn-basic.bst`, the three figures and
   the built PDF; mention the Zenodo preprint (doi:10.5281/zenodo.25306455) in the cover letter.
+
+## Revision of 2026-12-22 (after submission, not sent to the journal yet)
+
+Same changes as in [../instrument/](../instrument/README.md) (its History section): the steady field comes from an
+equatorial wedge, not from firmware 1.3.5330; a Mark II section was added; title "field rotation". The abstract is
+about 241 words. Builds with Tectonic.
