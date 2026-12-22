@@ -47,6 +47,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from src.utils import safe_print
+from src.vignette_calib import spline_map
 
 SAMPLE_FRAMES = 12        # lights measured per session
 MIN_LIGHTS = 8            # fewer lights: nothing learned (e.g. the first minutes of --live)
@@ -350,39 +351,21 @@ def prepare(frames: dict, masters: dict, args, root: Optional[str] = None, quiet
         safe_print(f"  Learned vignette: could not save ({e})")
 
 
-_FULL_CACHE: Dict[tuple, np.ndarray] = {}
-
-
-def _full_res(frac_map: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
-    """The coarse map at full frame size, made once per map and frame size (per process)."""
-    key = (hashlib.sha1(np.ascontiguousarray(frac_map).tobytes(), usedforsecurity=False).hexdigest(), shape)
-    full = _FULL_CACHE.get(key)
-    if full is None:
-        from scipy.ndimage import zoom
-        zy, zx = shape[0] / frac_map.shape[0], shape[1] / frac_map.shape[1]
-        full = zoom(frac_map, (zy, zx, 1.0), order=3)[:shape[0], :shape[1], :]
-        if full.shape[:2] != shape:
-            pad = ((0, shape[0] - full.shape[0]), (0, shape[1] - full.shape[1]), (0, 0))
-            full = np.pad(full, pad, mode='edge')
-        full = np.ascontiguousarray(full, dtype=np.float32)
-        _FULL_CACHE.clear()
-        _FULL_CACHE[key] = full
-    return full
-
-
-def apply_fraction(rgb: np.ndarray, frac_map: np.ndarray) -> np.ndarray:
+def apply_fraction(rgb: np.ndarray, frac_map: np.ndarray, inplace: bool = False) -> np.ndarray:
     """Subtract ``frac_map x the frame's own sky level`` per channel (debayered RGB, sensor space).
-    The sky level is the 30th percentile of a sparse sample, so a bright target does not raise it."""
+    The sky level is the 30th percentile of a sparse sample, so a bright target does not raise it.
+    ``inplace`` overwrites a float32 ``rgb`` (the frame's own store slot) instead of a copy."""
     if rgb.ndim != 3 or rgb.shape[2] < 3:
         return rgb
-    full = _full_res(frac_map, rgb.shape[:2])
-    out = rgb.astype(np.float32, copy=True)
+    out = rgb if inplace and rgb.dtype == np.float32 else rgb.astype(np.float32, copy=True)
+    skies = []
     for c in range(3):
         sub = out[::16, ::16, c]
         sub = sub[np.isfinite(sub)]
         sky = float(np.percentile(sub, 30)) if sub.size else 0.0
-        if np.isfinite(sky) and sky > 0:
-            out[..., c] -= full[..., c] * sky
+        skies.append(sky if np.isfinite(sky) and sky > 0 else 0.0)      # 0: channel left alone
+    if any(skies):
+        spline_map(frac_map, rgb.shape[:2]).subtract_from(out, skies)
     return out
 
 
