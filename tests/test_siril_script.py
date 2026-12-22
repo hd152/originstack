@@ -399,7 +399,10 @@ def test_headless_run_stacks_and_loads(script, tmp_path, monkeypatch):
     assert siril.commands == [('load', f'"{out}"')]
     log = '\n'.join(t for t, _ in siril.logs)
     assert 'Installed OriginStack' in log and 'PHASE 3' in log
-    assert any(f > 0 for _, f in siril.progress)          # progress reached Siril's bar
+    # OriginStack's bar lines reached Siril's progress bar. A fast run (native kernels) may draw
+    # only each bar's 0% line (it redraws every 0.1 s), so any parsed bar line counts here;
+    # test_runner_streams_lines_and_progress checks fractions with a run paced to draw them.
+    assert any(0.0 <= f <= 1.0 for _, f in siril.progress)
     # the engine folder under Siril's user data, and the run never needed the Qt window
     eng_dir = next((tmp_path / 'userdata' / 'originstack').glob('engine-*'))
     assert not (eng_dir / 'src' / 'qt_app').exists()
