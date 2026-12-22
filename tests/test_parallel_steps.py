@@ -6,6 +6,7 @@ from contextlib import closing
 import numpy as np
 import pytest
 
+from src import io_fits
 from src import local_solve as ls
 from src import nn_denoise as nn
 from tests.test_local_solve import _cd, _render, _write_index
@@ -79,3 +80,15 @@ def test_restore_gate(monkeypatch, masked):
     assert np.array_equal(got, nn.restore_gate(low, valid))
     assert 0 < got.mean() < 1
     assert (nn.restore_gate(low, np.zeros((200, 240), bool)) == 1).all()
+
+
+@pytest.mark.parametrize('shape', [(9, 40, 60), (8, 40, 60), (1, 40, 60), (2, 40, 60), (7, 20, 30, 3)])
+@pytest.mark.parametrize('special', [None, np.nan, np.inf])
+def test_the_master_median_is_numpys(shape, special):
+    stack = np.random.default_rng(0).normal(500, 20, shape).astype(np.float32)
+    if special is not None:
+        stack[0, 3, 4] = special
+    want = np.median(stack, axis=0).astype(np.float32)
+    got = io_fits._median_of(stack)
+    assert got.dtype == np.float32 and got.flags.c_contiguous
+    np.testing.assert_array_equal(got, want)

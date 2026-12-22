@@ -84,7 +84,8 @@ match the `VERSION` file and `v*` git tags.
 - The built-in plate solver tries sky positions and scales in parallel: 2-3 times faster when the
   telescope's pointing is off or the field does not solve (a solve at the right position took
   0.1 s and still does). The clean-up step after the learned denoiser and sharpening takes a
-  third less time. Results are identical.
+  third less time. Master darks, flats and biases from many frames are combined several times faster.
+  Results are identical.
 - Stacking is faster, with the same result to the last pixel (native module 0.70.0). On a 120-frame
   Origin session the combine took 5 s instead of 12 s. Where a learned or built vignette map is
   applied, that step takes about 50 ms per frame instead of 1.7 s: a 60-frame session with a

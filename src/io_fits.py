@@ -349,6 +349,17 @@ def make_master(frames: List[FrameInfo], method: str = 'median', downsample: int
     return master
 
 
+def _median_of(stack: np.ndarray) -> np.ndarray:
+    """``np.median(stack, axis=0)`` as float32, with the stacker's native kernel where it gives the
+    same (it does not carry a NaN through, as numpy does) and without numpy's copy of the stack."""
+    if any(np.isnan(frame).any() for frame in stack):
+        return np.median(stack, axis=0).astype(np.float32)
+    from src.stacking import median_combine
+    if stack.ndim == 4:
+        return median_combine(stack)
+    return np.ascontiguousarray(median_combine(stack[..., None])[..., 0])
+
+
 def _make_master(frames: List[FrameInfo], method: str, downsample: int,
                  bad: list) -> Optional[np.ndarray]:
     pixels = _calibration_pixels(frames, bad)
@@ -411,7 +422,7 @@ def _make_master(frames: List[FrameInfo], method: str, downsample: int,
             for _, data in itertools.chain([first], pixels):
                 mem[count] = data.astype(np.float32)
                 count += 1
-            return np.median(mem[:count], axis=0).astype(np.float32)
+            return _median_of(mem[:count])
         finally:
             del mem
             try:
@@ -420,7 +431,7 @@ def _make_master(frames: List[FrameInfo], method: str, downsample: int,
                 _log.debug("make_master: ignored error", exc_info=True)
     # Small enough for in-memory
     imgs = [data.astype(np.float32) for _, data in itertools.chain([first], pixels)]
-    return np.median(np.stack(imgs, axis=0), axis=0).astype(np.float32)
+    return _median_of(np.stack(imgs, axis=0))
 
 
 OBJECT_DOWNSAMPLE = 4        # px per block for finding the object (speed; stars are median-filtered out)
