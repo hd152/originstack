@@ -131,7 +131,7 @@ def run_phase4(stacked: np.ndarray, extra: list, stack_path: Optional[str],
         for k, v in sets:
             setattr(args, k, _override_value(getattr(args, k, None), k, v))
         if stack_path:
-            args._pp_early_cache = os.path.splitext(stack_path)[0] + "_phase4cache.pkl"
+            args._pp_early_cache = os.path.splitext(stack_path)[0] + "_phase4cache.npz"
         stacked = stacked.copy()
         if header is not None:
             from src.pipeline import prepare_linear_for_phase4

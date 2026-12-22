@@ -23,6 +23,9 @@ OS006  `except Exception:` (or bare `except:`) whose whole body is `pass` hides 
        failures (a cupy array and an IERS lookup each diverged silently this way).
        Log at debug level on the "originstack" logger instead. Summarised per file
        unless --verbose; diff-scoped under --git. (error)
+OS007  No pickle in library code: no `import pickle` (or marshal, shelve, dill, joblib) and
+       no `allow_pickle=True`. Files beside a user's images can come from someone else, and
+       unpickling runs the code in them; use utils.save_arrays / load_arrays. (error)
 OS004  Every #[pyfunction] exported from the native crate should be referenced by
        name somewhere under tests/ (parity / smoke coverage). (warning)
 OS005  --git only: if ext/astro_native/src/ changed vs BASE, the crate version in
@@ -178,6 +181,25 @@ def check_silent_except(path, tree, out):
                                '"originstack" logger so the failure is visible'))
 
 
+_PICKLE_MODULES = {"pickle", "cPickle", "marshal", "shelve", "dill", "joblib", "cloudpickle"}
+
+
+def check_no_pickle(path, tree, out):
+    for node in ast.walk(tree):
+        names = []
+        if isinstance(node, ast.Import):
+            names = [a.name.split(".")[0] for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            names = [node.module.split(".")[0]]
+        elif isinstance(node, ast.Call):
+            names = ["pickle" for k in node.keywords if k.arg == "allow_pickle"
+                     and not (isinstance(k.value, ast.Constant) and k.value.value is False)]
+        if _PICKLE_MODULES.intersection(names):
+            out.append(Finding(path, node.lineno, "OS007",
+                               "pickle in library code -- loading one runs the code in the file; "
+                               "use src.utils.save_arrays / load_arrays"))
+
+
 def check_native_parity(out):
     src_dir = ROOT / "ext" / "astro_native" / "src"
     tests_dir = ROOT / "tests"
@@ -280,6 +302,7 @@ def main(argv=None) -> int:
         check_optional_imports(path, tree, findings)
         check_bare_print(path, tree, findings)
         check_silent_except(path, tree, findings)
+        check_no_pickle(path, tree, findings)
 
     check_native_parity(findings)
     if args.git:

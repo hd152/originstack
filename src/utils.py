@@ -550,6 +550,30 @@ def _replace_file(tmp: str, path: str, tries: int = 6) -> None:
     os.rename(tmp, path)
 
 
+def save_arrays(path: str, **arrays) -> None:
+    """Write named arrays (None is left out) to an uncompressed .npz under exactly ``path``.
+    Files that sit beside a user's images go through this and ``load_arrays``, never pickle:
+    such a folder can be someone else's, and unpickling runs whatever code the file holds."""
+    import numpy as np
+    out = {k: np.asarray(v) for k, v in arrays.items() if v is not None}
+    for k, v in out.items():
+        if v.dtype.hasobject:           # np.savez would pickle it
+            raise TypeError(f"save_arrays: {k!r} holds Python objects")
+    with atomic_path(path) as tmp, open(tmp, 'wb') as fh:
+        np.savez(fh, **out)
+
+
+def load_arrays(path: str) -> dict:
+    """The arrays ``save_arrays`` wrote; a file holding pickled objects raises ValueError."""
+    import numpy as np
+    with open(path, 'rb') as fh:
+        if fh.read(4) != b'PK\x03\x04':          # np.load would try other formats
+            raise ValueError(f"not an array file: {path}")
+        fh.seek(0)
+        with np.load(fh, allow_pickle=False) as z:
+            return {k: z[k] for k in z.files}
+
+
 def write_fits(hdu, path: str) -> None:
     """Write an astropy HDU or HDUList to ``path``, replacing what is there only once the new
     file is complete. Every FITS output goes through here."""

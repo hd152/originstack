@@ -1470,7 +1470,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                 dither_info = ckpt_state.get('dither_info', {})
                 # Displacement fields (--elastic-registration) and patch quality
                 # maps (--patch-registration) are ndarray lists saved separately
-                # as .npy (JSON can't hold them); restore so phase-3 stacking
+                # as .npz (JSON can't hold them); restore so phase-3 stacking
                 # reproduces the uninterrupted result rather than silently
                 # dropping the elastic/patch-weighted correction.
                 _df = load_field_list(output_path, 'displacement_fields', len(final))
@@ -2570,7 +2570,7 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     stats = ProcessingStats()
     # Background/sky steps are reused from this file while the stack and their
     # settings are unchanged (postprocess._early_cache_*)
-    args._pp_early_cache = os.path.splitext(stack_path)[0] + '_phase4cache.pkl'
+    args._pp_early_cache = os.path.splitext(stack_path)[0] + '_phase4cache.npz'
     _set_diagnostic_dir(args, output_path, stacked.shape)   # --debug diagnostic
     print_phase(4, "Post-processing (from an existing linear stack)")
     t0 = time.time()
