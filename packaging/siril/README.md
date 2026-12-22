@@ -19,12 +19,12 @@ then appears under *Scripts > Python Scripts > Preprocessing*.
 script from the *Scripts* menu.
 The window shows the folder, where the stack goes (an `OriginStack` folder beside the session
 folder, never inside it), and what to open in Siril afterwards: the linear stack, to process in
-Siril, or OriginStack's finished picture. For the linear stack OriginStack leaves out its own
+Siril, or OriginStack's finished picture, already stretched (a 16-bit PNG). For the linear stack OriginStack leaves out its own
 post-processing (`--linear-only`), which saves time; options that need
 it, such as `--remove-stars`, switch it back on. *Stack* runs it; the log and the progress bar are
 Siril's own, and *Cancel* stops it.
 
-The first run downloads the OriginStack engine from this project's GitHub releases (about 6-7 MB)
+The first run downloads the OriginStack engine from this project's GitHub releases (6-9 MB)
 into Siril's user data folder (`<user data>/originstack/`) and asks Siril's Python for numpy,
 scipy and Pillow (and psutil, tifffile, rawpy where they install). *Update* fetches a newer
 release. Nothing else is installed, and the desktop app is not needed.
@@ -34,6 +34,10 @@ From Siril's command line, with no window:
 ```
 pyscript OriginStack.py -d "/path/to/session" [-o "/path/to/out.fits"] [--processed] [--no-auto] [--update] [-- OriginStack options]
 ```
+
+Siril runs the rest of a `.ssf` file whatever a Python script returns. When a run fails under
+`siril-cli`, the script therefore closes the open image, so the next command that needs an image
+stops the file; a `load` after it still goes ahead. In Siril's window the open image is left alone.
 
 **Needs** Siril 1.4 or later and Python 3.11 or later in Siril's environment (Siril's Windows and
 macOS builds bring their own; on Linux it is the system Python). The engine has OriginStack's Rust
@@ -51,7 +55,7 @@ numpy only, which gives the same result more slowly.
   environment without PySide6, and attaches them, their `.sha256` files and `OriginStack.py` to the
   release.
 - **The script** asks GitHub for the latest release, takes this platform's engine archive (else
-  the pure-Python one; for releases before 2.34, GitHub's source archive of the tag, from which it
+  the pure-Python one; for releases before 2.33, GitHub's source archive of the tag, from which it
   keeps only the engine's files), checks the archive against the SHA-256 GitHub gives for it,
   unpacks it into a new folder and switches to it. It runs the engine as a separate process with
   Siril's own Python (`sys.executable`), so Siril stays responsive and Cancel can stop it, streams
@@ -84,7 +88,7 @@ Submission is a merge request on GitLab: fork https://gitlab.com/free-astro/siri
 > stacking, gradient removal, colour calibration, denoising) and loads the linear stack or the
 > finished picture into Siril.
 >
-> On first use it downloads the OriginStack engine (the command-line stacker, ~6-7 MB, checked
+> On first use it downloads the OriginStack engine (the command-line stacker, 6-9 MB, checked
 > against the release's SHA-256) from the project's GitHub releases into Siril's user data folder
 > and installs numpy, scipy and Pillow (plus psutil, tifffile and rawpy where available) with
 > `ensure_installed`. The engine runs as a separate process with Siril's Python; its log and

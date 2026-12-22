@@ -354,11 +354,21 @@ def test_build_command(script, tmp_path):
                                extra=['--stack-method', 'median'])
     assert cmd[0] == sys.executable and cmd[2] == eng.entry
     assert cmd[3:7] == ['-d', '/data/s', '-o', '/data/out.fits']
-    assert '--no-auto' in cmd and cmd[cmd.index('--export') + 1] == 'tiff'
+    assert '--no-auto' in cmd and cmd[cmd.index('--export') + 1] == 'png16'
     assert cmd[-2:] == ['--stack-method', 'median']
-    assert script.result_file('/x/a.fits', True) == '/x/a.tiff'
+    assert script.result_file('/x/a.fits', True) == '/x/a_16bit.png'
     assert script.result_file('/x/a.fits', False) == '/x/a.fits'
     assert '--linear-only' not in cmd       # the finished picture needs post-processing
+    # the user's own --export is joined with it (OriginStack takes only the last --export)
+    for extra in (['--export', 'tiff,png16', '-v'], ['--export=tiff', '-v']):
+        cmd = script.build_command(eng, '/d', '/o.fits', processed=True, extra=extra)
+        assert cmd.count('--export') == 1 and cmd[cmd.index('--export') + 1] == 'png16,tiff'
+        assert cmd[-1] == '-v' and '--export=tiff' not in cmd
+
+
+def test_result_file_is_the_name_the_engine_writes(script):
+    from src.io_fits import export_paths
+    assert script.result_file('/x/a.fits', True) == export_paths('/x/a.jpg')['png16']
 
 
 def test_linear_stack_leaves_out_post_processing(script, tmp_path):
@@ -474,4 +484,9 @@ def test_headless_run_reports_missing_folder(script, tmp_path):
     a = script.parse_args(['-d', str(tmp_path / 'nope')])
     assert script.run_headless(siril, a) == 1
     assert 'does not exist' in siril.logs[-1][0]
+    # Siril goes on with a .ssf file after a failed script: no image may be left open for it
+    assert siril.commands == [('close',)]
+    # in Siril's window the open image is the user's and stays
+    siril = FakeSiril(wd=str(tmp_path), userdata=str(tmp_path / 'u'), headless=False)
+    assert script.run_headless(siril, a) == 1
     assert siril.commands == []

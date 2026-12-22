@@ -33,6 +33,9 @@ Options after "--" go to OriginStack unchanged (see `originstack.py --help`).
 """
 
 # Version history
+# 1.0.1 The finished picture opens stretched, as in OriginStack's own preview (a 16-bit PNG).
+#       When a run fails under siril-cli the open image is closed, so the next image command
+#       stops the .ssf file instead of working on the wrong picture.
 # 1.0.0 First release: stack a folder, load the linear stack or the finished picture,
 #       install and update the OriginStack engine from GitHub releases.
 
@@ -54,7 +57,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import sirilpy as s
 
-SCRIPT_VERSION = "1.0.0"
+SCRIPT_VERSION = "1.0.1"
 REPO = "hd152/originstack"
 API = "https://api.github.com/repos/" + REPO
 USER_AGENT = "OriginStack-Siril-script/" + SCRIPT_VERSION
@@ -492,7 +495,10 @@ def build_command(engine: Engine, session: str, output: str, auto: bool = True,
         cmd.append("--no-auto")
     extra = list(extra or [])
     if processed:
-        cmd += ["--export", "tiff"]
+        # the finished picture, stretched, in 16 bits; joined with the user's own --export, as
+        # OriginStack takes only the last one
+        formats, extra = _take_export(extra)
+        cmd += ["--export", ",".join(["png16"] + [f for f in formats if f != "png16"])]
     elif (engine.has_option("--linear-only")
           and not any(x.split("=", 1)[0] in POST_OPTIONS + ("--linear-only",) for x in extra)):
         # the linear stack is saved before post-processing, which would only cost time
@@ -501,9 +507,25 @@ def build_command(engine: Engine, session: str, output: str, auto: bool = True,
     return cmd
 
 
+def _take_export(extra: List[str]) -> Tuple[List[str], List[str]]:
+    """The formats of the --export in `extra` (the last one counts), and `extra` without it."""
+    formats, rest, i = [], [], 0
+    while i < len(extra):
+        if extra[i] == "--export" and i + 1 < len(extra):
+            value, i = extra[i + 1], i + 2
+        elif extra[i].startswith("--export="):
+            value, i = extra[i].split("=", 1)[1], i + 1
+        else:
+            rest.append(extra[i])
+            i += 1
+            continue
+        formats = [f.strip() for f in value.split(",") if f.strip()]
+    return formats, rest
+
+
 def result_file(output: str, processed: bool) -> str:
     """The file to open in Siril: the linear stack, or OriginStack's finished picture."""
-    return os.path.splitext(output)[0] + ".tiff" if processed else output
+    return os.path.splitext(output)[0] + "_16bit.png" if processed else output
 
 
 def split_output(chunk_text: str, carry: str) -> Tuple[List[str], str]:
@@ -655,14 +677,6 @@ class Job:
             return None
         self.progress("OriginStack: checking Python packages", -1.0)
         install_requirements(eng, self.log)
-        if self.processed:
-            try:
-                import importlib.util
-                if importlib.util.find_spec("tifffile") is None:
-                    self.log("tifffile is not installed: OriginStack writes the finished picture "
-                             "with Pillow instead (clipped to 0..1).", s.LogColor.SALMON)
-            except Exception:
-                pass
         if self.cancelled:
             return None
         cmd = build_command(eng, self.session, self.output, self.auto, self.processed, self.extra)
@@ -745,12 +759,24 @@ def run_headless(siril, a: argparse.Namespace) -> int:
     output = a.output or default_output(session, siril.get_siril_wd())
     job = Job(siril, store_for(siril), session, output, auto=a.auto, processed=a.processed,
               extra=a.extra, update=a.update, engine_version=a.engine_version)
+    done = False
     try:
         job.run()
+        done = True
         return 0
     except EngineError as e:
         siril.log(str(e), s.LogColor.RED)
         return 1
+    finally:
+        # Siril runs the rest of a .ssf file whatever a Python script returns. Under siril-cli,
+        # with no image open the next image command stops the file; an image left open from
+        # before would be processed as if it were the stack. Never in Siril's window, where the
+        # open image is the user's.
+        if not done and siril.is_headless():
+            try:
+                siril.cmd("close")
+            except Exception:
+                pass
 
 
 # ---------------------------------------------------------------------------------------------
@@ -839,7 +865,7 @@ def run_gui(siril, a: argparse.Namespace) -> int:
 
             self.load_what = QComboBox()
             self.load_what.addItems(["Linear stack (to process in Siril)",
-                                     "OriginStack's finished picture"])
+                                     "OriginStack's finished picture (stretched)"])
             self.load_what.setToolTip("The linear stack leaves out OriginStack's own "
                                       "post-processing, so it is ready sooner.")
             self.load_what.setCurrentIndex(1 if a.processed else 0)
