@@ -14,7 +14,6 @@
 //! - `warp`, `drizzle`, `coadd`, `registration`: resampling and alignment.
 //! - `calibrate`, `hotpix`, `cfa_equalize`, `color`, `debayer`, `rcd`: Phase 1.
 //! - `filters`, `background`, `detect`, `psf`, `pca`, `wavelet`, `nn`: Phase 4 and fitting.
-//! - `transient_triage`: tract ONNX inference, behind the `triage` Cargo feature.
 //! - `gpu`, `gpu_coadd`: wgpu compute (device context; the proper-coadd FFT and accumulation),
 //!   behind the `gpu` Cargo feature.
 
@@ -86,8 +85,6 @@ mod rcd;
 mod registration;
 mod stats;
 mod trails;
-#[cfg(feature = "triage")]
-mod transient_triage;
 mod warp;
 mod wavelet;
 
@@ -128,8 +125,6 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(decompress_frame_file_into, m)?)?;
     m.add_function(wrap_pyfunction!(decompress_frame_into, m)?)?;
     m.add_function(wrap_pyfunction!(vote_velocity, m)?)?;
-    #[cfg(feature = "triage")]
-    m.add_function(wrap_pyfunction!(transient_triage::transient_triage_score, m)?)?;
     #[cfg(feature = "gpu")]
     {
         m.add_function(wrap_pyfunction!(gpu::gpu_available, m)?)?;

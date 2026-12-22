@@ -55,11 +55,6 @@ Not bundled:
   the end user's own CUDA install); the app degrades to CPU gracefully
   (`src/gpu_context.py`), so `--use-gpu` isn't available in the packaged
   build.
-- `--transient-triage` scoring -- its native kernel
-  (`astro_native.transient_triage_score`, pure-Rust `tract`) is behind the
-  crate's optional `triage` Cargo feature, which release builds leave off (it
-  is ~24 MB of the binary); the packaged app warns and skips scoring. A source
-  build can enable it with `maturin build --release --features triage`.
 
 ## Known limitations
 

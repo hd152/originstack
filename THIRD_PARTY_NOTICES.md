@@ -36,36 +36,31 @@ without it (see `CLAUDE.md`'s "Optional dependencies" section).
 
 [ext/astro_native/](ext/astro_native/) (the optional `astro_native` PyO3 module — see
 CLAUDE.md's "Native (Rust) build") is built from a transitive closure of
-**~30 crates** by default, **~120** with the optional `triage` feature (`cargo tree`, 2026-10). Every one is permissive — no copyleft,
+**about 125 crates** over all platforms (`cargo metadata`, 2026-12), most of them behind the
+default `gpu` feature; **about 35** without it. Every one is permissive — no copyleft,
 nothing non-commercial. License breakdown:
 
-| License class | Count (approx.) |
+| License class | Count |
 |---|---|
-| `MIT OR Apache-2.0` (and spelling variants like `MIT/Apache-2.0`) | ~115 |
-| `MIT` only | ~11 |
-| `Unlicense OR MIT` / `Unlicense/MIT` | ~6 |
-| `Apache-2.0` only, or `Apache-2.0 WITH LLVM-exception` | ~4 |
-| `BSD-2-Clause` (incl. the Rust `numpy`/ndarray-numpy bridge) | 2 |
-| triple-licensed with `Zlib` / `0BSD` / `BlueOak-1.0.0` as one option (always also MIT or Apache-2.0) | ~6 |
+| `MIT OR Apache-2.0` (and spelling variants like `MIT/Apache-2.0`) | 94 |
+| `MIT` only | 12 |
+| triple-licensed with `Zlib` or `BSD-2-Clause` as one option (always also MIT or Apache-2.0) | 11 |
+| `Apache-2.0` only, or `Apache-2.0 WITH LLVM-exception` | 3 |
+| `BSD-2-Clause` (the Rust `numpy` bridge) | 1 |
 | `(MIT OR Apache-2.0) AND Unicode-3.0` (`unicode-ident`) | 1 |
-| `Zlib` (`adler2` / miniz) | 1 |
+| `MIT AND (MIT OR Apache-2.0)` (`libm`) | 1 |
+| `Zlib` (`foldhash`) | 1 |
+| `ISC` (`libloading`) | 1 |
 
 Notable families in that closure:
 
 - **pyo3 / pyo3-ffi / pyo3-macros / numpy / ndarray / rayon / crossbeam** — the
   Python-binding and array/parallelism layer. MIT OR Apache-2.0 (numpy: BSD-2-Clause).
-- **tract-onnx and its `tract-*` siblings** (`tract-core`, `tract-hir`,
-  `tract-linalg`, `tract-data`, `tract-nnef`, `tract-onnx-opl`) — the pure-Rust ONNX
-  inference runtime used by the `--transient-triage` native kernel (`transient_triage.rs`), compiled only with `--features triage` (off by default and in release
-  builds). MIT OR Apache-2.0 (Sonos). Pulls the bulk of the feature build's ~120: `prost`/protobuf
-  codegen, `smallvec`, `num-*`, `anyhow`, `nom`, `flate2`/`miniz_oxide`, `getrandom`,
-  `half`, `scan_fmt`, etc. — all in the permissive set above.
+- **wgpu / wgpu-core / wgpu-hal / naga** — GPU compute for `--gpu-coadd`. MIT OR Apache-2.0.
 
-Neither pyo3, tract, nor any of their dependencies are linked into or distributed with
-the Python package unless you build `astro_native` yourself (`maturin develop --release`
-or `maturin build --release`) — see CLAUDE.md for build instructions. The numpy
-fallback path has no Rust dependency at all (`--transient-triage` is then unavailable, as it
-is in any build without the `triage` feature).
+The packaged apps contain the compiled `astro_native` module. The Python source does not: build
+it yourself (`maturin develop --release` or `maturin build --release`, see CLAUDE.md), or run
+the numpy fallbacks, which have no Rust dependency.
 
 ## Website fonts (served with the project website, `docs/fonts/`)
 

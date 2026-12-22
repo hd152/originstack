@@ -81,6 +81,8 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Changed
+- `--transient-triage` now also works in the packaged apps: its small model file (97 KB) is
+  included. They used to skip the scoring with a warning.
 - The built-in plate solver tries sky positions and scales in parallel: 2-3 times faster when the
   telescope's pointing is off or the field does not solve (a solve at the right position took
   0.1 s and still does). The clean-up step after the learned denoiser and sharpening takes a
@@ -256,6 +258,9 @@ match the `VERSION` file and `v*` git tags.
     Frames now return to the host right after the GPU calibration.
 
 ### Removed
+- The native module's optional `triage` build feature and its `tract-onnx` dependency (78 Rust
+  crates). `--transient-triage` always scores with the numpy version, as every normal build already
+  did. A `--transient-triage-model` must have the bundled model's architecture.
 - The `tomli` fallback for `--config` files on Python 3.10: the required numpy and astropy already
   need Python 3.11 or later, which reads TOML by itself.
 - The SignPath signing steps in the release workflow: the project does not use SignPath, and
