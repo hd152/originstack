@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import contextvars
+import itertools
 import logging
 import os
 import tempfile
@@ -15,6 +16,7 @@ from astropy.io import fits
 from src.debayer import luminance
 from src.filter_sets import annotate_header, camera_is_mono
 from src.models import FrameInfo, ProcessingStats
+from src.utils import safe_print
 
 _log = logging.getLogger("originstack")
 
@@ -292,21 +294,68 @@ def read_fits_be16(path: str):
         return None
 
 
-def make_master(frames: List[FrameInfo], method: str = 'median',
-                downsample: int = 1) -> Optional[np.ndarray]:
+def _calibration_pixels(frames: List[FrameInfo], left_out: list):
+    """Yield ``(frame, pixels)`` for the calibration frames that can be used: the first one that
+    can be read sets the shape. The others are added to ``left_out`` as ``(frame, reason)``."""
+    shape = None
+    for f in frames:
+        try:
+            data, _ = load_frame(f.path, replicate_mono=False)
+        except MemoryError:
+            raise
+        except Exception as e:
+            left_out.append((f, str(e) or type(e).__name__))
+            continue
+        if shape is None:
+            shape = data.shape
+        elif data.shape != shape:
+            left_out.append((f, f"its size {data.shape} differs from {shape}"))
+            continue
+        yield f, data
+
+
+def _warn_left_out(frames: List[FrameInfo], left_out: list) -> None:
+    kind = getattr(frames[0], 'type', None) or 'calibration'
+    f, why = left_out[0]
+    first = f"{os.path.basename(f.path)}: {why}"
+    if len(left_out) == len(frames):
+        safe_print(f"  WARNING: no {kind} frame could be read ({len(frames)} tried), so there is "
+                   f"no master {kind} ({first})")
+        return
+    names = ', '.join(os.path.basename(g.path) for g, _ in left_out[:5])
+    more = f" and {len(left_out) - 5} more" if len(left_out) > 5 else ''
+    safe_print(f"  WARNING: {len(left_out)} of {len(frames)} {kind} frames left out of the "
+               f"master: {names}{more} ({why if len(left_out) == 1 else first})")
+
+
+def make_master(frames: List[FrameInfo], method: str = 'median', downsample: int = 1,
+                left_out: Optional[List[FrameInfo]] = None) -> Optional[np.ndarray]:
     """Create master calibration frame using streaming (mean), memmap (median),
     or robust PCA (low-rank + sparse decomposition, ``method='robust_pca'``).
 
     ``downsample`` only affects the robust_pca path (see
-    ``robust_pca_master``'s docstring) -- median/mean ignore it."""
+    ``robust_pca_master``'s docstring) -- median/mean ignore it.
+
+    A file that cannot be read, or whose size differs from the first readable one's, is left
+    out with a warning and added to ``left_out``; None when nothing could be read."""
     if not frames:
         return None
-    # Probe first frame for shape
-    try:
-        first_data, _ = load_frame(frames[0].path, replicate_mono=False)
-        shape = first_data.shape
-    except Exception:
+    bad: list = []
+    master = _make_master(frames, method, downsample, bad)
+    if bad:
+        _warn_left_out(frames, bad)
+        if left_out is not None:
+            left_out.extend(f for f, _ in bad)
+    return master
+
+
+def _make_master(frames: List[FrameInfo], method: str, downsample: int,
+                 bad: list) -> Optional[np.ndarray]:
+    pixels = _calibration_pixels(frames, bad)
+    first = next(pixels, None)          # sets the shape; the rest are read one at a time
+    if first is None:
         return None
+    shape = first[1].shape
 
     # Pre-averaged library masters of different depth (DWARF 'dark_..._stack_20' beside
     # '..._stack_1'): a median or plain mean gives the one-frame master the weight of
@@ -317,27 +366,22 @@ def make_master(frames: List[FrameInfo], method: str = 'median',
     from src.frame_discovery import _combined_count
     _ncomb = [_combined_count(getattr(f, 'header', None) or {}) for f in frames]
     if min(_ncomb) >= 1 and len(set(_ncomb)) > 1:
+        weight = {id(f): w for f, w in zip(frames, _ncomb)}
         acc = np.zeros(shape, dtype=np.float64)
         wsum = 0.0
-        for f, w in zip(frames, _ncomb):
-            try:
-                data, _ = load_frame(f.path, replicate_mono=False)
-            except Exception:
-                continue
-            if data.shape != shape:
-                continue
-            acc += w * data.astype(np.float64)
-            wsum += w
-        if wsum == 0:
-            return None
+        for f, data in itertools.chain([first], pixels):
+            acc += weight[id(f)] * data.astype(np.float64)
+            wsum += weight[id(f)]
         _log.info("make_master: %d pre-averaged masters weighted by NCOMBINE %s",
                   len(frames), sorted(set(_ncomb)))
         return (acc / wsum).astype(np.float32)
 
     if method == 'robust_pca':
         from src.robust_pca import robust_pca_master
-        master = robust_pca_master(frames, shape, downsample=downsample)
+        skipped: list = []
+        master = robust_pca_master(frames, shape, downsample=downsample, left_out=skipped)
         if master is not None:
+            bad[:] = skipped
             return master
         method = 'median'  # too few frames for RPCA -- fall back
 
@@ -345,15 +389,9 @@ def make_master(frames: List[FrameInfo], method: str = 'median',
         # Streaming mean — O(1) memory per frame
         acc = np.zeros(shape, dtype=np.float64)
         count = 0
-        for f in frames:
-            try:
-                data, _ = load_frame(f.path, replicate_mono=False)
-                acc += data.astype(np.float64)
-                count += 1
-            except Exception:
-                continue
-        if count == 0:
-            return None
+        for _, data in itertools.chain([first], pixels):
+            acc += data.astype(np.float64)
+            count += 1
         return (acc / count).astype(np.float32)
 
     # Median — use memmap for large datasets to avoid OOM
@@ -368,40 +406,21 @@ def make_master(frames: List[FrameInfo], method: str = 'median',
     if estimated_bytes > _memmap_threshold:
         mm_path = os.path.join(tempfile.gettempdir(), f'originstack_master_{os.getpid()}.dat')
         mem = np.memmap(mm_path, dtype='float32', mode='w+', shape=(n, *shape))
-        count = 0
-        for i, f in enumerate(frames):
-            try:
-                data, _ = load_frame(f.path, replicate_mono=False)
+        try:
+            count = 0
+            for _, data in itertools.chain([first], pixels):
                 mem[count] = data.astype(np.float32)
                 count += 1
-            except Exception:
-                continue
-        if count == 0:
+            return np.median(mem[:count], axis=0).astype(np.float32)
+        finally:
             del mem
             try:
                 os.remove(mm_path)
             except Exception:
                 _log.debug("make_master: ignored error", exc_info=True)
-            return None
-        result = np.median(mem[:count], axis=0).astype(np.float32)
-        del mem
-        try:
-            os.remove(mm_path)
-        except Exception:
-            _log.debug("make_master: ignored error", exc_info=True)
-        return result
-    else:
-        # Small enough for in-memory
-        imgs = []
-        for f in frames:
-            try:
-                data, _ = load_frame(f.path, replicate_mono=False)
-                imgs.append(data.astype(np.float32))
-            except Exception:
-                continue
-        if not imgs:
-            return None
-        return np.median(np.stack(imgs, axis=0), axis=0).astype(np.float32)
+    # Small enough for in-memory
+    imgs = [data.astype(np.float32) for _, data in itertools.chain([first], pixels)]
+    return np.median(np.stack(imgs, axis=0), axis=0).astype(np.float32)
 
 
 OBJECT_DOWNSAMPLE = 4        # px per block for finding the object (speed; stars are median-filtered out)

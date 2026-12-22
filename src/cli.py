@@ -39,7 +39,7 @@ from src.frame_processor import apply_frame_exclusions
 from src.gpu_context import get_gpu, reset_gpu
 from src.health_check import run_health_check
 from src.io_fits import make_master, mono_reason
-from src.models import Config, ProcessingStats
+from src.models import Config, FrameInfo, ProcessingStats
 from src.pipeline import save_final_preview, stack_target
 from src.utils import (
     CAMERA_SETTING_KEYS,
@@ -508,8 +508,16 @@ def _guard_dark_calibration(masters: dict, lights) -> None:
     try:
         from src.frame_discovery import _frame_exptime
         from src.io_fits import load_frame
-        mid = lights[len(lights) // 2]
-        data, _hdr = load_frame(mid.path, replicate_mono=False)
+        middle = len(lights) // 2
+        for i in sorted(range(len(lights)), key=lambda j: abs(j - middle)):
+            mid = lights[i]
+            try:
+                data, _hdr = load_frame(mid.path, replicate_mono=False)
+                break
+            except Exception:               # a damaged light: the next one will do
+                _log.debug("dark check: %s not read", mid.path, exc_info=True)
+        else:
+            return
         raw_med = float(np.median(data))
         light_exp = _frame_exptime(mid)
     except Exception:
@@ -852,11 +860,21 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
         # heavier on memory) unless the run output actually says it happened.
         return f" ({method})" if method != 'median' else ""
 
+    def _master(kind: str, method: str) -> Optional[np.ndarray]:
+        # Without the files make_master left out: the frame count sets the smoothing, and
+        # the first dark's header the exposure
+        left_out: List[FrameInfo] = []
+        master = make_master(frames[kind], method=method, left_out=left_out)
+        if left_out:
+            bad = {id(f) for f in left_out}
+            frames[kind] = [f for f in frames[kind] if id(f) not in bad]
+        return master
+
     if frames.get('bias'):
         frames['bias'] = select_matching_bias(lights, frames['bias'])
     if frames.get('bias'):
         _bias_method = _method_for(len(frames['bias']))
-        masters['bias'] = make_master(frames['bias'], method=_bias_method)
+        masters['bias'] = _master('bias', _bias_method)
         if masters['bias'] is not None:
             safe_print(f"  ✓ Master bias:  {len(frames['bias'])} frames -> "
                        f"{masters['bias'].shape[0]}×{masters['bias'].shape[1]}"
@@ -931,7 +949,7 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
         if not _dark_from_model:
             frames['dark'] = select_matching_darks(lights, frames['dark'])
             _dark_method = _method_for(len(frames['dark']))
-            masters['dark'] = make_master(frames['dark'], method=_dark_method)
+            masters['dark'] = _master('dark', _dark_method)
             if masters['dark'] is not None:
                 safe_print(f"  ✓ Master dark:  {len(frames['dark'])} frames -> "
                            f"{masters['dark'].shape[0]}×{masters['dark'].shape[1]}"
@@ -942,7 +960,7 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
     if frames.get('flat'):
         frames['flat'] = select_matching_flats(lights, frames['flat'])
         _flat_method = _method_for(len(frames['flat']))
-        masters['flat'] = make_master(frames['flat'], method=_flat_method)
+        masters['flat'] = _master('flat', _flat_method)
         if masters['flat'] is not None:
             safe_print(f"  ✓ Master flat:  {len(frames['flat'])} frames -> "
                        f"{masters['flat'].shape[0]}×{masters['flat'].shape[1]}"

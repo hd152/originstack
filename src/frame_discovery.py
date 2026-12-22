@@ -72,7 +72,11 @@ def discover_frames(directory: str, masters_ok: bool = False) -> Dict[str, List[
     with ThreadPoolExecutor() as ex:
         headers = list(ex.map(_read_header, files))
     n_dark_flats = 0
+    unreadable = []
     for p, hdr in zip(files, headers):
+        if not hdr or (_FALLBACK_HEADER_KEYS & hdr.keys() and 'NAXIS' not in hdr):
+            unreadable.append(p)
+            continue
         _merge_json_sidecar(p, hdr)
         _merge_dwarf_calibration_name(p, hdr)
         _backfill_temperature(hdr)
@@ -88,7 +92,28 @@ def discover_frames(directory: str, masters_ok: bool = False) -> Dict[str, List[
     if n_dark_flats:
         safe_print(f"  Note: {n_dark_flats} dark flat(s) not used -- the flats are bias-corrected "
                    f"instead (keep bias frames in the folder)")
+    _note_unreadable(unreadable)
     return frames
+
+
+# What the RAW, TIFF and XISF header readers return for a file they could not open: these
+# keys and no NAXIS (the FITS one returns an empty dict).
+_FALLBACK_HEADER_KEYS = frozenset({'_RAW_FILE', '_TIFF_FILE', '_XISF_FILE'})
+_UNREADABLE_NOTED: set = set()
+
+
+def _note_unreadable(paths: List[str]) -> None:
+    """Say, once per file, which files are left out because not even their header can be read
+    (an interrupted copy, often 0 bytes). Kept as a light, such a file had no filter, size or
+    camera: it split the session into two stacks, and as the first light it set up the run."""
+    new = [p for p in paths if p not in _UNREADABLE_NOTED]
+    if not new:
+        return
+    _UNREADABLE_NOTED.update(new)
+    names = ', '.join(os.path.basename(p) for p in new[:5])
+    more = f" and {len(new) - 5} more" if len(new) > 5 else ''
+    safe_print(f"  WARNING: {len(new)} file(s) in '{os.path.basename(os.path.dirname(new[0]))}' "
+               f"left out, damaged or still being copied: {names}{more}")
 
 
 _RAW_NOTED: set = set()

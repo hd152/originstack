@@ -31,6 +31,7 @@ from src.cleanup import deregister as _cleanup_deregister
 from src.cleanup import register as _cleanup_register
 from src.debayer import autodetect_bayer_orientation, debayer
 from src.frame_processor import (
+    _check_cancel,
     apply_frame_review,
     execute_frame_processing,
     quality_gate,
@@ -1045,6 +1046,31 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         raise
 
 
+def _first_readable_light(lights: List[FrameInfo], args):
+    """``(pixels, header, path)`` of the first light that can be read, which sets the run's
+    frame size and Bayer pattern; None when none can. A damaged one before it stays in
+    ``lights``: Phase 1 rejects it by name, like a damaged one further on."""
+    reason = None
+    for i, f in enumerate(lights):
+        _check_cancel(args)
+        try:
+            data, hdr = load_frame(f.path)
+            if data is None or data.size == 0:
+                raise ValueError('no pixels')
+        except MemoryError:
+            raise
+        except Exception as e:
+            _log.debug("first light: %s not read", f.path, exc_info=True)
+            reason = reason or f"{os.path.basename(f.path)}: {str(e) or type(e).__name__}"
+            continue
+        if i:
+            safe_print(f"  WARNING: the first {'light' if i == 1 else f'{i} lights'} could not be "
+                       f"read ({reason}); starting from {os.path.basename(f.path)}")
+        return data, hdr, f.path
+    safe_print(f"  ERROR: none of the {len(lights)} light frames could be read ({reason})")
+    return None
+
+
 def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Namespace,
                   masters: Dict[str, Optional[np.ndarray]], stats: ProcessingStats) -> Optional[str]:
     lights = [f for f in frames if f.type == 'light']
@@ -1141,11 +1167,15 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         _log.debug("camera profile failed: %s", _ce)
 
     # Probe first frame for dimensions
-    first_data, first_hdr = load_frame(lights[0].path)
+    _first = _first_readable_light(lights, args)
+    if _first is None:
+        return None
+    first_data, first_hdr, first_path = _first
+    del _first
     from src.io_fits import mono_reason
     _mono_why = mono_reason(first_hdr)
     if _mono_why and first_data.ndim == 3 and os.path.splitext(
-            lights[0].path)[1].lower() not in ('.ser', '.xisf'):
+            first_path)[1].lower() not in ('.ser', '.xisf'):
         _flt = first_hdr.get('FILTER')
         if first_hdr.get('_MONO_FROM') == 'flag':
             safe_print("  Monochrome frames (--mono): read as greyscale, not debayered")
