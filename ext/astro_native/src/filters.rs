@@ -533,13 +533,31 @@ pub(crate) fn separable_convolve_f64(img: &[f64], h: usize, w: usize, k: &[f64])
         }
     });
 
-    // Pass 2: along axis 0; each tap contributes one (reflected) whole row.
+    // Pass 2: along axis 0; each tap contributes one (reflected) row. Over whole rows a wide
+    // kernel reads its `k.len()` rows from L3 again for each output row, and with every core
+    // doing so they wait for memory. A band of rows is then done in vertical strips narrow
+    // enough that a strip of every row the band reads stays in L2 (16 threads: 1.4x at 49 taps,
+    // 3x at 241). With few threads or a narrow kernel whole rows are the faster way (by 10-30%).
+    const BAND: usize = 16;
+    const STRIP_VALUES: usize = 24 * 1024; // f64s, 192 KB
+    let strip = if k.len() >= 33 && rayon::current_num_threads() > 4 {
+        (STRIP_VALUES / (k.len() + BAND)).max(96) & !7
+    } else {
+        w
+    };
     let mut out = vec![0f64; h * w];
-    par_rows(&mut out, w, |y, out_row| {
-        tap_accumulate(out_row, k, |t| {
-            let yi = reflect_idx(y as isize + t as isize - half as isize, h);
-            &tmp[yi * w..(yi + 1) * w]
-        });
+    out.par_chunks_mut((w * BAND).max(1)).enumerate().for_each(|(b, band)| {
+        // starts[i + t]: where the row under tap t of the band's output row i begins in `tmp`
+        let first = (b * BAND) as isize - half as isize;
+        let starts: Vec<usize> = (0..band.len() / w + k.len() - 1)
+            .map(|j| reflect_idx(first + j as isize, h) * w)
+            .collect();
+        for x0 in (0..w).step_by(strip) {
+            let x1 = (x0 + strip).min(w);
+            for (i, out_row) in band.chunks_exact_mut(w).enumerate() {
+                tap_accumulate(&mut out_row[x0..x1], k, |t| &tmp[starts[i + t] + x0..starts[i + t] + x1]);
+            }
+        }
     });
     out
 }

@@ -487,7 +487,9 @@ pub(crate) fn combine_pixel(
             if vals[i].is_nan() {
                 continue;
             }
-            let clipped = vals[i].clamp(lo, hi);
+            // an infinite sample can make the bounds NaN: NaN out, as np.clip gives, where
+            // f32::clamp would panic
+            let clipped = if lo.is_nan() || hi.is_nan() { f32::NAN } else { vals[i].clamp(lo, hi) };
             let w = weights.map(|w| w[i]).unwrap_or(1.0) as f64;
             acc += clipped as f64 * w;
             wsum += w;
@@ -540,6 +542,30 @@ pub(crate) fn sigma_clip_combine<'py>(
     // Release the GIL for the compute; arr is a read-only view over the numpy
     // buffer (kept alive by `data`), safe to share across rayon threads.
     let out = py.detach(|| {
+        if let (true, Some(flat)) = (use_mad, arr.as_slice()) {
+            // eight pixel-channels at a time (`lanes`), bit-identical to the scalar path
+            return row_parallel_lanes(
+                flat,
+                h,
+                w * c,
+                n,
+                || {
+                    (
+                        ActiveMask::new(n),
+                        Vec::<f32>::with_capacity(n),
+                        Vec::<f32>::with_capacity(n),
+                        Vec::<usize>::with_capacity(n),
+                    )
+                },
+                |st, src, srt, o| clip_mean_lanes(src, srt, wref, sigma, max_iters, winsorize, &mut st.2, o),
+                |(active, gather, scratch, rejected), vals| {
+                    combine_pixel(
+                        vals, wref, sigma, max_iters, winsorize, use_mad, active, gather, scratch,
+                        rejected,
+                    )
+                },
+            );
+        }
         row_parallel(
             &arr,
             h,
@@ -872,12 +898,15 @@ pub(crate) fn median_combine<'py>(
     let arr = data.as_array();
     let s = arr.shape();
     let (n, h, w, c) = (s[0], s[1], s[2], s[3]);
-    let out = py.detach(|| {
-        row_parallel(&arr, h, w, c, n, || Vec::<f32>::with_capacity(n), |buf, vals| {
-            buf.clear();
-            buf.extend_from_slice(vals);
-            median_inplace(buf)
-        })
+    let median = |buf: &mut Vec<f32>, vals: &[f32]| {
+        buf.clear();
+        buf.extend_from_slice(vals);
+        median_inplace(buf)
+    };
+    let init = || Vec::<f32>::with_capacity(n);
+    let out = py.detach(|| match arr.as_slice() {
+        Some(flat) if n > 0 => row_parallel_lanes(flat, h, w * c, n, init, |_, src, srt, o| median_lanes(src, srt, o), median),
+        _ => row_parallel(&arr, h, w, c, n, init, median),
     });
     Ok(numpy::ndarray::Array3::from_shape_vec((h, w, c), out).unwrap().into_pyarray(py))
 }
@@ -1367,9 +1396,14 @@ pub(crate) fn patch_weighted_sigma_combine_impl<'py>(
     let row_len = w * c;
     let frame_len = h * row_len;
 
+    // The MAD estimator over a contiguous stack takes eight pixels at a time (`lanes`,
+    // bit-identical); `combine_col` below is then only its fallback.
+    let groups = if use_mad && flat.is_some() && n > 0 && c > 0 { lane_groups(n, c) } else { 0 };
     let mut out = vec![0f32; h * w * c];
     py.detach(|| {
-        par_rows(&mut out, row_len, |row, out_row| {
+        out.par_chunks_mut(row_len.max(1)).enumerate().for_each_init(
+            || (vec![L8_ZERO; groups * c * n], vec![L8_ZERO; if groups > 0 { n } else { 0 }]),
+            |(lblock, srt), (row, out_row)| {
             // Per-row grid sample coordinate (index + fraction).
             let row_tab: Option<(usize, f32)> = grid_geom.map(|(hf, _, top, _)| {
                 let sy = if hf > 1.0 && qh > 1 {
@@ -1472,6 +1506,58 @@ pub(crate) fn patch_weighted_sigma_combine_impl<'py>(
             };
 
             match flat {
+                Some(data) if groups > 0 => {
+                    let row_base = row * row_len;
+                    let mut qfull = vec![L8_ZERO; if col_tab.is_none() { n } else { 0 }];
+                    let mut one: Vec<f32> = Vec::new(); // a group for `combine_col`, made when needed
+                    for start in (0..w).step_by(groups * LN) {
+                        let t = (groups * LN).min(w - start);
+                        for k in 0..n {
+                            gather_lanes(&data[k * frame_len + row_base + start * c..][..t * c], c, t, n, k, lblock);
+                        }
+                        for g in 0..t.div_ceil(LN) {
+                            let src = &lblock[g * c * n..(g + 1) * c * n];
+                            let c0 = start + g * LN;
+                            // a partial group repeats its last pixel, whose lanes are dropped
+                            let cols: [usize; LN] = std::array::from_fn(|l| (c0 + l).min(start + t - 1));
+                            let used = LN.min(start + t - c0);
+                            let mut r = [L8_ZERO; 8];
+                            let patch = match (&row_tab, &col_tab) {
+                                (Some((_, fy)), Some((gx0s, fxs))) => Some(PatchLanes {
+                                    corners: &corners,
+                                    cells: cols.map(|x| gx0s[x] * n),
+                                    fx: cols.map(|x| fxs[x]),
+                                    fy: *fy,
+                                }),
+                                _ => {
+                                    for (f, q) in qfull.iter_mut().enumerate() {
+                                        q.0 = cols.map(|x| qm[[f, row, x]]);
+                                    }
+                                    None
+                                }
+                            };
+                            if patch_group_lanes(src, srt, c, sigma, max_iters, patch.as_ref(), &qfull, &gw64,
+                                                 &mut scratch, &mut r) {
+                                for l in 0..used {
+                                    for ch in 0..c {
+                                        out_row[(c0 + l) * c + ch] = r[ch].0[l];
+                                    }
+                                }
+                            } else {
+                                one.resize(LN * c * n, 0.0);
+                                for l in 0..used {
+                                    for ch in 0..c {
+                                        for f in 0..n {
+                                            one[(l * c + ch) * n + f] = src[ch * n + f].0[l];
+                                        }
+                                    }
+                                    combine_col(&one, l, c0 + l, &mut active, &mut gather, &mut scratch,
+                                                &mut reject_count, out_row);
+                                }
+                            }
+                        }
+                    }
+                }
                 Some(data) => {
                     // Blocked gather-transpose (same rationale as row_parallel):
                     // sequential row-segment reads per frame instead of N huge-

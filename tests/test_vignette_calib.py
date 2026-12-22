@@ -8,7 +8,9 @@ import os
 import numpy as np
 import pytest
 
-from src.vignette_calib import apply_vignette_correction, load_vignette_map
+import src.vignette_calib as vc
+from src.vignette_calib import SplineMap, apply_vignette_correction, load_vignette_map
+from src.vignette_learn import apply_fraction
 
 
 class TestApplyVignetteCorrection:
@@ -104,3 +106,46 @@ class TestBuildMastersVignetteWiring:
         args = SimpleNamespace(vignette_map=str(tmp_path / "missing.fits"))
         masters = _build_masters({'light': [], 'dark': [], 'flat': [], 'bias': []}, args=args)
         assert masters['vignette'] is None
+
+
+class TestSplineMap:
+    def _coarse(self, gh=14, gw=24):
+        rng = np.random.default_rng(3)
+        yy, xx = np.mgrid[0:gh, 0:gw]
+        base = 0.03 * np.cos(xx / 7.0) * np.sin(yy / 5.0)
+        return (base[..., None] + rng.normal(0, 0.004, (gh, gw, 3))).astype(np.float32)
+
+    @pytest.mark.parametrize('shape', [(140, 240), (135, 241), (14, 24), (15, 97)])
+    def test_is_scipys_cubic_zoom(self, shape):
+        from scipy.ndimage import zoom
+        c = self._coarse()
+        z = zoom(c.astype(np.float64), (shape[0] / 14, shape[1] / 24, 1.0), order=3)
+        assert z.shape[:2] == shape
+        np.testing.assert_allclose(SplineMap(c, shape).full(), z, rtol=0, atol=1e-8)
+
+    def test_a_single_row_or_column_map(self):
+        c = np.full((1, 1, 3), 0.25, np.float32)
+        np.testing.assert_allclose(SplineMap(c, (9, 7)).full(), 0.25, rtol=1e-6)
+
+    def test_native_subtraction_is_bit_identical_to_numpy(self, monkeypatch):
+        if vc._native is None or not hasattr(vc._native, 'vignette_apply_inplace'):
+            pytest.skip('astro_native without vignette_apply_inplace')
+        rgb = np.random.default_rng(1).normal(1000, 30, (150, 243, 3)).astype(np.float32)
+        rgb[3, 4] = np.nan
+        sm = SplineMap(self._coarse(), rgb.shape[:2])
+        gain = (812.3, 0.0, 2047.9)
+        a, b = rgb.copy(), rgb.copy()
+        sm.subtract_from(a, gain)
+        monkeypatch.setattr(vc, '_native', None)
+        sm.subtract_from(b, gain)
+        np.testing.assert_array_equal(a, b)
+        np.testing.assert_array_equal(a, rgb - sm.full() * np.array(gain, np.float32))
+
+    def test_inplace_keeps_the_frames_own_buffer(self):
+        rgb = np.random.default_rng(1).normal(1000, 30, (64, 96, 3)).astype(np.float32)
+        for fn in (apply_vignette_correction, apply_fraction):
+            work = rgb.copy()
+            copy = fn(work, self._coarse())
+            np.testing.assert_array_equal(work, rgb)             # default: input untouched
+            assert fn(work, self._coarse(), inplace=True) is work
+            np.testing.assert_array_equal(work, copy)

@@ -3,6 +3,10 @@
 Skipped entirely when `astro_native` is not built/installed, so the suite
 still passes in a pure-Python environment.
 """
+import os
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
@@ -3607,3 +3611,84 @@ def test_shift_order1_nearest_batch_bit_identical_to_scipy():
         ref = np.stack([ndimage.shift(a, s, order=1, mode='nearest') for a, s in zip(imgs, sh)])
         assert np.array_equal(got, mirror)
         assert np.array_equal(mirror, ref)
+
+
+# ---------------------------------------------------------------------------
+# Eight-pixel lanes (src/lanes.rs): the combines' fast path
+# ---------------------------------------------------------------------------
+def _strided(d):
+    """The same values as a non-contiguous view, which the combines send down the scalar path."""
+    v = np.repeat(d, 2, axis=1)[:, ::2]
+    assert not v.flags.c_contiguous
+    return v
+
+
+def _lane_stack(kind, n, w, c, rng):
+    d = rng.normal(1000, 30, (n, 3, w, c)).astype(np.float32)
+    d[rng.random(d.shape) < 0.02] += 4000
+    if kind == 'ties':
+        d = np.round(d / 25) * 25
+        d[:, 0, ::2] = d[:1, 0, ::2]                             # constant pixels: MAD 0, std 0
+        d[::5, 0, ::4] += 3                                      # MAD 0, std > 0
+    elif kind == 'nan':
+        d[rng.random(d.shape) < 0.1] = np.nan
+        d[:, 1, ::3] = np.nan                                    # no sample at all
+    elif kind == 'inf':
+        d[rng.random(d.shape) < 0.01] = np.inf
+        d[rng.random(d.shape) < 0.01] = -np.inf
+        d[rng.random(d.shape) < 0.01] = 1e35
+    return np.ascontiguousarray(d, dtype=np.float32)
+
+
+@pytest.mark.parametrize('kind', ['plain', 'ties', 'nan', 'inf'])
+@pytest.mark.parametrize('n', [1, 2, 3, 8, 9, 16, 33, 64, 107, 130])
+def test_lane_combines_are_bit_identical_to_the_scalar_path(kind, n):
+    """Sorting network + binary-search MAD == quickselect, for every combine that uses it, at
+    widths that leave a partial group of eight."""
+    rng = np.random.default_rng(n)
+    for w, c in ((1, 3), (8, 3), (21, 3), (13, 1), (10, 4)):
+        d = _lane_stack(kind, n, w, c, rng)
+        s = _strided(d)
+        gw = rng.uniform(0.5, 1.5, n).astype(np.float32)
+        gw[0] = 0.0
+        grid = rng.uniform(0.0, 1.0, (n, 4, 5)).astype(np.float32)
+        full = rng.uniform(0.0, 1.0, (n, 3, w)).astype(np.float32)
+        geom = (5.0, float(w + 6), 1.0, 2.0)
+        for sigma, iters in ((3.0, 3), (0.5, 5), (2.8, 0)):
+            for qm, g in ((grid, geom), (full, None)):
+                np.testing.assert_array_equal(
+                    native.patch_weighted_sigma_combine_fast(d, qm, gw, sigma, iters, True, g),
+                    native.patch_weighted_sigma_combine_fast(s, qm, gw, sigma, iters, True, g))
+            for weights in (None, gw):
+                for winsorize in (False, True):
+                    np.testing.assert_array_equal(
+                        native.sigma_clip_combine(d, sigma, iters, weights, winsorize, True),
+                        native.sigma_clip_combine(s, sigma, iters, weights, winsorize, True))
+        if kind != 'nan':
+            np.testing.assert_array_equal(native.median_combine(d), native.median_combine(s))
+            np.testing.assert_array_equal(native.median_combine(d), np.median(d, axis=0))
+
+
+def test_winsorized_combine_survives_infinite_samples():
+    """The winsorizing bounds of a pixel holding an infinity can be NaN; f32::clamp panicked on
+    them, and a panic is not an Exception, so the numpy fallback never ran."""
+    d = np.full((9, 1, 8, 3), 100.0, np.float32)
+    d[:6, 0, 0] = np.inf
+    out = native.sigma_clip_combine(d, 3.0, 3, None, True, True)
+    np.testing.assert_array_equal(out[0, 1:], 100.0)
+
+
+def test_gaussian_blur_does_not_depend_on_the_thread_count():
+    """With more than four threads a wide kernel's column pass runs in vertical strips, with fewer
+    over whole rows: the same bits either way. The pool's size is fixed at first use, hence the
+    child processes."""
+    code = ("import sys, hashlib, numpy as np, astro_native as n\n"
+            "a = np.random.default_rng(5).normal(1000, 30, (150, 1100)); a[70, 500] = np.nan\n"
+            "h = hashlib.sha256()\n"
+            "for img in (a, a[:9], a[:, :50].copy()):\n"
+            "    for s in (1.0, 4.0, 9.0, 30.0):\n"
+            "        h.update(np.asarray(n.gaussian_filter_native(img, s)).tobytes())\n"
+            "print(h.hexdigest())")
+    digests = [subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=True,
+                              env={**os.environ, 'RAYON_NUM_THREADS': t}).stdout for t in ('1', '6')]
+    assert digests[0] and digests[0] == digests[1]
