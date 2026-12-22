@@ -72,6 +72,7 @@ mod filters;
 mod gpu;
 #[cfg(feature = "gpu")]
 mod gpu_coadd;
+mod half_frame;
 mod half_stack;
 mod hotpix;
 mod lanes;
@@ -102,6 +103,7 @@ pub(crate) use debayer::*;
 pub(crate) use detect::*;
 pub(crate) use drizzle::*;
 pub(crate) use filters::*;
+pub(crate) use half_frame::*;
 pub(crate) use half_stack::*;
 pub(crate) use hotpix::*;
 pub(crate) use lanes::*;
@@ -187,6 +189,8 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(fit_psf_gauss2d_native, m)?)?;
     m.add_function(wrap_pyfunction!(mesh_median_grid, m)?)?;
     m.add_function(wrap_pyfunction!(local_normalize_grid, m)?)?;
+    m.add_function(wrap_pyfunction!(write_half_frame, m)?)?;
+    m.add_function(wrap_pyfunction!(read_half_frame, m)?)?;
     m.add_function(wrap_pyfunction!(half_stack_read_into, m)?)?;
     m.add_function(wrap_pyfunction!(local_normalize_subtract, m)?)?;
     m.add_function(wrap_pyfunction!(stamp_star_disks, m)?)?;

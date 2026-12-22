@@ -97,6 +97,8 @@ class _CompressedFrameArray:
         self.shape = tuple(shape)
         self.ndim = len(self.shape)
         self._frame_shape = self.shape[1:]
+        self._half = (os.environ.get('ORIGINSTACK_PROTO_HALF') == '1'
+                      and self.ndim == 4 and self.dtype == np.float32)
 
     def _path(self, index: int) -> str:
         return f'{self.prefix}{index:08d}.lz4'
@@ -112,6 +114,10 @@ class _CompressedFrameArray:
     def _read_frame(self, index: int) -> np.ndarray:
         native = _require_native_compressor()
         index = self._normalise_index(index)
+        if self._half:
+            frame = np.empty(self._frame_shape, self.dtype)
+            native.read_half_frame(self._path(index), frame)
+            return frame
         if hasattr(native, 'decompress_frame_file_into'):
             # >= 0.60: read into a pooled buffer, not a fresh frame-sized bytes object
             frame = np.empty(self._frame_shape, self.dtype)
@@ -149,7 +155,9 @@ class _CompressedFrameArray:
         temporary = f'{path}.{os.getpid()}.tmp'
         flat = contiguous.view(np.uint8).reshape(-1)
         try:
-            if hasattr(native, 'compress_frame_chunked_to_file'):
+            if self._half:
+                native.write_half_frame(contiguous, temporary)
+            elif hasattr(native, 'compress_frame_chunked_to_file'):
                 # >= 0.59: the same bytes, coded into pooled buffers and written from
                 # there (no concatenated copy, no Python bytes, no write-call copy)
                 native.compress_frame_chunked_to_file(flat, self.dtype.itemsize, temporary)
