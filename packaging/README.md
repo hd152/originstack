@@ -142,8 +142,8 @@ to the release next to the zip.
 
 `packaginguild_msix.ps1` wraps a PyInstaller onedir build (`dist\OriginStack\`, or a release zip's
 contents via `-DistDir`) in `dist\OriginStack-<VERSION>-x64.msix` with `makeappx.exe` from the Windows SDK
-(`winget install Microsoft.WindowsSDK.10.0.26100`). Tile images are pre-rendered from `icon.ico` in
-`packaging\msix\Assets` (Pillow; re-render if the icon changes). The package declares the
+(`winget install Microsoft.WindowsSDK.10.0.26100`). Tile images are pre-rendered in
+`packaging\msix\Assets` by `python tools/make_icon.py`. The package declares the
 `runFullTrust` capability (a normal desktop app) and version `<VERSION>.0` (the Store reserves the
 fourth part).
 

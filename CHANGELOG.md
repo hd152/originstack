@@ -7,6 +7,8 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- New icon and logo: a galaxy that goes from coarse blocks to a clear picture. `tools/make_icon.py`
+  now also writes the website's and the Microsoft Store's copies.
 - Website: a Papers page (`papers.html`) lists all four papers with their abstracts and Zenodo DOIs:
   the software paper (also on the site as the whitepaper), the Celestron Origin as a measuring
   instrument, learned deconvolution, and the invented-detail audit. Linked from the Documentation page
