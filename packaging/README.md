@@ -1,6 +1,8 @@
-# Packaging the desktop app (Windows)
+# Packaging the desktop app
 
-Produces a standalone, double-click-runnable `OriginStack.exe` -- no Python
+Windows first; Linux, macOS, the installer and the Microsoft Store package have their own sections below.
+The Siril script and the engine archive it runs are described in [siril/README.md](siril/README.md).
+The Windows build produces a standalone, double-click-runnable `OriginStack.exe` -- no Python
 or pip install required by the end user.
 
 ## Prerequisites (build machine only)
@@ -46,7 +48,7 @@ running as a worker -- then confirms clean shutdown):
 The build scripts install the exact versions in [`constraints.txt`](constraints.txt).
 
 Bundled: numpy, scipy, Pillow, psutil, rawpy (camera RAW),
-tifffile (TIFF I/O), PySide6 (the desktop app's Qt UI; PyInstaller's own hook collects the Qt modules, platform plugin and DLLs), tkinter (stdlib; only `src/native_dialog.py`'s non-Windows message boxes),
+tifffile (TIFF I/O), PySide6_Essentials (the desktop app's Qt UI; PyInstaller's own hook collects the Qt modules, platform plugin and DLLs), tkinter (Linux and macOS only: `src/native_dialog.py`'s message boxes),
 `astro_native` (built from a real `maturin build --release` wheel, not the
 dev-mode `maturin develop` editable install -- see `originstack.spec`'s
 comments for why that distinction matters for PyInstaller), and
@@ -137,7 +139,7 @@ to the release next to the zip.
 
 ## Microsoft Store (MSIX)
 
-`packaginguild_msix.ps1` wraps a PyInstaller onedir build (`dist\OriginStack\`, or a release zip's
+`packaging\build_msix.ps1` wraps a PyInstaller onedir build (`dist\OriginStack\`, or a release zip's
 contents via `-DistDir`) in `dist\OriginStack-<VERSION>-x64.msix` with `makeappx.exe` from the Windows SDK
 (`winget install Microsoft.WindowsSDK.10.0.26100`). Tile images are pre-rendered in
 `packaging\msix\Assets` by `python tools/make_icon.py`. The package declares the
@@ -163,7 +165,7 @@ is in [`CODE_SIGNING_POLICY.md`](../CODE_SIGNING_POLICY.md).
 
 ## Release automation
 
-`.github/workflows/release.yml` builds and attaches the Windows zip and installer, the Linux
+`.github/workflows/release.yml` builds and attaches the Windows zip, installer and portable exe, the Linux
 tarball and the two macOS zips to an already-existing GitHub Release on any `v*` tag push -- it does **not**
 create the release itself (matching this repo's established manual
 `gh release create` workflow). Create the release first, then push the tag

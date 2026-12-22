@@ -286,7 +286,7 @@ cd OriginStack-*-linux-x64
       <div id="no-gen-ai">
         <h3>不使用生成式 AI，不上云</h3>
         <p>OriginStack 从不把你的图像发送给任何 AI 服务，也从不生成或臆造图像内容。它的处理流程是为本项目编写、有文档说明的经典信号处理，从校准、对齐到背景去除和降噪，全部可以在源代码中查看。它不需要其他天文软件，不需要账户，也不需要云服务，只用常见的开源科学计算库。</p>
-        <p><code>--denoiser nn</code> 和 <code>--deconvolve nn</code> 这两个可选步骤使用在真实 Celestron Origin 会话上训练的小型神经网络（后者还用同一片天空更清晰的巡天图像训练）。它们在您自己的电脑上运行，并已用独立叠加图像核对，确认不会添加数据中没有的星点或细节。自动设置对 Origin 的会话使用后者；<code>--deconvolve off</code> 可将其关闭。<a href="../how-it-works.html#learned">工作原理</a>。</p>
+        <p>部分可选步骤使用小型神经网络，它们在您自己的电脑上运行。<code>--denoiser nn</code> 和 <code>--deconvolve nn</code> 在真实 Celestron Origin 会话上训练（后者还用同一片天空更清晰的巡天图像训练），并已用独立叠加图像核对，确认不会添加数据中没有的星点或细节。自动设置对 Origin 的会话使用后者，对其他相机则在叠加图像通过星点检查时使用；<code>--deconvolve off</code> 可将其关闭。<code>--remove-stars-method nn</code> 会另外写出一张去除星点的图像。有一个选项不同：<code>--deconvolve survey</code> 的部分细节来自您所拍视场的 Pan-STARRS 图像。除非您主动选择，否则它是关闭的，其输出文件也会注明这一点。<a href="../how-it-works.html#learned">工作原理</a>。</p>
       </div>
     </div>
   </div>
@@ -393,7 +393,7 @@ cd OriginStack-*-linux-x64
       </div>
     </div>
 
-    <p class="caveat measure">OriginStack 的优势在于叠加之后：它在同一次运行中无需设置即可完成成品图像，用<a href="../advanced.html#diagnostics">诊断</a>解释这一晚的情况，在你自己的电脑上解算天区位置，如有需要可<a href="../advanced.html#workflow">完全离线</a>运行，并完成其他工具留给你做的<a href="../advanced.html">其余工作</a>。就单纯的叠加而言，它现在在三个会话上都比 Siril 更锐利，锐度匹配后噪声更低，并且三个会话都更快。三个会话都已于 2026-10-02 用此版本重新测量；DeepSkyStacker 的数据来自较早的一次运行，未重复测量。这些数字以前曾被更正过：本页的一个早期版本由于测量时选星的方式而夸大了锐度，另一个版本把一项实为平滑的噪声改善归功于宇宙线检测。来自同一台相机的三个会话样本量很小，两个工具也都使用接近默认的设置。<a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> 可以在你自己的帧上重复这一切。</p>
+    <p class="caveat measure">OriginStack 的优势在于叠加之后：它在同一次运行中无需设置即可完成成品图像，用<a href="../advanced.html#diagnostics">诊断</a>解释这一晚的情况，在你自己的电脑上解算天区位置，如有需要可<a href="../advanced.html#workflow">完全离线</a>运行，并完成其他工具留给你做的<a href="../advanced.html">其余工作</a>。就单纯的叠加而言，它现在在三个会话上都比 Siril 更锐利，锐度匹配后噪声更低，并且三个会话都更快。三个会话都已于 2026-10-20 用此版本重新测量；DeepSkyStacker 的数据来自较早的一次运行，未重复测量。这些数字以前曾被更正过：本页的一个早期版本由于测量时选星的方式而夸大了锐度，另一个版本把一项实为平滑的噪声改善归功于宇宙线检测。来自同一台相机的三个会话样本量很小，两个工具也都使用接近默认的设置。<a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> 可以在你自己的帧上重复这一切。</p>
 
     <h2 id="vs-origin" class="again">以及与望远镜自带叠加的对比</h2>
     <p class="intro measure">每个 Celestron Origin 会话文件夹中还保存着望远镜自己的结果 <code>FinalStackedMaster.tiff</code>。四个会话，三者使用相同的亮场：黑眼星系（81 &times; 20 s）、向日葵星系（158 &times; 20 s）、蟹状星云（133 帧）和武仙座球状星团（56 帧）。OriginStack 使用默认设置，Siril 使用上述设置。</p>
@@ -433,7 +433,7 @@ cd OriginStack-*-linux-x64
 
       <div class="verdict">
         <h3>数据说明了什么</h3>
-        <p><strong>锐度：每个会话的排序都相同。</strong>OriginStack 第一，Siril 第二，Origin 第三。望远镜自带的叠加是三者中最柔和的：其星点在黑眼星系上比 OriginStack 宽 4%，向日葵上宽 17%，蟹状星云上宽 27%，武仙座球状星团上宽 5%，其中大部分差距在蓝色通道。Siril 与 OriginStack 接近，宽 1% 到 8%。</p>
+        <p><strong>锐度：每个会话的排序都相同。</strong>OriginStack 第一，Siril 第二，Origin 第三。望远镜自带的叠加是三者中最柔和的：其星点在黑眼星系上比 OriginStack 宽 4%，向日葵上宽 20%，蟹状星云上宽 36%，武仙座球状星团上宽 5%，其中大部分差距在蓝色通道。Siril 与 OriginStack 接近，宽 1% 到 8%。</p>
         <p><strong>噪声：不相上下。</strong>在星点尺度上测量 &mdash; 也就是决定你能看到多暗的恒星的噪声 &mdash; 三者在每个通道上相差都在几个百分点以内。OriginStack 额外的锐度没有以噪声为代价。</p>
         <p><strong>Origin 开箱即用做得更好的地方：</strong>它保存的图像已经去除了天空梯度。OriginStack 在成品处理步骤中去除梯度；这里 Siril 的叠加结果则没有去除。</p>
         <p><strong>它发现了 OriginStack 的两个缺陷。</strong>将成品图像并排比较时发现，小而暗的目标上天空有斑点，饱和恒星上有蓝色圆盘。两者都已修复，上面的数字是修复后重新测量的。</p>

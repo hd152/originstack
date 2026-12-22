@@ -10,6 +10,7 @@
   "license": "https://spdx.org/licenses/GPL-3.0-or-later",
   "author": [
     {
+      "@id": "https://orcid.org/0009-0004-5561-1965",
       "@type": "Person",
       "givenName": "Tom",
       "familyName": "Davenport"

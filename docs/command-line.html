@@ -117,7 +117,7 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
       <div id="opt-use-gpu"><dt><code>--use-gpu</code></dt>
         <dd><p>Use CuPy for available operations</p></dd></div>
       <div id="opt-frame-store"><dt><code>--frame-store</code></dt>
-        <dd><p>Where the per-session frame arrays live (tens of GB on long sessions). auto (default): the aligned stack in RAM when it fits (30% of total memory plus room for the workers stays free), the Phase 1 arrays in temp files unless the temp disk would be left short. ram: everything in RAM, no temp files. disk: everything in temp files.</p>
+        <dd><p>Where the per-session frame arrays live (tens of GB on long sessions). auto (default): the aligned stack in RAM when it fits (20% of total memory plus room for the workers stays free), the Phase 1 arrays in temp files unless the temp disk would be left short. ram: everything in RAM, no temp files. disk: everything in temp files.</p>
           <p class="meta">Choices: <code>auto</code>, <code>ram</code>, <code>disk</code> &middot; Default: <code>auto</code></p></dd></div>
       <div id="opt-no-compress-phase1"><dt><code>--no-compress-phase1</code></dt>
         <dd><p>Disable automatic/forced lossless compression of Phase 1 frames.</p></dd></div>

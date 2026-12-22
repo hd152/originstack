@@ -19,7 +19,6 @@ match the `VERSION` file and `v*` git tags.
   Linux x86_64 and macOS (arm64, x86_64) with the Rust kernels, a pure-Python
   `originstack-engine-<version>.zip`, their `.sha256` files and `OriginStack.py`.
   `tools/build_engine.py` builds an engine archive.
-=======
 - Moon and Sun video that fills the frame: the planetary stacker used to need a disk on a
   dark sky. When the target runs off the frame edge or nearly fills it
   (`--planetary-surface auto`, the default; `on` / `off` to force), the whole frame is the
@@ -42,6 +41,14 @@ match the `VERSION` file and `v*` git tags.
   unchanged.
 - Website: the Seestar guide covers Moon, Sun and planet video.
 
+### Changed
+
+- The README, the reference documents and the website were checked against the program and corrected:
+  among others the quality and alignment limits, the default plate solver and colour calibration,
+  the memory use, and how much wider the telescope's own stars are (20% on the Sunflower and 36% on
+  the Crab, where the home page's text said 17% and 27%).
+  The help for `--frame-store` now gives the real reserve, 20% of the memory (it said 30%).
+
 ## [2.33.0] - 2026-12-22
 
 ### Added
@@ -61,8 +68,8 @@ match the `VERSION` file and `v*` git tags.
   Documentation, Download), and on Windows the Microsoft Store button comes first, since the Store
   version installs without a SmartScreen warning. Translated into the site's eight languages
   (machine-drafted, unreviewed).
-- `--learned-vignette` (off by default): OriginStack learns your camera's fixed background
-  shape (vignetting and flat residuals) from every session you stack with it, and subtracts it
+- `--learned-vignette` (on with the auto advisor, see Changed): OriginStack learns your camera's
+  fixed background shape (vignetting and flat residuals) from every session you stack with it, and subtracts it
   from each frame once five earlier sessions of the same camera are stored, so `--bg-method
   plane` gets its vignette map without building one by hand. The shape is stored as a fraction
   of the sky, so it fits bright and dark skies alike; a session never corrects itself, and a
@@ -112,6 +119,19 @@ match the `VERSION` file and `v*` git tags.
   epoch and the same fit on the stack. Per-frame values go to `<output>_double_star.csv`.
   Needs a WCS on the stack. `--double-star-max-sep` (default 30 arcsec) sets how far to
   look for the companion.
+- `--outlier-masks` (off by default) masks whole outlier regions in each aligned frame before the
+  combine, so the faint edges of a satellite or plane trail go too, not only its bright centre.
+  `--outlier-mask-sigma` (default 4) sets how far from the median of all frames a pixel must be.
+  Needs 5 or more frames.
+- `--planetary-align` also reads uncompressed AVI video (Y800, 8/24-bit RGB, Y16); compressed AVI is
+  refused. `--planetary-derotate jupiter|saturn|mars|HOURS` turns every frame to the middle of the
+  capture first, so the planet's spin does not smear a long one. It needs a SER file with a time for
+  each frame, and measures the spin axis unless `--planetary-pole-angle` gives it.
+- `--photometry-bayer` (with `--photometry-timeseries`) also measures every star on the raw Bayer
+  samples of each sub, the two greens kept apart, with no interpolation:
+  `<output>_lightcurves_bayer.csv`.
+- `--lightcurve-detrend` (with `--photometry-timeseries`) adds detrended magnitudes to the light
+  curves, beside the originals. It can flatten a real slow change that lasts the whole session.
 - A measured camera profile for the ZWO Seestar S50 at its usual GAIN 80: 0.0813 e-/ADU,
   from a dawn twilight series and checked on nine nights from two units. Photometry runs use
   it after checking it on the session's own frames, as for the Origin and DWARF mini.

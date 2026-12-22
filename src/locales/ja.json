@@ -489,7 +489,7 @@
  "When no flat frames are available, derive a synthetic flat/vignetting map from the light frames themselves via…": "フラットフレームがない場合、ロバスト PCA の低ランク/スパース分解によって、ライトフレーム自体から…",
  "Where temporary files go while stacking (about 170 MB per light frame). Pick a drive with plenty of free space for long sessions.": "スタック中に一時ファイルを置く場所（ライトフレーム1枚あたり約170 MB）。長いセッションでは空き容量の多いドライブを選んでください。",
  "Where the per-session frame arrays live (tens of GB on long sessions).": "セッションごとのフレーム配列の保存場所（長いセッションでは数十 GB）。",
- "Where the per-session frame arrays live (tens of GB on long sessions). auto (default): the aligned stack in RAM when it fits (30%% of total memory plus room for the workers stays free), the Phase 1 arrays in temp files unless the temp disk would be left short. ram: everything in RAM, no temp files. disk: everything in temp files.": "セッションごとのフレーム配列の保存場所（長いセッションでは数十 GB）。auto（既定値）：位置合わせ済みスタックは収まる場合 RAM に置き（総メモリの 30%% とワーカー用の余裕を空けておく）、フェーズ 1 の配列は一時ディスクの空きが不足しない限り一時ファイルに置きます。ram: すべて RAM に置き、一時ファイルは使いません。disk: すべて一時ファイルに置きます。",
+ "Where the per-session frame arrays live (tens of GB on long sessions). auto (default): the aligned stack in RAM when it fits (20%% of total memory plus room for the workers stays free), the Phase 1 arrays in temp files unless the temp disk would be left short. ram: everything in RAM, no temp files. disk: everything in temp files.": "セッションごとのフレーム配列の保存場所（長いセッションでは数十 GB）。auto（既定値）：位置合わせ済みスタックは収まる場合 RAM に置き（総メモリの 20%% とワーカー用の余裕を空けておく）、フェーズ 1 の配列は一時ディスクの空きが不足しない限り一時ファイルに置きます。ram: すべて RAM に置き、一時ファイルは使いません。disk: すべて一時ファイルに置きます。",
  "White balance": "ホワイトバランス",
  "Wide Field / Milky Way": "広視野/天の川",
  "Will start from: {label} ({name}).": "開始時の設定：{label}（{name}）。",

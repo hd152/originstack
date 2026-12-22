@@ -1,4 +1,4 @@
-"""Start-up and shut-down helpers shared by the Qt and tkinter desktop windows
+"""Start-up and shut-down helpers of the desktop app
 (no GUI toolkit imported here): the log folder, the fatal-error surface, the headless
 verification run and the hard exit after the window closes."""
 from __future__ import annotations
