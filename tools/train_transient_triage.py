@@ -1,7 +1,7 @@
 """Train the ZOGY transient-triage model from synthetic data
 (tools/gen_transient_triage_data.py) and export it to ONNX
 (src/data/transient_triage.onnx, consumed by
-astro_native.transient_triage_score / src/transient_triage.py).
+src/transient_triage.py).
 
 ``torch`` is a script-local optional dependency, not part of this project's
 runtime dependencies -- model training happens outside the shipped package.

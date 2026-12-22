@@ -110,7 +110,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `color_calibrate.py` / `photometric_calibration.py` | Gaia colour calibration on the linear stack (default, `--no-color-calibrate`) |
 | `channel_combine.py` | `combine` subcommand: LRGB/RGB/SHO/HOO, SCNR, `--continuum` |
 | `filter_sets.py` | Mono cameras and filter sets: filter names, folder filters, mono camera names, `--mono`, which colour pictures per-filter stacks make |
-| `difference_imaging.py` / `transient_triage.py` / `transient_crossmatch.py` | ZOGY (`--transient-detect`; each epoch's sky surface removed, `_sky_surface`); CNN triage (numpy ONNX reader; native kernel behind the `triage` feature); catalogue labels per candidate (SkyBoT in the epoch the change points to, VSX, Gaia), advisory |
+| `difference_imaging.py` / `transient_triage.py` / `transient_crossmatch.py` | ZOGY (`--transient-detect`; each epoch's sky surface removed, `_sky_surface`); CNN triage (numpy ONNX reader); catalogue labels per candidate (SkyBoT in the epoch the change points to, VSX, Gaia), advisory |
 | `photometry_core.py` | `aperture_photometry_batch`, shared WCS helpers |
 | `gaia_dr4.py` | Gaia DR4 per field (cached in `gaia_dr4/`, `ORIGINSTACK_NO_GAIA_DR4`): galaxy candidates filtered to still, red sources (the raw table holds Orion's nebula stars), put back into the nn starless image (`protect_galaxies`); variables by G scatter > 0.03 mag (not the flag: 30-40% of bright stars are flagged), left out of zero point, colour calibration and time-series ensemble while enough constant stars remain. DR4 `source_id`s differ from DR3's: match by position |
 | `camera_profile.py` | Camera from `CAMERA` (DWARFLAB: `INSTRUME` + lens, keyed by `GAIN`; Seestar: `CREATOR`/`TELESCOP`, keyed by `GAIN`); `src/data/camera_profiles/<model>.json` (Origin178, DWARFminiTele, SeestarS50: gain is G's, firmware >= 7.75 scales R/B (`channel_scale`); `min_signal_adu` for 12-bit data); `resolve_camera`, `verify_gain` ([camera-profile](dev-notes/camera-profile.md)) |
@@ -181,7 +181,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Default is bit-identity with numpy: same f32 ops and order, no FMA (round Python scalars to f32 first; even-count median is `(a+b)/2` in f32). Where impossible, say so and test with a tolerance. Exception: `nn_forward` uses FMA by default (`ORIGINSTACK_NN_FMA=0` off).
 - Measure numpy's real baseline before porting; ports win only where numpy is wasteful.
 - Release builds target baseline x86-64 (never `target-cpu=native`); SIMD via run-time `is_x86_feature_detected!`.
-- `panic = "unwind"` is load-bearing for `--features triage` (tract panics become `RuntimeError`).
+- `panic = "unwind"` stays: pyo3 turns a Rust panic into a Python exception instead of ending the process.
 - Bump `Cargo.toml`'s version on crate changes; after swapping a wheel confirm `astro_native.__version__`. In Git Bash `$TEMP` is a backslash path: use a POSIX path for `pip install`.
 - When shimming `_native` in a test, capture the real module first (a self-delegating wrapper recursed silently).
 
@@ -243,7 +243,6 @@ branches are kept as `archive/*` tags (`git tag -l 'archive/*'`), not branches.
 ```bash
 cd ext/astro_native && maturin develop --release            # into a virtualenv
 cd ext/astro_native && python -m maturin build --release && pip install --force-reinstall target/wheels/astro_native-*.whl
-python -m maturin build --release --features triage         # transient-triage ONNX runtime (off by default)
 python -m maturin build --release --no-default-features     # without the GPU proper coadd (wgpu)
 ```
 `native-wheels.yml` builds and smoke-tests wheels on PRs touching `ext/astro_native/`; they are not published (no PyPI, no `native-v*` tags). The crate version lives in `Cargo.toml` only. The startup banner reports `native_status()`; accelerated steps log `[rust] ...`. Benchmark with [tools/bench_native.py](tools/bench_native.py).
@@ -257,4 +256,4 @@ Parallelism: `-j N`; `0` = auto (single-threaded processes on 3/4 of the physica
 .\packaging\build_windows.ps1
 .\packaging\verify_build.ps1
 ```
-PyInstaller onedir in `packaging\dist\OriginStack\` + `OriginStack-<VERSION>-windows-x64.zip`. Bump `VERSION` with each release tag. `astro_native` must be a real wheel (not `maturin develop`); release builds omit `triage`. `release.yml` attaches the zip to an existing `v*` release. [packaging/README.md](packaging/README.md).
+PyInstaller onedir in `packaging\dist\OriginStack\` + `OriginStack-<VERSION>-windows-x64.zip`. Bump `VERSION` with each release tag. `astro_native` must be a real wheel (not `maturin develop`). `release.yml` attaches the zip to an existing `v*` release. [packaging/README.md](packaging/README.md).

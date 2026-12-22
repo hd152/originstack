@@ -76,8 +76,8 @@ PySide6_Essentials>=6.12.1
 #   (python desktop_app.py) is a Qt window (PySide6_Essentials, listed above) -- no WebView2
 #   Runtime needed.
 #
-#   onnxruntime is NOT used: --transient-triage runs on the native kernel's pure-Rust
-#   tract runtime (the originvision classifier that also used it was removed in 2.6).
+#   onnxruntime is NOT used: --transient-triage reads its .onnx weights itself and runs in
+#   numpy (src/transient_triage.py).
 #
 #   astroquery is NOT used anywhere in this codebase (2026-07). Every network
 #   catalogue/service lookup it used to provide is direct HTTP now

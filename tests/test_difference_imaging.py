@@ -590,27 +590,10 @@ class TestRunTransientDetection(unittest.TestCase):
         self.assertIsNotNone(summary)
         self.assertTrue(all(t.real_probability is None for t in summary['transients']))
 
-    def test_triage_scores_without_the_native_kernel(self):
-        """The numpy backend scores every candidate when the native kernel
-        (``triage`` Cargo feature, absent from release builds) is missing."""
-        import src.transient_triage as tt_mod
-        had = tt_mod._HAS_NATIVE_TRIAGE
-        tt_mod._HAS_NATIVE_TRIAGE = False
-        try:
-            new, ref = self._epochs(transient=(110.0, 120.0, 14000.0))
-            summary = self._run(new, ref, triage=True)
-        finally:
-            tt_mod._HAS_NATIVE_TRIAGE = had
-        self.assertIsNotNone(summary)
-        self.assertTrue(summary['transients'])
-        self.assertTrue(all(t.real_probability is not None and 0.0 <= t.real_probability <= 1.0
-                            for t in summary['transients']))
-
     @pytest.mark.skipif(
-        not _tt_mod.scoring_backend_available() or _tt_mod.resolve_model_path(None) is None,
-        reason='native transient_triage_score / bundled model absent -- build astro_native '
-              'with `maturin build --release --features triage`, or run '
-              'tools/gen_transient_triage_data.py + tools/train_transient_triage.py')
+        _tt_mod.resolve_model_path(None) is None,
+        reason='bundled model absent -- run '
+               'tools/gen_transient_triage_data.py + tools/train_transient_triage.py')
     def test_triage_populates_real_probability_and_csv_column(self):
         new, ref = self._epochs(transient=(110.0, 120.0, 14000.0))
         summary = self._run(new, ref, triage=True)

@@ -89,7 +89,7 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 | `src/cli.py` | `process_directory`, `parse_args`, `main` |
 | `originstack.py` | Backward-compatibility re-export shim |
 | `desktop_app.py` (root) | Thin root shim — `from src.desktop_app import main` |
-| `ext/astro_native/` (Rust) | Optional PyO3/maturin crate (80+ kernels, numpy fallback when absent): stacking combines (incl. Linear Fit Clipping, inverse-variance-weighted, online streaming sigma-clip, proper coaddition), fused patch-weighted combine, Lanczos-3 warp (alignment + drizzle) and PSF-matched-kernel warp, anisotropic diffusion, L.A.Cosmic, median filter, DBE surface fit + patch sampler, RCD + Malvar + Menon2007 debayer, bilateral filter, matched-filter star detection, rigid-transform RANSAC, blind star-pattern match, 2D wavelet transform, hot-pixel fix/replace, CFA-drizzle splat, fused white balance, robust-PCA Gram-matrix SVD, continuum-subtraction moments, 1D + 2D Moffat/Gaussian PSF fits, and, only in builds with the Cargo feature `triage` (off by default; `maturin build --release --features triage`), the `--transient-triage` inference path (ONNX forward pass via pure-Rust `tract`) |
+| `ext/astro_native/` (Rust) | Optional PyO3/maturin crate (80+ kernels, numpy fallback when absent): stacking combines (incl. Linear Fit Clipping, inverse-variance-weighted, online streaming sigma-clip, proper coaddition), fused patch-weighted combine, Lanczos-3 warp (alignment + drizzle) and PSF-matched-kernel warp, anisotropic diffusion, L.A.Cosmic, median filter, DBE surface fit + patch sampler, RCD + Malvar + Menon2007 debayer, bilateral filter, matched-filter star detection, rigid-transform RANSAC, blind star-pattern match, 2D wavelet transform, hot-pixel fix/replace, CFA-drizzle splat, fused white balance, robust-PCA Gram-matrix SVD, continuum-subtraction moments, 1D + 2D Moffat/Gaussian PSF fits |
 
 Tests in `tests/test_core.py` import symbols directly from `originstack`; `tests/test_native.py` covers the Rust kernels (auto-skips if unbuilt).
 
@@ -822,7 +822,7 @@ python originstack.py -d lights/ -o m51.fits --auto --galaxy-mode --galaxy-cente
 | `cupy-cuda*` | GPU acceleration (`--use-gpu`; see `requirements-gpu.txt`) |
 | `tifffile` | TIFF input and 32-bit TIFF output (`--export tiff`) |
 | `rawpy` | Camera RAW input (CR2/CR3/NEF/ARW/DNG/…); RAW files are silently excluded from discovery when absent |
-| `astro_native` (Rust) | 80+ native kernels; numpy fallback when absent. `--transient-triage` ONNX inference only with the `triage` Cargo feature (off by default) |
+| `astro_native` (Rust) | 80+ native kernels; numpy fallback when absent. |
 
 `opencv-python`, `astroalign`, `scikit-image`, `PyWavelets`, and `astroquery` are not used anywhere in this codebase — RCD/Malvar/Menon2007 debayer and the bilateral filter are native Rust kernels (numpy fallback if `astro_native` isn't built); `--merge`'s cross-night registration is `src/blind_match.py`, also native; Richardson-Lucy's CPU fallback is native/numpy now (NLM denoising was removed); the wavelet denoiser and multiscale-entropy seeing metric's transform are native (`src/wavelet.py`); every network catalogue lookup (astrometry.net, Gaia, VizieR, SIMBAD, JPL Horizons) is direct HTTP via `src/net_query.py` (stdlib urllib) — none of them need an external dependency.
 

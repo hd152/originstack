@@ -1,6 +1,6 @@
 [package]
 name = "astro_native"
-version = "0.70.0"
+version = "0.71.0"
 edition = "2021"
 description = "Native (Rust) hot-path kernels for OriginStack: stacking combine, etc."
 license = "GPL-3.0-or-later"
@@ -14,11 +14,6 @@ pyo3 = { version = "0.29", features = ["extension-module", "abi3-py310"] }
 numpy = "0.29"
 rayon = "1.10"
 lz4_flex = "0.14"
-# Pure-Rust ONNX inference for the --transient-triage model (no C++ ONNX
-# Runtime, no extra DLL to ship). See `src/transient_triage.rs`.
-# Optional: only built with `--features triage` (~24 MB of the binary and
-# ~120 transitive crates). Release packaging builds without it.
-tract-onnx = { version = "0.23", optional = true }
 # GPU compute through wgpu (Vulkan / DX12 / Metal), for --gpu-coadd. Optional: only built with
 # the `gpu` feature, which is on by default (`--no-default-features` builds without it). See `src/gpu.rs`.
 wgpu = { version = "30.0.1", optional = true, default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "metal", "wgsl"] }
@@ -26,9 +21,6 @@ pollster = { version = "1.0.1", optional = true }
 
 [features]
 default = ["gpu"]
-# `maturin build --release --features triage` adds
-# astro_native.transient_triage_score (--transient-triage).
-triage = ["dep:tract-onnx"]
 # astro_native.gpu_* (the GPU proper coadd, `--gpu-coadd`; see dev-notes/gpu-coadd.md). On by
 # default since 0.66.0: +2.2 MB wheel, ~3 ms import, falls back to the CPU without an adapter.
 gpu = ["dep:wgpu", "dep:pollster"]
@@ -37,10 +29,7 @@ gpu = ["dep:wgpu", "dep:pollster"]
 opt-level = 3
 lto = "thin"
 codegen-units = 1
-# NOT "abort" -- needed only when built with `--features triage`: tract parses an external .onnx file (bundled, or a user
-# --transient-triage-model), and a malformed model must surface as a Python
-# exception via pyo3's panic guard, not SIGABRT the whole process. The
-# arithmetic kernels never panic; this only matters for the model loader.
+# NOT "abort": pyo3 turns a Rust panic into a Python exception; "abort" would end the whole process.
 panic = "unwind"
 # Debug symbols add nothing at run time (panics are converted to Python exceptions, not
 # backtraced); dropping them shrinks the wheel and the packaged exe.

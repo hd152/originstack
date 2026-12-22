@@ -1,8 +1,7 @@
 """numpy backend of ``--transient-triage`` (``src/transient_triage.py``).
 
 The numpy forward pass reads the bundled ONNX model with its own protobuf
-reader; these tests pin it against onnxruntime and the native kernel (each
-skipped when absent) and check it refuses graphs it does not implement.
+reader; these tests pin it against onnxruntime (skipped when absent) and check it refuses graphs it does not implement.
 """
 import numpy as np
 import pytest
@@ -31,13 +30,6 @@ def test_numpy_matches_onnxruntime():
     logit = sess.run(None, {'stamps': x})[0].astype(np.float64)
     ref = 1.0 / (1.0 + np.exp(-logit))
     np.testing.assert_allclose(tt._score_numpy(x, MODEL), ref, atol=1e-5)
-
-
-@pytest.mark.skipif(not tt._HAS_NATIVE_TRIAGE, reason="astro_native built without 'triage'")
-def test_numpy_matches_native():
-    x = _stamps()
-    native = np.asarray(tt._native.transient_triage_score(x, MODEL, 31))
-    np.testing.assert_allclose(tt._score_numpy(x, MODEL), native, atol=1e-5)
 
 
 def test_batches_are_independent():

@@ -47,10 +47,7 @@ $py = "$venvPath\Scripts\python.exe"
 #    documents but doesn't install (psutil/rawpy/tifffile are commented-out
 #    "optional" there -- the packaged exe bundles all three for a real
 #    astrophotography workflow: psutil for memory-adaptive worker sizing,
-#    rawpy/tifffile for input formats). --transient-triage is NOT in the
-#    packaged app: its native kernel (pure-Rust tract) is behind the crate's
-#    optional `triage` feature, which the build below leaves off (~24 MB
-#    saved); the app warns and skips scoring. The desktop app's own UI is
+#    rawpy/tifffile for input formats). The desktop app's own UI is
 #    PySide6 (PySide6_Essentials), installed from requirements.txt just below.
 & $py -m pip install -r "$Root\requirements.txt"
 & $py -m pip install "psutil>=5.9" "rawpy>=0.19" "tifffile>=2023.1" `
@@ -74,7 +71,6 @@ try {
     # bug, caught only by actually checking astro_native.__version__ against
     # Cargo.toml after install, not by anything build-time output shows.
     Remove-Item "target\wheels\astro_native-*.whl" -Force -ErrorAction SilentlyContinue
-    # No `--features triage`: see step 2.
     & $py -m maturin build --release
     if ($LASTEXITCODE -ne 0) { throw "maturin build failed" }
     $wheels = Get-ChildItem "target\wheels\astro_native-*.whl"
