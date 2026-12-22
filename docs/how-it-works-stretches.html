@@ -158,6 +158,8 @@
         <dd><p>GHS with colour preserved, tuned per target by the advisor. Add <code>--stretch-color channel</code> for the per-channel look of earlier versions, with whiter cores and stars, or use <code>oklab</code> to keep saturated colours brighter.</p></dd></div>
       <div><dt>Faint stuff is missing</dt>
         <dd><p>Try <code>masked</code> or <code>multiscale</code>. If you are not sure the faint stuff is really there, look at <code>seti</code> or <code>noisefloor</code> first: they show the noise along with it.</p></dd></div>
+      <div><dt>A small target in a wide field</dt>
+        <dd><p><code>--stretch object</code>, not pictured above, is GHS with its white point and curve taken from the target itself, where the telescope pointed. When the target fills the frame it gives the plain GHS result.</p></dd></div>
       <div><dt>It is cheap to try them all</dt>
         <dd><p>The stretch is the last step. <code>--from-stack STACK.fits --stretch NAME</code> re-runs only the finishing steps on a stack you already made, with the early steps cached, so each try takes seconds. The FITS file is not affected by any of this: it stays linear.</p></dd></div>
     </dl>

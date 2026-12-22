@@ -10,7 +10,7 @@
 #   PYTHON=python3.12 ./packaging/build_linux.sh        # which interpreter (default python3)
 #   CLEAN=1 ./packaging/build_linux.sh                  # recreate the venv
 #
-# Needs: Python with tkinter (the desktop app is a Tk window), a Rust toolchain (cargo), and
+# Needs: Python with tkinter (the startup error boxes use it; the window is Qt), a Rust toolchain (cargo), and
 # for portability of the result, an old-enough glibc: the bundle needs at least the glibc of the
 # machine that built it. The release workflow builds on ubuntu-22.04 (glibc 2.35).
 set -euo pipefail

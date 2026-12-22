@@ -26,7 +26,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 | Item | Needs | Size |
 |---|---|---|
 | Test on a ZWO/QHY mono set (a raw session, not Siril stacks) and a mirrorless RAW stack. ~~DSLR~~: done 2026-12-13 on the Canon 40D sets above | data | S each |
-| DSLR darks at the wrong exposure / ISO leave dark streaks: the 40D set's darks are 45 s ISO 1600, scaled to 75 s lights and used for the ISO 640 stack too (PR #397). Refuse or down-weight a dark of another ISO, and check the scaled dark against the lights | code | S |
+| ~~DSLR darks at another ISO~~: dropped since 2026-12-15 (PR #424). Open: darks at the wrong exposure leave dark streaks: the 40D set's darks are 45 s ISO 1600, scaled to 75 s lights and used for the ISO 640 stack too (PR #397). Check the scaled dark against the lights | code | S |
 | ~~ZWO colour camera~~: done 2026-12-04 on 15 x 180 s of M8/M20 from an ASI2600MC Pro (26 MP, 2.0"/px, no calibration frames; not redistributable). Default run 4.5 min: solved from the header pointing, Gaia colour calibration (374 stars), `--deconvolve nn` ran (stack PSF 2.7 px). The residual gate dropped the last 2 frames (1.61 / 1.68 px against a 1.5 px floor, residuals rising steadily from 1.1 px through the night); stacking all 15 widened stars 2-4.6% (most at the bottom of the field), so the gate was right. `--elastic-registration` made the 13-frame stack 0.5% narrower (2.7% in the bottom corner). Since 2026-12-10, with `--elastic-registration` a frame failing the gate is re-scored after its displacement field on held-out stars (`registration.elastic_residual`): both frames are kept, stars 0.9-1.0% wider than the 13-frame elastic stack (uniform across the field; the two frames' own FWHM is the session median) and sky noise 4.9% lower | code | S |
 | Star removal on other cameras (same rescale idea; in progress) | code | M |
 | Ellipticity guard (0.35) against a real trailed-star session: Dumbbell 2026-09-01, Light0034 and Light0039 have every star trailed (found 2026-12-14; on the sample drive) | code | S |
@@ -219,8 +219,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 ## 5. Desktop app and ease of use
 
 - Linux and macOS desktop builds exist; verify them on real machines each release. **data**, S.
-- `--from-stack` drops `--export` when the stack's saved `_config.toml` is present: the config's
-  derived `output_xisf = false` wins over the command line (found on main during PR #415). **code**, S.
+- ~~`--from-stack` drops `--export` when the stack's saved `_config.toml` is present~~: fixed 2026-12-15 (PR #423).
 
 ## 6. Science outputs
 
@@ -229,8 +228,8 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   other cameras use the gain measured on the session's own lights (needs a bias) or the header's. Still open:
   S50 Pro, S30, the Mark II's colour slopes (star fields are on the maintainer's drive), and DSLRs.
   **data**, M.
-- Transient detection against a catalogue (Gaia / Minor Planet Center) to cut false positives before the
-  CNN triage. **code**, M.
+- ~~Transient detection against a catalogue~~: done 2026-12-15 (`transient_crossmatch.py`: SkyBoT, VSX and
+  Gaia labels per candidate; advisory, nothing is dropped).
 - Astrometric report for asteroid / comet sessions: `--field-check` writes an MPC ADES (PSV) file with
   `--mpc-observer` (PR #409, merged 2026-12-15): per track up to three positions measured on stacks
   along its motion (note K), mid-exposure times, per-position uncertainties (centroid + the field's

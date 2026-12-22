@@ -135,7 +135,7 @@ Frame 003 likely had a focus adjustment or brief cloud. The quality filter rejec
 |---------|:---:|---------|
 | Background extraction (DBE) | ✅ | `--no-background-extraction` |
 | Proper image coaddition | ✅ | `--no-proper-coadd` |
-| Luma denoising (wavelet, curvelet-inspired) | ✅ | `--denoiser none` |
+| Luma denoising (wavelet, or the learned deconvolver, next row) | ✅ | `--denoiser none` |
 | Learned deconvolution in place of the wavelet denoiser (under `--auto`: Origin data and galaxies; other cameras only when the stack passes its star checks) | ✅ | `--deconvolve off`, or pick a `--denoiser` |
 | Colour calibration against Gaia (online, needs a sky position) | ✅ | `--no-color-calibrate` |
 | Colour-preserving stretch | ✅ | `--stretch-color channel` |
@@ -165,6 +165,14 @@ Frame 003 likely had a focus adjustment or brief cloud. The quality filter rejec
 | Moving-object (asteroid) search | ❌ | `--moving-objects` / `--moving-objects-stack` |
 | Light-curve period/transit analysis | ❌ | `--photometry-timeseries --lightcurve-analysis` |
 | Bayer-aware drizzle (undersampled data) | ❌ | `--cfa-drizzle` |
+| Satellite and aircraft trails | ❌ | `--trail-reject` (per frame) / `--outlier-masks` (before the combine) |
+| Joint multi-frame restoration (`<output>_imagemm.fits`) | ❌ | `--imagemm 50` |
+| Planet, Moon and Sun video stacker (SER, uncompressed AVI) | auto for a folder of only planet video | `--planetary-align multipoint` |
+| Picture with a caption strip, to post | ❌ | `--share-card` |
+| Star catalogue / light curves | ❌ | `--photometry` / `--photometry-timeseries` |
+| Double-star measurement | ❌ | `--double-star auto` |
+| What changed in the field | ❌ | `--field-check`, or `--transient-detect REF.fits` against an earlier stack |
+| Greyscale frames whose headers do not say so | auto | `--mono` |
 | Denoise/contrast a starless layer | ❌ | `--starless-process` |
 | Layered preview stretch | ❌ | `--layered-stretch` |
 | Plate solving | ❌ | `--plate-solve` |
@@ -226,4 +234,5 @@ Try `--no-star-reduce --no-local-contrast` first to isolate which step is causin
 ## Further Documentation
 
 - [README.md](README.md) — Installation, quick start, examples
-- [PROJECT_SPEC.md](PROJECT_SPEC.md) — Full CLI reference and architecture detail
+- [Command-line page](https://originstack.site/command-line.html) — Every option with its full help text
+- [PROJECT_SPEC.md](PROJECT_SPEC.md) — Features and architecture in detail

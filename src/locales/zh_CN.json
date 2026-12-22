@@ -489,7 +489,7 @@
  "When no flat frames are available, derive a synthetic flat/vignetting map from the light frames themselves via…": "没有平场时，通过…从亮场本身推导出合成的平场/暗角图",
  "Where temporary files go while stacking (about 170 MB per light frame). Pick a drive with plenty of free space for long sessions.": "叠加时临时文件存放的位置（每张亮场帧约 170 MB）。长时间会话请选择剩余空间充足的磁盘。",
  "Where the per-session frame arrays live (tens of GB on long sessions).": "每个会话的帧数组存放的位置（长会话可达数十 GB）。",
- "Where the per-session frame arrays live (tens of GB on long sessions). auto (default): the aligned stack in RAM when it fits (30%% of total memory plus room for the workers stays free), the Phase 1 arrays in temp files unless the temp disk would be left short. ram: everything in RAM, no temp files. disk: everything in temp files.": "每个会话的帧数组存放的位置（长会话可达数十 GB）。auto（默认）：放得下时对齐后的堆栈放在内存中（保留总内存的 30%% 外加工作进程所需空间），第 1 阶段的数组放在临时文件中，除非临时磁盘空间会因此不足。ram：全部放在内存中，不用临时文件。disk：全部放在临时文件中。",
+ "Where the per-session frame arrays live (tens of GB on long sessions). auto (default): the aligned stack in RAM when it fits (20%% of total memory plus room for the workers stays free), the Phase 1 arrays in temp files unless the temp disk would be left short. ram: everything in RAM, no temp files. disk: everything in temp files.": "每个会话的帧数组存放的位置（长会话可达数十 GB）。auto（默认）：放得下时对齐后的堆栈放在内存中（保留总内存的 20%% 外加工作进程所需空间），第 1 阶段的数组放在临时文件中，除非临时磁盘空间会因此不足。ram：全部放在内存中，不用临时文件。disk：全部放在临时文件中。",
  "White balance": "白平衡",
  "Wide Field / Milky Way": "广角 / 银河",
  "Will start from: {label} ({name}).": "将从以下开始：{label}（{name}）。",

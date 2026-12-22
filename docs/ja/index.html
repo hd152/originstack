@@ -286,7 +286,7 @@ cd OriginStack-*-linux-x64
       <div id="no-gen-ai">
         <h3>生成AIは使わず、クラウドも使いません</h3>
         <p>OriginStack は画像を AI サービスに送ることはなく、画像の内容を生成したり作り出したりすることもありません。処理はこのプロジェクトのために書かれた、文書化された古典的な信号処理で、キャリブレーションや位置合わせから背景除去、ノイズ低減まで、すべてソースコードで確認できます。ほかの天文ソフトウェアもアカウントもクラウドサービスも不要で、使うのは一般的なオープンソースの科学計算ライブラリだけです。</p>
-        <p><code>--denoiser nn</code> と <code>--deconvolve nn</code> の 2 つのオプション手順は、実際の Celestron Origin のセッションで学習した小さなニューラルネットワークを使います（後者は同じ空のより鮮明なサーベイ画像も使って学習）。お使いのコンピューター上で動作し、独立したスタックと照合して、データにない星やディテールを加えないことを確認済みです。自動設定では Origin のセッションに後者を使います。<code>--deconvolve off</code> で無効にできます。<a href="../how-it-works.html#learned">仕組み</a>。</p>
+        <p>一部のオプション手順は、お使いのコンピューター上で動作する小さなニューラルネットワークを使います。<code>--denoiser nn</code> と <code>--deconvolve nn</code> は実際の Celestron Origin のセッションで学習し（後者は同じ空のより鮮明なサーベイ画像も使って学習）、独立したスタックと照合して、データにない星やディテールを加えないことを確認済みです。自動設定では Origin のセッションに後者を使い、他のカメラではスタックが星像の検査に合格した場合に使います。<code>--deconvolve off</code> で無効にできます。<code>--remove-stars-method nn</code> は星を取り除いた画像を別ファイルに書き出します。1 つだけ性質の異なるオプションがあります。<code>--deconvolve survey</code> はディテールの一部を同じ視野の Pan-STARRS 画像から取り込みます。指定しない限り無効で、出力ファイルにもその旨が記録されます。<a href="../how-it-works.html#learned">仕組み</a>。</p>
       </div>
     </div>
   </div>
@@ -393,7 +393,7 @@ cd OriginStack-*-linux-x64
       </div>
     </div>
 
-    <p class="caveat measure">OriginStack の強みはスタックの後にあります。設定なしで同じ実行の中で画像を仕上げ、<a href="../advanced.html#diagnostics">診断</a>でその夜の状況を説明し、空の位置をお使いのコンピューター上で求め、必要なら<a href="../advanced.html#workflow">完全オフライン</a>で動作し、他のツールがユーザー任せにしている<a href="../advanced.html">その他の処理</a>もこなします。単純なスタックでも、今では3セッションすべてで Siril よりシャープで、シャープさを揃えれば低ノイズ、そして3つすべてで高速です。3セッションはすべて 2026-10-02 にこのバージョンで測定し直しました。DeepSkyStacker の数値は以前の実行によるもので、再測定はしていません。これらの数値は過去にも訂正しています。このページの以前の版では、測定する恒星の選び方のせいでシャープさを過大評価していました。また別の版では、実際には平滑化だったノイズ改善を宇宙線検出の効果としていました。1台のカメラによる3セッションは小さなサンプルで、どちらのツールも標準的な設定のままです。<a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> で、ご自身のフレームでこのすべてを再現できます。</p>
+    <p class="caveat measure">OriginStack の強みはスタックの後にあります。設定なしで同じ実行の中で画像を仕上げ、<a href="../advanced.html#diagnostics">診断</a>でその夜の状況を説明し、空の位置をお使いのコンピューター上で求め、必要なら<a href="../advanced.html#workflow">完全オフライン</a>で動作し、他のツールがユーザー任せにしている<a href="../advanced.html">その他の処理</a>もこなします。単純なスタックでも、今では3セッションすべてで Siril よりシャープで、シャープさを揃えれば低ノイズ、そして3つすべてで高速です。3セッションはすべて 2026-10-20 にこのバージョンで測定し直しました。DeepSkyStacker の数値は以前の実行によるもので、再測定はしていません。これらの数値は過去にも訂正しています。このページの以前の版では、測定する恒星の選び方のせいでシャープさを過大評価していました。また別の版では、実際には平滑化だったノイズ改善を宇宙線検出の効果としていました。1台のカメラによる3セッションは小さなサンプルで、どちらのツールも標準的な設定のままです。<a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> で、ご自身のフレームでこのすべてを再現できます。</p>
 
     <h2 id="vs-origin" class="again">望遠鏡自身のスタックとの比較</h2>
     <p class="intro measure">Celestron Origin のセッションフォルダには、望遠鏡自身による結果 <code>FinalStackedMaster.tiff</code> も含まれています。4つのセッションで、3つすべてに同じライトフレームを使用：くろめ銀河（20 秒 &times; 81）、ひまわり銀河（20 秒 &times; 158）、かに星雲（133 フレーム）、ヘルクレス座球状星団（56 フレーム）。OriginStack は既定の設定、Siril は上記の設定です。</p>
@@ -433,7 +433,7 @@ cd OriginStack-*-linux-x64
 
       <div class="verdict">
         <h3>数値が示すこと</h3>
-        <p><strong>シャープさ：どのセッションでも同じ順位。</strong>OriginStack、Siril、Origin の順です。望遠鏡自身のスタックが3つの中で最も甘く、星像は OriginStack に比べてくろめ銀河で 4%、ひまわりで 17%、かにで 27%、ヘルクレス座球状星団で 5% 太く、その大部分は青チャンネルです。Siril は OriginStack に近く、1〜8% 太い程度です。</p>
+        <p><strong>シャープさ：どのセッションでも同じ順位。</strong>OriginStack、Siril、Origin の順です。望遠鏡自身のスタックが3つの中で最も甘く、星像は OriginStack に比べてくろめ銀河で 4%、ひまわりで 20%、かにで 36%、ヘルクレス座球状星団で 5% 太く、その大部分は青チャンネルです。Siril は OriginStack に近く、1〜8% 太い程度です。</p>
         <p><strong>ノイズ：互角。</strong>恒星の大きさのスケール &mdash; どれだけ暗い星まで見えるかを決めるノイズ &mdash; で測ると、3つはどのチャンネルでも互いに数パーセント以内です。OriginStack のシャープさはノイズの面で何の代償もありません。</p>
         <p><strong>Origin がそのままで優れている点：</strong>保存される画像の時点で、空のかぶりがすでに除去されています。OriginStack は仕上げの処理でかぶりを除去します。ここでの Siril のスタックには除去処理は入っていません。</p>
         <p><strong>この比較で OriginStack の不具合が2つ見つかりました。</strong>完成画像を並べると、小さく淡い対象で空がまだらになり、飽和した恒星に青い円盤が出ていました。どちらも修正済みで、上の数値は修正後に測定し直したものです。</p>

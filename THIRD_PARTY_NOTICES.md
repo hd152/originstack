@@ -5,7 +5,7 @@ OriginStack itself is licensed under the GNU General Public License v3.0 or late
 file lists the third-party software it depends on, so users and redistributors know
 what else they're pulling in and under what terms. It's generated from the packages
 declared in [requirements.txt](requirements.txt), [requirements-gpu.txt](requirements-gpu.txt),
-and [ext/astro_native/Cargo.toml](ext/astro_native/Cargo.toml) as of 2026-09 — consult
+and [ext/astro_native/Cargo.toml](ext/astro_native/Cargo.toml) as of 2026-12 — consult
 each project's own distribution for the authoritative license text; this is a summary,
 not a substitute for it.
 
@@ -16,7 +16,7 @@ not a substitute for it.
 | [NumPy](https://numpy.org/) | BSD-3-Clause |
 | [SciPy](https://scipy.org/) | BSD-3-Clause |
 | [Pillow](https://python-pillow.github.io/) | MIT-CMU (the historical "PIL Software License") |
-| [psutil](https://github.com/giampaolo/psutil) | BSD-3-Clause |
+| [PySide6_Essentials and shiboken6](https://doc.qt.io/qtforpython-6/) (Qt for Python; the desktop app's window, not needed by the command line) | LGPL-3.0-only, GPL-2.0-only or GPL-3.0-only (also sold under a commercial license) |
 
 ## Python — optional runtime dependencies
 
@@ -25,10 +25,11 @@ without it (see `CLAUDE.md`'s "Optional dependencies" section).
 
 | Package | Used for | License |
 |---|---|---|
+| [psutil](https://github.com/giampaolo/psutil) | Sizing workers and arrays to the free memory | BSD-3-Clause |
+| [certifi](https://github.com/certifi/python-certifi) | CA certificates for the catalogue lookups | MPL-2.0 |
 | [rawpy](https://github.com/letmaik/rawpy) | Camera RAW input (`src/io_raw.py`) | MIT (wraps [LibRaw](https://www.libraw.org/), dual LGPL-2.1 / CDDL-1.0 — rawpy's own docs note its GPL2/GPL3 demosaic packs are deliberately excluded as GPL-incompatible with MIT) |
 | [tifffile](https://www.cgohlke.com/) | TIFF input/output (`src/io_tiff.py`, `--export tiff`) | BSD-3-Clause |
 | [CuPy](https://cupy.dev/) | GPU acceleration (`--use-gpu`) | MIT |
-| [Cython](https://cython.org/) | Build dependency for some CuPy wheels (`requirements-gpu.txt`) | Apache-2.0 |
 
 ## Rust — native extension build dependencies
 
@@ -74,8 +75,8 @@ Self-hosted copies of the Latin and Latin Extended subsets Google Fonts serves; 
 | Package | Used for | License |
 |---|---|---|
 | [colour-demosaicing](https://github.com/colour-science/colour-demosaicing) | Reference implementation cross-checked in `tests/test_debayer_malvar.py` and `tests/test_debayer_menon2007.py` (bit-exact parity tests, skipped if not installed) | BSD-3-Clause |
+| [Astropy](https://www.astropy.org/) | Reference for the FITS, sky-coordinate, period-search and time code (`requirements-dev.txt`) | BSD-3-Clause |
 
-This package is never imported by any code path a user actually runs — it exists
-only so the test suite can validate this codebase's own from-scratch Malvar-He-Cutler
-and Menon (2007) implementations against an independent reference. It is not required
-to install or run OriginStack.
+These packages are never imported by any code path a user actually runs — they exist
+only so the test suite can validate this codebase's own implementations against an
+independent reference. They are not required to install or run OriginStack.
