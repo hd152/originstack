@@ -211,6 +211,9 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Translations are machine-drafted and unreviewed.
 
 **Domain conventions**
+- Any input file can be damaged. `discover_frames` drops one whose header cannot be read; one with a readable
+  header but cut-off pixels stays in the lists, so never load `lights[0]` or `frames[0]` unguarded
+  (`pipeline._first_readable_light`, `io_fits.make_master(left_out=...)`; `tests/test_unreadable_files.py`).
 - A single-file calibration master is pre-averaged: `cli._flat_smooth_sigma` blurs it `Config.FLAT_SINGLE_MASTER_SIGMA` (4 px); `15 // sqrt(n)` only from n = 2.
 - Calibration is `light - bias - scale * dark + scale * bias` (dark holds the bias; `cli._reconcile_dark_pedestal`). `--dark-temp-model` fits darks of one exposure, refuses beyond `MAX_EXTRAPOLATION_C`; `cli._guard_dark_calibration` drops a dark that would change a light by more than it holds ([tests/test_dark_calibration.py](tests/test_dark_calibration.py)).
 - Wavelet and NN denoisers assume one noise sigma: with `--full-field` they flatten by `args._noise_rel` (`--from-stack` reads `<stem>_coverage.fits`). The wavelet denoiser uses each band's own sigma.
