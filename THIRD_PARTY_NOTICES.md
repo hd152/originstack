@@ -16,7 +16,6 @@ not a substitute for it.
 | [NumPy](https://numpy.org/) | BSD-3-Clause |
 | [Astropy](https://www.astropy.org/) | BSD-3-Clause |
 | [SciPy](https://scipy.org/) | BSD-3-Clause |
-| [tqdm](https://tqdm.github.io/) | MPL-2.0 AND MIT (dual; MIT portions are the tqdm-authored code) |
 | [Pillow](https://python-pillow.github.io/) | MIT-CMU (the historical "PIL Software License") |
 | [psutil](https://github.com/giampaolo/psutil) | BSD-3-Clause |
 

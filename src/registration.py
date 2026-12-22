@@ -15,7 +15,7 @@ from scipy import ndimage
 from src.background import _gaussian_blur, gaussian_filter_ds
 from src.gpu_context import get_gpu
 from src.models import Config, FrameInfo, ProcessingStats, RunCancelled, check_cancel
-from src.utils import get_logger, progress_disabled, safe_print, tqdm
+from src.utils import get_logger, progress_bar, progress_disabled, safe_print
 
 _log = get_logger()
 
@@ -1073,9 +1073,9 @@ def select_reference_frame(
     with ThreadPoolExecutor(max_workers=n_workers) as executor:
         futs = {executor.submit(_pyramid_one, j, orig_idx): j
                 for j, orig_idx in enumerate(final_indices)}
-        for fut in tqdm(as_completed(futs), total=len(final),
-                        desc="  Ref-select", unit="frame",
-                        disable=progress_disabled()):
+        for fut in progress_bar(as_completed(futs), total=len(final),
+                                desc="  Ref-select", unit="frame",
+                                disable=progress_disabled()):
             check_cancel(cancel_event, "cancelled during reference selection")
             j, sy, sx = fut.result()
             pyramid_shifts[j] = (sy, sx)
@@ -1367,9 +1367,9 @@ def score_registration_residuals(
         with ThreadPoolExecutor(max_workers=n_workers) as executor:
             futs = {executor.submit(_check_one, j, final[j], final_indices[j]): j
                     for j in indices}
-            for fut in tqdm(as_completed(futs), total=len(indices),
-                            desc=label, unit="frame",
-                            disable=progress_disabled()):
+            for fut in progress_bar(as_completed(futs), total=len(indices),
+                                    desc=label, unit="frame",
+                                    disable=progress_disabled()):
                 check_cancel(cancel_event, "cancelled during registration residual checks")
                 j, rms, ok, match = fut.result()
                 if checked_out is not None:
@@ -2077,9 +2077,9 @@ def run_registration_phase(
     with ThreadPoolExecutor(max_workers=n_workers) as executor:
         futures = {executor.submit(_register_one, j, f, orig_idx): j
                    for j, (f, orig_idx) in enumerate(zip(final, final_indices))}
-        for future in tqdm(as_completed(futures), total=len(final),
-                           desc="  Registering", unit="frame",
-                           disable=progress_disabled(args.verbose)):
+        for future in progress_bar(as_completed(futures), total=len(final),
+                                   desc="  Registering", unit="frame",
+                                   disable=progress_disabled(args.verbose)):
             check_cancel(_cancel_event, "cancelled during registration")
             j, shift_val, transform_val = future.result()
             shifts[j] = shift_val
@@ -3265,7 +3265,7 @@ def run_comet_registration_phase(
 
     print(f"  [Comet] Tracking nucleus in {len(final)} frames...")
     # Process sequentially to allow linear seed extrapolation
-    for j, orig_idx in enumerate(tqdm(
+    for j, orig_idx in enumerate(progress_bar(
             final_indices, total=len(final), desc="  Comet tracking",
             unit="frame", disable=progress_disabled(getattr(args, 'verbose', False)))):
         j_result, shift_val, centroid_val = _register_comet(j, orig_idx)

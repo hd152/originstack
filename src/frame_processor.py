@@ -55,9 +55,9 @@ from src.utils import (
     header_get_first,
     mp_context,
     print_quality_table,
+    progress_bar,
     progress_disabled,
     safe_print,
-    tqdm,
 )
 from src.worker_pool import exit_with_parent, pool_results
 
@@ -1434,7 +1434,7 @@ def execute_frame_processing(
                 # the `with` block's own shutdown waits only for those already in a worker
                 with closing(pool_results(_new_pool, _parallel_frame_worker, tasks, workers,
                                           pool)) as results:
-                    for frame_idx, result, died in tqdm(
+                    for frame_idx, result, died in progress_bar(
                             results, total=n, desc="  Processing", unit="frame",
                             disable=progress_disabled(getattr(args, 'verbose', False))):
                         _check_cancel(args)
@@ -1568,9 +1568,9 @@ def execute_frame_processing(
             futures = {executor.submit(_thread_process_frame, i, f): i
                        for i, f in enumerate(lights)}
             try:
-                for future in tqdm(as_completed(futures), total=n,
-                                   desc="  Processing", unit="frame",
-                                   disable=progress_disabled(getattr(args, 'verbose', False))):
+                for future in progress_bar(as_completed(futures), total=n,
+                                           desc="  Processing", unit="frame",
+                                           disable=progress_disabled(getattr(args, 'verbose', False))):
                     _check_cancel(args)
                     i, metrics, error, lum_arr, timings = future.result()
                     _accum(timings)
@@ -1663,9 +1663,9 @@ def execute_frame_processing(
             safe_print(f"  CA correction: session-constant shifts "
                        f"R={_fmt_ca(_ca_shifts.get(0))} B={_fmt_ca(_ca_shifts.get(2))} "
                        f"(measured once, applied per frame)")
-        for i, f in tqdm(enumerate(lights), total=n,
-                         desc="  Processing", unit="frame",
-                         disable=progress_disabled(getattr(args, 'verbose', False))):
+        for i, f in progress_bar(enumerate(lights), total=n,
+                                 desc="  Processing", unit="frame",
+                                 disable=progress_disabled(getattr(args, 'verbose', False))):
             _check_cancel(args)
             result = _process_single_frame(
                 f.path, f.header, masters, args.debayer_method, args.white_balance,
@@ -1877,7 +1877,7 @@ def reload_accepted_frames(
         try:
             with closing(pool_results(_new_pool, _parallel_frame_worker, tasks,
                                       workers)) as results:
-                for j, result, died in tqdm(
+                for j, result, died in progress_bar(
                         results, total=n, desc="  Reloading", unit="frame",
                         disable=progress_disabled(getattr(args, 'verbose', False))):
                     _check_cancel(args)
@@ -1944,9 +1944,9 @@ def reload_accepted_frames(
             with ThreadPoolExecutor(max_workers=n_workers) as executor:
                 futures = {executor.submit(_reload_one, j, f, orig_idx): j
                            for j, (f, orig_idx) in enumerate(zip(final, final_indices))}
-                for future in tqdm(as_completed(futures), total=n,
-                                   desc="  Reloading", unit="frame",
-                                   disable=progress_disabled(getattr(args, 'verbose', False))):
+                for future in progress_bar(as_completed(futures), total=n,
+                                           desc="  Reloading", unit="frame",
+                                           disable=progress_disabled(getattr(args, 'verbose', False))):
                     _check_cancel(args)
                     j, orig_idx, rgb, lum, error = future.result()
                     futures.pop(future)

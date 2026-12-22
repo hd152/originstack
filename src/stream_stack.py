@@ -52,7 +52,7 @@ import numpy as np
 
 from src.debayer import luminance
 from src.models import Config, FrameInfo, ProcessingStats
-from src.utils import format_time, get_memory_usage_mb, progress_disabled, safe_print, tqdm, write_fits
+from src.utils import format_time, get_memory_usage_mb, progress_bar, progress_disabled, safe_print, write_fits
 
 _log = logging.getLogger("originstack")
 
@@ -103,8 +103,8 @@ def survey(args, directory: str, masters: Dict, mem_mgr
     cache_shape: Optional[Tuple[int, int, int]] = None
 
     t_start = time.time()
-    for i, fi in enumerate(tqdm(lights, desc='  STREAM survey', unit='frame',
-                                disable=progress_disabled(verbose or not lights))):
+    for i, fi in enumerate(progress_bar(lights, desc='  STREAM survey', unit='frame',
+                                        disable=progress_disabled(verbose or not lights))):
         t0 = time.time()
         try:
             res = _process_single_frame(

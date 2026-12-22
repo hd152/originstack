@@ -14,7 +14,7 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 |--------|----------|
 | `src/gpu_context.py` | `GpuContext`, CUDA stream contexts, `get_gpu()` singleton |
 | `src/models.py` | `Config`, `FrameInfo`, `ProcessingStats` |
-| `src/utils.py` | Print helpers, `format_time`, `get_memory_usage_mb`, `native_status()`, `header_get_first`, `parse_timestamp`, the guarded `tqdm` import |
+| `src/utils.py` | Print helpers, `format_time`, `get_memory_usage_mb`, `native_status()`, `header_get_first`, `parse_timestamp`, `progress_bar` (the console progress line) |
 | `src/io_fits.py` | FITS load/save, `load_frame` (format dispatcher), `make_master`, `populate_fits_header`, preview stretches and JPEG writing, `preview_stretch_kw(args)` |
 | `src/robust_pca.py` | Robust PCA (Principal Component Pursuit) master calibration frames (`--master-method robust_pca`); same decomposition backs `--flat-from-lights` — see feature 35 |
 | `src/dark_temp_model.py` | Temperature-interpolated dark current model (`--dark-temp-model`) — see feature 34 |
@@ -811,7 +811,6 @@ python originstack.py -d lights/ -o m51.fits --auto --galaxy-mode --galaxy-cente
 | `numpy >= 2.4.6` | Array operations |
 | `astropy >= 8.0.3` | FITS I/O |
 | `scipy >= 1.7` | Shifting, interpolation, Gaussian filters |
-| `tqdm >= 4.70.1` | Progress bars (falls back to plain iterator) |
 | `Pillow >= 13.0.0` | Preview JPEG generation |
 | `PySide6_Essentials >= 6.12.1` | The desktop app's window (the CLI does not need it); not the full `PySide6`, whose extra modules the app does not use |
 

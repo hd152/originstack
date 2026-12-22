@@ -683,7 +683,7 @@ def problem_report_text(log_text: str = '', error: Optional[str] = None) -> str:
             + _report_body(head, lines, note))
 
 
-_OPTIONAL_DEPS = ('astro_native', 'cupy', 'rawpy', 'tifffile', 'PIL', 'psutil', 'tqdm')
+_OPTIONAL_DEPS = ('astro_native', 'cupy', 'rawpy', 'tifffile', 'PIL', 'psutil')
 
 
 def _gpu_summary() -> str:

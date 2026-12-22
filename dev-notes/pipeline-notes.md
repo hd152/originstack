@@ -68,7 +68,6 @@ The hierarchical combine itself goes through `merge.merge_previous_stacks` — t
 
 ### Optional dependencies (graceful degradation)
 Each `src/` module wraps its optional imports in `try/except`. Features degrade gracefully when packages are absent:
-- `tqdm` — progress bars (falls back to plain iterator)
 - `Pillow` — preview JPEG generation
 - `psutil` — memory-adaptive worker/memmap sizing (every use is `try/except`-guarded with a fixed fallback; `src/utils.py` `HAS_PSUTIL`)
 - `cupy` — GPU acceleration (`--use-gpu`)

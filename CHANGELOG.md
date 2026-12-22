@@ -261,6 +261,8 @@ match the `VERSION` file and `v*` git tags.
 - The native module's optional `triage` build feature and its `tract-onnx` dependency (78 Rust
   crates). `--transient-triage` always scores with the numpy version, as every normal build already
   did. A `--transient-triage-model` must have the bundled model's architecture.
+- The `tqdm` dependency. The command line draws its own progress line, with the same count, elapsed
+  and remaining time and speed; the remaining time now comes from the average speed so far.
 - The `tomli` fallback for `--config` files on Python 3.10: the required numpy and astropy already
   need Python 3.11 or later, which reads TOML by itself.
 - The SignPath signing steps in the release workflow: the project does not use SignPath, and

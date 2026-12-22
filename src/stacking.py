@@ -21,9 +21,9 @@ from src.utils import (
     diff_mad_sigma,
     format_time,
     get_logger,
+    progress_bar,
     progress_disabled,
     safe_print,
-    tqdm,
     write_fits,
 )
 
@@ -2171,9 +2171,9 @@ def run_stacking_phase(
         _wv_done = 0
         with ThreadPoolExecutor(max_workers=n_align) as executor:
             futures = {executor.submit(_align_one, j): j for j in range(n_final)}
-            for future in tqdm(as_completed(futures), total=n_final,
-                               desc="  Aligning", unit="frame",
-                               disable=progress_disabled(getattr(args, 'verbose', False))):
+            for future in progress_bar(as_completed(futures), total=n_final,
+                                       desc="  Aligning", unit="frame",
+                                       disable=progress_disabled(getattr(args, 'verbose', False))):
                 check_cancel(getattr(args, '_cancel_event', None), "cancelled during alignment")
                 future.result()
                 _wv_done += 1
@@ -2734,8 +2734,8 @@ def run_stacking_phase(
                 # only the next frame's load overlaps with the current one's compute.
                 with ThreadPoolExecutor(max_workers=2) as loader:
                     pending = loader.submit(_load_frame, 0)
-                    for j in tqdm(range(n_final), desc="  Drizzling", unit="frame",
-                                  disable=progress_disabled(getattr(args, 'verbose', False))):
+                    for j in progress_bar(range(n_final), desc="  Drizzling", unit="frame",
+                                          disable=progress_disabled(getattr(args, 'verbose', False))):
                         check_cancel(getattr(args, '_cancel_event', None), "cancelled during drizzle")
                         rgb_j = pending.result()
                         if j + 1 < n_final:
@@ -2778,9 +2778,9 @@ def run_stacking_phase(
             else:
                 with ThreadPoolExecutor(max_workers=n_drizzle) as executor:
                     futures = {executor.submit(_drizzle_one, j): j for j in range(n_final)}
-                    for future in tqdm(as_completed(futures), total=n_final,
-                                       desc="  Drizzling", unit="frame",
-                                       disable=progress_disabled(getattr(args, 'verbose', False))):
+                    for future in progress_bar(as_completed(futures), total=n_final,
+                                               desc="  Drizzling", unit="frame",
+                                               disable=progress_disabled(getattr(args, 'verbose', False))):
                         check_cancel(getattr(args, '_cancel_event', None), "cancelled during drizzle")
                         future.result()
 
@@ -2838,9 +2838,9 @@ def run_stacking_phase(
                          if _gpu_warps else min(os.cpu_count() or 4, n_final))
             with ThreadPoolExecutor(max_workers=n_workers) as executor:
                 futures = {executor.submit(_align_crop, j): j for j in range(n_final)}
-                for future in tqdm(as_completed(futures), total=n_final,
-                                   desc="  Stacking", unit="frame",
-                                   disable=progress_disabled(getattr(args, 'verbose', False))):
+                for future in progress_bar(as_completed(futures), total=n_final,
+                                           desc="  Stacking", unit="frame",
+                                           disable=progress_disabled(getattr(args, 'verbose', False))):
                     check_cancel(getattr(args, '_cancel_event', None), "cancelled during stacking")
                     j, cropped = future.result()
                     w = float(weights[j])
