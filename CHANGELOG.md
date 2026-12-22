@@ -138,6 +138,12 @@ match the `VERSION` file and `v*` git tags.
   `originstack_sessions`, and the clean-up looks for them only there. Session stacks kept after a
   failed combine stay until you delete them. Session stacks that a crashed earlier version left in
   the temp folder are not cleaned up any more; delete them by hand.
+- A damaged file (a copy that was cut short, or an empty file) costs that file, not the run. A
+  damaged first light ended the run before anything was stacked. A damaged first dark, flat or bias
+  left the session without that calibration, and nothing said so. An empty light among frames with
+  a filter name was stacked as a filter of its own, which also changed the name of your output.
+  Damaged files are now left out by name, and a calibration frame of another size is left out too
+  (it ended the run). When no light at all can be read, the error says why.
 - Dual-band filters other than the Origin's Nebula slot are recognised: the Seestar's LP position,
   the DWARF's Duo-Band, and L-eXtreme, L-eNhance, L-Ultimate, ALP-T, NBZ, UHC and dual-, tri- and
   quad-band names. Their sessions skip grayworld white balance, SCNR and the gray-locus colour

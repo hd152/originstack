@@ -247,8 +247,11 @@ def bayer_block_upsample(img_small: np.ndarray, target_shape: Tuple[int, int]) -
 
 
 def robust_pca_master(frames: List[FrameInfo], shape: Tuple[int, ...],
-                      downsample: int = 1) -> Optional[np.ndarray]:
+                      downsample: int = 1,
+                      left_out: Optional[list] = None) -> Optional[np.ndarray]:
     """Build a master calibration frame via robust PCA.
+
+    Frames that cannot be used are added to ``left_out`` as ``(frame, reason)``.
 
     Returns the per-pixel median of the recovered low-rank component ``L``
     (which should already be near rank-1 once converged, so its median
@@ -282,7 +285,9 @@ def robust_pca_master(frames: List[FrameInfo], shape: Tuple[int, ...],
     for f in frames:
         try:
             data, _ = load_frame(f.path, replicate_mono=False)
-        except Exception:
+        except Exception as e:
+            if left_out is not None:
+                left_out.append((f, str(e) or type(e).__name__))
             continue
         if data.shape != shape:
             # Mixed binning/ROI within one calibration type -- np.stack below
@@ -290,6 +295,8 @@ def robust_pca_master(frames: List[FrameInfo], shape: Tuple[int, ...],
             # (select_matching_darks/flats) doesn't check dimensions, so a
             # mismatched frame can genuinely reach here.
             skipped += 1
+            if left_out is not None:
+                left_out.append((f, f"its size {data.shape} differs from {shape}"))
             continue
         data = data.astype(np.float64)
         if can_downsample:
