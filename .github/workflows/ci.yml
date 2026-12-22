@@ -200,7 +200,9 @@ jobs:
           python -c "import astro_native; print('astro_native', astro_native.__version__)"
 
       - name: Audit dependencies
-        run: pip-audit -r requirements.txt
+        # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): Pillow ImageMath INT32_MIN / -1 crash, no fixed
+        # release yet. OriginStack never uses ImageMath. Drop the ignore once Pillow ships a fix.
+        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
 
       - name: Security lint (bandit)
         run: bandit -r src/ -ll -q
