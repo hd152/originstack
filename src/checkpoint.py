@@ -108,6 +108,13 @@ def _ckpt_json_path(ckpt_dir: str) -> str:
     return os.path.join(ckpt_dir, 'checkpoint.json')
 
 
+def _phase1_json_path(ckpt_dir: str) -> str:
+    """The state as it was after Phase 1, kept beside the later phases' checkpoint: those hold
+    only the frames registration kept, and their star catalogues without the sensor's fixed
+    pattern, so new registration settings cannot start from them."""
+    return os.path.join(ckpt_dir, 'phase1.json')
+
+
 def _transforms_path(ckpt_dir: str) -> str:
     return os.path.join(ckpt_dir, 'transforms.npy')
 
@@ -187,8 +194,10 @@ def save_checkpoint(output_path: str, phase: int,
     # The Phase 1 star catalogues (structured arrays, not JSON): registration matches on them
     # and finds the sensor's fixed pattern from them, so a resume without them registered
     # differently (DWARF 3 Rosette: 279 of 651 frames over the residual gate instead of 44).
+    catalogues = 'star_sources_phase1' if phase == 1 else 'star_sources'
+    state['star_catalogues'] = catalogues
     try:
-        _save_field_list(ckpt_dir, 'star_sources',
+        _save_field_list(ckpt_dir, catalogues,
                          [(f.metrics or {}).get('_star_sources') for f in lights])
     except Exception as _e:
         safe_print(f"  WARNING: could not checkpoint the star catalogues ({_e})")
@@ -258,8 +267,12 @@ def save_checkpoint(output_path: str, phase: int,
             'rejected_frames': stats.rejected_frames,
         }
 
-    with atomic_path(_ckpt_json_path(ckpt_dir)) as tmp, open(tmp, 'w') as f:
-        json.dump(state, f, indent=2)
+    paths = [_ckpt_json_path(ckpt_dir)]
+    if phase == 1:
+        paths.insert(0, _phase1_json_path(ckpt_dir))
+    for path in paths:
+        with atomic_path(path) as tmp, open(tmp, 'w') as f:
+            json.dump(state, f, indent=2)
     safe_print(f"  Checkpoint saved: phase {phase} complete")
 
 
@@ -360,6 +373,19 @@ def load_checkpoint(output_path: str) -> Optional[Dict]:
         return None
 
 
+def _load_phase1_state(output_path: str, state: Dict) -> Optional[Dict]:
+    """The Phase 1 state *state* (a later phase's) grew from, or None."""
+    try:
+        with open(_phase1_json_path(_checkpoint_dir(output_path)), 'r') as f:
+            first = json.load(f)
+    except Exception:
+        _log.debug("no Phase 1 checkpoint state", exc_info=True)
+        return None
+    a, b = first.get('fingerprint') or {}, state.get('fingerprint') or {}
+    same = a.get('inputs') == b.get('inputs') and a.get('p1') == b.get('p1')
+    return first if same else None
+
+
 def can_resume(output_path: str, lights: List[FrameInfo],
                fingerprint: Optional[Dict] = None) -> Tuple[bool, int, Optional[Dict]]:
     """Check if we can resume from a checkpoint.
@@ -397,10 +423,15 @@ def can_resume(output_path: str, lights: List[FrameInfo],
             return False, 0, None
         p23 = _changed(saved_fp.get('p23', {}), fingerprint['p23'])
         if p23 and phase >= 2:
-            safe_print(f"  Checkpoint: registration/stacking settings changed "
-                       f"({', '.join(p23[:6])}{'...' if len(p23) > 6 else ''}) — "
+            first = _load_phase1_state(output_path, state)
+            _what = f"({', '.join(p23[:6])}{'...' if len(p23) > 6 else ''})"
+            if first is None:          # written by an earlier version
+                safe_print(f"  Checkpoint: registration/stacking settings changed {_what}, and it "
+                           f"does not hold every frame Phase 1 accepted — starting fresh")
+                return False, 0, None
+            safe_print(f"  Checkpoint: registration/stacking settings changed {_what} — "
                        f"reusing Phase 1 only")
-            phase = 1
+            state, phase = first, 1
         verified = True
     # A verified checkpoint is valid however old it is (--keep-checkpoint exists
     # to iterate on Phase 4 over days); an unverifiable legacy one expires.
@@ -428,7 +459,8 @@ def restore_frame_state(lights: List[FrameInfo], state: Dict,
     the Phase 1 star catalogues (``metrics['_star_sources']``) when they were saved."""
     frames = state.get('frames', [])
     frame_map = {fd['path']: fd for fd in frames}
-    cats = load_field_list(output_path, 'star_sources', len(frames)) if output_path else None
+    cats = (load_field_list(output_path, state.get('star_catalogues', 'star_sources'), len(frames))
+            if output_path else None)
     cat_map = {fd['path']: c for fd, c in zip(frames, cats)} if cats is not None else {}
 
     for f in lights:

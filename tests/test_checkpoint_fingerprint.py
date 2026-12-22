@@ -26,6 +26,8 @@ def lights(tmp_path):
 
 def _save(out, lights, args, phase):
     fp = ck.stack_fingerprint(args, lights)
+    if phase > 1:                 # as a run does: every phase leaves its checkpoint
+        ck.save_checkpoint(out, phase=1, lights=lights, final=lights, fingerprint=fp)
     ck.save_checkpoint(out, phase=phase, lights=lights, final=lights, fingerprint=fp)
     if phase >= 3:
         import numpy as np

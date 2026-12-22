@@ -1345,12 +1345,28 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                 stats.rejected_frames = n - len(final)
                 safe_print(f"  Restored {len(final)}/{n} accepted frames — "
                            f"reloading pixel data (skipping quality analysis)...")
-                reload_accepted_frames(final, final_indices, masters, args,
-                                       mem_rgb, mem_lum, cached_lums,
-                                       mm_rgb_path=mm_rgb_path,
-                                       mm_lum_path=mm_lum_path,
-                                       rgb_shape=rgb_shape,
-                                       lum_shape=lum_shape)
+                _lost = reload_accepted_frames(final, final_indices, masters, args,
+                                               mem_rgb, mem_lum, cached_lums,
+                                               mm_rgb_path=mm_rgb_path,
+                                               mm_lum_path=mm_lum_path,
+                                               rgb_shape=rgb_shape,
+                                               lum_shape=lum_shape)
+                if _lost:
+                    for _j, _why in _lost.items():
+                        final[_j].accepted = False
+                        rejected_reasons[final[_j].path] = f"could not be reloaded: {_why}"
+                        stats.add_error(final[_j].path, _why)
+                    _kept = [j for j in range(len(final)) if j not in _lost]
+                    final = [final[j] for j in _kept]
+                    final_indices = [final_indices[j] for j in _kept]
+                    stats.accepted_frames = len(final)
+                    stats.rejected_frames = n - len(final)
+                    safe_print(f"  WARNING: {len(_lost)} frame(s) could not be reloaded and are "
+                               f"left out of the stack")
+                    if resume_phase >= 2:
+                        # the saved shifts, transforms and fields are lists over the old set
+                        safe_print("  Registering the others again")
+                        resume_phase = 1
                 stats.quality_time = 0.0
                 # Same sequence as the fresh path and the phase-3 resume:
                 # without it a run resumed at phase 1 or 2 registered, stacked
@@ -1475,6 +1491,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                 # without them a resumed comet session died with an UnboundLocalError.
                 best_idx, ref_lum = _reference_from_registration(
                     final, final_indices, shifts, transforms, mem_lum)
+                best = lights[best_idx]
             else:
                 print_phase(2, "Registration")
                 phase_start = time.time()

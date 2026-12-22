@@ -75,6 +75,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `effective_exposure.py` | DES-style per-frame `t_eff` (`TEFFTIME`/`TEFFRATIO`); diagnostic only |
 | `quality.py` / `star_detect.py` / `matched_filter.py` / `quality_sweep.py` | Quality metrics, FWHM, `estimate_bortle`; `detect_stars_matched_filter`; `--matched-filter`; `--quality-sweep` |
 | `frame_processor.py` | Phase 1 workers, `quality_gate`, `phase1_uses_gpu`, `phase1_layout`, pre-gradient removal |
+| `worker_pool.py` | `pool_results` (use it for a process pool over frames: survives a dying worker), `exit_with_parent` (call it in every pool initializer) |
 | `frame_store.py` | Frame arrays in shared RAM or temp memmap (`--frame-store`), `HalfFloatStack` |
 | `registration.py` / `affine_fit.py` / `phase_correlate.py` / `blind_match.py` | Phase 2: shifts, affine/RANSAC, residual gate, `--elastic-registration` |
 | `transparency.py` / `distortion.py` | `--transparency-min` (`to_aligned_yx` inverts `apply_transform`); `--distortion-model` (null result on Origin) |
@@ -139,6 +140,8 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 
 **Settings, checkpoints, `--from-stack`**
 - `stack_fingerprint` hashes lights + Phase 1 (`p1`) and Phase 2-3 (`p23`) settings, before `--auto` mutates `args`. A new Phase 1-3 attribute outside those CLI groups goes in `_P1_EXTRA`/`_P23_EXTRA` (Phase-4-only members of the groups in `_P23_IGNORE`), or a stale checkpoint is reused. `tests/test_fingerprint_coverage.py` enforces it (`NOT_PIXEL_AFFECTING` for settings that cannot change the stack).
+- Changed Phase 2-3 settings resume from `phase1.json` (all frames Phase 1 accepted), never from a later phase's
+  `final_indices`. `reload_accepted_frames` returns the frames it lost; the caller drops them.
 - `--from-stack` never writes its input. The early-step cache key comes from `_postprocess_early`'s source (`_early_args_read`): a new local crossing that boundary joins its return value; names read only for side-file paths go in `_EARLY_KEY_IGNORE`; a step writing a side file there makes `_early_cache_usable` false. `save_effective_config` writes lists too (`skip_step`) and strings through `_toml_str`.
 - `--from-stack` accepts foreign linear stacks (`stack_input.load_stack_any`: FITS/TIFF/XISF, 0..1 floats scaled to 65535, 8-bit refused) but refuses OriginStack's own post-processed output (`_refuse_own_processed`); a possibly-stretched image is only warned about. `pipeline._settle_external_stack` finds camera, WCS and runs `--auto` on N copies of one pseudo-frame.
 - Saved configs bake in `--auto`'s choices as if user-set. `--auto` runs after Phase 1, so its presets must not set a Phase 1 attribute (`TestNoPhase1Settings`).
