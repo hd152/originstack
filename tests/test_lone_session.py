@@ -11,6 +11,7 @@ from astropy.io import fits
 
 import src.cleanup as cleanup
 import src.cli as cli
+from src import net_query
 from tests.test_e2e import _create_synthetic_dataset
 
 
@@ -20,6 +21,8 @@ def _private_temp(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.tempfile, 'tempdir', str(tmp_path / 'tmp'))
     yield
     cleanup.cleanup_now()
+    cli.apply_temp_dir(None)            # --temp-dir and --offline are process-wide switches:
+    net_query.set_offline(False)        # left on, they failed the tests after this one
 
 
 def _linear_stack(path, name, n=5):
@@ -133,7 +136,7 @@ def test_a_real_run_with_one_clouded_night(tmp_path, capsys):
                     hdul[0].data[:] = rng.normal(1000, 0.5, hdul[0].data.shape)
     out = tmp_path / 'final.fits'
     args = cli.parse_args(['-d', str(root), '-o', str(out), '--hierarchical', '--offline',
-                           '-j', '1', '--no-color-calibrate'])
+                           '-j', '1', '--no-color-calibrate', '--temp-dir', str(tmp_path / 'tmp')])
     cli.apply_post_parse_setup(args)
     cli.process_directory(args.directory, args.output, args)
     assert 'left out: night2' in capsys.readouterr().out
