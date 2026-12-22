@@ -1114,6 +1114,9 @@ Alternatively, use the ASTAP solver:
 ```bash
 python originstack.py -d lights/ -o stacked.fits --plate-solve --plate-solver astap
 ```
+It needs [ASTAP](https://www.hnsky.org/astap.htm) and one of its star databases (D05 is enough for
+an Origin-sized field). If ASTAP cannot solve the image, the built-in solver tries; the image is not
+uploaded. ASTAP works entirely on your computer, so it also runs under `--offline`.
 
 ## GPU Acceleration
 
