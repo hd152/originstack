@@ -58,7 +58,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 |--------|----------|
 | `gpu_context.py` | `GpuContext` (`xp` = numpy/cupy), `get_gpu()`; `--use-gpu` |
 | `models.py` | `Config` (all magic numbers), `FrameInfo`, `ProcessingStats`, `RunCancelled` |
-| `utils.py` | `write_fits`/`atomic_path` (every FITS output: temp name, then replace), `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `disable_astropy_network`, `embed_to_shape`, `native_status`, `read_version`, `tqdm` (the one guarded import) |
+| `utils.py` | `write_fits`/`atomic_path` (every FITS output: temp name, then replace), `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `disable_astropy_network`, `embed_to_shape`, `native_status`, `read_version`, `progress_bar` (the console progress line; no `tqdm`) |
 | `io_fits.py` | FITS I/O, `load_frame` (the format dispatcher), `make_master`, `populate_fits_header`, preview rendering (`render_preview_float`; stretches linear/arcsinh/ghs/masked/multiscale/seti/noisefloor/oklab/clahe), `preview_stretch_kw(args)` |
 | `io_raw.py` / `io_tiff.py` / `io_xisf.py` / `io_ser.py` / `xisf_writer.py` | RAW (rawpy), TIFF, XISF read/write, SER video (virtual frames `path::index`; `open_ser` memmaps a whole file) |
 | `io_avi.py` | Uncompressed AVI reader (`open_avi`: Y800/8-bit/24-bit BI_RGB/Y16, no video library; compressed AVI refused), used by `planetary.py` |
@@ -248,7 +248,7 @@ python -m maturin build --release --no-default-features     # without the GPU pr
 ```
 `native-wheels.yml` builds and smoke-tests wheels on PRs touching `ext/astro_native/`; they are not published (no PyPI, no `native-v*` tags). The crate version lives in `Cargo.toml` only. The startup banner reports `native_status()`; accelerated steps log `[rust] ...`. Benchmark with [tools/bench_native.py](tools/bench_native.py).
 
-Optional dependencies (`tqdm`, `Pillow`, `psutil`, `cupy`, `rawpy`, `tifffile`, `astro_native`) are guarded and degrade gracefully.
+Optional dependencies (`Pillow`, `psutil`, `cupy`, `rawpy`, `tifffile`, `astro_native`) are guarded and degrade gracefully.
 
 Parallelism: `-j N`; `0` = auto (single-threaded processes on 3/4 of the physical cores, `phase1_layout`), `1` sequential. `ProcessPoolExecutor` for CPU, `ThreadPoolExecutor` for GPU/thread paths.
 

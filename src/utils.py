@@ -6,7 +6,9 @@ import os
 import re
 import sys
 import time
+import unicodedata
 from contextlib import contextmanager
+from operator import length_hint
 from typing import Optional
 
 try:
@@ -14,18 +16,6 @@ try:
     HAS_PSUTIL = True
 except Exception:
     HAS_PSUTIL = False
-
-try:
-    from tqdm import tqdm as _tqdm
-
-    def tqdm(iterable, **kwargs):
-        """Render compact progress bars that do not accumulate in the console."""
-        kwargs.setdefault("dynamic_ncols", True)
-        kwargs.setdefault("leave", False)
-        return _tqdm(iterable, **kwargs)
-except Exception:
-    def tqdm(iterable, **kwargs):
-        return iterable
 
 _log = logging.getLogger("originstack")
 
@@ -75,16 +65,76 @@ def get_logger() -> logging.Logger:
 
 
 def progress_disabled(verbose: bool = False) -> bool:
-    """Whether a tqdm progress bar should suppress terminal output.
+    """Whether :func:`progress_bar` should draw nothing.
 
     The desktop app runs under ``pythonw`` with ``sys.stderr is None`` and
-    publishes progress through UI events instead. tqdm otherwise raises during
-    construction when it tries to write to that missing stream.
+    publishes progress through UI events instead.
     """
     stream = sys.stderr
     return bool(verbose or stream is None
                 or not callable(getattr(stream, 'write', None))
                 or getattr(stream, 'closed', False))
+
+
+def _progress_line(desc: str, unit: str, n: int, total: int, elapsed: float, width: int,
+                   block: str = '█') -> str:
+    """One progress line, padded to exactly ``width`` terminal cells so that it covers the last one."""
+    width -= sum(unicodedata.east_asian_width(c) in 'WF' for c in desc)   # these take two cells
+    rate = n / elapsed if elapsed > 0 else 0.0
+    speed = '' if not rate else f', {rate:.1f} {unit}/s' if rate >= 1 else f', {1 / rate:.1f} s/{unit}'
+    if not total:
+        return f'{desc}: {n} {unit} [{format_time(elapsed)}{speed}]'[:width].ljust(width)
+    left = format_time(max(total - n, 0) / rate) if rate else '?'
+    head = f'{desc}: {100 * n // total:3d}%|'
+    tail = f'| {n}/{total} [{format_time(elapsed)}<{left}{speed}]'
+    cells = max(0, min(40, width - len(head) - len(tail)))
+    bar = (block * (cells * min(n, total) // total)).ljust(cells)
+    return (head + bar + tail)[:width].ljust(width)
+
+
+def _draw_progress(iterable, total: int, desc: str, unit: str):
+    stream = sys.stderr
+    block = '█' if 'utf' in (getattr(stream, 'encoding', None) or '').lower() else '#'
+    width = 0
+
+    def write(text: str) -> None:
+        nonlocal stream
+        try:
+            if stream is not None:
+                stream.write(text)
+                stream.flush()
+        except (OSError, ValueError):           # the console went away: carry on without a bar
+            stream = None
+
+    def draw(n: int, now: float) -> None:
+        nonlocal width
+        try:
+            columns = os.get_terminal_size(stream.fileno()).columns
+        except (OSError, ValueError, AttributeError):
+            columns = 0                         # redirected to a file or pipe
+        width = (columns or 80) - 1             # a full last column would wrap
+        write('\r' + _progress_line(desc, unit, n, total, now - start, width, block))
+
+    start = drawn = time.monotonic()
+    draw(0, start)
+    try:
+        for n, item in enumerate(iterable, 1):
+            yield item
+            now = time.monotonic()
+            if now - drawn >= 0.1:
+                draw(n, now)
+                drawn = now
+    finally:
+        write('\r' + ' ' * width + '\r')
+
+
+def progress_bar(iterable, total: Optional[int] = None, desc: str = '', unit: str = 'it',
+                 disable: bool = False):
+    """Iterate over ``iterable`` while redrawing one progress line on stderr, cleared at the end
+    (also when the loop is cancelled). Pass ``disable=progress_disabled(verbose)``."""
+    if disable:
+        return iter(iterable)
+    return _draw_progress(iterable, length_hint(iterable) if total is None else total, desc, unit)
 
 
 def safe_print(text: str):

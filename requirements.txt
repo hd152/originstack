@@ -3,7 +3,6 @@
 numpy>=2.4.6
 astropy>=8.0.3
 scipy>=1.7
-tqdm>=4.70.2
 Pillow>=13.0.0
 # The desktop app's window (python desktop_app.py); the CLI does not need it. Essentials, not the
 # full PySide6: the app uses only QtCore/QtGui/QtWidgets, and PySide6 adds ~460 MB on disk (WebEngine, Addons, Pdf).
@@ -69,6 +68,9 @@ PySide6_Essentials>=6.12.1
 #
 #   GPU acceleration (--use-gpu): the CuPy wheel for your CUDA version, e.g.
 #     cupy-cuda12x       — see requirements-gpu.txt
+#
+#   tqdm is NOT used anywhere in this codebase (2026-12): the console progress line is
+#   progress_bar in src/utils.py.
 #
 #   pywebview is NOT used anywhere in this codebase (2026-08). The desktop app
 #   (python desktop_app.py) is a Qt window (PySide6_Essentials, listed above) -- no WebView2
