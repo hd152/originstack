@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -71,13 +72,6 @@ def _repair_legacy_toml(text: str) -> str:
 def _toml_value(text: str):
     """A ``--config KEY=VALUE`` value as TOML reads it (0.5, true, "a", [1, 2]); anything
     TOML cannot parse is kept as the plain string."""
-    try:
-        import tomllib
-    except ImportError:
-        try:
-            import tomli as tomllib
-        except ImportError:
-            return text
     try:
         return tomllib.loads(f"v = {text}")["v"]
     except Exception:
@@ -143,15 +137,6 @@ def load_config_file(config_path: str, args: argparse.Namespace) -> list:
     """Load configuration from a TOML file, applying values that aren't set on CLI."""
     changes = []
     try:
-        try:
-            import tomllib
-        except ImportError:
-            try:
-                import tomli as tomllib
-            except ImportError:
-                safe_print("  WARNING: TOML support not available (pip install tomli)")
-                return changes
-
         with open(config_path, 'rb') as f:
             raw = f.read().decode('utf-8')
         try:

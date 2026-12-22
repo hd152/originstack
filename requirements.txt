@@ -5,7 +5,9 @@ astropy>=8.0.3
 scipy>=1.7
 tqdm>=4.70.2
 Pillow>=13.0.0
-PySide6>=6.12.1     # the desktop app's window (python desktop_app.py); the CLI does not need it
+# The desktop app's window (python desktop_app.py); the CLI does not need it. Essentials, not the
+# full PySide6: the app uses only QtCore/QtGui/QtWidgets, and PySide6 adds ~460 MB on disk (WebEngine, Addons, Pdf).
+PySide6_Essentials>=6.12.1
 
 # Optional dependencies (install separately as needed):
 #
@@ -23,9 +25,6 @@ PySide6>=6.12.1     # the desktop app's window (python desktop_app.py); the CLI 
 #   HTTPS certificate store:
 #     certifi            — used for Gaia/SIMBAD/astrometry.net lookups when installed; some
 #                          Python installs (seen on Windows) have no usable default CA store
-#
-#   TOML --config files on Python 3.10 (3.11+ has tomllib built in):
-#     tomli
 #
 #   Native (Rust) acceleration — not a pip package; build ext/astro_native/ with maturin
 #   (see README "Native (Rust) acceleration"). The opt-in --compress-phase1 frame store
@@ -72,7 +71,7 @@ PySide6>=6.12.1     # the desktop app's window (python desktop_app.py); the CLI 
 #     cupy-cuda12x       — see requirements-gpu.txt
 #
 #   pywebview is NOT used anywhere in this codebase (2026-08). The desktop app
-#   (python desktop_app.py) is a Qt window (PySide6, listed above) -- no WebView2
+#   (python desktop_app.py) is a Qt window (PySide6_Essentials, listed above) -- no WebView2
 #   Runtime needed.
 #
 #   onnxruntime is NOT used: --transient-triage runs on the native kernel's pure-Rust

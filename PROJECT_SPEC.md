@@ -813,7 +813,7 @@ python originstack.py -d lights/ -o m51.fits --auto --galaxy-mode --galaxy-cente
 | `scipy >= 1.7` | Shifting, interpolation, Gaussian filters |
 | `tqdm >= 4.70.1` | Progress bars (falls back to plain iterator) |
 | `Pillow >= 13.0.0` | Preview JPEG generation |
-| `PySide6 >= 6.12.1` | The desktop app's window (the CLI does not need it) |
+| `PySide6_Essentials >= 6.12.1` | The desktop app's window (the CLI does not need it); not the full `PySide6`, whose extra modules the app does not use |
 
 ### Optional (install separately)
 
