@@ -251,6 +251,14 @@ def save_final_preview(rgb: np.ndarray, preview_path: str, args,
             starless_img = None
     get_ui_events().remember_final_preview(rgb, preview_path, args, starless=starless,
                                            starless_img=starless_img)
+    if getattr(args, 'share_card', False):
+        try:
+            from src.share_card import share_card_for_stack
+            card = share_card_for_stack(preview_path, args)
+            if card:
+                safe_print(f"  ✓ Share card: {os.path.basename(card)}")
+        except Exception as e:
+            safe_print(f"  WARNING: share card not written: {e}")
 
 
 

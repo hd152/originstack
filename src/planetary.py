@@ -35,8 +35,19 @@ axis on the image and the direction of rotation are measured from the video itse
 (features near the centre of the disk drift along the equator), unless
 ``--planetary-pole-angle`` gives the axis.
 
-Out of scope: drizzle, atmospheric dispersion
-correction, lunar/solar surface video (no disk on a dark sky to find), compressed AVI.
+**Surface video** (the Moon or the Sun filling or running off the frame, no disk on a
+dark sky to find): the whole frame is the region, every frame is ranked on its inner
+part, the whole-frame shift follows the drift, alignment points cover everything lit
+(dark maria included), and a pixel a drifting frame did not see gets no weight. Chosen
+automatically when the target is cut by the frame edge or nearly fills it
+(``--planetary-surface auto``).
+
+**Unlabelled colour AVI**: AVI has no field for a Bayer pattern, and some cameras (the
+ZWO Seestar's RAW video among them) save the raw colour mosaic as 8-bit grey frames. An
+8/16-bit AVI is checked for one (``detect_mosaic``): the four sites of a colour sensor's
+2x2 cell differ in brightness, a mono sensor's agree. ``--video-bayer`` sets it by hand.
+
+Out of scope: drizzle, atmospheric dispersion correction, compressed AVI.
 Output stays linear and unsharpened like other lucky-imaging stackers; only the
 preview JPEG is sharpened.
 """
@@ -65,6 +76,17 @@ except ImportError:
 _log = logging.getLogger("originstack")
 
 MODES = ('frame', 'multipoint')
+BAYER_PATTERNS = ('RGGB', 'BGGR', 'GRBG', 'GBRG')
+# The colour layout read for an unlabelled mosaic, by the diagonal its two green sites
+# sit on. Which of the other two sites is red cannot be read from the frames, so the
+# usual sensor of each kind is assumed: GRBG is the ZWO Seestar S50's (IMX462).
+_ASSUMED_PATTERN = {'main': 'GRBG', 'anti': 'RGGB'}
+# Spread of the four Bayer sites' brightness (relative) above which 2-D frames are a
+# colour mosaic, not a mono camera's: a mono sensor's sites agree to noise.
+_MOSAIC_MIN_SPREAD = 0.06
+# A target this close to filling the frame (its size over the frame's short side), or
+# cut by the frame edge, is stacked as a surface: the whole frame is the region.
+_SURFACE_DISK_FRAC = 0.85
 
 # Fraction of the (smoothed) peak above the sky that counts as planet.
 _DISK_FRAC = 0.15
@@ -94,6 +116,8 @@ class PlanetaryResult:
     seconds: float = 0.0
     notes: List[str] = field(default_factory=list)
     derotation: Optional[dict] = None  # period_h, pole_angle_deg, span_s, sense when derotated
+    surface: bool = False              # stacked as a frame-filling surface (Moon, Sun)
+    pattern: Optional[str] = None      # colour layout used ('RGB'/'BGR' for colour video)
 
 
 # ── small building blocks (pure numpy/scipy, tested on their own) ─────────────────────
@@ -232,6 +256,137 @@ def find_planet(lum: np.ndarray) -> Optional[Tuple[float, float, int, int]]:
     cy = float((ys * ww).sum() / ww.sum())
     cx = float((xs * ww).sum() / ww.sum())
     return cy, cx, int(ys.max() - ys.min() + 1), int(xs.max() - xs.min() + 1)
+
+
+def detect_mosaic(frames, n_probe: int = 6) -> Tuple[Optional[str], Optional[str]]:
+    """``(pattern, note)`` for 2-D video frames that carry no colour label (an 8- or
+    16-bit AVI): a Bayer pattern when the four sites of each 2x2 cell differ in
+    brightness the way a colour sensor's do, else ``(None, None)`` (a mono camera).
+
+    Each site's signal above its own dark end is compared with the cell mean over the
+    bright part of a few frames. The two green sites are the diagonal pair that is
+    brighter and more alike; which of the other two is red cannot be told from the
+    frames, so the usual layout for that diagonal is assumed and the note says so.
+    ``pattern`` is None with a note when the frames look coloured but the green pair
+    is unclear."""
+    n = int(frames.shape[0])
+    idx = np.unique(np.linspace(0, n - 1, min(n_probe, n)).astype(int))
+    rows = []
+    for i in idx:
+        a = np.asarray(frames[i], dtype=np.float32)
+        if a.ndim != 2:
+            return None, None
+        h, w = (a.shape[0] // 2) * 2, (a.shape[1] // 2) * 2
+        if h < 16 or w < 16:
+            return None, None
+        sites = [a[0:h:2, 0:w:2], a[0:h:2, 1:w:2], a[1:h:2, 0:w:2], a[1:h:2, 1:w:2]]
+        cell = (sites[0] + sites[1] + sites[2] + sites[3]) / 4.0
+        lo, hi = float(np.percentile(cell, 1)), float(np.percentile(cell, 99.5))
+        bright = cell > lo + 0.25 * (hi - lo)
+        if hi - lo <= 0 or bright.sum() < 200:
+            continue
+        ref = float((cell[bright] - lo).mean())
+        if ref <= 0:
+            continue
+        rows.append([float((sk[bright] - np.percentile(sk, 1)).mean()) / ref for sk in sites])
+    if not rows:
+        return None, None
+    r = np.median(np.array(rows), axis=0)
+    spread = float(r.max() - r.min())
+    if spread < _MOSAIC_MIN_SPREAD:
+        return None, None
+    main, anti = (r[0] + r[3]) / 2, (r[1] + r[2]) / 2
+    d_main, d_anti = abs(r[0] - r[3]), abs(r[1] - r[2])
+    if main > anti and d_main <= d_anti:
+        diag = 'main'
+    elif anti > main and d_anti <= d_main:
+        diag = 'anti'
+    else:
+        return None, ('the video looks like an unlabelled colour mosaic, but its layout is '
+                      'unclear; stacked as mono (give --video-bayer to read it as colour)')
+    pattern = _ASSUMED_PATTERN[diag]
+    other = {'GRBG': 'GBRG', 'RGGB': 'BGGR'}[pattern]
+    return pattern, (f'read the video as a {pattern} colour mosaic (the file does not say; '
+                     f'green found on the {"main" if diag == "main" else "other"} diagonal, '
+                     f'red and blue assumed); if red and blue look swapped, give '
+                     f'--video-bayer {other}')
+
+
+def _touches_edge(found: Tuple[float, float, int, int], fh: int, fw: int) -> bool:
+    """True when the blob ``found`` (centre, height, width) runs into the frame edge."""
+    cy, cx, h, w = found
+    m = 0.02 * min(fh, fw)
+    return (cy - h / 2 < m or cy + h / 2 > fh - m or cx - w / 2 < m or cx + w / 2 > fw - m)
+
+
+def surface_ap_size(short_side: int) -> int:
+    """AP box side for a frame-filling surface (Moon, Sun close up): about 1/12 of the
+    frame's short side, even, 32 to 96 px."""
+    return int(np.clip(2 * round(short_side / 24), 32, 96))
+
+
+def place_aps_surface(ref: np.ndarray, ap_size: int) -> np.ndarray:
+    """AP centres for a surface: the same half-box grid as ``place_aps``, kept wherever
+    the box is lit (above the dark sky beyond a limb, if any), so dark maria get APs too."""
+    h, w = ref.shape
+    step = max(2, ap_size // 2)
+    half = ap_size // 2
+    s = ndimage.gaussian_filter(ref.astype(np.float32, copy=False), 2.0)
+    dark = float(np.percentile(s, 1))
+    top = float(np.percentile(s, 99))
+    thr = dark + 0.08 * (top - dark)
+    box = ndimage.uniform_filter(s, size=ap_size, mode='nearest')
+    out = [(y, x) for y in range(half, h - half + 1, step)
+           for x in range(half, w - half + 1, step) if box[y, x] > thr]
+    return np.array(out, dtype=np.int64).reshape(-1, 2)
+
+
+def crop_to_coverage(stack: np.ndarray, den: np.ndarray, frac: float = 0.5) -> np.ndarray:
+    """Trim the border rows and columns that fewer than ``frac`` of the best-covered
+    pixels' frames saw (a drifting surface leaves a thin, noisy edge)."""
+    if den.size == 0 or float(den.max()) <= 0:
+        return stack
+    good = den >= frac * float(den.max())
+    rows = np.nonzero(good.mean(axis=1) >= 0.5)[0]
+    cols = np.nonzero(good.mean(axis=0) >= 0.5)[0]
+    if len(rows) < 16 or len(cols) < 16:
+        return stack
+    return stack[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+
+
+def looks_surface(path: str, n_probe: int = 5) -> bool:
+    """True when ``path`` is a video of a bright surface that fills or runs off the frame
+    (the Moon or the Sun up close): in most of a few frames, light covers a fifth of the
+    frame or more and there is no small disk clear of the edges. A star field covers a
+    tiny fraction; a planet is ``looks_planetary``."""
+    try:
+        frames, _info, _pattern = open_video(path)
+    except Exception:
+        return False
+    found = frames_look_surface(frames, n_probe)
+    del frames
+    return found
+
+
+def frames_look_surface(frames, n_probe: int = 5) -> bool:
+    """``looks_surface`` on frames already open."""
+    n = int(frames.shape[0])
+    if n < 2:
+        return False
+    hits = 0
+    idx = np.unique(np.linspace(0, n - 1, min(n_probe, n)).astype(int))
+    for i in idx:
+        # 2x2 cells: an unlabelled colour mosaic would read as fine-scale noise
+        lum = _binned_lum(frames, i)
+        s = ndimage.gaussian_filter(lum, 2.0)
+        dark, top = float(np.percentile(s, 0.5)), float(np.percentile(s, 99.5))
+        # pixel noise from the fine scale (the scene itself varies too much on a surface)
+        noise = float(np.median(np.abs(lum - s))) * 1.4826 + 1e-6
+        if top - dark < 8 * noise:
+            continue
+        if float((s > dark + 0.25 * (top - dark)).mean()) >= 0.2:
+            hits += 1
+    return hits * 2 > len(idx)
 
 
 def sharpness(lum: np.ndarray, mask: Optional[np.ndarray] = None) -> float:
@@ -403,9 +558,17 @@ def _even_origin(c: float, size: int, limit: int) -> int:
     return int(min(max(o, 0), max(hi, 0)))
 
 
-def _hann(n: int) -> np.ndarray:
+def _hann(n: int, m: Optional[int] = None) -> np.ndarray:
+    """2-D Hann window, ``n`` x ``n`` (or ``n`` x ``m``)."""
     w = np.hanning(n).astype(np.float32)
-    return np.outer(w, w)
+    return np.outer(w, w if m is None else np.hanning(m).astype(np.float32))
+
+
+def _roi_shape(roi) -> Tuple[int, int]:
+    """``(height, width)`` of a region of interest given as one side or a pair."""
+    if isinstance(roi, (tuple, list)):
+        return int(roi[0]), int(roi[1])
+    return int(roi), int(roi)
 
 
 def _linear_taps(coords: np.ndarray, n: int):
@@ -425,23 +588,27 @@ class _ShiftField:
     neighbours) and then resampled to pixels, far cheaper than filtering full-size maps.
     """
 
-    def __init__(self, centers: np.ndarray, ap_size: int, roi: int):
+    def __init__(self, centers: np.ndarray, ap_size: int, roi):
         self.step = max(2, ap_size // 2)
         self.half = ap_size // 2
-        self.ng = int(math.ceil((roi - self.half) / self.step)) + 1
-        self.roi = roi
+        rh, rw = _roi_shape(roi)
+        self.ngy = int(math.ceil((rh - self.half) / self.step)) + 1
+        self.ngx = int(math.ceil((rw - self.half) / self.step)) + 1
+        self.roi = (rh, rw)
         self.gy = ((centers[:, 0] - self.half) // self.step).astype(np.int64) if len(centers) else np.zeros(0, np.int64)
         self.gx = ((centers[:, 1] - self.half) // self.step).astype(np.int64) if len(centers) else np.zeros(0, np.int64)
         self.sigma = 0.75
-        cover = np.zeros((self.ng, self.ng), np.float32)
+        cover = np.zeros((self.ngy, self.ngx), np.float32)
         cover[self.gy, self.gx] = 1.0
         self.cover = ndimage.gaussian_filter(cover, self.sigma, mode='constant')
-        pix = (np.arange(roi, dtype=np.float32) - self.half) / self.step
-        self.taps = _linear_taps(pix.astype(np.float64), self.ng)
+        piy = (np.arange(rh, dtype=np.float32) - self.half) / self.step
+        pix = (np.arange(rw, dtype=np.float32) - self.half) / self.step
+        self.taps_y = _linear_taps(piy.astype(np.float64), self.ngy)
+        self.taps_x = _linear_taps(pix.astype(np.float64), self.ngx)
 
     def _grid(self, values: np.ndarray, present: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-        num = np.zeros((self.ng, self.ng), np.float32)
-        den = np.zeros((self.ng, self.ng), np.float32)
+        num = np.zeros((self.ngy, self.ngx), np.float32)
+        den = np.zeros((self.ngy, self.ngx), np.float32)
         num[self.gy, self.gx] = values * present
         den[self.gy, self.gx] = present.astype(np.float32)
         return (ndimage.gaussian_filter(num, self.sigma, mode='constant'),
@@ -453,10 +620,11 @@ class _ShiftField:
         # one gather-and-blend per axis (no matrix product: in the spawned workers BLAS
         # starts its own thread pool before the pool initializer can cap it, and four of
         # those spinning made this the slowest step).
-        i0, i1, w0, w1 = self.taps
+        i0, i1, w0, w1 = self.taps_y
+        j0, j1, v0, v1 = self.taps_x
         g = np.asarray(grid, np.float64)
         rows = g[i0] * w0[:, None] + g[i1] * w1[:, None]
-        return (rows[:, i0] * w0[None, :] + rows[:, i1] * w1[None, :]).astype(np.float32)
+        return (rows[:, j0] * v0[None, :] + rows[:, j1] * v1[None, :]).astype(np.float32)
 
     def shifts(self, dy: np.ndarray, dx: np.ndarray, valid: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         ny, den = self._grid(dy, valid)
@@ -499,8 +667,8 @@ def _binned_lum(frames, i: int) -> np.ndarray:
 def _roi_lum(i: int) -> np.ndarray:
     st = _STATE
     oy, ox = st['origins'][i]
-    roi = st['roi']
-    lum = luminance_proxy(np.array(st['frames'][i, oy:oy + roi, ox:ox + roi]), st['pattern'])
+    rh, rw = _roi_shape(st['roi'])
+    lum = luminance_proxy(np.array(st['frames'][i, oy:oy + rh, ox:ox + rw]), st['pattern'])
     if st.get('derot') is not None:
         lum = _derotate_lum(lum, i)
     return lum
@@ -526,10 +694,18 @@ def _locate_chunk(idx: Sequence[int]) -> list:
 
 def _rate_chunk(idx: Sequence[int]) -> list:
     st = _STATE
-    roi = st['roi']
-    yy, xx = np.ogrid[:roi, :roi]
-    r2 = (st['disk'] / 2) ** 2
+    rh, rw = _roi_shape(st['roi'])
     out = []
+    if st.get('surface'):
+        # the whole frame, less a border the drift moves in and out of view
+        by, bx = max(2, rh // 12), max(2, rw // 12)
+        inner = np.zeros((rh, rw), bool)
+        inner[by:rh - by, bx:rw - bx] = True
+        for i in idx:
+            out.append((i, sharpness(_roi_lum(i), inner)))
+        return out
+    yy, xx = np.ogrid[:rh, :rw]
+    r2 = (st['disk'] / 2) ** 2
     for i in idx:
         cy, cx = st['centres'][i]
         oy, ox = st['origins'][i]
@@ -541,7 +717,8 @@ def _rate_chunk(idx: Sequence[int]) -> list:
 def _measure_chunk(idx: Sequence[int]) -> list:
     st = _STATE
     ref, ref_mask = st['ref'], st['ref_mask']
-    win_roi, lp_roi = _hann(st['roi']), _lowpass((st['roi'], st['roi']))
+    rh, rw = _roi_shape(st['roi'])
+    win_roi, lp_roi = _hann(rh, rw), _lowpass((rh, rw))
     aps, centers, search = st['aps'], st['centers'], st['search']
     half = aps // 2
     win_ap = _hann(aps) if aps else None
@@ -569,20 +746,22 @@ def _measure_chunk(idx: Sequence[int]) -> list:
 
 def _warp_chunk(idx: Sequence[int]) -> Tuple[np.ndarray, np.ndarray]:
     st = _STATE
-    frames, roi, pad = st['frames'], st['roi'], st['pad']
+    frames, pad = st['frames'], st['pad']
+    rh, rw = _roi_shape(st['roi'])
+    surface = bool(st.get('surface'))
     fh, fw = frames.shape[1], frames.shape[2]
-    big = roi + 2 * pad
-    by, bx = np.meshgrid(np.arange(roi, dtype=np.float32), np.arange(roi, dtype=np.float32),
+    bigh, bigw = rh + 2 * pad, rw + 2 * pad
+    by, bx = np.meshgrid(np.arange(rh, dtype=np.float32), np.arange(rw, dtype=np.float32),
                          indexing='ij')
-    sfield = (_ShiftField(st['centers'], st['aps'], roi) if st['mode'] == 'multipoint'
+    sfield = (_ShiftField(st['centers'], st['aps'], (rh, rw)) if st['mode'] == 'multipoint'
               else None)
-    num = np.zeros((roi, roi, 3), np.float64)
-    den = np.zeros((roi, roi), np.float64)
+    num = np.zeros((rh, rw, 3), np.float64)
+    den = np.zeros((rh, rw), np.float64)
     for i in idx:
         oy, ox = st['origins'][i]
-        cy0 = int(min(max(oy - pad, 0), ((fh - big) // 2) * 2)) if fh >= big else 0
-        cx0 = int(min(max(ox - pad, 0), ((fw - big) // 2) * 2)) if fw >= big else 0
-        raw = np.array(frames[i, cy0:cy0 + big, cx0:cx0 + big])
+        cy0 = int(min(max(oy - pad, 0), ((fh - bigh) // 2) * 2)) if fh >= bigh else 0
+        cx0 = int(min(max(ox - pad, 0), ((fw - bigw) // 2) * 2)) if fw >= bigw else 0
+        raw = np.array(frames[i, cy0:cy0 + bigh, cx0:cx0 + bigw])
         rgb = _debayer_crop(raw, st['pattern'], st['debayer_method']) * st['scale'][i]
         gy, gx = st['gshift'][i]
         if sfield is not None:
@@ -603,6 +782,12 @@ def _warp_chunk(idx: Sequence[int]) -> Tuple[np.ndarray, np.ndarray]:
             w = wr if w is None else w * wr
         cy = qy + (oy - cy0)
         cx = qx + (ox - cx0)
+        if surface:
+            # a frame-filling target drifts: a pixel the frame did not see adds nothing
+            # (3 px in, where the Lanczos-3 kernel still has data on both sides)
+            seen = ((cy >= 2) & (cy <= raw.shape[0] - 3) & (cx >= 2)
+                    & (cx <= raw.shape[1] - 3)).astype(np.float32)
+            w = seen if w is None else w * seen
         planes = warp_coords_lanczos3(rgb, cy, cx)
         num += planes if w is None else planes * w[:, :, None]
         den += 1.0 if w is None else w
@@ -767,25 +952,35 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
               progress: Optional[Callable[[str, int, int], None]] = None,
               cancel: Optional[Callable[[], None]] = None,
               derotate=None, pole_angle: Optional[float] = None,
-              pole_tilt: float = 0.0) -> PlanetaryResult:
+              pole_tilt: float = 0.0, bayer: str = 'auto',
+              surface: str = 'auto') -> PlanetaryResult:
     """Stack one SER or uncompressed AVI file. ``mode`` 'frame' (whole-frame alignment) or 'multipoint'.
     ``workers`` 0 = up to 8 processes, 1 = this process only. ``derotate``: a planet name
     or rotation period in hours to derotate to the capture's middle (None = off);
     ``pole_angle`` the north pole's position angle on the image in degrees counter-clockwise
-    from up (None = measured); ``pole_tilt`` the sub-observer latitude in degrees."""
+    from up (None = measured); ``pole_tilt`` the sub-observer latitude in degrees.
+    ``bayer``: 'auto' (an unlabelled 8/16-bit AVI is checked for a colour mosaic), 'none'
+    (mono), or a pattern (RGGB, BGGR, GRBG, GBRG) for 2-D frames. ``surface``: 'auto'
+    (a target that fills or runs off the frame is stacked over the whole frame), 'on' or
+    'off'."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, not {mode!r}")
     if not 0.0 < keep <= 1.0:
         raise ValueError(f"keep must be in (0, 1], not {keep}")
+    if surface not in ('auto', 'on', 'off'):
+        raise ValueError(f"surface must be auto, on or off, not {surface!r}")
     t0 = time.time()
+    notes: List[str] = []
     frames, _info, pattern = open_video(path)
     n = int(frames.shape[0])
     fh, fw = int(frames.shape[1]), int(frames.shape[2])
+    pattern = _choose_pattern(frames, pattern, bayer, path, notes)
+    # a bright surface covering the frame (needed before 'auto' may stack as one)
+    surface_seen = surface == 'auto' and frames_look_surface(frames)
     del frames
     workers = workers or min(8, os.cpu_count() or 1)
     if n < 40:
         workers = 1          # starting processes would cost more than the work
-    notes: List[str] = []
 
     def _tick(label, done, total):
         if cancel is not None:
@@ -802,18 +997,42 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
         for part in run.map(_locate_chunk, range(n), 'Planetary: finding the planet'):
             found.update({i: p for i, p in part if p is not None})
         ok = sorted(found)
-        if len(ok) < 3:
-            raise ValueError(f'No planet found in {os.path.basename(path)} '
-                             f'({len(ok)} of {n} frames): the planetary stacker needs a '
-                             'bright disk on a dark sky')
-        disk = int(np.percentile([max(found[i][2], found[i][3]) for i in ok], 90))
-        margin = int(max(16, 0.15 * disk))
-        roi = int(2 * math.ceil((disk * 1.2 + 2 * margin) / 2))
-        roi = min(roi, (min(fh, fw) // 2) * 2)
-        origins = {i: (_even_origin(found[i][0], roi, fh), _even_origin(found[i][1], roi, fw))
-                   for i in ok}
-        state.update(roi=roi, disk=disk, origins=origins,
-                     centres={i: found[i][:2] for i in ok})
+        short = min(fh, fw)
+        on_surface = surface == 'on'
+        if surface == 'auto' and surface_seen:
+            if len(ok) * 2 < n:
+                on_surface = True
+            else:
+                big = np.percentile([max(found[i][2], found[i][3]) for i in ok], 90)
+                cut = sum(_touches_edge(found[i], fh, fw) for i in ok)
+                on_surface = bool(big >= _SURFACE_DISK_FRAC * short or cut * 2 > len(ok))
+        if on_surface:
+            # the Moon or the Sun filling (or running off) the frame: the whole frame is
+            # the region, every frame is used, and the drift is the whole-frame shift
+            roi = ((fh // 2) * 2, (fw // 2) * 2)
+            ok = list(range(n))
+            disk = int(min(roi))
+            margin = int(max(16, 0.1 * disk))
+            origins = {i: (0, 0) for i in ok}
+            centres = {i: (roi[0] / 2.0, roi[1] / 2.0) for i in ok}
+            notes.append('the target fills or runs off the frame: stacked as a surface '
+                         '(Moon or Sun) over the whole frame')
+        else:
+            if len(ok) < 3:
+                raise ValueError(f'No planet found in {os.path.basename(path)} '
+                                 f'({len(ok)} of {n} frames): the planetary stacker needs a '
+                                 'bright disk on a dark sky, or --planetary-surface on for '
+                                 'the Moon or the Sun filling the frame')
+            disk = int(np.percentile([max(found[i][2], found[i][3]) for i in ok], 90))
+            margin = int(max(16, 0.15 * disk))
+            roi = int(2 * math.ceil((disk * 1.2 + 2 * margin) / 2))
+            roi = min(roi, (short // 2) * 2)
+            origins = {i: (_even_origin(found[i][0], roi, fh), _even_origin(found[i][1], roi, fw))
+                       for i in ok}
+            centres = {i: found[i][:2] for i in ok}
+        rh, rw = _roi_shape(roi)
+        state.update(roi=roi, disk=disk, origins=origins, centres=centres,
+                     surface=on_surface)
 
         # 2. whole-frame sharpness on the planet itself
         run.start(state)
@@ -826,7 +1045,9 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
         # to the capture's middle, before the reference and the alignment see it
         derot_info = None
         period_h = rotation_period_hours(derotate)
-        if period_h is not None:
+        if period_h is not None and on_surface:
+            notes.append('derotation skipped: it is for a planet disk, not a surface')
+        elif period_h is not None:
             derot_info = _plan_derotation(path, ok, quality, state, roi, disk, period_h,
                                           pole_angle, pole_tilt, notes)
 
@@ -834,28 +1055,41 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
         _init_worker(state)
         _STATE['_token'] = None
         n_ref = int(np.clip(round(0.1 * len(ok)), 3, 50))
-        win_roi, lp_roi = _hann(roi), _lowpass((roi, roi))
+        win_roi, lp_roi = _hann(rh, rw), _lowpass((rh, rw))
         best = _roi_lum(ranked[0])
-        acc = np.zeros((roi, roi), np.float64)
+        acc = np.zeros((rh, rw), np.float64)
         for i in ranked[:n_ref]:
             lum = _roi_lum(i)
             acc += ndimage.shift(lum, refine_shift(best, lum, win_roi, lp_roi), order=1,
                                  mode='nearest')
         ref = (acc / n_ref).astype(np.float32)
-        ref_disk = find_planet(ref)
-        yy, xx = np.ogrid[:roi, :roi]
-        if ref_disk is not None:
-            ref_mask = (yy - ref_disk[0]) ** 2 + (xx - ref_disk[1]) ** 2 <= (0.4 * disk) ** 2
+        if on_surface:
+            # the lit part (not the sky past a limb), clear of the drifting border
+            lo, top = float(np.percentile(ref, 1)), float(np.percentile(ref, 99))
+            ref_mask = ref > lo + 0.1 * (top - lo)
+            by, bx = max(2, rh // 12), max(2, rw // 12)
+            ref_mask[:by] = ref_mask[-by:] = False
+            ref_mask[:, :bx] = ref_mask[:, -bx:] = False
+            if ref_mask.sum() < 25:
+                ref_mask = np.ones((rh, rw), bool)
         else:
-            ref_mask = np.ones((roi, roi), bool)
+            ref_disk = find_planet(ref)
+            yy, xx = np.ogrid[:rh, :rw]
+            if ref_disk is not None:
+                ref_mask = (yy - ref_disk[0]) ** 2 + (xx - ref_disk[1]) ** 2 <= (0.4 * disk) ** 2
+            else:
+                ref_mask = np.ones((rh, rw), bool)
         ref_level = float(np.median(ref[ref_mask]))
 
         # 4-5. whole-frame shift of every frame; AP shifts and sharpness in multipoint
         mode_eff, aps, centers = 'frame', 0, np.zeros((0, 2), np.int64)
         if mode == 'multipoint':
-            aps = ap_size if ap_size and ap_size > 0 else auto_ap_size(disk)
+            if ap_size and ap_size > 0:
+                aps = ap_size
+            else:
+                aps = surface_ap_size(disk) if on_surface else auto_ap_size(disk)
             aps = int(max(8, aps - aps % 2))
-            centers = place_aps(ref, aps)
+            centers = place_aps_surface(ref, aps) if on_surface else place_aps(ref, aps)
             if len(centers):
                 mode_eff = 'multipoint'
             else:
@@ -904,8 +1138,8 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
         for key in ('ref', 'ref_mask'):
             state.pop(key, None)
         run.start(state)
-        num = np.zeros((roi, roi, 3), np.float64)
-        den = np.zeros((roi, roi), np.float64)
+        num = np.zeros((rh, rw, 3), np.float64)
+        den = np.zeros((rh, rw), np.float64)
         for part_num, part_den in run.map(_warp_chunk, used, 'Planetary: stacking',
                                           per_worker=2):
             num += part_num
@@ -914,9 +1148,35 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
         run.close()
         _STATE.clear()
     stack = (num / np.maximum(den, 1e-9)[:, :, None]).astype(np.float32)
+    if on_surface:
+        stack = crop_to_coverage(stack, den)
     return PlanetaryResult(stack=stack, mode=mode_eff, n_frames=n, n_usable=len(usable),
                            n_keep=n_keep, ap_size=aps, ap_centers=centers, disk_size=disk,
-                           seconds=time.time() - t0, notes=notes, derotation=derot_info)
+                           seconds=time.time() - t0, notes=notes, derotation=derot_info,
+                           surface=on_surface, pattern=pattern)
+
+
+def _choose_pattern(frames, pattern: Optional[str], bayer: str, path: str,
+                    notes: List[str]) -> Optional[str]:
+    """The colour layout to read the frames with: the file's own unless ``bayer``
+    says otherwise; an unlabelled 2-D AVI (``pattern`` None) is checked for a mosaic."""
+    two_d = len(frames.shape) == 3
+    b = (bayer or 'auto').strip().upper()
+    if b in BAYER_PATTERNS:
+        if not two_d or pattern in ('RGB', 'BGR'):
+            notes.append(f'--video-bayer {b} ignored: the video is already colour')
+            return pattern
+        return b
+    if b == 'NONE':
+        return pattern if pattern in ('RGB', 'BGR') else None
+    if b != 'AUTO':
+        raise ValueError(f"bayer must be auto, none or one of {BAYER_PATTERNS}, not {bayer!r}")
+    if pattern is None and two_d and path.lower().endswith('.avi'):
+        found, note = detect_mosaic(frames)
+        if note:
+            notes.append(note)
+        return found
+    return pattern
 
 
 def _plan_derotation(path, ok, quality, state, roi, disk, period_h, pole_angle, pole_tilt,
@@ -974,15 +1234,17 @@ def _plan_derotation(path, ok, quality, state, roi, disk, period_h, pole_angle, 
             'max_turn_deg': round(math.degrees(omega * span / 2.0), 2)}
 
 
-def white_balance_disk(rgb: np.ndarray) -> np.ndarray:
-    """Equal channel means over the bright disk (one gain per channel: stays linear)."""
+def white_balance_disk(rgb: np.ndarray, surface: bool = False) -> np.ndarray:
+    """Equal channel means over the bright disk (one gain per channel: stays linear).
+    ``surface``: the sky level is the darkest 0.1% (a frame-filling Moon has little or
+    no sky, and its darkest 10% is lit ground whose colour must not stay as an offset)."""
     lum = rgb.mean(axis=2)
     s = ndimage.gaussian_filter(lum, 2.0)
     bg = float(np.percentile(s, 10))
     mask = s > bg + 0.3 * (float(s.max()) - bg)
     if mask.sum() < 25:
         return rgb
-    sky = np.percentile(rgb.reshape(-1, 3), 10, axis=0)
+    sky = np.percentile(rgb.reshape(-1, 3), 0.1 if surface else 10, axis=0)
     means = rgb[mask].mean(axis=0) - sky
     if np.any(means <= 0):
         return rgb
@@ -997,11 +1259,13 @@ def sharpen_preview(rgb: np.ndarray, amount: float = 1.5) -> np.ndarray:
     return rgb + amount * (rgb - g1) + 0.6 * amount * (g1 - g2)
 
 
-def render_preview(rgb: np.ndarray, sharpen: bool = True) -> np.ndarray:
-    """8-bit display image: sky to black, the disk's bright end to white, gamma 1/1.2."""
+def render_preview(rgb: np.ndarray, sharpen: bool = True, surface: bool = False) -> np.ndarray:
+    """8-bit display image: sky to black, the disk's bright end to white, gamma 1/1.2.
+    ``surface``: the black point at the darkest 0.5%, not the darkest 10%, so a
+    frame-filling Moon keeps its dark maria."""
     img = sharpen_preview(rgb) if sharpen else rgb
     lum = rgb.mean(axis=2)
-    black = float(np.percentile(lum, 10))
+    black = float(np.percentile(lum, 0.5 if surface else 10))
     white = float(np.percentile(lum, 99.9))
     if white <= black:
         white = black + 1.0
@@ -1085,7 +1349,7 @@ def output_paths(sers: Sequence[str], output: str) -> List[str]:
 def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -> None:
     from src import fits_file as fits
     from src.utils import read_version
-    rgb = white_balance_disk(res.stack)
+    rgb = white_balance_disk(res.stack, surface=res.surface)
     hdr = fits.Header()
     hdr['RAWSTACK'] = (True, 'linear stack, not post-processed')
     hdr['NFRAMES'] = (res.n_keep, 'frames stacked per pixel')
@@ -1096,6 +1360,10 @@ def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -
     hdr['VIDFILE'] = os.path.basename(video_path)[:68]
     hdr['VIDNFRM'] = (res.n_frames, 'frames in the video file')
     hdr['VIDUSED'] = (res.n_usable, 'frames with the planet found and aligned')
+    if res.surface:
+        hdr['PLANSURF'] = (True, 'stacked as a frame-filling surface (Moon, Sun)')
+    if res.pattern in BAYER_PATTERNS:
+        hdr['BAYERIN'] = (res.pattern, 'colour layout the video was read with')
     if res.derotation:
         d = res.derotation
         hdr['DEROT'] = (True, 'frames derotated to the capture middle')
@@ -1108,7 +1376,20 @@ def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -
         _log.debug("planetary: no version for header", exc_info=True)
     write_fits(fits.PrimaryHDU(np.transpose(rgb, (2, 0, 1)).astype(np.float32), header=hdr), output)
     from PIL import Image
-    Image.fromarray(render_preview(rgb)).save(os.path.splitext(output)[0] + '.jpg', quality=92)
+    Image.fromarray(render_preview(rgb, surface=res.surface)).save(
+        os.path.splitext(output)[0] + '.jpg', quality=92)
+    if args is not None and getattr(args, 'share_card', False):
+        try:
+            from src.share_card import CREDIT, write_share_card
+            title = ' '.join(os.path.splitext(os.path.basename(video_path))[0]
+                             .replace('_', ' ').split())[:60] or None
+            card = write_share_card(os.path.splitext(output)[0] + '.jpg', title,
+                                    [f'best {res.n_keep} of {res.n_frames} video frames', CREDIT])
+            if card:
+                from src.utils import safe_print
+                safe_print(f"  Share card: {os.path.basename(card)}")
+        except Exception:
+            _log.warning("planetary: share card not written", exc_info=True)
     export = (getattr(args, 'export', None) or '') if args is not None else ''
     if 'tiff' in [e.strip().lower() for e in export.split(',')]:
         from src.pipeline import _save_tiff
@@ -1143,12 +1424,16 @@ def run_planetary_directory(directory: str, output: str, args) -> List[str]:
                         cancel=lambda: check_cancel(ev, "cancelled during planetary stacking"),
                         derotate=getattr(args, 'planetary_derotate', None),
                         pole_angle=getattr(args, 'planetary_pole_angle', None),
-                        pole_tilt=float(getattr(args, 'planetary_pole_tilt', 0.0) or 0.0))
+                        pole_tilt=float(getattr(args, 'planetary_pole_tilt', 0.0) or 0.0),
+                        bayer=getattr(args, 'video_bayer', 'auto') or 'auto',
+                        surface=getattr(args, 'planetary_surface', 'auto') or 'auto')
         for note in res.notes:
             safe_print(f"  Note: {note}")
         aps = (f", {len(res.ap_centers)} alignment points of {res.ap_size} px"
                if res.mode == 'multipoint' else '')
-        safe_print(f"  Planet {res.disk_size} px across; {res.n_usable} of {res.n_frames} frames "
+        what = (f"Surface {res.stack.shape[1]} x {res.stack.shape[0]} px" if res.surface
+                else f"Planet {res.disk_size} px across")
+        safe_print(f"  {what}; {res.n_usable} of {res.n_frames} frames "
                    f"usable, {res.n_keep} kept per pixel{aps}; {res.seconds:.1f} s")
         if res.derotation:
             d = res.derotation

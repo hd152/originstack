@@ -59,6 +59,7 @@
       <a href="#folder">What is in the folder</a>
       <a href="#steps">Stacking it, step by step</a>
       <a href="#nights">Several nights</a>
+      <a href="#video">Moon, Sun and planets</a>
       <a href="#notes">Good to know</a>
       <a href="#problems">If something goes wrong</a>
     </p>
@@ -133,6 +134,21 @@
   <div class="wrap">
     <h2>Several nights on one target</h2>
     <p class="intro measure">Put each night's <code>_sub</code> folder inside one parent folder and pick the parent. Each night is stacked, the nights are matched to each other in brightness and joined with a rotation-proof star match, and the result is finished once. To add tonight's frames to a stack you already made, use <code>--merge</code> with the linear FITS file from the earlier run. Details are on the <a href="advanced.html#rotation">advanced page</a>.</p>
+  </div>
+</section>
+
+<section id="video">
+  <div class="wrap">
+    <h2>Moon, Sun and planets from the Seestar's video</h2>
+    <p class="intro measure">In Solar System mode, turn on RAW format so the Seestar saves lossless AVI video, and keep the clips short. Put the AVI files in a folder of their own and pick it: OriginStack stacks each file on its own with multi-point alignment, the way a lucky-imaging stacker does, and writes a linear FITS and a sharpened JPEG per file. It runs on Windows, Mac and Linux.</p>
+    <dl class="feat">
+      <div><dt>Colour</dt>
+        <dd><p>An AVI cannot record a colour layout, so the Seestar's RAW video looks grey to most programs. OriginStack reads the colour mosaic from the frames themselves and assumes the S50's layout (GRBG). If red and blue come out swapped, run it again with <a href="command-line.html#opt-video-bayer"><code>--video-bayer GBRG</code></a> (the log names the right one).</p></dd></div>
+      <div><dt>A Moon or Sun that fills the frame</dt>
+        <dd><p>A disk on a dark sky is stacked around the disk. When the Moon or the Sun fills the frame or runs off its edge, the whole frame is stacked instead, with alignment points over everything lit, dark maria included (<a href="command-line.html#opt-planetary-surface"><code>--planetary-surface</code></a>).</p></dd></div>
+      <div><dt>Tested so far</dt>
+        <dd><p>On simulated Seestar-style video only. If you try a real clip, a note in <a href="https://github.com/hd152/originstack/discussions">Discussions</a> saying how it went is very welcome.</p></dd></div>
+    </dl>
   </div>
 </section>
 
