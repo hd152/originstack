@@ -91,6 +91,10 @@ match the `VERSION` file and `v*` git tags.
   applied, that step takes about 50 ms per frame instead of 1.7 s: a 60-frame session with a
   learned map took 1m30s instead of 1m53s. The alignment's resampling, star detection and wide
   blurs are faster too (1.2-3x each), which shows less in a whole run.
+- Installing from source takes about 460 MB less disk space: `requirements.txt` asks for
+  `PySide6_Essentials` instead of the full `PySide6`, whose web engine, PDF and add-on modules the
+  app never used. An environment that already has `PySide6` keeps working. The packaged downloads
+  never held those modules, so they do not change.
 - Planetary video stacking (`--planetary-align`) is about 3.4x faster: a simulated 1500-frame,
   400 px Jupiter video took 11 s on 4 workers instead of 38 s (32 s instead of 133 s on one).
   The alignment points of each frame are now measured in one batch, and each frame is resampled
@@ -252,6 +256,8 @@ match the `VERSION` file and `v*` git tags.
     Frames now return to the host right after the GPU calibration.
 
 ### Removed
+- The `tomli` fallback for `--config` files on Python 3.10: the required numpy and astropy already
+  need Python 3.11 or later, which reads TOML by itself.
 - The SignPath signing steps in the release workflow: the project does not use SignPath, and
   releases ship unsigned. `CODE_SIGNING_POLICY.md` now says so.
 - `--bg-method physical` (the physical sky model). It declined on every field narrower than 5

@@ -97,8 +97,9 @@ a = Analysis(
     # Both are re-checked by packaging/verify_build.ps1 (a real packaged-exe
     # run) -- if excluding one breaks a lazy import path, that is where it
     # surfaces, not in pytest (dev venv, separate site-packages).
-    # The Qt window imports only QtCore/QtGui/QtWidgets. The PySide6 meta-package also installs
-    # WebEngine, Pdf and the Addons, which would add hundreds of MB if a hook pulled them in.
+    # The Qt window imports only QtCore/QtGui/QtWidgets. requirements.txt installs
+    # only PySide6_Essentials; the excludes also keep WebEngine, Pdf and the Addons (hundreds of MB)
+    # out when the build venv has the full PySide6.
     excludes=['cupy', 'tkinter.test', 'matplotlib.tests',
               'scipy.io', 'PIL.AvifImagePlugin',
               'PySide6.QtWebEngineCore', 'PySide6.QtWebEngineWidgets', 'PySide6.QtWebEngineQuick',
