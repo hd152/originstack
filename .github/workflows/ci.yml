@@ -157,6 +157,31 @@ jobs:
           python -c "import astro_native as a; print('adapter:', a.gpu_available(), a.gpu_info())"
           pytest -v -rs --durations=10 tests/test_gpu_coadd.py
 
+  # The Siril script (packaging/siril/OriginStack.py) and the engine archive it installs, on the
+  # oldest Python the engine supports and with no Qt installed: the end-to-end test builds an
+  # engine from this checkout, installs it as the script does and stacks a synthetic session
+  # through the script with a stand-in for Siril's sirilpy module.
+  siril-script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install the engine's requirements only (no PySide6)
+        run: |
+          python -m pip install --upgrade pip
+          grep -v -i '^pyside6' requirements.txt > requirements-engine.txt
+          pip install -r requirements-engine.txt pytest "astropy>=8.0.3"
+          python -c "import importlib.util as u, sys; sys.exit(1 if u.find_spec('PySide6') else 0)"
+
+      - name: Siril script tests
+        run: pytest -q tests/test_siril_script.py
+
   test:
     runs-on: ubuntu-latest
     strategy:

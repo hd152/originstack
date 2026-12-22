@@ -236,3 +236,95 @@ jobs:
           # A copy without the version in the name: the website links to releases/latest/download/<it>.
           cp packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip packaging/dist/OriginStack-macos-${{ matrix.arch }}.zip
           gh release upload "${GITHUB_REF_NAME}" packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip.sha256 packaging/dist/OriginStack-macos-${{ matrix.arch }}.zip --clobber
+
+  # The OriginStack engine for the Siril script (packaging/siril/OriginStack.py): the command-line
+  # stacker without the Qt window, one archive per platform with its Rust kernels (the abi3 wheel
+  # unpacked beside originstack.py, so one archive serves every Python >= 3.10) and one pure-Python
+  # archive for anything else. Each archive is run on a synthetic session in a clean environment
+  # holding only the engine's own requirements (no PySide6) before it is attached. Built on each
+  # platform's own runner, so every archive is also run where it will be used.
+  build-engine:
+    name: engine (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: windows-x64, os: windows-latest, target: x64}
+          - {name: linux-x86_64, os: ubuntu-latest, target: x86_64}
+          - {name: macos-arm64, os: macos-15, target: aarch64}
+          - {name: macos-x86_64, os: macos-15-intel, target: x86_64}
+          - {name: any, os: ubuntu-latest, target: ''}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify VERSION matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          ver="$(tr -d '[:space:]' < VERSION)"
+          [ "$tag" = "$ver" ] || { echo "Tag v$tag does not match VERSION file ($ver)"; exit 1; }
+
+      - name: Build astro_native wheel
+        if: matrix.target != ''
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          target: ${{ matrix.target }}
+          manylinux: auto
+          args: --release --out wheels --manifest-path ext/astro_native/Cargo.toml
+          sccache: true
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Build engine archive
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            python tools/build_engine.py --out engine --wheel wheels/astro_native-*.whl --platform ${{ matrix.name }}
+          else
+            python tools/build_engine.py --out engine
+          fi
+          ls -l engine
+
+      # Unpack the archive and stack the CI's synthetic session with it, in a venv that has only
+      # what engine.json asks for: proves the engine runs without Qt and finds its native module.
+      - name: Run the engine on a synthetic session
+        shell: bash
+        run: |
+          python -m venv clean
+          if [ -d clean/Scripts ]; then PY="$PWD/clean/Scripts/python"; else PY="$PWD/clean/bin/python"; fi
+          mkdir unpacked && cd unpacked
+          "$PY" -c "import zipfile,glob; zipfile.ZipFile(glob.glob('../engine/*.zip')[0]).extractall('.')"
+          ENGINE="$(ls -d originstack-engine-*)"
+          "$PY" -m pip install --quiet $("$PY" -c "import json,sys; print(' '.join(json.load(open(sys.argv[1]))['requires']))" "$ENGINE/engine.json")
+          "$PY" -c "import importlib.util as u, sys; sys.exit(1 if u.find_spec('PySide6') else 0)"
+          "$PY" ../tools/create_synthetic.py
+          "$PY" -u "$ENGINE/originstack.py" -d ../synthetic_data -o synthetic.fits --offline \
+            --debayer-method malvar --white-balance grayworld --stack-method median 2>&1 | tee run.log
+          test -f synthetic.fits
+          if [ -n "${{ matrix.target }}" ]; then grep -q "Native accel: astro_native" run.log; fi
+
+      - name: Keep the engine as a workflow artifact (manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-${{ matrix.name }}
+          path: engine
+
+      - name: Attach engine archive (and the Siril script) to existing GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          files=(engine/*.zip engine/*.zip.sha256)
+          if [ -z "${{ matrix.target }}" ]; then files+=(packaging/siril/OriginStack.py); fi
+          gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber
