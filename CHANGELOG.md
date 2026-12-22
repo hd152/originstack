@@ -6,8 +6,9 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
-### Added
+## [2.33.0] - 2026-12-22
 
+### Added
 - OriginStack for Siril: a Siril 1.4 script (`packaging/siril/OriginStack.py`) that stacks the
   folder open in Siril with OriginStack and loads the linear stack (or OriginStack's finished
   picture) into Siril. Its first run downloads the OriginStack engine, the command-line stacker
@@ -40,18 +41,6 @@ match the `VERSION` file and `v*` git tags.
   runs caption it with the video's name and the frames used. The plain preview JPEG is
   unchanged.
 - Website: the Seestar guide covers Moon, Sun and planet video.
-
-### Changed
-
-- The README, the reference documents and the website were checked against the program and corrected:
-  among others the quality and alignment limits, the default plate solver and colour calibration,
-  the memory use, and how much wider the telescope's own stars are (20% on the Sunflower and 36% on
-  the Crab, where the home page's text said 17% and 27%).
-  The help for `--frame-store` now gives the real reserve, 20% of the memory (it said 30%).
-
-## [2.33.0] - 2026-12-22
-
-### Added
 - Windows downloads get a `.sha256` checksum file each, like the Linux and macOS ones.
 - New icon and logo: a galaxy that goes from coarse blocks to a clear picture. `tools/make_icon.py`
   now also writes the website's and the Microsoft Store's copies.
@@ -140,6 +129,11 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Changed
+- The README, the reference documents and the website were checked against the program and corrected:
+  among others the quality and alignment limits, the default plate solver and colour calibration,
+  the memory use, and how much wider the telescope's own stars are (20% on the Sunflower and 36% on
+  the Crab, where the home page's text said 17% and 27%).
+  The help for `--frame-store` now gives the real reserve, 20% of the memory (it said 30%).
 - `--transient-triage` now also works in the packaged apps: its small model file (97 KB) is
   included. They used to skip the scoring with a warning.
 - The built-in plate solver tries sky positions and scales in parallel: 2-3 times faster when the
