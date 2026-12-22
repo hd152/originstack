@@ -83,7 +83,7 @@
 <section class="status-section" id="downloads">
   <div class="wrap">
     <h2>Release downloads</h2>
-    <p class="intro measure">Download totals count requests for published package files across stable releases. These are not unique people or confirmed installs: repeat downloads and automated requests can contribute, and versioned and canonical files are counted separately when both are published.</p>
+    <p class="intro measure">Download totals count requests for published package files across stable releases. These are not unique people or confirmed installs: repeat downloads and automated requests can contribute, and versioned and canonical files are counted separately when both are published. The Siril script engine is the archive the OriginStack script for Siril downloads; the script file itself and the checksum files are not counted.</p>
     <p class="status-total">Recognized package asset downloads: <strong id="total-downloads">-</strong></p>
     <dl class="status-metrics status-downloads">
       <div class="status-card"><dt>Windows installer</dt><dd id="downloads-windows-installer">-</dd></div>
@@ -92,6 +92,7 @@
       <div class="status-card"><dt>macOS · Apple silicon</dt><dd id="downloads-macos-arm">-</dd></div>
       <div class="status-card"><dt>macOS · Intel</dt><dd id="downloads-macos-intel">-</dd></div>
       <div class="status-card"><dt>Linux</dt><dd id="downloads-linux">-</dd></div>
+      <div class="status-card"><dt>Siril script engine</dt><dd id="downloads-siril-engine">-</dd></div>
     </dl>
     <h3>Recent stable releases</h3>
     <div class="status-table-scroll">
@@ -122,7 +123,7 @@
 <script>
 (() => {
   const API = 'https://api.github.com/repos/hd152/originstack';
-  const CACHE_KEY = 'originstack-project-status-v1';
+  const CACHE_KEY = 'originstack-project-status-v2';
   const CACHE_TTL_MS = 30 * 60 * 1000;
   const PACKAGE_TYPES = [
     { id: 'windows-installer', label: 'Windows installer', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?setup\.exe$/ },
@@ -130,7 +131,8 @@
     { id: 'windows-zip', label: 'Windows ZIP', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?windows-x64\.zip$/ },
     { id: 'macos-arm', label: 'macOS Apple silicon', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?macos-arm64\.zip$/ },
     { id: 'macos-intel', label: 'macOS Intel', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?macos-x86_64\.zip$/ },
-    { id: 'linux', label: 'Linux', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?linux-x64\.tar\.gz$/ }
+    { id: 'linux', label: 'Linux', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?linux-x64\.tar\.gz$/ },
+    { id: 'siril-engine', label: 'Siril script engine', pattern: /^originstack-engine-[0-9][A-Za-z0-9.+_-]*\.zip$/ }
   ];
   const numberFormat = new Intl.NumberFormat('en');
   const message = document.getElementById('status-message');
