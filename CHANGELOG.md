@@ -40,6 +40,12 @@ match the `VERSION` file and `v*` git tags.
   with OriginStack", each only when the output header holds it), ready to post. Planetary
   runs caption it with the video's name and the frames used. The plain preview JPEG is
   unchanged.
+- `--linear-only` (off by default) stops at the linear stack and leaves out post-processing, for a
+  stack that will be finished in Siril or PixInsight. The output FITS holds the same pixels as a full
+  run's, and the preview JPEG is a plain stretch of it. Options built on post-processing
+  (`--remove-stars`, `--detail-check`, `--uncertainty-propagate`, `--hdr-combine`, the comparison with
+  the Origin's own stack) are left out; `--from-stack` can still post-process the stack later. The
+  Siril script uses it when the linear stack is what opens in Siril.
 - Website: the Seestar guide covers Moon, Sun and planet video.
 - Windows downloads get a `.sha256` checksum file each, like the Linux and macOS ones.
 - New icon and logo: a galaxy that goes from coarse blocks to a clear picture. `tools/make_icon.py`
