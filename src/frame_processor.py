@@ -576,7 +576,7 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
         try:
             from src.vignette_calib import apply_vignette_correction
             rgb = get_gpu().to_host(rgb)
-            rgb = apply_vignette_correction(rgb, vignette_map)
+            rgb = apply_vignette_correction(rgb, vignette_map, inplace=_rgb_owned)
         except Exception as e:
             return {'error': f'vignette correction error: {e}'}
     # Learned map (--learned-vignette): a fraction of the sky, scaled by this frame's own sky.
@@ -585,7 +585,7 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
         try:
             from src.vignette_learn import apply_fraction
             rgb = get_gpu().to_host(rgb)
-            rgb = apply_fraction(rgb, vignette_frac)
+            rgb = apply_fraction(rgb, vignette_frac, inplace=_rgb_owned)
         except Exception as e:
             return {'error': f'learned vignette correction error: {e}'}
     timings['vignette'], _t = time.perf_counter() - _t, time.perf_counter()

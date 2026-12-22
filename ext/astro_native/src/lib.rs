@@ -10,6 +10,7 @@
 //! - `half_stack`: float16 aligned-stack reads, with the local-normalization correction fused in.
 //! - `stats`: shared order statistics (medians, mean/std).
 //! - `combine`: per-pixel stack combines (sigma-clip, median, ESD, IVW, ...).
+//! - `lanes`: the MAD-clip and median combines on eight pixels at a time (SIMD sorting network).
 //! - `warp`, `drizzle`, `coadd`, `registration`: resampling and alignment.
 //! - `calibrate`, `hotpix`, `cfa_equalize`, `color`, `debayer`, `rcd`: Phase 1.
 //! - `filters`, `background`, `detect`, `psf`, `pca`, `wavelet`, `nn`: Phase 4 and fitting.
@@ -73,6 +74,7 @@ mod gpu;
 mod gpu_coadd;
 mod half_stack;
 mod hotpix;
+mod lanes;
 mod moving;
 mod nn;
 mod parallel;
@@ -102,6 +104,7 @@ pub(crate) use drizzle::*;
 pub(crate) use filters::*;
 pub(crate) use half_stack::*;
 pub(crate) use hotpix::*;
+pub(crate) use lanes::*;
 pub(crate) use moving::*;
 pub(crate) use nn::*;
 pub(crate) use parallel::*;
@@ -196,6 +199,7 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(drizzle_splat_frame, m)?)?;
     m.add_function(wrap_pyfunction!(calibrate_frame_inplace, m)?)?;
     m.add_function(wrap_pyfunction!(calibrate_frame_from_be16, m)?)?;
+    m.add_function(wrap_pyfunction!(vignette_apply_inplace, m)?)?;
     m.add_function(wrap_pyfunction!(patch_brenner_scores, m)?)?;
     m.add_function(wrap_pyfunction!(hot_pixel_bayer, m)?)?;
     m.add_function(wrap_pyfunction!(hot_pixel_bayer_inplace, m)?)?;
