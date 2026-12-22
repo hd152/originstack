@@ -57,6 +57,7 @@
           <li><strong>OriginStack inside Siril.</strong> A script for Siril 1.4, <code>OriginStack.py</code>, stacks the folder open in Siril with OriginStack and opens the result there. It downloads the stacker it needs by itself on its first run. New, and not yet run inside Siril itself, only against a copy of its Python: please report what goes wrong.</li>
           <li><strong>Moon and Sun close-ups.</strong> Planetary video where the Moon or Sun fills the frame can be stacked, and the colour of a Seestar RAW video is recognised. Tested on simulated video so far.</li>
           <li><strong>A picture ready to post.</strong> <code>--share-card</code> also writes a copy of the finished picture with a caption strip: target, date, exposure and telescope.</li>
+          <li><strong>Stop at the linear stack.</strong> <code>--linear-only</code> skips post-processing when you finish the picture in Siril or PixInsight.</li>
           <li><strong>On the website.</strong> Step-by-step guides for the ZWO Seestar and the DWARF, a "Pick your telescope" row on the home page, a Papers page and a new icon.</li>
           <li><strong>Smaller.</strong> OriginStack has its own FITS reader and sky coordinates now, so it no longer needs astropy, and an install from source takes about 460 MB less. Two options that did nothing useful on Origin fields, <code>--bg-method physical</code> and <code>--fix-atmospheric-dispersion</code>, are gone; old configs that ask for them still run.</li>
         </ul>
