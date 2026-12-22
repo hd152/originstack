@@ -1,6 +1,6 @@
 # Instrument manuscript (PASP, AASTeX 7.0.1)
 
-Published on Zenodo as a preprint on 2026-12-16: DOI 10.5281/zenodo.25306455 (record 25306455, version 1, CC BY 4.0), with the two CSVs of `data/`. The PDF there is fixed; a corrected PDF needs a new Zenodo version (`tools/upload_zenodo.py --new-version`, dev-notes/maintenance.md).
+Published on Zenodo as a preprint: version 2 on 2026-12-22, DOI 10.5281/zenodo.25530346 (record 25530346, CC BY 4.0), with `gain_census.csv` and `derotation_census.csv` (the Mark II tables are only here); version 1 on 2026-12-16, DOI 10.5281/zenodo.25306455. The concept DOI 10.5281/zenodo.25306454 resolves to the latest. The PDF there is fixed; a corrected PDF needs a new Zenodo version (`tools/upload_zenodo.py --new-version`, dev-notes/maintenance.md).
 
 Target journal: *Experimental Astronomy* (Springer), chosen by the author 2026-12-17 in place of PASP
 (decided 2026-12-16). The Springer version is in [../experimental-astronomy/](../experimental-astronomy/); this
