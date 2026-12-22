@@ -155,9 +155,11 @@ _DWARF_CAL_NAME = re.compile(
     r'(?:_ir_(\d+))?(?:_stack_(\d+))?\.fits?$', re.IGNORECASE)
 # The DWARF filter positions: DWARFLAB's help page for the DWARF mini
 # (https://help.dwarflab.com/en/docs/help-doc) names the flat files' 'ir_1' Astro and 'ir_2'
-# Duo-Band. 0 is not documented there; VIS (the standard filter) is our assumption for it. A
-# position not listed keeps FILTER unset.
-_DWARF_IR_FILTER = {0: 'VIS', 1: 'Astro', 2: 'Duo-Band'}
+# Duo-Band. FILTER takes the name the scope's own lights write, so a flat matches them:
+# 'Astro' and 'HO' (DWARF mini firmware 1.1.5.19, 2026-12; a 'Duo-Band' flat matched no
+# light and no flat was used). 0 is not documented there; VIS (the standard filter) is our
+# assumption for it. A position not listed keeps FILTER unset.
+_DWARF_IR_FILTER = {0: 'VIS', 1: 'Astro', 2: 'HO'}
 
 
 def _merge_dwarf_calibration_name(path: str, hdr) -> None:
@@ -582,11 +584,12 @@ def select_matching_darks(lights: List[FrameInfo], darks: List[FrameInfo]) -> Li
 # FITS FILTER values of dual-band and other emission-line filters in front of a colour camera,
 # compared lower case with everything but letters and digits removed ('Duo-Band' -> 'duoband'):
 # the Origin's 'Nebula' slot; the Seestar's built-in dual-band filter, which it writes as 'LP' (its
-# other position is 'IRCUT'); the DWARF's 'Duo-Band' position (_DWARF_IR_FILTER); and common
+# other position is 'IRCUT'); the DWARF's Duo-Band position, which its lights write as 'HO'
+# (_DWARF_IR_FILTER); and common
 # dual-, tri- and quad-band filters as capture programs write their names. Broadband
 # light-pollution filters (CLS, L-Pro) pass the continuum and are not here.
 _NEBULA_FILTER_NAMES = {
-    'nebula', 'lp', 'duoband', 'dualband', 'duonarrowband', 'triband', 'quadband',
+    'nebula', 'lp', 'ho', 'duoband', 'dualband', 'duonarrowband', 'triband', 'quadband',
     'lextreme', 'lenhance', 'lultimate', 'alpt', 'nbz', 'uhc',
 }
 
