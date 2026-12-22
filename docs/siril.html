@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use OriginStack in Siril</title>
+<meta name="description" content="Install the OriginStack script in Siril 1.4, stack a session folder from the Scripts menu, and finish the linear stack in Siril. With the options, .ssf examples and fixes for common problems.">
+<meta name="author" content="Tom Davenport">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/siril.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/siril.html">
+<meta property="og:title" content="How to use OriginStack in Siril">
+<meta property="og:description" content="Stack a session folder with OriginStack from Siril's Scripts menu and carry on in Siril.">
+<meta property="og:image" content="https://originstack.site/img/siril-originstack-window.png">
+<meta property="og:image:alt" content="The OriginStack window in Siril">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "How to use OriginStack in Siril",
+  "description": "Install the OriginStack script in Siril 1.4, stack a session folder from the Scripts menu, and finish the linear stack in Siril. With the options, .ssf examples and fixes for common problems.",
+  "url": "https://originstack.site/siril.html",
+  "image": "https://originstack.site/img/siril-originstack-window.png",
+  "author": { "@type": "Person", "name": "Tom Davenport" },
+  "about": { "@type": "SoftwareApplication", "name": "OriginStack", "url": "https://originstack.site/" },
+  "datePublished": "2026-12-22",
+  "dateModified": "2026-12-22"
+}
+</script>
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>How to use OriginStack in Siril</h1>
+    <p class="lede">The OriginStack script adds one entry to Siril's Scripts menu. It calibrates, aligns and stacks the raw frames in a folder with OriginStack, then opens the result in Siril for you to finish. You do not need the OriginStack desktop app. The script and OriginStack are free and open source.</p>
+    <p class="toc">
+      <a href="#install">Install</a>
+      <a href="#steps">Stack a folder</a>
+      <a href="#finish">Finish it in Siril</a>
+      <a href="#options">Options</a>
+      <a href="#scripts">Command line and .ssf</a>
+      <a href="#notes">Good to know</a>
+      <a href="#problems">If something goes wrong</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="install">
+  <div class="wrap">
+    <h2>Install the script</h2>
+    <p class="intro measure">You need Siril 1.4 or later. Siril's Windows and macOS versions bring the Python the script uses; on Linux it uses the system's, which has to be 3.11 or later.</p>
+    <dl class="feat">
+      <div><dt>1. Download it</dt>
+        <dd><p>Get <a data-goatcounter-click="siril-script-download" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack.py"><code>OriginStack.py</code></a> from the latest OriginStack release.</p></dd></div>
+      <div><dt>2. Put it in a scripts folder</dt>
+        <dd><p>Save it in a folder of your own, for example <code>Siril scripts</code> in your documents. In Siril, open <b>Preferences &gt; Scripts</b>, add that folder under <b>Script storage directories</b>, and click <b>Refresh</b> or restart Siril.</p></dd></div>
+      <div><dt>3. Find it in the menu</dt>
+        <dd><p>It is under <b>Scripts &gt; Python Scripts</b>, in a submenu named after the folder you put it in.</p></dd></div>
+      <div><dt>From Siril's own script list</dt>
+        <dd><p>The script has been submitted to <a href="https://gitlab.com/free-astro/siril-scripts/-/merge_requests/368">Siril's script repository</a> and is waiting for review. Once it is accepted you can skip the steps above: choose <b>Scripts &gt; Get Scripts</b>, tick OriginStack and click <b>Apply</b>.</p></dd></div>
+      <div><dt>The first run downloads OriginStack</dt>
+        <dd><p>The first time you stack, the script downloads the OriginStack stacker from GitHub (6 to 9 MB) and installs the Python packages it needs into Siril's Python. Later runs start straight away.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="steps">
+  <div class="wrap">
+    <h2>Stack a folder</h2>
+    <dl class="feat">
+      <div><dt>1. Set up the folder</dt>
+        <dd><p>The usual Siril layout works as it is: a project folder holding <code>lights</code>, <code>darks</code>, <code>flats</code> and <code>biases</code>. So does one folder with all the frames in it, such as a Celestron Origin session. Give it the raw frames, not ones Siril has already calibrated or registered. No calibration frames? It stacks without them.</p></dd></div>
+      <div><dt>2. Open the project folder in Siril</dt>
+        <dd><p>Click the home button, or type <code>cd</code> and the path. Choose the project folder, <strong>not the <code>lights</code> folder inside it</strong>: from inside <code>lights</code> the script does not see your darks, flats and biases, and stacks without them.</p></dd></div>
+      <div><dt>3. Start OriginStack</dt>
+        <dd><p>Choose it from the <b>Scripts</b> menu. The window opens with your folder filled in, and shows where the stack will be saved.</p></dd></div>
+      <div><dt>4. Choose what to open in Siril</dt>
+        <dd><p><b>Linear stack</b> is for processing in Siril yourself. OriginStack leaves out its own finishing steps, so it is also the quicker choice.</p>
+        <p><b>OriginStack's finished picture</b> has gradients, noise and colour dealt with and is already stretched. It opens as a 16-bit PNG, ready for small final touches. The linear stack is saved as well.</p></dd></div>
+      <div><dt>5. Click Stack</dt>
+        <dd><p>The log and progress appear in Siril's main window, and the result opens there when it is done. <b>Cancel</b> stops the run.</p></dd></div>
+    </dl>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/siril-originstack-window-840.webp"><img src="img/siril-originstack-window.png" width="840" height="495" loading="lazy" alt="The OriginStack window: session folder, where to save the stack, what to open in Siril, a box to let OriginStack choose settings, a field for more options, and the Update, Stack and Close buttons."></picture>
+      <figcaption>The script's window. For most sessions the settings can stay as they are.</figcaption>
+    </figure>
+    <p class="plain measure">To see whether your calibration frames were used, look in the log for a line like <code>Found 25 FITS files: 22 lights, 1 darks, 1 flats, 1 bias</code>.</p>
+  </div>
+</section>
+
+<section id="finish">
+  <div class="wrap">
+    <h2>Finish the linear stack in Siril</h2>
+    <p class="intro measure">The linear stack is a 32-bit colour FITS, already cropped to the area the frames share. It looks almost black at first, like any linear image: set Siril's display mode to <b>AutoStretch</b> to see what is there.</p>
+    <dl class="feat">
+      <div><dt>Flip it first<code>mirrorx</code></dt>
+        <dd><p>The stack opens in Siril mirrored top to bottom. Type <code>mirrorx</code> in Siril's command line to turn it the right way round. The finished picture does not need this.</p></dd></div>
+      <div><dt>Remove the gradient</dt>
+        <dd><p>The sky gradient is still in the linear stack. Use Siril's background extraction, or the tool you normally use.</p></dd></div>
+      <div><dt>Plate solving is done</dt>
+        <dd><p>When OriginStack could work out where the telescope pointed, the position is in the file and Siril reports the image as already plate solved. The log says so in a line starting <code>WCS:</code>.</p></dd></div>
+      <div><dt>Colour is usually done too</dt>
+        <dd><p>If the stack has a sky position and you are online, OriginStack sets the colour from Gaia stars before Siril opens it; look for <code>Colour calibration:</code> in the log. To do this step in Siril instead, add <code>--no-color-calibrate</code> under <b>More OriginStack options</b>.</p></dd></div>
+      <div><dt>Then as usual</dt>
+        <dd><p>Noise reduction, star removal, stretching and saturation are all still to do, in whatever order you prefer.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="options">
+  <div class="wrap">
+    <h2>Options worth knowing</h2>
+    <p class="intro measure">With <b>Let OriginStack choose settings for the target</b> ticked, it works out what you photographed and picks settings to suit. Type anything else into <b>More OriginStack options</b>, separated by spaces.</p>
+    <dl class="feat">
+      <div><dt>Darks and flats kept elsewhere<code>--cal-dir D:\Calibration</code></dt>
+        <dd><p>Takes the best-matching calibration frames from a library folder.</p></dd></div>
+      <div><dt>Leave out bad frames<code>--exclude-frames light_003.fits,light_017.fits</code></dt>
+        <dd><p>File names, separated by commas with no spaces. OriginStack already checks every frame and rejects the worst.</p></dd></div>
+      <div><dt>It guessed the wrong target<code>--target-type galaxy</code></dt>
+        <dd><p>Also <code>emission_nebula</code>, <code>reflection_nebula</code>, <code>planetary_nebula</code>, <code>globular_cluster</code>, <code>star_field</code> and <code>wide_field</code>.</p></dd></div>
+      <div><dt>A different stacking method<code>--stack-method median</code></dt>
+        <dd><p>The <a href="command-line.html#opt-stack-method">reference</a> lists them all.</p></dd></div>
+      <div><dt>Not enough room for temporary files<code>--temp-dir E:\temp</code></dt>
+        <dd><p>A long session needs a lot: allow up to 170 MB per light frame.</p></dd></div>
+      <div><dt>Stay off the internet<code>--offline</code></dt>
+        <dd><p>OriginStack makes no network requests. Colour calibration needs star data, so it is skipped unless this part of the sky was fetched before.</p></dd></div>
+    </dl>
+    <p class="plain measure">On Windows, leave quotation marks out of this field: they are taken as part of the value. If a path has a space in it, run the script from Siril's command line instead, as shown below. Every option is in the <a href="command-line.html">command-line reference</a>.</p>
+  </div>
+</section>
+
+<section id="scripts">
+  <div class="wrap">
+    <h2>From the command line or a .ssf script</h2>
+    <p class="intro measure">Given any option, the script runs without its window. Type this in Siril's command line, or put it in a <code>.ssf</code> file:</p>
+<pre>pyscript OriginStack.py -d "C:/Astro/M31"</pre>
+    <dl class="feat">
+      <div><dt><code>-d FOLDER</code></dt><dd><p>The folder to stack. Without it, the folder open in Siril.</p></dd></div>
+      <div><dt><code>-o FILE.fits</code></dt><dd><p>Where to save the stack. Give the full path.</p></dd></div>
+      <div><dt><code>--processed</code></dt><dd><p>Open OriginStack's finished picture instead of the linear stack.</p></dd></div>
+      <div><dt><code>--no-auto</code></dt><dd><p>Do not choose settings for the target.</p></dd></div>
+      <div><dt><code>--update</code></dt><dd><p>Get the newest OriginStack release first.</p></dd></div>
+      <div><dt><code>--engine-version 2.33.0</code></dt><dd><p>Use one particular release, for example to repeat an earlier result.</p></dd></div>
+      <div><dt><code>-- OPTIONS</code></dt><dd><p>Everything after the two dashes goes to OriginStack. Put quotes around a whole option when its value has a space: <code>-- "--cal-dir=D:/My darks"</code>.</p></dd></div>
+    </dl>
+    <h2 class="again">A complete example</h2>
+    <p class="plain measure">This stacks a project, flips it, removes a simple gradient, stretches it and saves a JPEG:</p>
+<pre>requires 1.4.0
+cd "C:/Astro/M31"
+pyscript OriginStack.py -d "C:/Astro/M31" -o "C:/Astro/results/M31.fits"
+mirrorx
+subsky 1
+autostretch -linked
+savejpg "C:/Astro/results/M31_siril"</pre>
+    <p class="plain measure">Save it as <code>m31.ssf</code> and run it from Siril's Scripts menu, or without opening Siril: <code>siril-cli -s m31.ssf</code>.</p>
+    <p class="caveat measure">Siril does not stop a <code>.ssf</code> file when a Python script fails. Under <code>siril-cli</code>, OriginStack closes the open image when it fails, so the next command that needs an image stops the file. If the <code>pyscript</code> line is the last one, Siril reports success either way, so check that the stack is there.</p>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <dl class="feat">
+      <div><dt>Where the files go</dt>
+        <dd><p>Into a folder named <code>OriginStack</code> beside the project folder: stacking <code>C:\Astro\M31</code> gives <code>C:\Astro\OriginStack\M31.fits</code>. Next to the stack are a JPEG preview (<code>M31.jpg</code>), the settings used (<code>M31_config.toml</code>) and usually a map of how many frames cover each pixel (<code>M31_coverage.fits</code>). The finished picture is <code>M31_16bit.png</code>. Your raw frames are not changed.</p></dd></div>
+      <div><dt>Running it again replaces the stack</dt>
+        <dd><p>A second run on the same folder writes over the first result. To keep both, change the name under <b>Save stack as</b>.</p></dd></div>
+      <div><dt>Which cameras</dt>
+        <dd><p>OriginStack was written for the Celestron Origin and also reads Seestar, DWARF, DSLR and astronomy-camera frames. See <a href="other-cameras.html">other cameras</a> for formats and limits.</p></dd></div>
+      <div><dt>What goes over the internet</dt>
+        <dd><p>The script contacts GitHub to download OriginStack, and Python's package index if a package is missing. OriginStack may look up the target's name and the stars in that part of the sky. Your images stay on your computer. The <a href="https://github.com/hd152/originstack#network-use-and---offline">README</a> lists every request.</p></dd></div>
+      <div><dt>Updating</dt>
+        <dd><p><b>Update</b> in the window fetches the newest OriginStack; it does not happen by itself. The script is a separate file: to update it, download <code>OriginStack.py</code> again and replace the old one.</p></dd></div>
+      <div><dt>Removing it</dt>
+        <dd><p>Delete <code>OriginStack.py</code> and the <code>originstack</code> folder in Siril's user data folder (on Windows, <code>%LOCALAPPDATA%\siril\originstack</code>).</p></dd></div>
+      <div><dt>Tested so far</dt>
+        <dd><p>In Siril 1.4.5 on Windows. The stacker itself is tested on macOS and Linux too, but the script has not been tried inside Siril there. If you use it on either, please <a href="https://github.com/hd152/originstack/discussions">say how it went</a>.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="problems">
+  <div class="wrap">
+    <h2>If something goes wrong</h2>
+    <p class="intro measure">The script's window shows a short message. The reason is usually a few lines higher in Siril's log.</p>
+    <dl class="feat">
+      <div><dt>The script is not in the menu</dt>
+        <dd><p>Check that its folder is listed under <b>Script storage directories</b> in Siril's preferences, then click <b>Refresh</b>. Look under <b>Python Scripts</b>, in the submenu with the folder's name.</p></dd></div>
+      <div><dt>&ldquo;Found &hellip; 0 darks, 0 flats, 0 bias&rdquo;</dt>
+        <dd><p>You probably chose the <code>lights</code> folder. Choose the project folder above it.</p></dd></div>
+      <div><dt>The download did not finish, or GitHub gave an error</dt>
+        <dd><p>Check your connection and click <b>Stack</b> again. A download that does not match the release's checksum is never installed.</p></dd></div>
+      <div><dt>&ldquo;OriginStack needs Python 3.11 or later&rdquo;</dt>
+        <dd><p>Siril is using an older Python, most likely the one your Linux system came with. Install a newer one, or use the <a href="./#get">desktop app</a>, which needs no Python.</p></dd></div>
+      <div><dt>&ldquo;Restart Siril and run the script again&rdquo;</dt>
+        <dd><p>A Python package was updated while Siril was using it. Restarting Siril is all it needs.</p></dd></div>
+      <div><dt>&ldquo;unrecognized arguments&rdquo;</dt>
+        <dd><p>An option is misspelled, or has quotation marks or a space where they are not allowed. See <a href="#options">Options</a>.</p></dd></div>
+      <div><dt>&ldquo;numpy only&rdquo;</dt>
+        <dd><p>There is no ready-made fast version for your kind of computer, so it runs in plain Python: same result, more slowly.</p></dd></div>
+      <div><dt>Anything else</dt>
+        <dd><p>Open an <a href="https://github.com/hd152/originstack/issues">issue on GitHub</a> with the text of Siril's log, your Siril version and your system. Please report script problems there rather than to the Siril team.</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="advanced.html">Advanced features</a> &nbsp; <a href="how-it-works.html">How it works</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a data-goatcounter-click="source-github-siril" href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>
