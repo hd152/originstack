@@ -6,6 +6,8 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.33.0] - 2026-12-22
+
 ### Added
 - Windows downloads get a `.sha256` checksum file each, like the Linux and macOS ones.
 - New icon and logo: a galaxy that goes from coarse blocks to a clear picture. `tools/make_icon.py`
