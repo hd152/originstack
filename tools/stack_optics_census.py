@@ -95,11 +95,12 @@ def star_fwhm(ch: np.ndarray, y: float, x: float, half: int = 10) -> Optional[fl
 def _bright_unsaturated(stack: np.ndarray, sources, n: int, sigma: float) -> List[int]:
     lum = stack.mean(axis=2)
     top = float(np.percentile(lum, 99.99))
+    sky = np.median(lum)      # once: per star it dominated the run time
     H, W = lum.shape
     keep = []
     for i in np.argsort(-np.asarray(sources['flux'])):
         y, x = int(round(float(sources['ycentroid'][i]))), int(round(float(sources['xcentroid'][i])))
-        if 12 < y < H - 12 and 12 < x < W - 12 and sigma * 25 < lum[y, x] - np.median(lum) < 0.7 * top:
+        if 12 < y < H - 12 and 12 < x < W - 12 and sigma * 25 < lum[y, x] - sky < 0.7 * top:
             keep.append(int(i))
         if len(keep) >= n:
             break
