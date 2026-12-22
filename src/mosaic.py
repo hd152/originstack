@@ -39,8 +39,8 @@ import os
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-from astropy.io import fits
 
+from src import fits_file as fits
 from src.utils import safe_print, write_fits
 
 try:

@@ -58,7 +58,7 @@ def _to_hwc3(a: np.ndarray, name: str) -> Tuple[np.ndarray, bool]:
 
 
 def _read_fits(path: str):
-    from astropy.io import fits
+    from src import fits_file as fits
     with fits.open(path, memmap=False) as hdul:
         for hdu in hdul:
             if getattr(hdu, 'data', None) is not None and np.asarray(hdu.data).ndim >= 2:
@@ -67,7 +67,7 @@ def _read_fits(path: str):
 
 
 def _read_tiff(path: str):
-    from astropy.io import fits
+    from src import fits_file as fits
     try:
         import tifffile
     except ImportError as exc:
@@ -76,8 +76,7 @@ def _read_tiff(path: str):
 
 
 def _read_xisf(path: str):
-    from astropy.io import fits
-
+    from src import fits_file as fits
     from src.io_xisf import read_xisf
     data, hdr = read_xisf(path)
     h = fits.Header()
@@ -138,7 +137,7 @@ def _refuse_own_processed(path: str) -> None:
     through Phase 4: the background taken twice, the noise reduced twice): a FITS it wrote
     without ``RAWSTACK`` (comet-mode stacks excepted: they are linear), or the ``.tiff``/``.xisf``
     export beside a linear ``<stem>.fits``. The message names the file to open instead."""
-    from astropy.io import fits
+    from src import fits_file as fits
     name = os.path.basename(path)
     stem, ext = os.path.splitext(path)
     if ext.lower() in ('.fits', '.fit', '.fts'):
@@ -179,7 +178,7 @@ def load_stack_any(path: str) -> Tuple[np.ndarray, Any, Dict[str, Any]]:
         raise NotAStackError(f"{name}: no such file")
     _refuse_own_processed(path)
     if low.endswith(('.fits', '.fit', '.fts', '.fits.fz')):
-        from astropy.io import fits
+        from src import fits_file as fits
         if bool(fits.getheader(path).get('RAWSTACK', False)):
             from src.merge import load_merge_stack
             stacked, _meta = load_merge_stack(path)

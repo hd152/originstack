@@ -117,8 +117,9 @@ def _skycell_files(ra: float, dec: float) -> Dict[str, str]:
 
 def _cutout(ra: float, dec: float, size: int, out_size: int, filename: str):
     """A (out_size, out_size) block-averaged cutout and its WCS, from the disk cache when present."""
-    from astropy.io import fits
     from astropy.wcs import WCS
+
+    from src import fits_file as fits
     key = hashlib.sha1(f"{filename}|{ra:.6f}|{dec:.6f}|{size}|{out_size}".encode(), usedforsecurity=False).hexdigest()[:20]
     path = os.path.join(cache_dir(), key + '.fits')
     data = None

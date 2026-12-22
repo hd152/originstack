@@ -648,7 +648,7 @@ def astrometry_net_poll_job(job_id: str, deadline: float,
 
 def astrometry_net_fetch_wcs(job_id: str, timeout: float = 30.0):
     """Fetch the solved WCS as an astropy.io.fits.Header, or None."""
-    from astropy.io import fits
+    from src import fits_file as fits
     try:
         raw = _http_get(f"https://nova.astrometry.net/wcs_file/{job_id}", timeout=timeout)
         with fits.open(io.BytesIO(raw)) as hdul:

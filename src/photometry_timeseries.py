@@ -54,7 +54,7 @@ def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=Non
     ``pipeline._settle_stack_wcs`` mapped through the registration and refined
     against Gaia) wins when given; the crop-only shift below is the fallback."""
     if stack_wcs:
-        from astropy.io import fits
+        from src import fits_file as fits
         h = fits.Header()
         h["NAXIS"] = 2
         h["NAXIS1"] = int(shape_hw[1])
@@ -65,8 +65,7 @@ def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=Non
     if session_info is None or not getattr(session_info, "has_wcs", False):
         return None
     try:
-        from astropy.io import fits
-
+        from src import fits_file as fits
         from src.session_info import build_wcs_keywords
         kw = build_wcs_keywords(session_info)
         if not kw:

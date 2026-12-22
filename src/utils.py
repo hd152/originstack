@@ -551,7 +551,7 @@ def _replace_file(tmp: str, path: str, tries: int = 6) -> None:
 
 
 def write_fits(hdu, path: str) -> None:
-    """Write an astropy HDU or HDUList to ``path``, replacing what is there only once the new
+    """Write an HDU or HDUList (``src/fits_file.py``) to ``path``, replacing what is there only once the new
     file is complete. Every FITS output goes through here."""
     with atomic_path(path) as tmp:
         hdu.writeto(tmp, overwrite=True)

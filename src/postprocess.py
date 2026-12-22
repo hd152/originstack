@@ -135,7 +135,7 @@ def _diag_save(img: np.ndarray, diag_dir: Optional[str], counter: list, slug: st
     if not diag_dir:
         return
     try:
-        from astropy.io import fits as _fits
+        from src import fits_file as _fits
         fname = f"{counter[0]:02d}_{slug}.fits"
         path = os.path.join(diag_dir, fname)
         data_out = np.transpose(img, (2, 0, 1)).astype(np.float32)
@@ -157,7 +157,7 @@ def _diag_save(img: np.ndarray, diag_dir: Optional[str], counter: list, slug: st
 def _save_sidecar_fits(img: np.ndarray, output_path: str, suffix: str, header=None) -> str:
     """Save a (H, W, 3) or (H, W) float32 array as a sidecar FITS file; returns its path.
     ``header`` (optional) supplies the cards; the data's own structure cards win."""
-    from astropy.io import fits as _fits
+    from src import fits_file as _fits
     path = os.path.splitext(output_path)[0] + suffix + ".fits"
     if img.ndim == 3:
         data_out = np.transpose(img.astype(np.float32), (2, 0, 1))
@@ -172,7 +172,7 @@ def _save_sidecar_fits(img: np.ndarray, output_path: str, suffix: str, header=No
     return path
 
 
-# Cards a copied header must not carry onto new float32 data (astropy writes the structure)
+# Cards a copied header must not carry onto new float32 data (PrimaryHDU writes the structure)
 _STRUCTURE_CARDS = ('SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'NAXIS3', 'EXTEND',
                     'BZERO', 'BSCALE', 'BLANK', 'DATAMIN', 'DATAMAX', 'CHECKSUM', 'DATASUM')
 
@@ -184,7 +184,7 @@ def starless_linear_header(args, base=None):
     starless image again: it has no stars to calibrate on). ``base`` is the stack's own
     header when known (``--from-stack``'s input; a full run completes the file from its main
     FITS header afterwards, ``complete_starless_header``)."""
-    from astropy.io import fits as _fits
+    from src import fits_file as _fits
     if base is None:
         try:
             from src.pipeline import stack_header_for_phase4
@@ -210,15 +210,15 @@ def complete_starless_header(path: str, main_header) -> None:
     a full run writes the nn starless sidecar in Phase 4, before its main header exists. Its
     own cards (``CREATOR``, ``STARLESS``) are kept. Never fails the run."""
     try:
-        from astropy.io import fits as _fits
-        with _fits.open(path, mode='update') as hdul:
-            hdr = hdul[0].header
-            for card in main_header.cards:
-                key = card.keyword
-                if (not key or key in _STRUCTURE_CARDS or key in ('COMMENT', 'HISTORY')
-                        or key in hdr):
-                    continue
-                hdr[key] = (card.value, card.comment)
+        from src import fits_file as _fits
+        hdr = _fits.getheader(path)
+        for card in main_header.cards:
+            key = card.keyword
+            if (not key or key in _STRUCTURE_CARDS or key in ('COMMENT', 'HISTORY')
+                    or key in hdr):
+                continue
+            hdr[key] = (card.value, card.comment)
+        _fits.rewrite_header(path, hdr)
     except Exception:
         _log.debug("starless sidecar: header not completed", exc_info=True)
 

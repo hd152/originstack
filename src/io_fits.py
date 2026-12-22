@@ -11,8 +11,8 @@ import tempfile
 from typing import Dict, List, NamedTuple, Optional, Tuple, Union
 
 import numpy as np
-from astropy.io import fits
 
+from src import fits_file as fits
 from src.astro_math import clipped_median_std
 from src.debayer import luminance
 from src.filter_sets import annotate_header, camera_is_mono
@@ -265,19 +265,21 @@ def read_fits_be16(path: str):
     or 32768, no BLANK), with ``raw`` the data block's bytes as native uint16 (still
     big-endian: ``debayer.calibrate_frame_be16`` swaps them while it calibrates). None
     for anything else -- the caller then uses ``load_frame``. The physical values are
-    exactly what ``load_fits`` returns; reading the block directly skips astropy's
-    conversion (~30 ms of the ~34 ms it took per Origin frame)."""
+    exactly what ``load_fits`` returns; reading the block directly skips the
+    conversion to them (~30 ms per Origin frame)."""
     if not str(path).lower().endswith(('.fits', '.fit', '.fts')):
         return None
     try:
-        with fits.open(path, memmap=False, lazy_load_hdus=True) as hd:
+        with fits.open(path, memmap=False) as hd:
             h = hd[0].header
             if (h.get('NAXIS') != 2 or h.get('BITPIX') != 16 or 'BLANK' in h
                     or float(h.get('BSCALE', 1.0)) != 1.0
                     or float(h.get('BZERO', 0.0)) not in (0.0, 32768.0)
                     or h.get('XTENSION') is not None):
                 return None
-            off = hd.fileinfo(0)['datLoc']
+            off = hd[0].data_offset
+            if off is None:                     # a compressed file
+                return None
             H, W = int(h['NAXIS2']), int(h['NAXIS1'])
             hdr = dict(h)
             bzero = float(h.get('BZERO', 0.0))
@@ -1580,8 +1582,9 @@ def object_anchor(args) -> Optional[Tuple[float, float]]:
     if si is None or not cards or getattr(si, 'ra_rad', None) is None or getattr(si, 'dec_rad', None) is None:
         return None
     try:
-        from astropy.io import fits
         from astropy.wcs import WCS
+
+        from src import fits_file as fits
         h = fits.Header()
         for key, (val, _c) in cards.items():
             h[key] = val

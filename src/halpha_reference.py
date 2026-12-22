@@ -129,7 +129,7 @@ def load_map(path: Optional[str] = None, download: bool = True) -> Optional[np.n
             safe_print(f"    H-alpha reference map not available ({e})")
             return None
     try:
-        from astropy.io import fits
+        from src import fits_file as fits
         with fits.open(path, memmap=False) as hdul:
             hdr = hdul[1].header
             if str(hdr.get('ORDERING', '')).strip().upper() != 'NESTED':

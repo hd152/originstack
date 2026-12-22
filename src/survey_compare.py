@@ -127,7 +127,7 @@ def fetch_survey(header, shape: Tuple[int, int], dec0: float) -> Tuple[Optional[
     if not data:
         return None, "the Pan-STARRS image could not be fetched"
     try:
-        from astropy.io import fits
+        from src import fits_file as fits
         with fits.open(io.BytesIO(data)) as hl:
             img = np.asarray(hl[0].data, dtype=np.float64)
     except Exception as exc:

@@ -1900,8 +1900,7 @@ def _imagemm_side_file(args, mem_aligned, pc_stats: dict, coadd: np.ndarray,
         return
     _t = time.time()
     try:
-        from astropy.io import fits as _fits
-
+        from src import fits_file as _fits
         from src.imagemm import imagemm
         _st = {}
         scale = int(getattr(args, 'imagemm_scale', 1) or 1)
@@ -2453,8 +2452,7 @@ def run_stacking_phase(
         if getattr(args, 'noise_validate', False) and _halves is not None:
             _t_noise_validation = time.perf_counter()
             try:
-                from astropy.io import fits as _nfits
-
+                from src import fits_file as _nfits
                 from src.noise_validation import format_summary, validate_noise
                 _fn = [float(f.metrics.get('noise', 0) or 0) for f in final if f.metrics]
                 _fn = [x for x in _fn if x > 0]

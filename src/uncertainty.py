@@ -395,7 +395,7 @@ def summarize_confidence(snr: np.ndarray, thresholds=(3.0, 5.0)) -> str:
 def save_uncertainty_outputs(output_path: str, sigma_post: np.ndarray,
                              snr: Optional[np.ndarray] = None) -> None:
     """Write the propagated sigma (and confidence map) as FITS sidecars."""
-    from astropy.io import fits
+    from src import fits_file as fits
 
     stem = os.path.splitext(output_path)[0]
 

@@ -138,13 +138,13 @@ def read_merge_meta(path: str) -> Dict[str, Any]:
     read one integer. Deliberately does not check ``RAWSTACK``: that is
     ``load_merge_stack``'s job, and it runs on whichever stack is chosen.
     """
-    from astropy.io import fits as _fits
+    from src import fits_file as _fits
     return _meta_from_header(path, _fits.getheader(path))
 
 
 def load_merge_stack(path: str) -> Tuple[np.ndarray, Dict[str, Any]]:
     """Load and validate one ``--merge`` input. Returns (HWC float32, meta)."""
-    from astropy.io import fits as _fits
+    from src import fits_file as _fits
 
     with _fits.open(path) as hdul:
         hdr = hdul[0].header
