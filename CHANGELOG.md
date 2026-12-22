@@ -81,6 +81,11 @@ match the `VERSION` file and `v*` git tags.
   profiled.
 
 ### Changed
+- Stacking is faster, with the same result to the last pixel (native module 0.70.0). On a 120-frame
+  Origin session the combine took 5 s instead of 12 s. Where a learned or built vignette map is
+  applied, that step takes about 50 ms per frame instead of 1.7 s: a 60-frame session with a
+  learned map took 1m30s instead of 1m53s. The alignment's resampling, star detection and wide
+  blurs are faster too (1.2-3x each), which shows less in a whole run.
 - Planetary video stacking (`--planetary-align`) is about 3.4x faster: a simulated 1500-frame,
   400 px Jupiter video took 11 s on 4 workers instead of 38 s (32 s instead of 133 s on one).
   The alignment points of each frame are now measured in one batch, and each frame is resampled
@@ -124,6 +129,7 @@ match the `VERSION` file and `v*` git tags.
   0-byte light files that an interrupted copy leaves behind.
 
 ### Fixed
+- A winsorized combine no longer crashes on a pixel that holds infinite samples.
 - Files of yours in the temp folder are no longer deleted. The clean-up of files left by a crashed
   run went by name, and `--temp-dir` can be a folder with your own images in it: an `M31_stack.fits`
   there (with its `.jpg`, `_config.toml` and `_coverage.fits`) or a `master_*.dat` older than a few

@@ -155,6 +155,77 @@ pub(crate) fn calibrate_frame_from_be16<'py>(
     Ok(ok)
 }
 
+/// One row of `vignette_apply_inplace`: `row[i] -= f32(((w0 a + w1 b) + w2 c) + w3 d) * gain[i % 3]`,
+/// the sum in f64.
+#[inline(always)]
+fn vignette_row_body(row: &mut [f32], g: [&[f64]; 4], w: [f64; 4], gain: [f32; 3]) {
+    let n = row.len();
+    let (a, b, c, d) = (&g[0][..n], &g[1][..n], &g[2][..n], &g[3][..n]);
+    // the per-channel gain repeats every 3 values: blocks of 24 let the loop vectorise
+    let gains: [f32; 24] = std::array::from_fn(|i| gain[i % 3]);
+    for (k, px) in row.chunks_mut(24).enumerate() {
+        let o = k * 24;
+        for (i, v) in px.iter_mut().enumerate() {
+            let m = w[0] * a[o + i] + w[1] * b[o + i] + w[2] * c[o + i] + w[3] * d[o + i];
+            *v -= m as f32 * gains[i];
+        }
+    }
+}
+
+avx2_twin!(pub(crate) fn vignette_row(row: &mut [f32], g: [&[f64]; 4], w: [f64; 4], gain: [f32; 3]) => vignette_row_body);
+
+/// Subtract a coarse map, cubic-spline interpolated to the frame, from an (H, W, 3) frame in
+/// place: `rgb -= map * gain` per channel (`gain` = the frame's sky level for a learned
+/// vignette, which stores fractions of the sky; 1 for a map in ADU).
+///
+/// The spline is a tensor product, so its column half is done once by the caller: `cols`
+/// (gh, W, 3) f64 holds the map's rows already interpolated along x
+/// (`vignette_calib.SplineMap`), and output row y is four of them, `row_idx[y]`, weighted by
+/// `row_w[y]`. Rows are evaluated here as they are subtracted, so no worker process keeps a
+/// 100 MB full-size map and the frame stays in its own frame-store slot. f64 sum rounded to
+/// f32, then f32 multiply and subtract: bit-identical to subtracting `SplineMap.full()`.
+#[pyfunction]
+pub(crate) fn vignette_apply_inplace<'py>(
+    py: Python<'py>,
+    mut rgb: PyReadwriteArray3<'py, f32>,
+    cols: PyReadonlyArray3<'py, f64>,
+    row_idx: PyReadonlyArray2<'py, i64>,
+    row_w: PyReadonlyArray2<'py, f64>,
+    gain: [f32; 3],
+) -> PyResult<()> {
+    let bad = |m: &str| Err(pyo3::exceptions::PyValueError::new_err(m.to_string()));
+    let (h, w, c) = rgb.as_array().dim();
+    let (gh, gw, gc) = cols.as_array().dim();
+    if c != 3 || gc != 3 || gw != w {
+        return bad("rgb must be (H, W, 3) and cols (gh, W, 3)");
+    }
+    if row_idx.as_array().dim() != (h, 4) || row_w.as_array().dim() != (h, 4) {
+        return bad("row_idx and row_w must be (H, 4)");
+    }
+    let (idx, wts) = (row_idx.as_slice()?, row_w.as_slice()?);
+    if idx.iter().any(|&i| i < 0 || i as usize >= gh) {
+        return bad("row index outside the map");
+    }
+    let grid = cols.as_slice()?;
+    let f = rgb
+        .as_slice_mut()
+        .map_err(|_| pyo3::exceptions::PyValueError::new_err("rgb must be contiguous"))?;
+    let n = w * 3;
+    if n == 0 {
+        return Ok(());
+    }
+    py.detach(|| {
+        par_rows(f, n, |y, row| {
+            let g: [&[f64]; 4] = std::array::from_fn(|k| {
+                let i = idx[y * 4 + k] as usize;
+                &grid[i * n..(i + 1) * n]
+            });
+            vignette_row(row, g, std::array::from_fn(|k| wts[y * 4 + k]), gain);
+        });
+    });
+    Ok(())
+}
+
 /// `registration.compute_patch_scores`: per patch of an (ny, nx) grid (patch ph x pw,
 /// the last row/column of patches ending at ny*ph / nx*pw like the numpy loop), the mean of
 /// (lum[y, x+2] - lum[y, x])^2 over the patch's own columns, in f64. Reads the float32
