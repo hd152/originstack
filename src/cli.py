@@ -50,6 +50,7 @@ from src.utils import (
     safe_print,
     setup_logging,
     should_check_for_update,
+    write_fits,
 )
 
 _log = logging.getLogger("originstack")
@@ -2298,7 +2299,7 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
                    f"({exc}); the combined stack will not chain into --merge")
     # the per-session stacks went to the temp folder, so nothing has made this one yet
     os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
-    out_hdu.writeto(output, overwrite=True)
+    write_fits(out_hdu, output)
     preview_path = os.path.splitext(output)[0] + '.jpg'
     _eff = effective_args.get(ref_path)
     _processed = None

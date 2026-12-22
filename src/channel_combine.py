@@ -21,6 +21,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from src.debayer import luminance
+from src.utils import write_fits
 
 try:
     import astro_native as _native
@@ -613,7 +614,7 @@ def _save_combined(img: np.ndarray, output_path: str,
     hdu = fits.PrimaryHDU(data=data_out)
     hdu.header["COMBINED"] = (True, "Channel-combined image")
     hdu.header["CREATOR"] = "originstack.py channel_combine"
-    hdu.writeto(output_path, overwrite=True)
+    write_fits(hdu, output_path)
     print(f"  Saved: {output_path}")
 
     try:

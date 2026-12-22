@@ -41,7 +41,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 from astropy.io import fits
 
-from src.utils import safe_print
+from src.utils import safe_print, write_fits
 
 try:
     from astropy.wcs import WCS
@@ -737,7 +737,7 @@ def stitch_mosaic_panels(panel_paths: List[str], output_path: str, args) -> bool
             hdr[f'PANEL{i:03d}'] = os.path.basename(path)[:68]
         except Exception:
             _log.debug("stitch_mosaic_panels: ignored error", exc_info=True)
-    fits.PrimaryHDU(data=np.transpose(mosaic, (2, 0, 1)), header=hdr).writeto(output_path, overwrite=True)
+    write_fits(fits.PrimaryHDU(data=np.transpose(mosaic, (2, 0, 1)), header=hdr), output_path)
     safe_print(f"  ✓ Mosaic: {os.path.basename(output_path)} ({Ho}x{Wo}, {len(placed)} panels, "
                f"{np.mean(cov > 0) * 100:.1f}% of the grid covered, {np.mean(cov > 1) * 100:.1f}% overlap)")
     return True

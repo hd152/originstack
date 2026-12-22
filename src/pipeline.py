@@ -18,6 +18,7 @@ import numpy as np
 from src.checkpoint import (
     can_resume,
     cleanup_checkpoint,
+    early_linear_path,
     load_field_list,
     load_raw_stack,
     load_transforms,
@@ -49,7 +50,14 @@ from src.postprocess import postprocess_stack
 from src.quality import complete_quality_metrics
 from src.registration import run_registration_phase, select_reference_frame
 from src.stacking import run_stacking_phase
-from src.utils import format_time, get_memory_usage_mb, print_phase, safe_print
+from src.utils import (
+    _replace_file,
+    format_time,
+    get_memory_usage_mb,
+    print_phase,
+    safe_print,
+    write_fits,
+)
 
 _log = logging.getLogger("originstack")
 
@@ -163,7 +171,7 @@ def _save_blink_frames(final: List[FrameInfo], final_indices: List[int],
             ext.header['SHIFT_Y'] = (round(f.shift[0], 2), 'Applied Y shift (pixels)')
             ext.header['SHIFT_X'] = (round(f.shift[1], 2), 'Applied X shift (pixels)')
             hdu_list.append(ext)
-        afits.HDUList(hdu_list).writeto(blink_path, overwrite=True)
+        write_fits(afits.HDUList(hdu_list), blink_path)
         safe_print(f"  Saved blink frames: {os.path.basename(blink_path)} "
                    f"({len(final)} extensions)")
     except Exception as e:
@@ -752,7 +760,7 @@ def _apply_full_field(args, stacked, final, final_indices, mem_rgb, shifts, tran
         hdu = fits.PrimaryHDU(coverage.astype(np.int16))
         hdu.header['NFRAMES'] = (len(final_indices), 'Frames in the stack')
         hdu.header['COMMENT'] = 'Frames covering each pixel (--full-field)'
-        hdu.writeto(cov_path, overwrite=True)
+        write_fits(hdu, cov_path)
         safe_print(f"  Coverage map: {os.path.basename(cov_path)}")
     except Exception as exc:
         _log.debug("coverage map not written: %s", exc)
@@ -967,8 +975,78 @@ def _summary_error_lines(errors: List[Tuple[str, str]], limit: int = 5) -> List[
     return lines
 
 
+def _linear_header(header, args, final, stats, shape, shifts, masters, dither_info,
+                   merge_info) -> None:
+    """Everything the linear output FITS records about itself."""
+    populate_fits_header(
+        header=header, frames=final, stats=stats, args=args,
+        stacked_shape=shape, shifts=shifts,
+        masters=masters, dither_info=dither_info,
+        post_processed=False)
+    _colcal_header(header, getattr(args, '_colcal_scales', None))
+    if merge_info is not None:
+        from src.merge import apply_merge_header
+        apply_merge_header(header, merge_info)
+
+
+def _save_linear_early(args, output_path: str, linear: np.ndarray, *header_args) -> None:
+    """Write the finished linear stack before Phase 4, into the checkpoint folder: Phase 4 is
+    the slowest and most memory-hungry phase, and a crash in it cost the whole stack. Not at
+    ``output_path`` yet, so a run cancelled in Phase 4 leaves an earlier output alone. A
+    failure here only costs the safety copy."""
+    from astropy.io import fits
+    path = early_linear_path(output_path)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        hdu = fits.PrimaryHDU(np.transpose(linear, (2, 0, 1)).astype(np.float32))
+        _linear_header(hdu.header, args, *header_args)
+        write_fits(hdu, path)
+        args._early_linear = path
+    except Exception as exc:
+        safe_print(f"  WARNING: could not save the linear stack before post-processing ({exc})")
+        _log.debug("early linear stack not written", exc_info=True)
+
+
+def _drop_early_linear(args) -> None:
+    path, args._early_linear = getattr(args, '_early_linear', None), None
+    if path:
+        try:
+            os.remove(path)
+        except OSError:
+            _log.debug("early linear stack not removed: %s", path, exc_info=True)
+
+
+def _rescue_linear(args, output_path: str) -> None:
+    """The run failed after Phase 3: make the linear stack saved before Phase 4 the output."""
+    path, args._early_linear = getattr(args, '_early_linear', None), None
+    if not path or not os.path.exists(path):
+        return
+    try:
+        _replace_file(path, output_path)
+        path = output_path
+    except OSError:
+        _log.debug("rescued stack stays at %s", path, exc_info=True)
+    safe_print(f"\n  The run failed after stacking. The finished linear stack is saved, without a "
+               f"preview: {path}\n  Post-process it with --from-stack, without stacking again.")
+
+
 def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Namespace,
                  masters: Dict[str, Optional[np.ndarray]], stats: ProcessingStats) -> Optional[str]:
+    """Phases 1-4 for one target; returns the path of the linear output FITS, or None when no
+    frame could be stacked. When it fails after Phase 3 the linear stack is still written."""
+    args._early_linear = None
+    try:
+        return _stack_target(frames, output_path, args, masters, stats)
+    except (RunCancelled, KeyboardInterrupt):
+        _drop_early_linear(args)
+        raise
+    except BaseException:
+        _rescue_linear(args, output_path)
+        raise
+
+
+def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Namespace,
+                  masters: Dict[str, Optional[np.ndarray]], stats: ProcessingStats) -> Optional[str]:
     lights = [f for f in frames if f.type == 'light']
     if not lights:
         print('  No light frames found for target')
@@ -1657,7 +1735,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 )
                 comet_hdu.header['COMET'] = (True, 'Nucleus-aligned comet stack')
                 comet_hdu.header['CREATOR'] = 'originstack.py comet_mode'
-                comet_hdu.writeto(comet_out, overwrite=True)
+                write_fits(comet_hdu, comet_out)
                 comet_prev = os.path.splitext(comet_out)[0] + '.jpg'
                 save_preview_rgb(comet_stacked, comet_prev,
                                  **preview_stretch_kw(args))
@@ -1686,7 +1764,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 blended_hdu.header['CREATOR'] = 'originstack.py comet_mode'
                 if tail_pa is not None:
                     blended_hdu.header['TAIL_PA'] = (round(tail_pa, 1), 'Estimated tail PA (deg)')
-                blended_hdu.writeto(blended_out, overwrite=True)
+                write_fits(blended_hdu, blended_out)
                 blended_prev = os.path.splitext(blended_out)[0] + '.jpg'
                 save_preview_rgb(blended, blended_prev,
                                  **preview_stretch_kw(args))
@@ -1759,6 +1837,10 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
     # post-processing and the preview work on calibrated colour, and applied to
     # the linear FITS too (a per-channel scale keeps it linear, RAWSTACK).
     _colour_calibrate_stack(args, stacked, fits_stacked)
+
+    if not getattr(args, '_defer_phase4', False):
+        _save_linear_early(args, output_path, fits_stacked, final, stats, fits_stacked.shape,
+                           shifts, masters, dither_info, merge_info)
 
     # ======================================================================
     # PHASE 4: Post-processing
@@ -1908,16 +1990,10 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                       if getattr(args, 'transient_detect', None) else None)
     del fits_stacked
 
-    populate_fits_header(
-        header=hdu.header, frames=final, stats=stats, args=args,
-        stacked_shape=stacked.shape, shifts=shifts,
-        masters=masters, dither_info=dither_info,
-        post_processed=False)
-    _colcal_header(hdu.header, getattr(args, '_colcal_scales', None))
-    if merge_info is not None:
-        from src.merge import apply_merge_header
-        apply_merge_header(hdu.header, merge_info)
-    hdu.writeto(output_path, overwrite=True)
+    _linear_header(hdu.header, args, final, stats, stacked.shape, shifts, masters, dither_info,
+                   merge_info)
+    write_fits(hdu, output_path)
+    _drop_early_linear(args)
     if getattr(args, '_starless_linear_path', None):
         from src.postprocess import complete_starless_header
         complete_starless_header(args._starless_linear_path, hdu.header)
@@ -1929,7 +2005,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
             sigma_hdu = fits.PrimaryHDU(data=_sigma_map.astype(np.float32))
             sigma_hdu.header['COMMENT'] = ('Per-pixel uncertainty (standard error) from '
                                            'inverse-variance-weighted combine')
-            sigma_hdu.writeto(sigma_path, overwrite=True)
+            write_fits(sigma_hdu, sigma_path)
             safe_print(f"  Uncertainty map: {os.path.basename(sigma_path)}")
         except Exception as e:
             safe_print(f"  WARNING: could not write uncertainty map: {e}")
@@ -1982,7 +2058,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
             mf_hdu = fits.PrimaryHDU(data=mf_result)
             mf_hdu.header['COMMENT'] = ('Point-source matched filter SNR map '
                                         '(correlated with the estimated PSF)')
-            mf_hdu.writeto(mf_path, overwrite=True)
+            write_fits(mf_hdu, mf_path)
             safe_print(f"  Matched filter: {os.path.basename(mf_path)}")
         except Exception as e:
             safe_print(f"  WARNING: could not write matched filter output: {e}")
@@ -2003,7 +2079,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         astap_bin = getattr(args, 'astap_path', None)
         if solve_plate(data_out, hdu.header, output_path,
                        verbose=args.verbose, solver=solver, astap_path=astap_bin):
-            hdu.writeto(output_path, overwrite=True)
+            write_fits(hdu, output_path)
             _wcs_available = True
             safe_print(f"  Plate solved: WCS from the {hdu.header.get('PLTSOLVR', 'plate')} solver")
         elif _session_has_wcs:
@@ -2069,7 +2145,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                                                  'Gain used for Poisson errors (e-/ADU)')
                     hdu.header['PHOTAPR'] = (_phot['aperture_px'],
                                              'Photometry aperture radius (px)')
-                    hdu.writeto(output_path, overwrite=True)
+                    write_fits(hdu, output_path)
                     safe_print(format_photometry_summary(_phot))
                     safe_print(f"  Photometry ({format_time(time.time() - _phot_start)})")
             except Exception as e:

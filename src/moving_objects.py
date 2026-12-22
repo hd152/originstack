@@ -31,6 +31,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from src.utils import write_fits
+
 try:
     import astro_native as _native
     _HAS_NATIVE = hasattr(_native, 'vote_velocity')
@@ -392,7 +394,7 @@ def write_outputs(result: Dict[str, Any], frames: np.ndarray, times_min: np.ndar
             hdr['MOVDIR'] = (t['direction_deg'], 'deg')
             hdr['NFRAMES'] = t['n_frames']
             p = f"{base}_moving_{k}.fits"
-            fits.PrimaryHDU(np.transpose(img, (2, 0, 1)), hdr).writeto(p, overwrite=True)
+            write_fits(fits.PrimaryHDU(np.transpose(img, (2, 0, 1)), hdr), p)
             paths.append(p)
     return paths
 

@@ -24,6 +24,7 @@ from src.utils import (
     progress_disabled,
     safe_print,
     tqdm,
+    write_fits,
 )
 
 # Optional native (Rust) kernels — graceful degradation to numpy if absent.
@@ -1919,8 +1920,7 @@ def _imagemm_side_file(args, mem_aligned, pc_stats: dict, coadd: np.ndarray,
         h['IMMFRM'] = (int(_st.get('frames', 0)), 'frames used')
         h['IMMSCALE'] = (scale, 'pixel grid scale vs the stack')
         h['COMMENT'] = 'ImageMM restoration (deconvolved): not the stack, not for photometry'
-        _fits.PrimaryHDU(np.transpose(res, (2, 0, 1)).astype(np.float32), h).writeto(
-            path, overwrite=True)
+        write_fits(_fits.PrimaryHDU(np.transpose(res, (2, 0, 1)).astype(np.float32), h), path)
         safe_print(f"  ImageMM ({format_time(time.time() - _t)}) -> {os.path.basename(path)}")
     except RunCancelled:
         raise
@@ -2466,12 +2466,11 @@ def run_stacking_phase(
                     _nbase = os.path.splitext(_nbase)[0]
                     _h = _nfits.Header()
                     _h['COMMENT'] = 'per-pixel noise sigma of the full stack from odd/even halves'
-                    _nfits.PrimaryHDU(np.transpose(_nv['sigma'], (2, 0, 1)), _h).writeto(
-                        _nbase + '_noise.fits', overwrite=True)
+                    write_fits(_nfits.PrimaryHDU(np.transpose(_nv['sigma'], (2, 0, 1)), _h),
+                               _nbase + '_noise.fits')
                     _h2 = _nfits.Header()
                     _h2['COMMENT'] = 'local correlation between odd/even half-stacks (0-1)'
-                    _nfits.PrimaryHDU(_nv['consistency'], _h2).writeto(
-                        _nbase + '_consistency.fits', overwrite=True)
+                    write_fits(_nfits.PrimaryHDU(_nv['consistency'], _h2), _nbase + '_consistency.fits')
                     safe_print(f"    -> {os.path.basename(_nbase)}_noise.fits, "
                                f"{os.path.basename(_nbase)}_consistency.fits")
                 if sigma_out is not None:

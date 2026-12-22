@@ -27,6 +27,8 @@ from typing import Tuple
 
 import numpy as np
 
+from src.utils import write_fits
+
 
 def nmf_separate(img: np.ndarray, n_components: int = 2,
                  iterations: int = 200, seed: int = 0,
@@ -135,8 +137,8 @@ def run_nmf_separation_report(img: np.ndarray, output_path: str,
         result = separate_star_nebula(img, iterations=iterations)
         star_path = _sidecar_path(output_path, '_star_component.fits')
         nebula_path = _sidecar_path(output_path, '_nebula_component.fits')
-        fits.PrimaryHDU(data=result['star']).writeto(star_path, overwrite=True)
-        fits.PrimaryHDU(data=result['nebula']).writeto(nebula_path, overwrite=True)
+        write_fits(fits.PrimaryHDU(data=result['star']), star_path)
+        write_fits(fits.PrimaryHDU(data=result['nebula']), nebula_path)
         note = " (ambiguous split -- inspect before trusting the star/nebula labels)" \
             if result['ambiguous'] else ""
         safe_print(f"  NMF source separation: wrote star/nebula components{note}")

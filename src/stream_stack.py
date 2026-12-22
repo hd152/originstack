@@ -52,7 +52,7 @@ import numpy as np
 
 from src.debayer import luminance
 from src.models import Config, FrameInfo, ProcessingStats
-from src.utils import format_time, get_memory_usage_mb, progress_disabled, safe_print, tqdm
+from src.utils import format_time, get_memory_usage_mb, progress_disabled, safe_print, tqdm, write_fits
 
 _log = logging.getLogger("originstack")
 
@@ -507,7 +507,7 @@ def run_stream_stack(args) -> int:
     if total_exposure > 0:
         hdu.header['TOTEXP'] = (round(total_exposure, 1), 'Total exposure (s)')
     hdu.header['STREAMED'] = (True, 'Produced by --stream (frame-at-a-time)')
-    hdu.writeto(output_path, overwrite=True)
+    write_fits(hdu, output_path)
 
     if getattr(args, 'output_tiff', False):
         _save_tiff(processed, output_path, args)

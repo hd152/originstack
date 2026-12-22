@@ -55,7 +55,7 @@ from src.psf_deconvolution import (
     tv_regularized_deconvolve,
 )
 from src.quality import detect_stars_auto, generate_star_mask
-from src.utils import format_time, safe_print
+from src.utils import format_time, safe_print, write_fits
 
 _log = logging.getLogger('originstack')
 
@@ -146,7 +146,7 @@ def _diag_save(img: np.ndarray, diag_dir: Optional[str], counter: list, slug: st
         hdu = _fits.PrimaryHDU(data=data_out)
         hdu.header['DIAGSTEP'] = (slug, 'Diagnostic step name')
         hdu.header['DIAGIDX'] = (counter[0], 'Diagnostic step index')
-        hdu.writeto(path, overwrite=True)
+        write_fits(hdu, path)
         safe_print(f"  [diagnostic] saved {fname}")
     except Exception as e:
         safe_print(f"  [diagnostic] WARNING: could not save {slug}: {e}")
@@ -171,7 +171,7 @@ def _save_sidecar_fits(img: np.ndarray, output_path: str, suffix: str, header=No
     if header is None:
         hdu.header["CREATOR"] = "originstack.py postprocess"
         hdu.header["COMBINED"] = (True, "Sidecar output")
-    hdu.writeto(path, overwrite=True)
+    write_fits(hdu, path)
     safe_print(f"  Saved: {os.path.basename(path)}")
     return path
 

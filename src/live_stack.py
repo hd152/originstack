@@ -37,7 +37,7 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 
 from src.debayer import luminance
-from src.utils import format_time, safe_print
+from src.utils import format_time, safe_print, write_fits
 
 try:
     from scipy import ndimage as _ndi
@@ -366,7 +366,7 @@ class LiveStacker:
         if self.total_exposure > 0:
             hdu.header['TOTEXP'] = (round(self.total_exposure, 1), 'Total exposure (s)')
             hdu.header['INTGTIME'] = (round(self.total_exposure, 1), 'Integration time (s)')
-        hdu.writeto(output_path, overwrite=True)
+        write_fits(hdu, output_path)
         safe_print(f"  Live stack saved: {output_path} ({self.n} frames)")
         try:
             from src.io_fits import preview_stretch_kw, save_preview_rgb
