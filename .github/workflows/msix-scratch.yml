@@ -1,0 +1,41 @@
+# Scratch workflow: builds the Microsoft Store MSIX from the published 2.33.0 Windows zip.
+# Runs only on pushes to this scratch branch; not meant for main.
+name: MSIX (scratch, 2.33.0)
+on:
+  push:
+    branches: ['scratch/msix-2.33.0']
+permissions:
+  contents: read
+jobs:
+  msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the 2.33.0 Windows zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release download v2.33.0 -R hd152/originstack -p 'OriginStack-2.33.0-windows-x64.zip' -p 'OriginStack-2.33.0-windows-x64.zip.sha256' -D dl
+          if ($LASTEXITCODE -ne 0) { throw "download failed" }
+          $want = ((Get-Content dl\OriginStack-2.33.0-windows-x64.zip.sha256 -Raw).Split(' ')[0]).Trim().ToLower()
+          $got = (Get-FileHash dl\OriginStack-2.33.0-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+          if ($want -ne $got) { throw "checksum mismatch" }
+          Expand-Archive dl\OriginStack-2.33.0-windows-x64.zip -DestinationPath app
+      - name: Build the Store MSIX
+        shell: pwsh
+        run: |
+          .\packaging\build_msix.ps1 -DistDir "$PWD\app" -IdentityName 'OriginStack.OriginStack' -Publisher 'CN=4B9A2353-4BDE-44AA-AF29-BB6724DF6C0A'
+      - name: Check the package
+        shell: pwsh
+        run: |
+          $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          & $sdk.FullName unpack /p packaging\dist\OriginStack-2.33.0-x64.msix /d unpacked /o
+          if ($LASTEXITCODE -ne 0) { throw "unpack failed" }
+          Get-Content unpacked\AppxManifest.xml | Select-String 'Identity'
+          Get-FileHash packaging\dist\OriginStack-2.33.0-x64.msix -Algorithm SHA256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OriginStack-2.33.0-x64-msix
+          path: packaging/dist/OriginStack-2.33.0-x64.msix
+          if-no-files-found: error
