@@ -7,6 +7,19 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+
+- OriginStack for Siril: a Siril 1.4 script (`packaging/siril/OriginStack.py`) that stacks the
+  folder open in Siril with OriginStack and loads the linear stack (or OriginStack's finished
+  picture) into Siril. Its first run downloads the OriginStack engine, the command-line stacker
+  without the desktop window, from the GitHub release into Siril's user data folder and installs
+  numpy, scipy and Pillow into Siril's Python; it runs as a separate process, with its log and
+  progress in Siril's. Window in PyQt6, and a command-line mode (`pyscript OriginStack.py -d
+  <folder>`). Not yet tested inside a real Siril: tested with a stand-in for Siril's Python module.
+- Releases carry the engine for it: `originstack-engine-<version>-<platform>.zip` for Windows x64,
+  Linux x86_64 and macOS (arm64, x86_64) with the Rust kernels, a pure-Python
+  `originstack-engine-<version>.zip`, their `.sha256` files and `OriginStack.py`.
+  `tools/build_engine.py` builds an engine archive.
+=======
 - Moon and Sun video that fills the frame: the planetary stacker used to need a disk on a
   dark sky. When the target runs off the frame edge or nearly fills it
   (`--planetary-surface auto`, the default; `on` / `off` to force), the whole frame is the

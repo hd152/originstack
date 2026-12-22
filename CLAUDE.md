@@ -256,6 +256,14 @@ Optional dependencies (`Pillow`, `psutil`, `cupy`, `rawpy`, `tifffile`, `astro_n
 
 Parallelism: `-j N`; `0` = auto (single-threaded processes on 3/4 of the physical cores, `phase1_layout`), `1` sequential. `ProcessPoolExecutor` for CPU, `ThreadPoolExecutor` for GPU/thread paths.
 
+## Siril script and engine
+`packaging/siril/OriginStack.py` (one file, Python 3.9 grammar, PyQt6 window, `sirilpy` only) downloads the
+engine (`tools/build_engine.py`: originstack.py + `src/` minus `qt_app/`, `engine.json` from `requirements.txt`
+minus PySide6, optional abi3 `astro_native` unpacked beside it) from the latest release and runs it as a
+subprocess of Siril's Python. `release.yml` `build-engine` builds and smoke-tests the archives;
+`tests/test_siril_script.py` stands in for `sirilpy` (CI job `siril-script`: Python 3.11, no PySide6). Keep the
+CLI importable without PySide6. [packaging/siril/README.md](packaging/siril/README.md).
+
 ## Packaging (Windows)
 ```powershell
 .\packaging\build_windows.ps1
