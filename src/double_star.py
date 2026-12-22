@@ -256,11 +256,10 @@ def run_double_star(final, final_indices, mem_rgb, shifts, transforms, displacem
                     crop, stacked_linear, session_info, args, output_path) -> Optional[dict]:
     """Measure the pair on every registered frame and on the stack; write
     ``<output>_double_star.csv``. Returns the summary, or None when it can't run."""
-    from astropy.wcs import WCS
-
     from src.photometry_timeseries import _cropped_session_wcs_header, _frame_time_iso
     from src.registration import apply_transform
     from src.utils import safe_print
+    from src.wcs import WCS
 
     top, bottom, left, right = crop
     header = _cropped_session_wcs_header(session_info, stacked_linear.shape, left, top,

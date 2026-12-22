@@ -553,7 +553,7 @@ def _hdr_blend(long_stack: np.ndarray, short_fits_path: str,
 
 
 def _stack_wcs_header(args):
-    """The settled stack WCS (``args._stack_wcs``) as an astropy Header, or None."""
+    """The settled stack WCS (``args._stack_wcs``) as a Header, or None."""
     cards = getattr(args, '_stack_wcs', None)
     if not cards:
         return None
@@ -2067,15 +2067,8 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         try:
             _wcs_for_transients = None
             try:
-                from astropy.wcs import WCS
+                from src.wcs import WCS
 
-                # naxis=2 is load-bearing. hdu.data is the (3, H, W) RGB cube
-                # here, so a bare WCS(hdu.header) is 3-axis: has_celestial is
-                # still True and passes the guard, but all_pix2world then
-                # wants three coordinates, raises, and every row of the
-                # transient catalogue got a blank RA/Dec -- the one column
-                # that makes a candidate checkable against MPC/TNS/VSX.
-                # annotation.py reads this same header shape the same way.
                 _w = WCS(hdu.header, naxis=2)
                 _wcs_for_transients = _w if _w.has_celestial else None
             except Exception as _we:
@@ -2470,11 +2463,10 @@ def _settle_external_stack(args, stacked: np.ndarray, header, stack_path: str) -
     solver, from the header's pointing or ``info.json``), and ``--auto``'s per-target settings
     -- the stack measured as one frame (Phase 1's metrics), with the target inferred from its
     name, standing for the subs it holds."""
-    from astropy.wcs import WCS
-
     from src.debayer import luminance
     from src.quality import compute_quality_metrics
     from src.session_info import load_session_info
+    from src.wcs import WCS
 
     directory = os.path.dirname(os.path.abspath(stack_path))
     try:

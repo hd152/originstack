@@ -1582,9 +1582,8 @@ def object_anchor(args) -> Optional[Tuple[float, float]]:
     if si is None or not cards or getattr(si, 'ra_rad', None) is None or getattr(si, 'dec_rad', None) is None:
         return None
     try:
-        from astropy.wcs import WCS
-
         from src import fits_file as fits
+        from src.wcs import WCS
         h = fits.Header()
         for key, (val, _c) in cards.items():
             h[key] = val

@@ -11,9 +11,11 @@ if ROOT not in sys.path:
 # test_observing_geometry); on a CI runner whose bundled table has gone stale
 # astropy tries to refresh it and the suite hangs on a socket timeout rather
 # than failing fast.
-from src.utils import disable_astropy_network  # noqa: E402
-
-disable_astropy_network()
+try:
+    from astropy.utils import iers
+    iers.conf.auto_download = False
+except ImportError:             # only the parity tests need astropy
+    pass
 
 
 import pytest  # noqa: E402

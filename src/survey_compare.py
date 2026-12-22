@@ -44,7 +44,6 @@ import io
 import json
 import logging
 import math
-import warnings
 from typing import Any, Dict, Optional, Sequence, Tuple
 
 import numpy as np
@@ -73,35 +72,24 @@ def binned_wcs(header, shape: Tuple[int, int], b: int = BIN):
     """The stack's celestial WCS for its ``b`` x ``b`` binned grid, and that grid's (h, w).
 
     Built explicitly (CD x b, CRPIX moved so binned pixel i is centred on full-resolution
-    pixel b*i + (b-1)/2): astropy's ``WCS.slice`` with a step rescales CDELT only, and a stack
-    header carries a CD matrix, so the slice kept the full-resolution scale and the survey
-    image showed a field half the size (only a warning, which the caller silences, said so)."""
-    from astropy.wcs import WCS
-
+    pixel b*i + (b-1)/2)."""
     from src.photometry_core import _celestial_wcs
+    from src.wcs import WCS
     w = _celestial_wcs(header)
     if w is None or not w.has_celestial:
         return None, None
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        m = np.asarray(w.wcs.cd if w.wcs.has_cd() else w.wcs.get_pc() * w.wcs.cdelt[:, None], float)
-        wb = WCS(naxis=2)
-        wb.wcs.ctype = list(w.wcs.ctype)
-        wb.wcs.crval = list(w.wcs.crval)
-        wb.wcs.cunit = list(w.wcs.cunit)
-        wb.wcs.crpix = list((np.asarray(w.wcs.crpix, float) - 0.5) / b + 0.5)
-        wb.wcs.cd = m * b
-        if w.wcs.radesys:
-            wb.wcs.radesys = w.wcs.radesys
-        wb.wcs.set()
+    wb = WCS(naxis=2)
+    wb.wcs.ctype = list(w.wcs.ctype)
+    wb.wcs.crval = list(w.wcs.crval)
+    wb.wcs.crpix = list((np.asarray(w.wcs.crpix, float) - 0.5) / b + 0.5)
+    wb.wcs.cd = w.pixel_scale_matrix * b
+    wb.wcs.radesys = w.wcs.radesys
     return wb, (int(shape[0]) // b, int(shape[1]) // b)
 
 
 def wcs_json(wb, hw: Tuple[int, int]) -> str:
     """hips2fits' ``wcs`` parameter: the WCS header as JSON, with the image size."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        hdr = wb.to_header()
+    hdr = wb.to_header()
     d: Dict[str, Any] = {k: hdr[k] for k in hdr if k and k not in ('COMMENT', 'HISTORY')}
     d['NAXIS'] = 2
     d['NAXIS1'] = int(hw[1])

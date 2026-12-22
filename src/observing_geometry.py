@@ -133,17 +133,8 @@ def parallactic_angle_deg(ra_deg: float, dec_deg: float, lat_deg: float,
     "toward zenith" direction; the caller must still add the image's
     north position angle. None on failure.
 
-    Local sidereal time comes from ``gmst_deg`` (closed form), not
-    ``astropy.time.Time.sidereal_time``. That is deliberate and load-bearing:
-    apparent sidereal time needs UT1-UTC from the IERS earth-orientation
-    tables, which ``packaging/originstack.spec`` strips from the frozen build
-    -- so the astropy path raised FileNotFoundError inside the packaged app,
-    was swallowed by the ``except`` below, and returned None. Since
-    ``cli._predict_rotation_spread`` calls this on the *default* path, the exe
-    and a source checkout silently produced different stacks from the same
-    directory. The closed form has no such dependency.
-
-    Mean rather than apparent sidereal time costs at most the equation of the
+    Local sidereal time comes from ``gmst_deg`` (closed form). Apparent sidereal
+    time would need UT1-UTC from the IERS earth-orientation tables; the mean one costs at most the equation of the
     equinoxes (~18 arcsec), far below anything either caller resolves.
     """
     try:

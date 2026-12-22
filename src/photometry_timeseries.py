@@ -120,7 +120,7 @@ def _parse_target(spec, gm, header):
         else:
             ra_s, dec_s = s.replace(";", ",").split(",")
             ra, dec = float(ra_s), float(dec_s)
-            from astropy.wcs import WCS
+            from src.wcs import WCS
             w = WCS(header).celestial
             tx, ty = [float(v) for v in w.all_world2pix(ra, dec, 0)]
     except Exception as exc:

@@ -131,7 +131,7 @@ def build_report(lc_csv: str, wcs_header, vsp: dict, *, target_ra: Optional[floa
                  obscode: str = "", exptime_s: float = 0.0, bin_minutes: float = 0.0,
                  software: str = "OriginStack") -> dict:
     """The report text and a summary dict, or ``{"error": reason}``."""
-    from astropy.wcs import WCS
+    from src.wcs import WCS
     frames, stars = read_lightcurves(lc_csv)
     w = WCS(wcs_header).celestial
     ra = target_ra if target_ra is not None else vsp.get("ra")

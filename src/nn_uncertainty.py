@@ -138,6 +138,6 @@ def save_map(h: np.ndarray, info: dict, path: str, camera: Optional[str] = None)
     if camera:
         hd["CAMERA"] = camera
     hd["COMMENT"] = ("|true - output| <= value on >= 1-NNUALPHA of the pixels, for >= 1-NNUBETA of "
-                   "images like the calibration set; fine scales (< NNUKEEP px) of the luminance "
-                   "after --deconvolve nn. NaN: saturated cores, not calibrated.")
+                     "images like the calibration set; fine scales (< NNUKEEP px) of the luminance "
+                     "after --deconvolve nn. NaN: saturated cores, not calibrated.")
     write_fits(hdu, path)

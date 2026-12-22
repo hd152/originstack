@@ -45,7 +45,6 @@ from src.pipeline import save_final_preview, stack_target
 from src.utils import (
     CAMERA_SETTING_KEYS,
     TZ_OFFSET_RE,
-    disable_astropy_network,
     format_time,
     header_get_first,
     print_header,
@@ -4113,7 +4112,6 @@ def main():
         run_combine_cli(sys.argv[2:])
         return
 
-    disable_astropy_network()
     args = parse_args()
     apply_network_policy(args)
 

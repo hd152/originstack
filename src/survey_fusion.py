@@ -117,9 +117,8 @@ def _skycell_files(ra: float, dec: float) -> Dict[str, str]:
 
 def _cutout(ra: float, dec: float, size: int, out_size: int, filename: str):
     """A (out_size, out_size) block-averaged cutout and its WCS, from the disk cache when present."""
-    from astropy.wcs import WCS
-
     from src import fits_file as fits
+    from src.wcs import WCS
     key = hashlib.sha1(f"{filename}|{ra:.6f}|{dec:.6f}|{size}|{out_size}".encode(), usedforsecurity=False).hexdigest()[:20]
     path = os.path.join(cache_dir(), key + '.fits')
     data = None
@@ -145,7 +144,7 @@ def _cutout(ra: float, dec: float, size: int, out_size: int, filename: str):
 
 
 def _pixel_scale(wcs) -> float:
-    from astropy.wcs.utils import proj_plane_pixel_scales
+    from src.wcs import proj_plane_pixel_scales
     return float(np.mean(proj_plane_pixel_scales(wcs)) * 3600.0)
 
 
@@ -471,9 +470,8 @@ def fuse(A: np.ndarray, P: np.ndarray, V: np.ndarray,
 def stack_wcs(args, shape: Tuple[int, int]):
     """The stack's 2-axis celestial WCS for Phase 4, or None."""
     try:
-        from astropy.wcs import WCS
-
         from src.pipeline import stack_header_for_phase4
+        from src.wcs import WCS
         hdr = stack_header_for_phase4(args)
         if hdr is None:
             return None

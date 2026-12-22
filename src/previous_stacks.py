@@ -50,7 +50,7 @@ def find_previous_stacks(target: Optional[str], dirs: Iterable[str],
     skip = {os.path.abspath(p) for p in exclude if p}
     try:
         from src import fits_file as fits
-    except Exception:       # astropy is a hard dependency; guard anyway for odd installs
+    except Exception:
         return []
     found = []
     for path in _candidate_files(dirs):

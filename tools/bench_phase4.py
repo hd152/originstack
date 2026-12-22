@@ -428,8 +428,6 @@ def main() -> None:
     from astropy.io import fits
 
     from src.merge import load_merge_stack
-    from src.utils import disable_astropy_network
-    disable_astropy_network()
     os.makedirs(a.work, exist_ok=True)
 
     variants = {"base": []}
