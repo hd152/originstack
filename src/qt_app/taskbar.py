@@ -111,8 +111,3 @@ class TaskbarProgress:
     def clear(self) -> None:
         self.set_state(NOPROGRESS)
         self._value = None
-
-
-def idle_state(run_status: str) -> int:
-    """The taskbar state once no run is going: red after a failure, plain otherwise."""
-    return ERROR if run_status == 'error' else NOPROGRESS

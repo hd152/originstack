@@ -4118,6 +4118,19 @@ def main():
     args = parse_args()
     apply_network_policy(args)
 
+    # Collection maintenance modes: no output path, no stacking.
+    if getattr(args, 'sweep_undo', False):
+        from src.quality_sweep import undo_quality_sweep
+        sys.exit(undo_quality_sweep(args.directory))
+    if getattr(args, 'quality_sweep', False):
+        from src.quality_sweep import run_quality_sweep
+        sys.exit(run_quality_sweep(args.directory, args))
+
+    apply_post_parse_setup(args)
+    # Again: a --config file may have set `offline`, and the update check below is the first
+    # thing that could go online.
+    apply_network_policy(args)
+
     # Self-update check: runs in the background for the whole duration of the real
     # work below, so by the time _print_update_notice looks at it (right after a
     # successful run), the answer is already there for free on any run that takes
@@ -4131,16 +4144,6 @@ def main():
             if r:
                 _update_result['info'] = r
         threading.Thread(target=_bg_check, daemon=True).start()
-
-    # Collection maintenance modes: no output path, no stacking.
-    if getattr(args, 'sweep_undo', False):
-        from src.quality_sweep import undo_quality_sweep
-        sys.exit(undo_quality_sweep(args.directory))
-    if getattr(args, 'quality_sweep', False):
-        from src.quality_sweep import run_quality_sweep
-        sys.exit(run_quality_sweep(args.directory, args))
-
-    apply_post_parse_setup(args)
 
     if getattr(args, 'live', False) and getattr(args, 'stream', False):
         safe_print("  ERROR: --live and --stream are mutually exclusive "

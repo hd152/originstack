@@ -89,7 +89,9 @@ def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=Non
 def _frame_time_iso(frame, session_info, j, n):
     """Naive-UTC ISO timestamp for sub *j*: the frame's own DATE-OBS (with
     its TIMEZONE applied -- Origin stamps local time) if present, else
-    interpolated from the session start + total duration. Always offset-free:
+    interpolated from the session start + total duration: *j* is then the frame's place among
+    the *n* frames taken, not among those kept, or every rejected frame would shift the later
+    ones. Always offset-free:
     astropy Time cannot parse info.json's '-0700', which blanked every MJD."""
     hdr = getattr(frame, "header", {}) or {}
     own = obs_time_utc_iso(hdr)
@@ -184,6 +186,7 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
     fpeak = np.full((n_frames, n_star), np.nan)
     mjd = np.full(n_frames, np.nan)
     airmass = np.full(n_frames, np.nan)
+    exptime = np.full(n_frames, np.nan)
     fnames = []
     obs_ceiling = 0.0     # max pixel value actually seen across the subs
     area_all = np.full(n_star, np.nan)
@@ -254,7 +257,9 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
                 corr_r.append(r)
         prev = sub
         fpeak[j] = row_nanmax(pk, np.zeros(n_star))
-        iso = _frame_time_iso(final[j], session_info, j, n_frames)
+        iso = _frame_time_iso(final[j], session_info, idx, len(mem_rgb))
+        exptime[j] = header_get_first(getattr(final[j], "header", {}) or {},
+                                      ("EXPTIME", "EXPOSURE"), cast=float) or np.nan
         mjd[j] = _to_mjd(iso)
         airmass[j] = _airmass(header, session_info, gm.field_ra, gm.field_dec,
                               when=iso) or np.nan
@@ -374,7 +379,7 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
     lc_path = os.path.splitext(output_path)[0] + "_lightcurves.csv"
     stats_path = os.path.splitext(output_path)[0] + "_lightcurve_stats.csv"
 
-    lc_fields = (["frame", "filename", "mjd", "airmass", "source_id", "x", "y",
+    lc_fields = (["frame", "filename", "mjd", "exptime", "airmass", "source_id", "x", "y",
                   "gaia_g", "is_target"]
                  + [f"{p}_{c}" for c in _CH for p in ("mag", "magerr")]
                  + ([f"mag_{c}_tfa" for c in _CH] if m_tfa is not None else [])
@@ -393,6 +398,7 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
                     row = {
                         "frame": j, "filename": fnames[j],
                         "mjd": round(float(mjd[j]), 8) if np.isfinite(mjd[j]) else "",
+                        "exptime": round(float(exptime[j]), 4) if np.isfinite(exptime[j]) else "",
                         "airmass": round(float(airmass[j]), 4) if np.isfinite(airmass[j]) else "",
                         "source_id": _id_str(gm.source_id[i]),
                         "x": round(float(gm.x[i]), 3), "y": round(float(gm.y[i]), 3),

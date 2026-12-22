@@ -43,6 +43,8 @@ running as a worker -- then confirms clean shutdown):
 
 ## What's bundled vs. not
 
+The build scripts install the exact versions in [`constraints.txt`](constraints.txt).
+
 Bundled: numpy, astropy, scipy, Pillow, psutil, rawpy (camera RAW),
 tifffile (TIFF I/O), PySide6 (the desktop app's Qt UI; PyInstaller's own hook collects the Qt modules, platform plugin and DLLs), tkinter (stdlib; only `src/native_dialog.py`'s non-Windows message boxes),
 `astro_native` (built from a real `maturin build --release` wheel, not the

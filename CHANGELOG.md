@@ -7,6 +7,7 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- Windows downloads get a `.sha256` checksum file each, like the Linux and macOS ones.
 - New icon and logo: a galaxy that goes from coarse blocks to a clear picture. `tools/make_icon.py`
   now also writes the website's and the Microsoft Store's copies.
 - Website: a Papers page (`papers.html`) lists all four papers with their abstracts and Zenodo DOIs:
@@ -172,6 +173,18 @@ match the `VERSION` file and `v*` git tags.
   had accepted. Frames that the earlier registration had dropped were missing from the new stack,
   whatever the new settings. A checkpoint written by an earlier version cannot tell which those
   were, so with changed settings it starts over once.
+- AAVSO reports and light curves: each frame's time now uses its own exposure. Half the first
+  frame's exposure was added to every time, so in a session that mixes exposure lengths the other
+  frames' times were wrong by half the difference. `_lightcurves.csv` has a new `exptime` column.
+- Light curves and double stars, for frames without `DATE-OBS`: the estimated time no longer
+  shifts when earlier frames were rejected.
+- `--spike-reject` and `--banding-removal`: when the step fails on a frame the run now says so,
+  with the number of frames, instead of using those frames uncorrected without a word.
+- `offline = true` in a `--config` file now also stops the command line's update check, which used
+  to start before the file was read.
+- Privacy statements (website, `SECURITY.md`, `CODE_SIGNING_POLICY.md`): they now say, as the
+  README did, that a comet run sends JPL Horizons the observation times and the session's GPS
+  position rounded to 0.1° (about 10 km), and they name every service the app can contact.
 - A worker process that dies (out of memory, or a crash in native code on one frame) no longer ends
   the run. The frames left are done again with fewer workers, and a frame that ends its worker
   every time is rejected by name. When workers keep dying the run stops and says why.

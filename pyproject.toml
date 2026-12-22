@@ -1,7 +1,7 @@
 [tool.ruff]
 # OriginStack style linter. Kept deliberately narrow: high-signal rules only,
 # so `ruff check` stays a real gate in CI rather than a wall of style noise.
-target-version = "py311"
+target-version = "py312"
 line-length = 120
 extend-exclude = [
     "synthetic_data",

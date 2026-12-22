@@ -49,8 +49,12 @@ $py = "$venvPath\Scripts\python.exe"
 #    astrophotography workflow: psutil for memory-adaptive worker sizing,
 #    rawpy/tifffile for input formats). The desktop app's own UI is
 #    PySide6 (PySide6_Essentials), installed from requirements.txt just below.
-& $py -m pip install -r "$Root\requirements.txt"
-& $py -m pip install "psutil>=5.9" "rawpy>=0.19" "tifffile>=2023.1" `
+# -c: the exact versions of packaging\constraints.txt, so a release does not pick up whatever
+# was newest that day.
+$constraints = "$Root\packaging\constraints.txt"
+& $py -m pip install -c $constraints -r "$Root\requirements.txt"
+if ($LASTEXITCODE -ne 0) { throw "pip install of requirements.txt failed" }
+& $py -m pip install -c $constraints "psutil>=5.9" "rawpy>=0.19" "tifffile>=2023.1" `
                       "pyinstaller>=6.0" "pyinstaller-hooks-contrib" "maturin>=1.7,<2.0"
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 
@@ -76,7 +80,7 @@ try {
     $wheels = Get-ChildItem "target\wheels\astro_native-*.whl"
     if ($wheels.Count -ne 1) { throw "expected exactly 1 wheel in target\wheels\ after a clean build, found $($wheels.Count)" }
     $wheel = $wheels[0]
-    & $py -m pip install --force-reinstall $wheel.FullName
+    & $py -m pip install --force-reinstall -c $constraints $wheel.FullName
     if ($LASTEXITCODE -ne 0) { throw "pip install of $($wheel.Name) failed" }
 } finally {
     Pop-Location
