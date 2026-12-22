@@ -124,6 +124,14 @@ match the `VERSION` file and `v*` git tags.
   0-byte light files that an interrupted copy leaves behind.
 
 ### Fixed
+- Files of yours in the temp folder are no longer deleted. The clean-up of files left by a crashed
+  run went by name, and `--temp-dir` can be a folder with your own images in it: an `M31_stack.fits`
+  there (with its `.jpg`, `_config.toml` and `_coverage.fits`) or a `master_*.dat` older than a few
+  hours was removed at the next start, and a stack named after one of the session folders was
+  overwritten. The per-session stacks of a multi-session run now go into a subfolder of their own,
+  `originstack_sessions`, and the clean-up looks for them only there. Session stacks kept after a
+  failed combine stay until you delete them. Session stacks that a crashed earlier version left in
+  the temp folder are not cleaned up any more; delete them by hand.
 - Dual-band filters other than the Origin's Nebula slot are recognised: the Seestar's LP position,
   the DWARF's Duo-Band, and L-eXtreme, L-eNhance, L-Ultimate, ALP-T, NBZ, UHC and dual-, tri- and
   quad-band names. Their sessions skip grayworld white balance, SCNR and the gray-locus colour

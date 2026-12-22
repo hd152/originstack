@@ -14,8 +14,7 @@ import src.cli as cli
 
 @pytest.fixture(autouse=True)
 def _private_temp(tmp_path, monkeypatch):
-    # per-session stacks go to tempfile.gettempdir() as <session>_stack.fits: in the
-    # shared %TEMP% two xdist workers wrote session0_stack.fits at once and one failed
+    # per-session stacks go under tempfile.gettempdir(): keep them out of the shared %TEMP%
     d = tmp_path / 'tmp'
     d.mkdir()
     monkeypatch.setattr(cli.tempfile, 'tempdir', str(d))

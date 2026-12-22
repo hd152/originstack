@@ -18,6 +18,7 @@ from astropy.io import fits
 
 from src.background import _gaussian_blur
 from src.cleanup import deregister as _cleanup_deregister
+from src.cleanup import keep_session_stacks
 from src.cleanup import register as _cleanup_register
 from src.debayer import build_hot_pixel_map
 from src.frame_discovery import (
@@ -1744,10 +1745,13 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
         return
     elif subdirs:
         # hierarchical: produce per-subfolder stacks then combine
+        from src.cleanup import session_stack_dir
         tmp_stacks = []
+        # never straight into the temp folder: --temp-dir may hold a <name>_stack.fits of the user's
+        _stack_dir = session_stack_dir(directory)
         for d in sorted(subdirs):
             name = os.path.basename(d)
-            outp = os.path.join(tempfile.gettempdir(), f'{name}_stack.fits')
+            outp = os.path.join(_stack_dir, f'{name}_stack.fits')
             targets.append((d, outp))
             tmp_stacks.append(outp)
             # the per-session stack's preview and saved settings land beside it
@@ -2269,6 +2273,7 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
                 _cleanup_deregister(_side)
             if os.path.exists(_p):
                 kept.append(_p)
+                keep_session_stacks(_p)
         if kept:
             safe_print("  The per-target stacks are kept; combine them with "
                        "--merge manually:")

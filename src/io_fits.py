@@ -366,7 +366,7 @@ def make_master(frames: List[FrameInfo], method: str = 'median',
     except Exception:
         _memmap_threshold = 500_000_000
     if estimated_bytes > _memmap_threshold:
-        mm_path = os.path.join(tempfile.gettempdir(), f'master_{os.getpid()}.dat')
+        mm_path = os.path.join(tempfile.gettempdir(), f'originstack_master_{os.getpid()}.dat')
         mem = np.memmap(mm_path, dtype='float32', mode='w+', shape=(n, *shape))
         count = 0
         for i, f in enumerate(frames):

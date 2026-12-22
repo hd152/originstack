@@ -4,6 +4,7 @@ the reporter found the temp files were never deleted)."""
 import os
 import tempfile
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,14 +14,21 @@ import src.frame_store as fs
 from src.cli import apply_temp_dir
 
 
-def test_sweep_removes_only_old_originstack_files(tmp_path):
+def _session_dir(tmp_path, monkeypatch, of='target'):
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    return Path(cleanup.session_stack_dir(str(tmp_path / of)))
+
+
+def test_sweep_removes_only_old_originstack_files(tmp_path, monkeypatch):
     old = time.time() - 24 * 3600
     keep, gone = [], []
-    for name in ('stack_rgb_abc.dat', 'stack_aligned_x.dat',
-                 'stack_rgb_compressed_abc_00000000.lz4',
-                 'stack_lum_compressed_abc_00000000.lz4', 'M42_stack.fits', 'M42_stack.jpg',
-                 'M42_stack_config.toml', 'M42_stack_coverage.fits'):
-        p = tmp_path / name
+    sessions = _session_dir(tmp_path, monkeypatch)
+    for p in [tmp_path / n for n in ('stack_rgb_abc.dat', 'stack_aligned_x.dat',
+                                     'stack_rgb_compressed_abc_00000000.lz4',
+                                     'stack_lum_compressed_abc_00000000.lz4',
+                                     'originstack_master_123.dat')] + \
+            [sessions / n for n in ('M42_stack.fits', 'M42_stack.jpg', 'M42_stack_config.toml',
+                                    'M42_stack_coverage.fits')]:
         p.write_bytes(b'x' * 10)
         os.utime(p, (old, old))
         gone.append(p)
@@ -33,16 +41,49 @@ def test_sweep_removes_only_old_originstack_files(tmp_path):
     n, freed = cleanup.sweep_orphans([str(tmp_path)], min_age_hours=6)
     assert n == len(gone) and freed == 10 * len(gone)
     assert not any(p.exists() for p in gone) and all(p.exists() for p in keep)
+    assert not sessions.exists()                        # emptied: the folder goes too
+
+
+def test_sweep_leaves_the_users_own_files_in_the_temp_dir(tmp_path):
+    """--temp-dir can be a folder with the user's images in it. M31_stack.fits is a name
+    people give a finished stack, and the sweep deleted it, its preview and a master."""
+    old = time.time() - 30 * 24 * 3600
+    mine = [tmp_path / n for n in ('M31_stack.fits', 'M31_stack.jpg', 'M31_stack_config.toml',
+                                   'M31_stack_coverage.fits', 'master_flat.dat', 'master_1.dat')]
+    for p in mine:
+        p.write_bytes(b'x')
+        os.utime(p, (old, old))
+    assert cleanup.sweep_orphans([str(tmp_path)]) == (0, 0)
+    assert all(p.exists() for p in mine)
+
+
+def test_session_stack_dir_is_stable_and_private(tmp_path, monkeypatch):
+    a = _session_dir(tmp_path, monkeypatch, 'a')
+    assert a == _session_dir(tmp_path, monkeypatch, 'a')        # an interrupted run resumes
+    assert a != _session_dir(tmp_path, monkeypatch, 'b')
+    assert a.is_dir() and a.parent.parent == tmp_path
+    cleanup.register(str(a / 'x_stack.fits'))                   # never written: the run failed
+    cleanup.cleanup_now()
+    assert not a.exists()
+
+
+def test_a_checkpoint_keeps_the_session_folder(tmp_path, monkeypatch):
+    a = _session_dir(tmp_path, monkeypatch)
+    (a / 'n1_stack_checkpoint').mkdir()
+    (a / 'n1_stack.fits').write_bytes(b'x')
+    cleanup.register(str(a / 'n1_stack.fits'))
+    cleanup.cleanup_now()
+    assert [p.name for p in a.iterdir()] == ['n1_stack_checkpoint']
 
 
 @pytest.mark.skipif(os.name != 'nt', reason='Windows refuses to delete an open file')
-def test_windows_sweep_takes_any_age_but_never_an_open_file(tmp_path):
+def test_windows_sweep_takes_any_age_but_never_an_open_file(tmp_path, monkeypatch):
     closed = tmp_path / 'stack_rgb_done.dat'
     closed.write_bytes(b'x')
     busy = tmp_path / 'stack_aligned_busy.dat'
     with open(busy, 'wb') as fh:          # another instance still running
         fh.write(b'x')
-        fresh_stack = tmp_path / 'M42_stack.fits'   # closed, waiting for the combine
+        fresh_stack = _session_dir(tmp_path, monkeypatch) / 'M42_stack.fits'   # closed, waiting for the combine
         fresh_stack.write_bytes(b'x')
         n, _ = cleanup.sweep_orphans([str(tmp_path)])
         assert n == 1 and not closed.exists() and busy.exists() and fresh_stack.exists()
@@ -106,6 +147,8 @@ def test_failed_combine_really_keeps_the_per_session_stacks(tmp_path, monkeypatc
     root = tmp_path / 'target'
     for i in range(2):
         (root / f'session{i}').mkdir(parents=True)
+    users_own = tmp_path / 'tmp' / 'session0_stack.fits'     # same name as a per-session stack
+    users_own.write_bytes(b'mine')
 
     def fake_stack_target(frames, output, args, masters, stats):
         hdu = fits.PrimaryHDU(np.zeros((3, 8, 8), np.float32))
@@ -131,5 +174,10 @@ def test_failed_combine_really_keeps_the_per_session_stacks(tmp_path, monkeypatc
         with pytest.raises(ValueError):
             cli.process_directory(str(root), str(tmp_path / 'out.fits'), args)
     cleanup.cleanup_now()
-    left = sorted(p.name for p in (tmp_path / 'tmp').glob('*_stack.fits'))
-    assert left == ['session0_stack.fits', 'session1_stack.fits']
+    assert users_own.read_bytes() == b'mine'
+    old = time.time() - 24 * 3600
+    kept = sorted((tmp_path / 'tmp' / 'originstack_sessions').rglob('*_stack.fits'))
+    for p in kept:
+        os.utime(p, (old, old))
+    cleanup.sweep_orphans([str(tmp_path / 'tmp')])           # the next day's run
+    assert [p.name for p in kept if p.exists()] == ['session0_stack.fits', 'session1_stack.fits']
