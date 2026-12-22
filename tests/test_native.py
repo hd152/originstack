@@ -3656,3 +3656,32 @@ def test_gaussian_blur_does_not_depend_on_the_thread_count():
     digests = [subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=True,
                               env={**os.environ, 'RAYON_NUM_THREADS': t}).stdout for t in ('1', '6')]
     assert digests[0] and digests[0] == digests[1]
+
+
+@pytest.mark.skipif(not hasattr(native, 'robust_sigma'), reason='astro_native lacks robust_sigma')
+def test_robust_sigma_is_bit_identical_to_numpy(monkeypatch):
+    """The bracketed parallel medians == np.median's, with a mask, non-finite pixels, ties and a
+    layout whose strided sample says nothing about the rest."""
+    from src import nn_denoise as nn
+    rng = np.random.default_rng(11)
+
+    def cases():
+        for h, w in ((1, 1), (1, 2), (3, 5), (10, 10), (17, 23), (150, 220), (401, 503)):
+            yield rng.normal(5, 2, (h, w))
+        d = rng.normal(0, 1, (300, 400))
+        d[100:140, 50:300] += 40.0
+        yield d
+        yield np.round(d)                                    # ties; MAD on the grid
+        yield np.where(rng.random(d.shape) < 0.6, 0.0, d)    # MAD 0
+        yield np.where(rng.random(d.shape) < 0.05, np.nan, np.where(rng.random(d.shape) < 0.05, np.inf, d))
+        yield np.full((20, 30), np.nan)
+        big = rng.normal(0, 1, (512, 1024))
+        big[:, ::32] += 1e3                                  # the sample's columns are the odd ones
+        yield big
+    for d in cases():
+        for valid in (None, rng.random(d.shape) < 0.7):
+            got = nn._masked_sigma(d, valid)
+            with monkeypatch.context() as m:
+                m.setattr(nn, '_native', None)
+                want = nn._masked_sigma(d, valid)
+            assert got == want, d.shape
