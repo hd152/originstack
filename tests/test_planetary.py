@@ -85,12 +85,15 @@ class TestPieces(unittest.TestCase):
 
     def test_shift_field_matches_map_coordinates(self):
         centers = np.array([[40, 40], [40, 64], [64, 40], [88, 88]])
-        sf = planetary._ShiftField(centers, 48, 120)
-        g = np.random.default_rng(5).random((sf.ng, sf.ng)).astype(np.float32)
-        pix = (np.arange(120, dtype=np.float32) - 24) / 24
-        py, px = np.meshgrid(pix, pix, indexing='ij')
-        want = ndimage.map_coordinates(g, [py, px], order=1, mode='nearest')
-        np.testing.assert_allclose(sf._to_pixels(g), want, rtol=0, atol=1e-6)
+        for roi in (120, (120, 168)):
+            sf = planetary._ShiftField(centers, 48, roi)
+            rh, rw = planetary._roi_shape(roi)
+            g = np.random.default_rng(5).random((sf.ngy, sf.ngx)).astype(np.float32)
+            piy = (np.arange(rh, dtype=np.float32) - 24) / 24
+            pix = (np.arange(rw, dtype=np.float32) - 24) / 24
+            py, px = np.meshgrid(piy, pix, indexing='ij')
+            want = ndimage.map_coordinates(g, [py, px], order=1, mode='nearest')
+            np.testing.assert_allclose(sf._to_pixels(g), want, rtol=0, atol=1e-6)
 
     def test_warp_numpy_mirror_reproduces_shift(self):
         # a whole-pixel offset resamples exactly; a half-pixel one lands between the samples
@@ -429,3 +432,149 @@ class TestDerotation(unittest.TestCase):
         res = planetary.stack_ser(p2, mode='frame', keep=0.5, workers=1, derotate='jupiter')
         self.assertIsNone(res.derotation)
         self.assertTrue(any('half a pixel' in s for s in res.notes))
+
+
+def _surface_avi(path, pattern='GRBG', n=36, height=120, width=168, seed=4, **kw):
+    """A drifting, frame-filling Moon-like surface as an unlabelled 8-bit mosaic AVI
+    (the form a smart telescope's RAW video takes)."""
+    from src.io_avi import write_avi
+    truth, frames = sim.simulate_surface(n_frames=n, height=height, width=width, seed=seed,
+                                         pattern=pattern, **kw)
+    write_avi(path, list(frames), width, height, 'mono8')
+    return truth
+
+
+class TestUnlabelledColourAvi(unittest.TestCase):
+    """An 8-bit AVI cannot say it holds a Bayer mosaic; the frames show it."""
+
+    def test_detects_both_diagonals(self):
+        with tempfile.TemporaryDirectory() as d:
+            for pattern in ('GRBG', 'RGGB'):
+                p = os.path.join(d, f'{pattern}.avi')
+                _surface_avi(p, pattern=pattern, n=6)
+                frames, _info, label = planetary.open_video(p)
+                self.assertIsNone(label)
+                found, note = planetary.detect_mosaic(frames)
+                del frames
+                self.assertEqual(found, pattern)
+                self.assertIn('--video-bayer', note)
+
+    def test_mono_camera_is_left_mono(self):
+        from src.io_avi import write_avi
+        truth = sim.truth_surface(120, 168, seed=2)
+        rng = np.random.default_rng(0)
+        grey = [np.clip(truth.mean(axis=2) * 200 + rng.normal(0, 2, truth.shape[:2]), 0, 255)
+                .astype(np.uint8) for _ in range(6)]
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'mono.avi')
+            write_avi(p, grey, 168, 120, 'mono8')
+            frames, _info, _label = planetary.open_video(p)
+            self.assertEqual(planetary.detect_mosaic(frames), (None, None))
+            del frames
+
+    def test_choose_pattern_overrides(self):
+        notes = []
+        frames = np.zeros((2, 32, 32), np.uint8)
+        self.assertEqual(planetary._choose_pattern(frames, None, 'GBRG', 'x.avi', notes), 'GBRG')
+        self.assertIsNone(planetary._choose_pattern(frames, 'RGGB', 'none', 'x.ser', notes))
+        rgb = np.zeros((2, 32, 32, 3), np.uint8)
+        self.assertEqual(planetary._choose_pattern(rgb, 'RGB', 'RGGB', 'x.avi', notes), 'RGB')
+        self.assertIn('ignored', notes[-1])
+        # a SER keeps its own label: only AVI is checked
+        self.assertEqual(planetary._choose_pattern(frames, 'RGGB', 'auto', 'x.ser', []), 'RGGB')
+        with self.assertRaises(ValueError):
+            planetary._choose_pattern(frames, None, 'XYZW', 'x.avi', [])
+
+
+class TestSurface(unittest.TestCase):
+    """The Moon or the Sun filling the frame: no disk on a dark sky to find."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.path = os.path.join(cls.tmp.name, 'moon.avi')
+        cls.truth = _surface_avi(cls.path)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def _error(self, stack):
+        # luminance against the truth after a shift and a linear fit, central part
+        t = self.truth.mean(axis=2)
+        s = stack.mean(axis=2)
+        h, w = min(t.shape[0], s.shape[0]) - 30, min(t.shape[1], s.shape[1]) - 30
+
+        def centre(a):
+            y, x = (a.shape[0] - h) // 2, (a.shape[1] - w) // 2
+            return a[y:y + h, x:x + w]
+        a, b = centre(t), centre(s)
+        b = ndimage.shift(b, planetary.estimate_shift(a, b), order=1)[8:-8, 8:-8]
+        a = a[8:-8, 8:-8]
+        coef = np.polyfit(a.ravel(), b.ravel(), 1)
+        return float((b - np.polyval(coef, a)).std() / b.std())
+
+    def test_detection(self):
+        self.assertTrue(planetary.looks_surface(self.path))
+        self.assertFalse(planetary.looks_planetary(self.path))
+
+    def test_stacks_the_whole_frame_in_colour(self):
+        frame = planetary.stack_ser(self.path, mode='frame', workers=1)
+        multi = planetary.stack_ser(self.path, mode='multipoint', workers=1)
+        for r in (frame, multi):
+            self.assertTrue(r.surface)
+            self.assertEqual(r.pattern, 'GRBG')
+            self.assertEqual(r.n_usable, 36)
+            # nearly the whole 168 x 120 frame survives the coverage crop
+            self.assertGreater(r.stack.shape[0], 100)
+            self.assertGreater(r.stack.shape[1], 140)
+            self.assertTrue(np.all(np.isfinite(r.stack)))
+        self.assertEqual(multi.mode, 'multipoint')
+        self.assertGreater(len(multi.ap_centers), 10)
+        self.assertLessEqual(self._error(multi.stack), self._error(frame.stack) * 1.02)
+        # colour: the simulated sensor sees green brightest, then blue, then red
+        m = multi.stack[20:-20, 20:-20].reshape(-1, 3).mean(axis=0)
+        self.assertGreater(m[1], m[2])
+        self.assertGreater(m[2], m[0])
+
+    def test_surface_off_and_derotation(self):
+        r = planetary.stack_ser(self.path, mode='frame', workers=1, derotate='jupiter')
+        self.assertTrue(any('derotation skipped' in n for n in r.notes))
+        forced = planetary.stack_ser(self.path, mode='frame', workers=1, surface='on',
+                                     bayer='none')
+        self.assertTrue(forced.surface)
+        self.assertIsNone(forced.pattern)
+        with self.assertRaises(ValueError):
+            planetary.stack_ser(self.path, workers=1, surface='maybe')
+
+    def test_disk_video_is_not_a_surface(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'jup.ser')
+            _write_sim(p, n=12, size=128, radius=30)
+            self.assertFalse(planetary.looks_surface(p))
+            r = planetary.stack_ser(p, mode='frame', workers=1)
+            self.assertFalse(r.surface)
+
+    def test_shift_field_rectangular(self):
+        centers = np.array([[16, 16], [16, 48], [48, 80]])
+        f = planetary._ShiftField(centers, 32, (64, 112))
+        dy, dx = f.shifts(np.array([1.0, 1.0, 1.0], np.float32),
+                          np.zeros(3, np.float32), np.ones(3, bool))
+        self.assertEqual(dy.shape, (64, 112))
+        self.assertEqual(f.weight(np.ones(3, bool), True).shape, (64, 112))
+
+    def test_folder_of_surface_avi_routes_and_runs(self):
+        from src.cli import _route_root_video
+        self.assertEqual(_route_root_video(self.tmp.name), 'surface')
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, 'moon.fits')
+            args = argparse.Namespace(planetary_align='multipoint', planetary_keep=0.3,
+                                      planetary_ap_size=0, debayer_method='rcd', parallel=1,
+                                      share_card=True)
+            planetary.run_planetary_directory(self.tmp.name, out, args)
+            from src import fits_file as fits
+            hdr = fits.getheader(out)
+            self.assertTrue(hdr['PLANSURF'])
+            self.assertEqual(hdr['BAYERIN'], 'GRBG')
+            self.assertTrue(os.path.isfile(os.path.join(d, 'moon.jpg')))
+            self.assertTrue(os.path.isfile(os.path.join(d, 'moon_share.jpg')))

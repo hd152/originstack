@@ -6,6 +6,29 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- Moon and Sun video that fills the frame: the planetary stacker used to need a disk on a
+  dark sky. When the target runs off the frame edge or nearly fills it
+  (`--planetary-surface auto`, the default; `on` / `off` to force), the whole frame is the
+  region, the whole-frame shift follows the drift, alignment points cover everything lit
+  (dark maria included), and a pixel a drifting frame did not see gets no weight. A
+  folder holding only such an AVI goes to the planetary stacker by itself. On one
+  simulated drifting surface, multi-point alignment left 14% less error than whole-frame
+  alignment. Simulated video only so far.
+- The colour of an unlabelled AVI: an 8- or 16-bit AVI cannot record a Bayer pattern, and
+  the ZWO Seestar's RAW video saves its colour mosaic that way, so it was stacked grey. The
+  mosaic is now recognised from the frames (the four sites of a colour sensor's 2x2 cell
+  differ in brightness, a mono sensor's agree) and the green sites found; red and blue are
+  assumed as on the usual sensor (GRBG, the Seestar S50's, or RGGB), and the log says
+  which to give if they look swapped. `--video-bayer auto|none|RGGB|BGGR|GRBG|GBRG` sets it
+  by hand. Simulated video only so far; no real Seestar AVI was on hand.
+- `--share-card` (off by default) also writes `<output>_share.jpg`: the finished picture
+  with a caption strip under it (target, date, total exposure, telescope and "Processed
+  with OriginStack", each only when the output header holds it), ready to post. Planetary
+  runs caption it with the video's name and the frames used. The plain preview JPEG is
+  unchanged.
+- Website: the Seestar guide covers Moon, Sun and planet video.
+
 ## [2.33.0] - 2026-12-22
 
 ### Added

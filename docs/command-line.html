@@ -252,6 +252,12 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
       <div id="opt-planetary-ap-size"><dt><code>--planetary-ap-size</code> <var>PX</var></dt>
         <dd><p>Alignment point box size in pixels for --planetary-align multipoint (default: 0 = about a quarter of the planet&#x27;s diameter, 24-112 px)</p>
           <p class="meta">Default: <code>0</code></p></dd></div>
+      <div id="opt-planetary-surface"><dt><code>--planetary-surface</code></dt>
+        <dd><p>Planetary video of the Moon or the Sun filling the frame: stack the whole frame, with alignment points over everything lit, instead of looking for a disk on a dark sky. auto (default): when the target is cut by the frame edge or nearly fills it.</p>
+          <p class="meta">Choices: <code>auto</code>, <code>on</code>, <code>off</code> &middot; Default: <code>auto</code></p></dd></div>
+      <div id="opt-video-bayer"><dt><code>--video-bayer</code></dt>
+        <dd><p>Colour layout of an 8- or 16-bit AVI, which cannot record one (the ZWO Seestar&#x27;s RAW video saves its colour mosaic this way). auto (default): read from the frames; red and blue are assumed as on the usual sensor (GRBG, the Seestar S50&#x27;s, or RGGB). none: mono.</p>
+          <p class="meta">Choices: <code>auto</code>, <code>none</code>, <code>RGGB</code>, <code>BGGR</code>, <code>GRBG</code>, <code>GBRG</code> &middot; Default: <code>auto</code></p></dd></div>
       <div id="opt-planetary-derotate"><dt><code>--planetary-derotate</code> <var>PLANET|HOURS</var></dt>
         <dd><p>With --planetary-align: derotate every frame on the sphere to the middle of the capture before aligning and stacking, so a long capture is not smeared by the planet&#x27;s spin (jupiter, saturn, mars, or a rotation period in hours). Needs a SER file with per-frame timestamps. The spin axis and direction are measured from the video unless --planetary-pole-angle is given. Off by default.</p></dd></div>
       <div id="opt-planetary-pole-angle"><dt><code>--planetary-pole-angle</code> <var>DEG</var></dt>
@@ -387,6 +393,8 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
   <div class="wrap">
     <h2>Output, preview &amp; plate solving</h2>
     <dl class="opts">
+      <div id="opt-share-card"><dt><code>--share-card</code></dt>
+        <dd><p>Also write &lt;output&gt;_share.jpg: the finished picture with a caption strip under it (target, date, total exposure, telescope and &quot;Processed with OriginStack&quot;), ready to post. The plain preview JPEG is unchanged.</p></dd></div>
       <div id="opt-export"><dt><code>--export</code> <var>FMT[,FMT]</var></dt>
         <dd><p>Extra output formats alongside FITS: tiff (32-bit float), xisf (PixInsight), png (the preview JPEG&#x27;s image, lossless 8-bit), png16 (the preview as a 16-bit PNG, for further editing without banding). E.g. --export tiff,png16</p></dd></div>
       <div id="opt-plate-solve"><dt><code>--plate-solve</code></dt>

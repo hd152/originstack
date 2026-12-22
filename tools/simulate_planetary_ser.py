@@ -17,7 +17,9 @@ capture:
         [--radius 80] [--depth 8] [--distortion 1.0]
 
 ``simulate`` and ``write_ser`` are importable; ``truth`` is the planet before seeing,
-for scoring a stack against it.
+for scoring a stack against it. ``simulate_surface`` makes a frame-filling, drifting
+Moon-like surface as an unlabelled colour mosaic (a smart telescope's RAW AVI; write it
+with ``src.io_avi.write_avi``).
 """
 from __future__ import annotations
 
@@ -110,6 +112,96 @@ def simulate(n_frames: int = 400, size: int = 320, radius: float = 80, seed: int
             out = electrons + rng.normal(0, read, mosaic.shape)
             hi_val = 255 if depth == 8 else 65535
             yield np.clip(np.round(out), 0, hi_val).astype(np.uint8 if depth == 8 else np.uint16)
+
+    return truth, gen()
+
+
+# Moon-like colour (sunlight on regolith, a little red)
+_MOON = (1.0, 0.93, 0.82)
+_SITES = {'RGGB': ('R', 'G', 'G', 'B'), 'BGGR': ('B', 'G', 'G', 'R'),
+          'GRBG': ('G', 'R', 'B', 'G'), 'GBRG': ('G', 'B', 'R', 'G')}
+
+
+def truth_surface(height: int, width: int, seed: int = 1, limb: bool = True) -> np.ndarray:
+    """(height, width, 3) float32 in 0..1: a cratered surface filling the frame (Moon-like,
+    not the Moon), with dark maria and, when ``limb``, the edge of a disk larger than the
+    frame cutting off one corner into black sky."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[:height, :width].astype(np.float32)
+    maria = ndimage.gaussian_filter(rng.standard_normal((height, width)).astype(np.float32),
+                                    min(height, width) / 8)
+    maria /= maria.std() + 1e-9
+    albedo = 0.75 - 0.25 * np.clip(maria, -1.2, 1.5)
+    tex = ndimage.gaussian_filter(rng.standard_normal((height, width)).astype(np.float32), 1.0)
+    tex /= tex.std() + 1e-9
+    relief = 0.05 * tex
+    for _ in range(int(height * width / 1500)):
+        cy, cx = rng.uniform(0, height), rng.uniform(0, width)
+        r = rng.pareto(2.0) * 3 + 2
+        d = np.hypot(yy - cy, xx - cx) / r
+        # a sunward-lit bowl: dark floor on one side, bright rim on the other
+        bowl = np.exp(-d ** 2 * 3) * (-0.35 + 0.25 * (xx - cx) / (r + 1e-6))
+        rim = 0.25 * np.exp(-((d - 1.0) / 0.18) ** 2)
+        relief += np.where(d < 2.5, bowl + rim, 0.0)
+    img = np.clip(albedo * (1 + relief), 0, None)
+    if limb:
+        c = (height * 1.35, width * 1.25)
+        rr = np.hypot(yy - c[0], xx - c[1])
+        edge = min(height, width) * 1.3 + 0.0 * rr
+        img = img * np.clip((edge - (rr - max(height, width) * 0.6)) / 3.0, 0, 1)
+    out = np.empty((height, width, 3), np.float32)
+    for ch in range(3):
+        out[:, :, ch] = _MOON[ch] * img
+    return ndimage.gaussian_filter(np.clip(out, 0, None), (0.7, 0.7, 0))
+
+
+def mosaic_of(img: np.ndarray, pattern: str = 'RGGB') -> np.ndarray:
+    """Sample an (h, w, 3) image through a Bayer colour filter: (h, w)."""
+    ch = {'R': 0, 'G': 1, 'B': 2}
+    sites = _SITES[pattern]
+    out = np.empty(img.shape[:2], np.float32)
+    for k, (dy, dx) in enumerate(((0, 0), (0, 1), (1, 0), (1, 1))):
+        out[dy::2, dx::2] = img[dy::2, dx::2, ch[sites[k]]]
+    return out
+
+
+def simulate_surface(n_frames: int = 200, height: int = 240, width: int = 320, seed: int = 1,
+                     pattern: str = 'GRBG', distortion: float = 1.0, tiptilt: float = 2.0,
+                     drift: float = 12.0, limb: bool = True,
+                     channel_gain: Tuple[float, float, float] = (0.55, 1.0, 0.7)
+                     ) -> Tuple[np.ndarray, Iterator[np.ndarray]]:
+    """``(truth, frames)``: a frame-filling surface (``truth_surface``) seen through the
+    same atmosphere as ``simulate``, drifting ``drift`` px across the capture, sampled
+    as an 8-bit ``pattern`` mosaic with the sensor's channel gains (a colour sensor sees
+    green brightest), the way a smart telescope's RAW AVI holds it."""
+    big_h, big_w = height + 2 * int(drift + 4 * tiptilt + 8), width + 2 * int(drift + 4 * tiptilt + 8)
+    truth_big = truth_surface(big_h, big_w, seed, limb=limb)
+    oy, ox = (big_h - height) // 2, (big_w - width) // 2
+    truth = truth_big[oy:oy + height, ox:ox + width]
+    corr = min(height, width) / 8
+
+    def gen():
+        rng = np.random.default_rng(seed + 1000)
+        yy, xx = np.mgrid[:height, :width].astype(np.float32)
+        for k in range(n_frames):
+            f = k / max(n_frames - 1, 1) - 0.5
+            ty, tx = rng.normal(0, tiptilt, 2) + (0.4 * drift * f, drift * f)
+            dy = distortion * _smooth_field(rng, max(height, width), corr)[:height, :width]
+            dx = distortion * _smooth_field(rng, max(height, width), corr)[:height, :width]
+            moved = np.empty((height, width, 3), np.float32)
+            for ch in range(3):
+                moved[:, :, ch] = ndimage.map_coordinates(
+                    truth_big[:, :, ch], [yy + oy - ty - dy, xx + ox - tx - dx], order=1,
+                    mode='nearest') * channel_gain[ch]
+            lo = rng.uniform(0.7, 1.6)
+            hi = rng.uniform(2.2, 3.6)
+            m = 1 / (1 + np.exp(-2.5 * _smooth_field(rng, max(height, width), corr * 1.5)[:height, :width]))
+            a = ndimage.gaussian_filter(moved, (lo, lo, 0))
+            b = ndimage.gaussian_filter(moved, (hi, hi, 0))
+            img = ((1 - m[:, :, None]) * a + m[:, :, None] * b) * 200.0 * rng.uniform(0.95, 1.05) + 4.0
+            electrons = rng.poisson(np.clip(mosaic_of(img, pattern), 0, None))
+            out = electrons + rng.normal(0, 1.5, (height, width))
+            yield np.clip(np.round(out), 0, 255).astype(np.uint8)
 
     return truth, gen()
 

@@ -1624,14 +1624,19 @@ def _root_has_other_images(directory: str) -> bool:
 
 def _route_root_video(directory: str) -> Optional[str]:
     """For a folder with no FITS lights and no session subfolders: 'planetary' when its
-    first video shows a planet, 'lights' when it holds SER files of anything else (each
+    first video shows a planet, 'surface' when it is an AVI of the Moon or the Sun filling
+    the frame, 'lights' when it holds SER files of anything else (each
     frame is a light), 'avi' when it holds only AVI without a planet, None with no video."""
-    from src.planetary import looks_planetary, video_files_in
+    from src.planetary import looks_planetary, looks_surface, video_files_in
     videos = [v for v in video_files_in(directory) if not is_os_metadata(os.path.basename(v))]
     if not videos:
         return None
     if looks_planetary(videos[0]):
         return 'planetary'
+    if videos[0].lower().endswith('.avi') and looks_surface(videos[0]):
+        # AVI only: a SER of a bright nebula could look the same, and SER of anything
+        # but a planet is stacked as lights (give --planetary-align for a lunar SER)
+        return 'surface'
     if any(v.lower().endswith('.ser') for v in videos):
         return 'lights'
     return 'avi'
@@ -1729,11 +1734,19 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                        "--planetary-align multipoint)")
             run_planetary_directory(directory, output, args)
             return
+        if route == 'surface':
+            from src.planetary import run_planetary_directory
+            args.planetary_align = 'multipoint'
+            safe_print("  Mode: Moon or Sun video (a bright surface filling the frame; "
+                       "--planetary-align multipoint)")
+            run_planetary_directory(directory, output, args)
+            return
         if route == 'lights':
             root_has_lights = True
         elif route == 'avi':
-            safe_print("  ERROR: The AVI video here shows no planet disk. OriginStack stacks AVI "
-                       "only with --planetary-align; save other captures as SER or FITS.")
+            safe_print("  ERROR: The AVI video here shows no planet disk and no Moon or Sun. "
+                       "OriginStack stacks AVI only with --planetary-align; save other "
+                       "captures as SER or FITS.")
             raise SystemExit('No planet in the AVI video')
     if root_has_lights:
         # single folder
@@ -2591,6 +2604,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help='With --deconvolve nn: apply a conservative local optical correction '
                         'that measures star width across the field and selectively sharpens '
                         'softer regions toward the sharpest region. Off by default.')
+    g_out.add_argument('--share-card', action='store_true', default=False,
+                   help='Also write <output>_share.jpg: the finished picture with a caption '
+                        'strip under it (target, date, total exposure, telescope and '
+                        '"Processed with OriginStack"), ready to post. The plain preview '
+                        'JPEG is unchanged.')
     g_out.add_argument('--export', default=None, metavar='FMT[,FMT]',
                    help='Extra output formats alongside FITS: tiff (32-bit float), '
                         'xisf (PixInsight), png (the preview JPEG\'s image, lossless 8-bit), '
@@ -2926,6 +2944,17 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Alignment point box size in pixels for --planetary-align '
                         'multipoint (default: 0 = about a quarter of the planet\'s '
                         'diameter, 24-112 px)')
+    g_stack.add_argument('--planetary-surface', choices=['auto', 'on', 'off'], default='auto',
+                   help='Planetary video of the Moon or the Sun filling the frame: stack the '
+                        'whole frame, with alignment points over everything lit, instead of '
+                        'looking for a disk on a dark sky. auto (default): when the target is '
+                        'cut by the frame edge or nearly fills it.')
+    g_stack.add_argument('--video-bayer', choices=['auto', 'none', 'RGGB', 'BGGR', 'GRBG', 'GBRG'],
+                   default='auto',
+                   help='Colour layout of an 8- or 16-bit AVI, which cannot record one (the '
+                        'ZWO Seestar\'s RAW video saves its colour mosaic this way). auto '
+                        '(default): read from the frames; red and blue are assumed as on the '
+                        'usual sensor (GRBG, the Seestar S50\'s, or RGGB). none: mono.')
     g_stack.add_argument('--planetary-derotate', default=None, metavar='PLANET|HOURS',
                    help='With --planetary-align: derotate every frame on the sphere to the '
                         'middle of the capture before aligning and stacking, so a long capture '
