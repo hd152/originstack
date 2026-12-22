@@ -1875,7 +1875,7 @@ _PATCH_WEIGHTED_METHODS = ('mean', 'sigma_clip', 'winsorized', 'percentile', 'es
 def _imagemm_path(args, out_path: Optional[str]) -> Optional[str]:
     """Where ``--imagemm`` writes for the stack ``out_path``: ``<output>_imagemm.fits``, or, when
     a run stacks several sessions, ``<output>_<session>_imagemm.fits``. The sessions' own stacks
-    (``<temp>/<session>_stack.fits``) are deleted after the combine, and named after
+    (``<session>_stack.fits`` in the temp folder) are deleted after the combine, and named after
     ``args.output`` alone every session overwrote the one before."""
     output = getattr(args, 'output', None)
     if not output:

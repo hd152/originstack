@@ -167,6 +167,8 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 **Memory and streaming**
 - Never hold all frames in memory unless `frame_store` decided they fit (available RAM minus 20% of total minus the worker reserve); Phase 1's threaded loader keeps only a bounded window of raw frames ahead of its workers (`_FramePrefetcher`). Output is bit-identical across RAM/disk placement (`tests/test_frame_store.py`).
 - The aligned stack is float16 by default (`HalfFloatStack`, `--aligned-stack full` off); every read decodes into a fresh float32 array. A new consumer of `mem_aligned` reads by frame/band or joins the exclusions in `stacking._half_stack_wanted` (`tests/test_half_aligned_stack.py`).
+- `--temp-dir` can be a folder of the user's own images: `cleanup._ORPHAN_PATTERNS` holds only names no person would
+  use, and per-session stacks live in `cleanup.session_stack_dir(directory)`, never straight in the temp folder.
 - Shared-memory arrays open in workers with `track=False`. A combine over a disk-backed stack goes through `stacking._combine_in_bands`. `frame_store` refuses an array the temp disk cannot hold (`FrameStoreSpaceError`).
 - Long per-frame loops report through `ui_events.progress` and check `args._cancel_event`; an `except Exception` around them re-raises `RunCancelled`. Pools shut down with `cancel_futures=True`.
 
