@@ -4,9 +4,7 @@ angle) from an observation time.
 One place for the "lat/long + RA/Dec + UTC -> where is it on the sky" math
 that the photometry airmass term and the field-rotation prediction need.
 The closed forms (``julian_date``, ``gmst_deg``, ``altaz_from_equatorial``)
-need no IERS tables, which the packaged app does not ship. astropy is
-imported lazily; every function
-returns None rather than raising when inputs are missing or unparseable,
+need no IERS tables. Every function returns None rather than raising when inputs are missing or unparseable,
 so callers can fall back cleanly.
 """
 from __future__ import annotations
@@ -16,6 +14,7 @@ from typing import Optional, Tuple
 
 import numpy as np
 
+from src.astro_math import precess_from_j2000
 from src.utils import parse_timestamp
 
 _DEG = math.pi / 180.0
@@ -73,68 +72,21 @@ def altaz_from_equatorial(ra_deg, dec_deg, lat_deg: float, lst_deg: float):
 
 
 
-def _as_utc_iso(when_iso: str) -> Optional[str]:
-    """Normalise a timestamp to a UTC string astropy's Time will accept.
-
-    ``astropy.time.Time`` rejects an ISO string carrying a numeric UTC offset
-    (``2026-08-31T20:40:35-0700``), which is exactly the format a Celestron
-    Origin ``info.json`` and its FITS headers use. Every function in this
-    module then returned None on that data, silently dropping the airmass
-    extinction term from --photometry. Because they all fail soft by design,
-    nothing errored -- the pipeline just quietly did less on the one camera
-    this project was written for.
-    """
-    if not when_iso:
-        return None
-    dt = parse_timestamp(when_iso)
-    if dt is None:
-        return str(when_iso).strip()   # let astropy try it unchanged
-    return dt.isoformat()
-
-
-def _altaz_closed_form(ra_deg: float, dec_deg: float, lat_deg: float,
-                       lon_deg: float,
-                       when_iso: str) -> Optional[Tuple[float, float]]:
-    """(alt, az) with no astropy and no IERS tables -- see ``altaz``."""
-    jd = julian_date(when_iso)
-    if jd is None:
-        return None
-    lst = (gmst_deg(jd) + float(lon_deg)) % 360.0
-    alt, az = altaz_from_equatorial(ra_deg, dec_deg, lat_deg, lst)
-    return float(alt), float(az)
-
-
 def altaz(ra_deg: float, dec_deg: float, lat_deg: float, lon_deg: float,
           height_m: float, when_iso: str) -> Optional[Tuple[float, float]]:
     """(altitude_deg, azimuth_deg) of the target at ``when_iso`` (UTC ISO),
     or None.
 
-    astropy is tried first (it carries the target from J2000 to the equinox of
-    date properly), but a closed-form fallback runs when astropy is absent or
-    its IERS tables are -- which is the case inside the packaged app, where
-    ``packaging/originstack.spec`` strips ``astropy_iers_data``. Without the
-    fallback every caller here returned None in the frozen build: --photometry
-    silently dropped its airmass extinction term. The fallback works in mean
-    equinox of date against J2000 input, so it carries a ~0.35 deg precession
-    offset -- irrelevant to airmass, which varies on degree scales.
+    J2000 coordinates are carried to the equinox of date; nutation, aberration and refraction are
+    left out, which keeps it within 0.02 deg of astropy without refraction. ``height_m`` makes no
+    difference to a star.
     """
-    try:
-        import astropy.units as u
-        from astropy.coordinates import AltAz, EarthLocation, SkyCoord
-        from astropy.time import Time
-    except Exception:
-        return _altaz_closed_form(ra_deg, dec_deg, lat_deg, lon_deg, when_iso)
-    try:
-        loc = EarthLocation(lat=lat_deg * u.deg, lon=lon_deg * u.deg,
-                            height=(height_m or 0.0) * u.m)
-        when = _as_utc_iso(when_iso)
-        if when is None:
-            return None
-        frame = AltAz(obstime=Time(when), location=loc)
-        aa = SkyCoord(ra=ra_deg * u.deg, dec=dec_deg * u.deg).transform_to(frame)
-        return float(aa.alt.deg), float(aa.az.deg)
-    except Exception:
-        return _altaz_closed_form(ra_deg, dec_deg, lat_deg, lon_deg, when_iso)
+    jd = julian_date(when_iso)
+    if jd is None:
+        return None
+    lst = (gmst_deg(jd) + float(lon_deg)) % 360.0
+    alt, az = altaz_from_equatorial(*precess_from_j2000(ra_deg, dec_deg, jd), lat_deg, lst)
+    return float(alt), float(az)
 
 
 def airmass_kasten_young(alt_deg: float) -> Optional[float]:

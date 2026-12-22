@@ -3,7 +3,7 @@
 ``photometry_timeseries`` writes one row per (frame, star) and flags variables by
 reduced chi-squared, but stops there: it says a star varies, not how. This adds
 
-  * a Lomb-Scargle period search (astropy's implementation, with its
+  * a Lomb-Scargle period search (``src/periodogram.py``, with its
     false-alarm probability) for periodic variables, and
   * a transit search + fit for the marked target or any dimming candidate: a
     box-least-squares scan for the best period/epoch/duration, then a
@@ -25,6 +25,8 @@ import os
 from typing import Any, Dict, List, Optional
 
 import numpy as np
+
+from src.periodogram import LombScargle, box_least_squares
 
 _log = logging.getLogger("originstack")
 
@@ -69,7 +71,6 @@ def lomb_scargle(t_days: np.ndarray, mag: np.ndarray, err: np.ndarray,
 
     Searches from the median cadence's Nyquist-ish limit (or ``min_period_h``)
     up to half the baseline."""
-    from astropy.timeseries import LombScargle
     t = np.asarray(t_days, float)
     baseline = float(t.max() - t.min())
     dt = float(np.median(np.diff(t))) if len(t) > 2 else baseline
@@ -81,10 +82,9 @@ def lomb_scargle(t_days: np.ndarray, mag: np.ndarray, err: np.ndarray,
     freq, power = ls.autopower(minimum_frequency=1.0 / pmax, maximum_frequency=1.0 / pmin,
                                samples_per_peak=10)
     k = int(np.argmax(power))
-    fap = float(ls.false_alarm_probability(power[k], minimum_frequency=1.0 / pmax,
-                                           maximum_frequency=1.0 / pmin))
+    fap = ls.false_alarm_probability(power[k], maximum_frequency=1.0 / pmin)
     model = ls.model_parameters(freq[k])              # offset, sin, cos coefficients
-    amp = float(np.hypot(model[1], model[2])) if len(model) >= 3 else float('nan')
+    amp = float(np.hypot(model[1], model[2]))
     return {'period_h': 24.0 / float(freq[k]), 'fap': fap, 'amplitude': amp,
             'power': float(power[k])}
 
@@ -154,20 +154,19 @@ def fit_transit(t_days: np.ndarray, mag: np.ndarray, err: np.ndarray,
 
 
 def box_search(t_days: np.ndarray, mag: np.ndarray, err: np.ndarray) -> Dict[str, float]:
-    """BLS scan for a periodic dip; SNR is astropy's depth signal-to-noise."""
-    from astropy.timeseries import BoxLeastSquares
+    """BLS scan for a periodic dip; SNR is the depth's signal-to-noise."""
     t = np.asarray(t_days, float)
     flux = 10.0 ** (-0.4 * (np.asarray(mag, float) - np.median(mag)))
     ferr = flux * np.asarray(err, float) * 0.4 * np.log(10.0)
     span = float(t.max() - t.min())
-    bls = BoxLeastSquares(t, flux, dy=ferr)
     periods = np.linspace(span / 2.0, span * 3.0, 300)      # >= 2 events or a single one
     durations = np.linspace(span / 40.0, span / 4.0, 8)
-    res = bls.power(periods, durations, objective='snr')
-    k = int(np.argmax(res.power))
-    return {'period_d': float(res.period[k]), 't0_mjd': float(res.transit_time[k]),
-            'duration_d': float(res.duration[k]), 'depth': float(res.depth[k]),
-            'snr': float(res.depth_snr[k])}
+    best = box_least_squares(t, flux, ferr, periods, durations)
+    if best is None:
+        return {'period_d': float('nan'), 't0_mjd': float('nan'), 'duration_d': float('nan'),
+                'depth': 0.0, 'snr': 0.0}
+    return {'period_d': best['period'], 't0_mjd': best['transit_time'],
+            'duration_d': best['duration'], 'depth': best['depth'], 'snr': best['depth_snr']}
 
 
 def analyze_star(mjd: np.ndarray, mag: np.ndarray, err: np.ndarray) -> Dict[str, Any]:

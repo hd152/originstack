@@ -30,16 +30,12 @@ from typing import Dict, Optional
 
 import numpy as np
 
+from src.astro_math import parse_ra_dec
+
 _log = logging.getLogger("originstack")
 
 MIN_COMPS = 2          # ensemble stars needed in a frame (plus the check star)
 MATCH_PX = 2.5         # VSP star to measured star, px
-
-
-def _sexa_to_deg(ra: str, dec: str):
-    import astropy.units as u
-    from astropy.coordinates import Angle
-    return float(Angle(ra, unit=u.hourangle).deg), float(Angle(dec, unit=u.deg).deg)
 
 
 def parse_vsp(chart: dict) -> Optional[dict]:
@@ -54,7 +50,7 @@ def parse_vsp(chart: dict) -> Optional[dict]:
         if not v or v.get("mag") is None:
             continue
         try:
-            ra, dec = _sexa_to_deg(p["ra"], p["dec"])
+            ra, dec = parse_ra_dec(p["ra"], p["dec"])
         except Exception:
             continue
         b = bands.get("B")
@@ -65,7 +61,7 @@ def parse_vsp(chart: dict) -> Optional[dict]:
            "ra": None, "dec": None, "comps": comps}
     if chart.get("ra") and chart.get("dec"):
         try:
-            out["ra"], out["dec"] = _sexa_to_deg(chart["ra"], chart["dec"])
+            out["ra"], out["dec"] = parse_ra_dec(chart["ra"], chart["dec"])
         except Exception:
             _log.debug("parse_vsp: ignored error", exc_info=True)
     return out

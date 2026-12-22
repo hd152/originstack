@@ -13,6 +13,7 @@ from typing import Dict, List, NamedTuple, Optional, Tuple, Union
 import numpy as np
 from astropy.io import fits
 
+from src.astro_math import clipped_median_std
 from src.debayer import luminance
 from src.filter_sets import annotate_header, camera_is_mono
 from src.models import FrameInfo, ProcessingStats
@@ -20,11 +21,6 @@ from src.utils import safe_print
 
 _log = logging.getLogger("originstack")
 
-
-def sigma_clipped_stats(*args, **kwargs):
-    # astropy.stats costs ~0.3 s to import; only the preview/sky paths need it.
-    from astropy.stats import sigma_clipped_stats as _scs
-    return _scs(*args, **kwargs)
 
 try:
     from PIL import Image
@@ -77,7 +73,7 @@ def _sky_stats(lum: np.ndarray, noise_scale: float = 1.0) -> Tuple[float, float]
     from the sky noise, and after ``--denoiser nn`` (which removes ~90% of it)
     the measured sigma would make it far stronger than the same data without
     denoising -- the pipeline passes the noise the image had before the step."""
-    _, med, sigma = sigma_clipped_stats(lum, sigma=2.5, maxiters=3)
+    med, sigma = clipped_median_std(lum, sigma=2.5, maxiters=3)
     med = float(med)
     sigma = float(sigma) if np.isfinite(sigma) and sigma > 0 else 1.0
     return med, sigma * float(noise_scale)
@@ -465,7 +461,7 @@ def _object_region(lum: np.ndarray, sky: float = 0.0, anchor: Optional[Tuple[flo
     smooth = ndi.gaussian_filter(ndi.median_filter(small, size=OBJECT_STAR_FILTER), 1.5)
     # the smoothed sky's own level and noise (clipped, like _sky_stats): the MAD of the
     # lower 60% alone underestimated the noise and found "objects" in empty sky
-    _, sky_s, sig = sigma_clipped_stats(smooth, sigma=2.5, maxiters=5)
+    sky_s, sig = clipped_median_std(smooth, sigma=2.5, maxiters=5)
     sky_s, sig = float(sky_s), float(sig)
     if not np.isfinite(sig) or sig <= 0:
         return None
