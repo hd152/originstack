@@ -30,7 +30,7 @@ python tools/check_samples.py SAMPLES_DIR [--only 01,11] [--update]   # Zenodo s
   Convention linter: **OS001** `logging.getLogger("originstack")`; **OS002** optional imports in `src/` `try/except`-guarded;
   **OS003** (warn) no bare `print()` in library code, use `safe_print`; **OS004** (warn) every native `#[pyfunction]`
   has a test reference; **OS005** (warn, `--git`) bump `ext/astro_native/Cargo.toml` when the crate changes;
-  **OS006** no `except Exception: pass` (log at debug).
+  **OS006** no `except Exception: pass` (log at debug); **OS007** no pickle in `src/` (`utils.save_arrays`/`load_arrays`).
 - The pipeline's "Peak memory" counts the main process only; use `perf_budget.py` for the process tree.
 - Sample sessions, `samples.yml` (weekly, never on PRs), Zenodo uploads (`--publish` is irreversible), releases:
   [maintenance](dev-notes/maintenance.md).
@@ -58,7 +58,10 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 |--------|----------|
 | `gpu_context.py` | `GpuContext` (`xp` = numpy/cupy), `get_gpu()`; `--use-gpu` |
 | `models.py` | `Config` (all magic numbers), `FrameInfo`, `ProcessingStats`, `RunCancelled` |
-| `utils.py` | `write_fits`/`atomic_path` (every FITS output: temp name, then replace), `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `disable_astropy_network`, `embed_to_shape`, `native_status`, `read_version`, `progress_bar` (the console progress line; no `tqdm`) |
+| `utils.py` | `write_fits`/`atomic_path` (every FITS output: temp name, then replace), `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `embed_to_shape`, `native_status`, `read_version`, `progress_bar` (the console progress line; no `tqdm`) |
+| `fits_file.py` / `fits_tiles.py` | FITS reader and writer (`from src import fits_file as fits`: `open` is read-only, change a header on disk with `rewrite_header`); Rice/gzip `.fz` tiles |
+| `wcs.py` | `WCS`: TAN/SIN/STG/ARC/ZEA + SIP; anything else gives `has_celestial` False |
+| `astro_math.py` / `periodogram.py` | `clipped_median_std` (bit-identical to astropy's), `mjd`, angles, precession, `Catalog`; Lomb-Scargle, BLS |
 | `io_fits.py` | FITS I/O, `load_frame` (the format dispatcher), `make_master`, `populate_fits_header`, preview rendering (`render_preview_float`; stretches linear/arcsinh/ghs/masked/multiscale/seti/noisefloor/oklab/clahe), `preview_stretch_kw(args)` |
 | `io_raw.py` / `io_tiff.py` / `io_xisf.py` / `io_ser.py` / `xisf_writer.py` | RAW (rawpy), TIFF, XISF read/write, SER video (virtual frames `path::index`; `open_ser` memmaps a whole file) |
 | `io_avi.py` | Uncompressed AVI reader (`open_avi`: Y800/8-bit/24-bit BI_RGB/Y16, no video library; compressed AVI refused), used by `planetary.py` |
@@ -81,7 +84,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `transparency.py` / `distortion.py` | `--transparency-min` (`to_aligned_yx` inverts `apply_transform`); `--distortion-model` (null result on Origin) |
 | `stacking.py` | Combines, drizzle, lacosmic, `run_stacking_phase`; numpy combines share `_tile_grid`/`_combine_tiles` |
 | `quick_look.py` | Desktop only: quick-look preview after registration; failures logged and swallowed (not a cancel) |
-| `proper_coadd.py` | Zackay-Ofek proper coadd, default (`--no-proper-coadd`); `_PSF_FLOOR` in every PSF kernel; cores above `_RING_CORE_SIGMA` (100) noise sigmas go back to the normal stack within `_RING_REACH_FWHM` PSF widths (`suppress_core_ringing`: the matched filter rings around stars the Moffat does not describe; a hard or tapered kernel edge was not the cause, a cosine taper made concentric rings); `--gpu-coadd` (opt-in, wgpu): not bit-identical, declines integrated GPUs, drops itself when slower than the CPU, depends on the laptop power plan. Not a general speed-up: [gpu-coadd](dev-notes/gpu-coadd.md) |
+| `proper_coadd.py` | Zackay-Ofek proper coadd, default (`--no-proper-coadd`); `_PSF_FLOOR` in every PSF kernel; the tiled combine needs scipy's private FFT binding (`_fft_with_out`, renamed in scipy 1.18); cores above `_RING_CORE_SIGMA` (100) noise sigmas go back to the normal stack within `_RING_REACH_FWHM` PSF widths (`suppress_core_ringing`: the matched filter rings around stars the Moffat does not describe; a hard or tapered kernel edge was not the cause, a cosine taper made concentric rings); `--gpu-coadd` (opt-in, wgpu): not bit-identical, declines integrated GPUs, drops itself when slower than the CPU, depends on the laptop power plan. Not a general speed-up: [gpu-coadd](dev-notes/gpu-coadd.md) |
 | `imagemm.py` | `--imagemm N` (opt-in): ImageMM joint restoration after the proper coadd, from its `stats['frames_psf']`; frames merged into <= 8 seeing groups (exact for a linear mean, Mandelbaum 2023), rejection inside each group, pedestal keeps x > 0; writes `<stem>_imagemm.fits` beside the stack, never the stack or photometry. Huber weights (`robust=True`) off: they cut bright-star flux 3-15%. `--imagemm-scale 2`: fine-grid latent, 2x2 block-mean forward model; keep FFT inputs float64 (float32 left the sky ~20x noisier). PSF refinement measured, not built. [research-2026-12 #13](dev-notes/research-2026-12.md) |
 | `cfa_drizzle.py` | `--cfa-drizzle` (opt-in, not recommended on Origin) |
 | `full_field.py` | Stack beyond the common crop (default, FRAC 0.5; skipped with drizzle, comet, elastic, uncertainty map); reads each frame once per pass |
@@ -187,12 +190,12 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 
 **Experiments and profiling**
 - Spawned pool workers don't inherit monkeypatches: load hooks via `sitecustomize.py` on `PYTHONPATH`.
-- `--from-stack` and `tools/bench_phase4.py` reuse `<stem>_phase4cache.pkl` while settings match: delete it between runs that patch an early-step `Config` constant.
+- `--from-stack` and `tools/bench_phase4.py` reuse `<stem>_phase4cache.npz` while settings match: delete it between runs that patch an early-step `Config` constant.
 - Profile with nothing else running (timings move up to ~40%).
 - Compare with Siril by shared-star widths, per channel, at matched resolution (`tools/bench_vs_siril.py`, `--os-args=...`); never single-frame FWHM against stack FWHM.
 
 **Packaged app / network**
-- The frozen exe has no IERS tables: the default path must not need `Time.sidereal_time("apparent")` or `AltAz` (use `observing_geometry`'s closed forms).
+- `src/` never imports astropy (`tests/test_no_astropy.py`; the packaged app does not hold it). It is a test tool (`requirements-dev.txt`): new FITS, WCS or time code is checked against it in `tests/`.
 - All HTTP goes through `net_query`'s `_http_*` helpers. The default run queries SIMBAD; keep README "Network use" accurate.
 - Every desktop failure path goes through `_fatal()` (no console in the windowed exe).
 
@@ -226,6 +229,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Origin `EGAIN` is ~5x too high; photometry uses the measured gain (`noise_model` / PTC / camera profile).
 - Registration RANSAC is seeded (`_RANSAC_SEED`); session reports use the frame centre's displacement.
 - A flat's `DATE-OBS` is `'0-00-00T00:00:00'`: take light headers from `discover_frames`. Validate `TIMEZONE` as `+/-HHMM`.
+- Test a reader against files as *other* programs write them, not only this project's writers (`tests/test_foreign_formats.py`; `siril-cli` is a good referee). `load_frame` puts 0..1 float frames on the 0..65535 scale (`to_adu_scale`, `hdr['_ADU_SCALE']`); `filter_sets._settle_bayer_origin` rewrites `BAYERPAT` to the first stored pixel's pattern (`XBAYROFF`/`YBAYROFF`/`ROWORDER`), so nothing else may read those keywords.
 - Mono SER/XISF become 3 channels at load. Other 2-D frames are mono only when `io_fits.mono_reason` says so (BAYERPAT MONO, a FILTER with no BAYERPAT, a mono camera name); `filter_sets.annotate_header` adds `--mono` and a filter-named folder to the header first, in every loader and in frame discovery. Otherwise a 2-D frame is a Bayer mosaic.
 - `--use-gpu` stays opt-in; GPU arrays go through `to_host` before numpy-only calls. cupy is imported only for `--use-gpu` (`gpu_context._import_cupy`); host-array steps pick their module from the array (`debayer._array_module`), not from `gpu.active`: the stack must stay bit-identical to a CPU run.
 - Comet mode (`run_comet_registration_phase`, `blend_comet_star_stacks`): [module-notes](dev-notes/module-notes.md#detail-moved-out-of-claudemd).

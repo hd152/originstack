@@ -60,7 +60,7 @@ runs or CI.
 
 ## About
 
-OriginStack is a full-featured Python pipeline for stacking and processing astronomical images, built from scratch: no OpenCV, scikit-image, PyWavelets, astroalign, astroquery or ONNX runtime — just NumPy, SciPy, Astropy and Pillow. The hot paths run in **Rust**: 80+ multi-threaded native kernels, ~5–150× faster than NumPy/SciPy, about 1.5–1.8× faster end to end on real sessions (see [Performance](#performance)), with a pure-NumPy fallback wherever the module isn't built. It was designed for the Celestron Origin smart telescope, is tested on the ZWO Seestar S50 and S50 Pro, reads DWARF mini sessions as the scope saves them, and works with any OSC/DSLR/mirrorless camera. Reads FITS, camera RAW (CR2/CR3/NEF/ARW/DNG/ORF/RW2/RAF/PEF/3FR/MRW/X3F/IIQ — needs `rawpy`), TIFF (needs `tifffile`), XISF, and SER (planetary/lucky-imaging video) — mix and match formats freely within one input directory. The core design principle is a **streaming architecture**: frames are loaded, processed, and freed one at a time, so memory usage stays constant regardless of how many frames you have.
+OriginStack is a full-featured Python pipeline for stacking and processing astronomical images, built from scratch: no Astropy, OpenCV, scikit-image, PyWavelets, astroalign, astroquery or ONNX runtime — just NumPy, SciPy and Pillow. The hot paths run in **Rust**: 80+ multi-threaded native kernels, ~5–150× faster than NumPy/SciPy, about 1.5–1.8× faster end to end on real sessions (see [Performance](#performance)), with a pure-NumPy fallback wherever the module isn't built. It was designed for the Celestron Origin smart telescope, is tested on the ZWO Seestar S50 and S50 Pro, reads DWARF mini sessions as the scope saves them, and works with any OSC/DSLR/mirrorless camera. Reads FITS, camera RAW (CR2/CR3/NEF/ARW/DNG/ORF/RW2/RAF/PEF/3FR/MRW/X3F/IIQ — needs `rawpy`), TIFF (needs `tifffile`), XISF, and SER (planetary/lucky-imaging video) — mix and match formats freely within one input directory. The core design principle is a **streaming architecture**: frames are loaded, processed, and freed one at a time, so memory usage stays constant regardless of how many frames you have.
 
 ---
 
@@ -210,9 +210,10 @@ SUMMARY
 ### Input Formats
 - **FITS** — always supported, no extra dependencies. RGB FITS cubes in the standard channel-first `(3, H, W)` layout are converted to the pipeline's channel-last `(H, W, 3)` layout during Phase 1.
 - **Camera RAW** (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF, 3FR, MRW, X3F, IIQ) — needs `pip install rawpy`; reads the undemosaiced sensor mosaic, so RAW lights go through the same debayer step as OSC FITS
-- **TIFF** (16/32-bit) — needs `pip install tifffile`; common intermediate/export format from N.I.N.A., SharpCap, PixInsight, DeepSkyStacker
-- **XISF** (PixInsight's native format) — no extra dependency; OriginStack can also write XISF (`--export xisf`)
+- **TIFF** (16/32-bit) — needs `pip install tifffile`; common intermediate/export format from N.I.N.A., SharpCap, PixInsight, DeepSkyStacker; one image per file, colours interleaved or planar
+- **XISF** (PixInsight's native format, uncompressed) — no extra dependency; colour, mono, and calibrated frames that are still a Bayer mosaic; OriginStack can also write XISF (`--export xisf`)
 - **SER** (FireCapture/SharpCap planetary/lucky-imaging video) — no extra dependency; each `.ser` file's frames are treated as individual lights
+- Frames stored as 0..1 floats (PixInsight, Siril) are put on the 0..65535 scale of the camera's own frames; `XBAYROFF`/`YBAYROFF`/`ROWORDER` are followed when present
 - Formats can be freely mixed within one input directory — calibration matching, quality filtering, and stacking don't care what format a frame came from
 
 ### Registration & Alignment
@@ -1114,6 +1115,9 @@ Alternatively, use the ASTAP solver:
 ```bash
 python originstack.py -d lights/ -o stacked.fits --plate-solve --plate-solver astap
 ```
+It needs [ASTAP](https://www.hnsky.org/astap.htm) and one of its star databases (D05 is enough for
+an Origin-sized field). If ASTAP cannot solve the image, the built-in solver tries; the image is not
+uploaded. ASTAP works entirely on your computer, so it also runs under `--offline`.
 
 ## GPU Acceleration
 

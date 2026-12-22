@@ -39,7 +39,7 @@ def load_vignette_map(path: str) -> Optional[np.ndarray]:
     if not path or not os.path.isfile(path):
         return None
     try:
-        from astropy.io import fits
+        from src import fits_file as fits
         with fits.open(path) as hdul:
             data = np.asarray(hdul[0].data, dtype=np.float32)
         if data.ndim == 3 and data.shape[0] in (3, 4):

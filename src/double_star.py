@@ -26,6 +26,8 @@ from typing import List, Optional, Sequence, Tuple
 import numpy as np
 from scipy import ndimage, optimize
 
+from src.astro_math import besselian_year, mjd, parse_ra_dec, separation_and_angle
+
 _log = logging.getLogger("originstack")
 
 
@@ -178,13 +180,9 @@ def fit_pair(lum: np.ndarray, p1: Tuple[float, float], p2: Tuple[float, float],
 
 def sky_measure(fit: PairFit, wcs) -> Tuple[float, float, float]:
     """``(position angle deg east of north, separation arcsec, delta mag)``."""
-    import astropy.units as u
-    from astropy.coordinates import SkyCoord
     ra, dec = wcs.all_pix2world([fit.x1, fit.x2], [fit.y1, fit.y2], 0)
-    c1 = SkyCoord(ra[0] * u.deg, dec[0] * u.deg)
-    c2 = SkyCoord(ra[1] * u.deg, dec[1] * u.deg)
-    pa = float(c1.position_angle(c2).to(u.deg).value) % 360.0
-    sep = float(c1.separation(c2).to(u.arcsec).value)
+    sep, pa = separation_and_angle(ra[0], dec[0], ra[1], dec[1])
+    sep *= 3600.0
     dm = -2.5 * math.log10(fit.f2 / fit.f1) if fit.f1 > 0 and fit.f2 > 0 else float('nan')
     return pa, sep, dm
 
@@ -233,8 +231,6 @@ def parse_spec(spec: str, wcs) -> Optional[Tuple[float, float]]:
     s = str(spec or '').strip()
     if not s or s.lower() == 'auto':
         return None
-    import astropy.units as u
-    from astropy.coordinates import SkyCoord
     if ',' in s:
         a, b = (t.strip() for t in s.split(',', 1))
     else:
@@ -242,37 +238,28 @@ def parse_spec(spec: str, wcs) -> Optional[Tuple[float, float]]:
         half = len(parts) // 2
         a, b = ' '.join(parts[:half]), ' '.join(parts[half:])
     try:
-        c = SkyCoord(float(a) * u.deg, float(b) * u.deg)
+        ra, dec = float(a), float(b)
     except ValueError:
-        c = SkyCoord(a, b, unit=(u.hourangle, u.deg))
-    x, y = wcs.all_world2pix(c.ra.deg, c.dec.deg, 0)
+        ra, dec = parse_ra_dec(a, b)
+    if not -90.0 <= dec <= 90.0:
+        raise ValueError(f'declination out of range: {b!r}')
+    x, y = wcs.all_world2pix(ra, dec, 0)
     return float(x), float(y)
 
 
 def besselian_epoch(isos: Sequence[Optional[str]]) -> float:
-    from astropy.time import Time
-    ts = []
-    for iso in isos:
-        if not iso:
-            continue
-        try:
-            ts.append(Time(str(iso)).jd)
-        except Exception:
-            continue
-    if not ts:
-        return float('nan')
-    return float(Time(float(np.median(ts)), format='jd').byear)
+    ts = [t for t in map(mjd, isos) if math.isfinite(t)]
+    return besselian_year(float(np.median(ts))) if ts else float('nan')
 
 
 def run_double_star(final, final_indices, mem_rgb, shifts, transforms, displacement_fields,
                     crop, stacked_linear, session_info, args, output_path) -> Optional[dict]:
     """Measure the pair on every registered frame and on the stack; write
     ``<output>_double_star.csv``. Returns the summary, or None when it can't run."""
-    from astropy.wcs import WCS
-
     from src.photometry_timeseries import _cropped_session_wcs_header, _frame_time_iso
     from src.registration import apply_transform
     from src.utils import safe_print
+    from src.wcs import WCS
 
     top, bottom, left, right = crop
     header = _cropped_session_wcs_header(session_info, stacked_linear.shape, left, top,

@@ -1083,8 +1083,7 @@ def output_paths(sers: Sequence[str], output: str) -> List[str]:
 
 
 def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -> None:
-    from astropy.io import fits
-
+    from src import fits_file as fits
     from src.utils import read_version
     rgb = white_balance_disk(res.stack)
     hdr = fits.Header()

@@ -35,7 +35,7 @@ python tools/lint_conventions.py               # project-specific conventions
 python tools/lint_conventions.py --git origin/main   # diff-scoped checks (print noise, Cargo bump)
 ```
 
-All four are gated in CI. `tools/lint_conventions.py` explains each rule (OS001–OS005) when it fires —
+All four are gated in CI. `tools/lint_conventions.py` explains each rule (OS001–OS007) when it fires —
 read the message rather than working around it.
 
 ## Conventions

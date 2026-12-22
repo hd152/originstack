@@ -154,8 +154,7 @@ def _save_blink_frames(final: List[FrameInfo], final_indices: List[int],
                        top: int, bottom: int, left: int, right: int,
                        output_path: str) -> None:
     """Save aligned, cropped frames as a multi-extension FITS for blink comparison."""
-    from astropy.io import fits as afits
-
+    from src import fits_file as afits
     from src.registration import apply_transform
 
     blink_path = os.path.splitext(output_path)[0] + '_blink.fits'
@@ -554,11 +553,11 @@ def _hdr_blend(long_stack: np.ndarray, short_fits_path: str,
 
 
 def _stack_wcs_header(args):
-    """The settled stack WCS (``args._stack_wcs``) as an astropy Header, or None."""
+    """The settled stack WCS (``args._stack_wcs``) as a Header, or None."""
     cards = getattr(args, '_stack_wcs', None)
     if not cards:
         return None
-    from astropy.io import fits
+    from src import fits_file as fits
     hdr = fits.Header()
     for k, (v, c) in cards.items():
         hdr[k] = (v, c)
@@ -756,7 +755,7 @@ def _apply_full_field(args, stacked, final, final_indices, mem_rgb, shifts, tran
     stats.output_shape = (rect[1] - rect[0], rect[3] - rect[2])
     stats.cropped_pixels = (H - stats.output_shape[0], W - stats.output_shape[1])
     try:
-        from astropy.io import fits
+        from src import fits_file as fits
         cov_path = os.path.splitext(output_path)[0] + '_coverage.fits'
         hdu = fits.PrimaryHDU(coverage.astype(np.int16))
         hdu.header['NFRAMES'] = (len(final_indices), 'Frames in the stack')
@@ -808,8 +807,7 @@ def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
     if not has_si and not getattr(args, 'wcs_refine', True):
         return
     try:
-        from astropy.io import fits
-
+        from src import fits_file as fits
         from src.session_info import map_wcs_keywords, stack_wcs_keywords
         from src.transparency import to_aligned_yx
 
@@ -995,7 +993,7 @@ def _save_linear_early(args, output_path: str, linear: np.ndarray, *header_args)
     the slowest and most memory-hungry phase, and a crash in it cost the whole stack. Not at
     ``output_path`` yet, so a run cancelled in Phase 4 leaves an earlier output alone. A
     failure here only costs the safety copy."""
-    from astropy.io import fits
+    from src import fits_file as fits
     path = early_linear_path(output_path)
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1172,6 +1170,8 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         return None
     first_data, first_hdr, first_path = _first
     del _first
+    if first_hdr.get('_ADU_SCALE'):
+        safe_print("  Frames stored as 0..1 values: put on the 0..65535 scale")
     from src.io_fits import mono_reason
     _mono_why = mono_reason(first_hdr)
     if _mono_why and first_data.ndim == 3 and os.path.splitext(
@@ -1470,7 +1470,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                 dither_info = ckpt_state.get('dither_info', {})
                 # Displacement fields (--elastic-registration) and patch quality
                 # maps (--patch-registration) are ndarray lists saved separately
-                # as .npy (JSON can't hold them); restore so phase-3 stacking
+                # as .npz (JSON can't hold them); restore so phase-3 stacking
                 # reproduces the uninterrupted result rather than silently
                 # dropping the elastic/patch-weighted correction.
                 _df = load_field_list(output_path, 'displacement_fields', len(final))
@@ -1776,7 +1776,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                     final, final_indices, mem_rgb,
                     comet_shifts, comet_transforms, H, W, C, args, stats)
                 comet_out = os.path.splitext(output_path)[0] + '_comet.fits'
-                from astropy.io import fits as _cfits
+                from src import fits_file as _cfits
                 comet_hdu = _cfits.PrimaryHDU(
                     data=np.transpose(comet_stacked.astype(np.float32), (2, 0, 1))
                 )
@@ -2020,7 +2020,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
     if HAS_PSUTIL:
         stats.peak_memory_mb = get_memory_usage_mb()
 
-    from astropy.io import fits
+    from src import fits_file as fits
     out_h, out_w, _ = stacked.shape
     hdu = fits.PrimaryHDU()
     data_out = np.transpose(fits_stacked, (2, 0, 1)).astype(np.float32)
@@ -2069,15 +2069,8 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         try:
             _wcs_for_transients = None
             try:
-                from astropy.wcs import WCS
+                from src.wcs import WCS
 
-                # naxis=2 is load-bearing. hdu.data is the (3, H, W) RGB cube
-                # here, so a bare WCS(hdu.header) is 3-axis: has_celestial is
-                # still True and passes the guard, but all_pix2world then
-                # wants three coordinates, raises, and every row of the
-                # transient catalogue got a blank RA/Dec -- the one column
-                # that makes a candidate checkable against MPC/TNS/VSX.
-                # annotation.py reads this same header shape the same way.
                 _w = WCS(hdu.header, naxis=2)
                 _wcs_for_transients = _w if _w.has_celestial else None
             except Exception as _we:
@@ -2444,8 +2437,7 @@ def _load_noise_rel(args, stack_path: str, shape) -> None:
     if not os.path.exists(cov_path):
         return
     try:
-        from astropy.io import fits
-
+        from src import fits_file as fits
         from src.denoising import noise_rel_from_coverage
         cov = np.asarray(fits.getdata(cov_path))
         if cov.shape == tuple(shape):
@@ -2473,11 +2465,10 @@ def _settle_external_stack(args, stacked: np.ndarray, header, stack_path: str) -
     solver, from the header's pointing or ``info.json``), and ``--auto``'s per-target settings
     -- the stack measured as one frame (Phase 1's metrics), with the target inferred from its
     name, standing for the subs it holds."""
-    from astropy.wcs import WCS
-
     from src.debayer import luminance
     from src.quality import compute_quality_metrics
     from src.session_info import load_session_info
+    from src.wcs import WCS
 
     directory = os.path.dirname(os.path.abspath(stack_path))
     try:
@@ -2570,7 +2561,7 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     stats = ProcessingStats()
     # Background/sky steps are reused from this file while the stack and their
     # settings are unchanged (postprocess._early_cache_*)
-    args._pp_early_cache = os.path.splitext(stack_path)[0] + '_phase4cache.pkl'
+    args._pp_early_cache = os.path.splitext(stack_path)[0] + '_phase4cache.npz'
     _set_diagnostic_dir(args, output_path, stacked.shape)   # --debug diagnostic
     print_phase(4, "Post-processing (from an existing linear stack)")
     t0 = time.time()

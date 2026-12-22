@@ -62,7 +62,7 @@ def _load_channel(path: str) -> np.ndarray:
         from src.io_xisf import read_xisf
         data = np.asarray(read_xisf(path)[0], dtype=np.float32)
     else:
-        from astropy.io import fits
+        from src import fits_file as fits
         with fits.open(path, memmap=False) as hdul:
             data = hdul[0].data.astype(np.float32)
 
@@ -78,7 +78,7 @@ def _load_channel(path: str) -> np.ndarray:
 
 def _load_rgb(path: str) -> np.ndarray:
     """Load a FITS file and return a (H, W, 3) float32 RGB array."""
-    from astropy.io import fits
+    from src import fits_file as fits
     with fits.open(path, memmap=False) as hdul:
         data = hdul[0].data.astype(np.float32)
 
@@ -608,7 +608,7 @@ def fix_narrowband_stars(rgb: np.ndarray, mode: str = "desaturate",
 def _save_combined(img: np.ndarray, output_path: str,
                    preview_stretch: str = "ghs") -> None:
     """Save combined image as FITS + JPEG preview."""
-    from astropy.io import fits
+    from src import fits_file as fits
 
     data_out = np.transpose(img.astype(np.float32), (2, 0, 1))
     hdu = fits.PrimaryHDU(data=data_out)

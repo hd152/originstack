@@ -11,8 +11,9 @@ import tempfile
 from typing import Dict, List, NamedTuple, Optional, Tuple, Union
 
 import numpy as np
-from astropy.io import fits
 
+from src import fits_file as fits
+from src.astro_math import clipped_median_std
 from src.debayer import luminance
 from src.filter_sets import annotate_header, camera_is_mono
 from src.models import FrameInfo, ProcessingStats
@@ -20,11 +21,6 @@ from src.utils import safe_print
 
 _log = logging.getLogger("originstack")
 
-
-def sigma_clipped_stats(*args, **kwargs):
-    # astropy.stats costs ~0.3 s to import; only the preview/sky paths need it.
-    from astropy.stats import sigma_clipped_stats as _scs
-    return _scs(*args, **kwargs)
 
 try:
     from PIL import Image
@@ -77,7 +73,7 @@ def _sky_stats(lum: np.ndarray, noise_scale: float = 1.0) -> Tuple[float, float]
     from the sky noise, and after ``--denoiser nn`` (which removes ~90% of it)
     the measured sigma would make it far stronger than the same data without
     denoising -- the pipeline passes the noise the image had before the step."""
-    _, med, sigma = sigma_clipped_stats(lum, sigma=2.5, maxiters=3)
+    med, sigma = clipped_median_std(lum, sigma=2.5, maxiters=3)
     med = float(med)
     sigma = float(sigma) if np.isfinite(sigma) and sigma > 0 else 1.0
     return med, sigma * float(noise_scale)
@@ -129,6 +125,9 @@ def _header_of(hd) -> dict:
     out = dict(hd[0].header)
     if i:
         out.update({k: v for k, v in hd[i].header.items() if k not in _STRUCTURAL_KEYS})
+        for k in ('NAXIS1', 'NAXIS2'):      # the empty primary has none; the row order needs it
+            if hd[i].header.get(k) is not None:
+                out.setdefault(k, hd[i].header[k])
     return out
 
 
@@ -161,12 +160,39 @@ def load_frame(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict
     (``mono_reason``), and a monochrome frame of any format comes back ``(H, W, 3)``.
     ``replicate_mono=False`` returns a monochrome frame as the 2-D plane it is. The calibration code (masters, the frame processor) takes it that way: it
     calibrates one plane and replicates after the hot-pixel fix, instead of carrying three
-    identical planes through every master and calibration pass."""
+    identical planes through every master and calibration pass.
+
+    A frame stored as 0..1 floats comes back on the 0..65535 scale (``to_adu_scale``)."""
     data, hdr = _load_any(path)
+    data = to_adu_scale(data, hdr)
     annotate_header(path, hdr)
     if replicate_mono and data.ndim == 2 and mono_reason(hdr):
         data = np.repeat(data[:, :, None], 3, axis=2)      # pass-through, like mono SER / XISF
     return data, hdr
+
+
+# Frames other programs save as floats run from 0 to 1 (PixInsight, Siril: the camera's 16-bit
+# value / 65535). A flat's division can push a clipped star somewhat above 1, so the maximum may
+# exceed it, but not 1% of the pixels: a dark in camera units with its bias removed scatters by a
+# unit or more around zero, and can have a small maximum too.
+_UNIT_RANGE_MAX = 10.0
+
+
+def to_adu_scale(data: np.ndarray, hdr: dict) -> np.ndarray:
+    """A frame of 0..1 floats on the 0..65535 scale of the camera's own frames, which the
+    calibration, the noise figures and the quality gates work in (left alone, every such light
+    was rejected as a "flat image"). Only a file that stores floats is looked at; the factor is
+    kept in ``hdr['_ADU_SCALE']``. Lights and masters are judged alike, so calibration frames
+    still in camera units match."""
+    if not hdr.get('_FLOAT_DATA') or data.size == 0:
+        return data
+    top = float(np.nanmax(data))
+    if not 0.0 < top <= _UNIT_RANGE_MAX:
+        return data
+    if float(np.nanpercentile(np.abs(data[::4, ::4] if data.shape[0] > 512 else data), 99)) > 1.0:
+        return data
+    hdr['_ADU_SCALE'] = 65535.0
+    return data * np.float32(65535.0)
 
 
 def _load_any(path: str) -> Tuple[np.ndarray, dict]:
@@ -230,6 +256,12 @@ def mono_reason(hdr) -> Optional[str]:
     return 'camera' if camera_is_mono(hdr) else None
 
 
+def _stores_floats(hd) -> bool:
+    """Whether the image is stored as floating point. Asked before the pixels are read:
+    astropy rewrites ``BITPIX`` when it applies ``BZERO``/``BSCALE``."""
+    return int(hd[_image_hdu_index(hd)].header.get('BITPIX', 16) or 16) < 0
+
+
 def _pixels_of(hd) -> np.ndarray:
     """Float32 pixels of the image HDU. A colour cube (FITS ``NAXIS3`` 3, numpy ``(3, H, W)``)
     comes back ``(H, W, 3)`` like every other loader's colour frame, and a one-plane cube
@@ -247,6 +279,7 @@ def load_fits(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict]
     A monochrome 2-D frame comes back as ``(H, W, 3)`` unless ``replicate_mono`` is False."""
     try:
         with fits.open(path, memmap=True) as hd:
+            is_float = _stores_floats(hd)
             data = _pixels_of(hd)
             hdr = _header_of(hd)
     except Exception as e:
@@ -254,10 +287,13 @@ def load_fits(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict]
         err_str = str(e).lower()
         if 'memmap' in err_str or 'bzero' in err_str or 'bscale' in err_str or 'blank' in err_str:
             with fits.open(path, memmap=False) as hd:
+                is_float = _stores_floats(hd)
                 data = _pixels_of(hd)
                 hdr = _header_of(hd)
         else:
             raise
+    if is_float:
+        hdr['_FLOAT_DATA'] = True
     annotate_header(path, hdr)
     if replicate_mono and data.ndim == 2 and mono_reason(hdr):
         data = np.repeat(data[:, :, None], 3, axis=2)      # pass-through, like mono SER / XISF
@@ -269,19 +305,21 @@ def read_fits_be16(path: str):
     or 32768, no BLANK), with ``raw`` the data block's bytes as native uint16 (still
     big-endian: ``debayer.calibrate_frame_be16`` swaps them while it calibrates). None
     for anything else -- the caller then uses ``load_frame``. The physical values are
-    exactly what ``load_fits`` returns; reading the block directly skips astropy's
-    conversion (~30 ms of the ~34 ms it took per Origin frame)."""
+    exactly what ``load_fits`` returns; reading the block directly skips the
+    conversion to them (~30 ms per Origin frame)."""
     if not str(path).lower().endswith(('.fits', '.fit', '.fts')):
         return None
     try:
-        with fits.open(path, memmap=False, lazy_load_hdus=True) as hd:
+        with fits.open(path, memmap=False) as hd:
             h = hd[0].header
             if (h.get('NAXIS') != 2 or h.get('BITPIX') != 16 or 'BLANK' in h
                     or float(h.get('BSCALE', 1.0)) != 1.0
                     or float(h.get('BZERO', 0.0)) not in (0.0, 32768.0)
                     or h.get('XTENSION') is not None):
                 return None
-            off = hd.fileinfo(0)['datLoc']
+            off = hd[0].data_offset
+            if off is None:                     # a compressed file
+                return None
             H, W = int(h['NAXIS2']), int(h['NAXIS1'])
             hdr = dict(h)
             bzero = float(h.get('BZERO', 0.0))
@@ -465,7 +503,7 @@ def _object_region(lum: np.ndarray, sky: float = 0.0, anchor: Optional[Tuple[flo
     smooth = ndi.gaussian_filter(ndi.median_filter(small, size=OBJECT_STAR_FILTER), 1.5)
     # the smoothed sky's own level and noise (clipped, like _sky_stats): the MAD of the
     # lower 60% alone underestimated the noise and found "objects" in empty sky
-    _, sky_s, sig = sigma_clipped_stats(smooth, sigma=2.5, maxiters=5)
+    sky_s, sig = clipped_median_std(smooth, sigma=2.5, maxiters=5)
     sky_s, sig = float(sky_s), float(sig)
     if not np.isfinite(sig) or sig <= 0:
         return None
@@ -1584,8 +1622,8 @@ def object_anchor(args) -> Optional[Tuple[float, float]]:
     if si is None or not cards or getattr(si, 'ra_rad', None) is None or getattr(si, 'dec_rad', None) is None:
         return None
     try:
-        from astropy.io import fits
-        from astropy.wcs import WCS
+        from src import fits_file as fits
+        from src.wcs import WCS
         h = fits.Header()
         for key, (val, _c) in cards.items():
             h[key] = val

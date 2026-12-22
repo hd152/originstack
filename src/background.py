@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional, Tuple
 
@@ -9,6 +10,7 @@ import numpy as np
 from scipy import ndimage
 from scipy.ndimage import gaussian_filter, zoom
 
+from src.astro_math import clipped_median_std
 from src.debayer import luminance
 from src.models import Config
 from src.utils import safe_print
@@ -27,11 +29,6 @@ try:
 except Exception:
     _native = None
     HAS_NATIVE = False
-
-try:
-    from astropy.stats import sigma_clipped_stats
-except ImportError:
-    sigma_clipped_stats = None
 
 
 _HAS_NATIVE_GAUSSIAN = HAS_NATIVE and hasattr(_native, 'gaussian_filter_native')
@@ -181,14 +178,9 @@ def _border_pixels(lum: np.ndarray, frac: float = None) -> np.ndarray:
 
 
 def _sigma_sky(arr: np.ndarray, sigma: float = 3.0, maxiters: int = 5) -> Tuple[float, float]:
-    """Return (median, std) of sky samples with sigma-clipped stats when available."""
-    if sigma_clipped_stats is not None:
-        try:
-            _, med, std = sigma_clipped_stats(arr, sigma=sigma, maxiters=maxiters)
-            return float(med), float(std)
-        except Exception:
-            _log.debug("_sigma_sky: ignored error", exc_info=True)
-    return float(np.median(arr)), float(np.std(arr))
+    """Sigma-clipped (median, std) of sky samples."""
+    med, std = clipped_median_std(arr, sigma=sigma, maxiters=maxiters)
+    return float(med), float(std)
 
 
 def _two_point_axes(grid_y, grid_x, bg_grid, H, W):
@@ -260,33 +252,7 @@ def extract_background(img: np.ndarray, mesh_size: int = 256, filter_size: int =
             if cell.size == 0:
                 continue
 
-            median_val = float('nan')
-            if sigma_clipped_stats is not None:
-                try:
-                    _, median_val, _ = sigma_clipped_stats(
-                        cell, sigma=clip_sigma, maxiters=clip_iters)
-                    if not np.isnan(median_val):
-                        bg_grid[iy, ix] = float(median_val)
-                        continue
-                except Exception:
-                    _log.debug("extract_background: ignored error", exc_info=True)
-
-            # Fallback: Manual sigma-clipping
-            clipped = cell.copy()
-            for _ in range(clip_iters):
-                med = np.median(clipped)
-                std = np.std(clipped)
-                if std < 1e-12:
-                    break
-                # Avoid creating mask if empty
-                if clipped.size == 0:
-                    break
-                mask = np.abs(clipped - med) < clip_sigma * std
-                if np.any(mask):
-                    clipped = clipped[mask]
-                else:
-                    break
-            bg_grid[iy, ix] = float(np.median(clipped))
+            bg_grid[iy, ix] = _sigma_sky(cell, sigma=clip_sigma, maxiters=clip_iters)[0]
 
     # --- Outlier Rejection & Interpolation ---
     nan_mask = np.isnan(bg_grid)
@@ -294,16 +260,7 @@ def extract_background(img: np.ndarray, mesh_size: int = 256, filter_size: int =
     # Determine global statistics for outlier rejection
     if np.any(~nan_mask):
         finite_vals = bg_grid[~nan_mask].ravel()
-        if sigma_clipped_stats is not None:
-            try:
-                _, _gm, _gs = sigma_clipped_stats(finite_vals, sigma=3.0, maxiters=5)
-                grid_median, grid_std = float(_gm), float(_gs)
-            except Exception:
-                grid_median = float(np.nanmedian(bg_grid))
-                grid_std = float(np.nanstd(bg_grid))
-        else:
-            grid_median = float(np.nanmedian(bg_grid))
-            grid_std = float(np.nanstd(bg_grid))
+        grid_median, grid_std = _sigma_sky(finite_vals, sigma=3.0, maxiters=5)
     else:
         grid_median, grid_std = 0.0, 1.0
 
@@ -844,14 +801,7 @@ def sky_floor_normalize(rgb: np.ndarray, star_mask: Optional[np.ndarray] = None,
     floors = []
     for c in range(3):
         ch_sky = rgb[:, :, c][sky_pix_mask]
-        if sigma_clipped_stats is not None:
-            try:
-                _, floor, _ = sigma_clipped_stats(ch_sky, sigma=3.0, maxiters=5)
-                floor = float(floor)
-            except Exception:
-                floor = float(np.median(ch_sky))
-        else:
-            floor = float(np.median(ch_sky))
+        floor, _ = _sigma_sky(ch_sky, sigma=3.0, maxiters=5)
         floors.append(floor)
         result[:, :, c] -= floor
 
@@ -1719,8 +1669,26 @@ def _polynomial_surface(coords: np.ndarray, values: np.ndarray,
 _RADIAL_FILL_MIN_FRAC = 0.10
 
 
+class _Hole:
+    """The region ``_fill_exclusion_radial`` bridges (bool, (H, W)) and the distances from its
+    edge, transformed once for the channel threads that share it."""
+
+    def __init__(self, mask: np.ndarray):
+        self.mask = np.asarray(mask) > 0.5
+        self._lock = threading.Lock()
+        self._dist: Optional[Tuple[np.ndarray, np.ndarray]] = None
+
+    def distances(self) -> Tuple[np.ndarray, np.ndarray]:
+        """``(outside, inside)``: each pixel's distance to the region, and to its outside."""
+        with self._lock:
+            if self._dist is None:
+                self._dist = (ndimage.distance_transform_edt(~self.mask),
+                              ndimage.distance_transform_edt(self.mask))
+            return self._dist
+
+
 def _fill_exclusion_radial(background: np.ndarray, coords: np.ndarray,
-                           values: np.ndarray, exclusion_mask: np.ndarray,
+                           values: np.ndarray, hole: _Hole,
                            patch_size: int) -> np.ndarray:
     """Replace the background model under a caller's exclusion region
     (``--galaxy-mode``/``--comet-mode``) with a vignetting-shaped fit, feathered
@@ -1739,7 +1707,7 @@ def _fill_exclusion_radial(background: np.ndarray, coords: np.ndarray,
     down. Its level is matched to the local model just outside the region,
     and it is clipped to the samples' range plus their spread.
     """
-    excl = np.asarray(exclusion_mask) > 0.5
+    excl = hole.mask
     # Only for a large region: on Sunflower/Whirlpool (exclusion ~5% of the
     # frame) the local fit already bridges it and this made the sky's colour
     # mottle ~10% worse; Pinwheel's was 34%.
@@ -1770,14 +1738,13 @@ def _fill_exclusion_radial(background: np.ndarray, coords: np.ndarray,
         keep = new
     if coef is None:
         return background
-    d_out = ndimage.distance_transform_edt(~excl)
+    d_out, d_in = hole.distances()
     feather = max(2.0 * patch_size, 1.0)
     # Only a dome the samples actually show: the r^2/r^4 terms are pinned from
     # outside the region, and on a flat noisy sky their noise alone bent the
     # fill by a quarter of a faint central nebula's light. The curvature's
     # contribution between the region's deepest point and its rim must exceed
     # 3x its standard error (Maia: a red vignetting dome of ~400 ADU).
-    d_in = ndimage.distance_transform_edt(excl)
     py, px = np.unravel_index(int(np.argmax(d_in)), d_in.shape)
     ry_rim, rx_rim = np.nonzero((d_out > 0.5 * feather) & (d_out <= feather))
     if ry_rim.size == 0:
@@ -1963,6 +1930,17 @@ def dynamic_background_extraction(
     """Dynamic Background Extraction (DBE): adaptive patch sampling + robust
     local-regression surface fit (see ``_fit_background_surface``)."""
     H, W = rgb.shape[:2]
+    lock = threading.Lock()
+    holes: dict = {}
+
+    def hole_of(emission_mask: Optional[np.ndarray]) -> Optional[_Hole]:
+        # the channels are fitted in threads against one emission mask: one hole for all
+        with lock:
+            key = id(emission_mask)
+            if key not in holes:
+                mask = _large_mask_regions(emission_mask, exclusion_mask)
+                holes[key] = None if mask is None else _Hole(mask)
+            return holes[key]
 
     def fit(coords: np.ndarray, values: np.ndarray,
             emission_mask: Optional[np.ndarray] = None) -> np.ndarray:
@@ -1970,7 +1948,7 @@ def dynamic_background_extraction(
             coords, values, H, W,
             outlier_sigma=outlier_sigma, max_iter=outlier_iters,
             patch_size=patch_size, verbose=verbose)
-        hole = _large_mask_regions(emission_mask, exclusion_mask)
+        hole = hole_of(emission_mask)
         if hole is not None:
             background = _fill_exclusion_radial(
                 background, coords, values, hole, patch_size)

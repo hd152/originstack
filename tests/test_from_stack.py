@@ -135,7 +135,7 @@ def test_early_phase4_cache_hit_matches_and_settings_invalidate(tmp_path, capsys
         outs[-1] = (outs[-1], 'reused from' in capsys.readouterr().out)
     (first, hit0), (second, hit1), (_third, hit2) = outs
     assert not hit0 and hit1 and not hit2          # stretch is late; bg method is early
-    assert os.path.exists(str(tmp_path / 'm33_phase4cache.pkl'))
+    assert os.path.exists(str(tmp_path / 'm33_phase4cache.npz'))
     # a cache hit reproduces the early steps exactly (only the late ones differ here)
     args = _args(['--from-stack', src])
     again = postprocess_from_stack(src, args.output, args)

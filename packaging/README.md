@@ -22,7 +22,7 @@ or pip install required by the end user.
 ```
 
 Output: `packaging\dist\OriginStack\` (onedir -- starts instantly, unlike
-onefile which re-extracts the whole numpy/scipy/astropy payload to a temp
+onefile which re-extracts the whole numpy/scipy payload to a temp
 dir on every launch) and a zipped `packaging\dist\OriginStack-<version>-
 windows-x64.zip` for distribution. The same build also writes the single-file
 `OriginStack-<version>-windows-x64-portable.exe` (onefile, for people who want
@@ -45,7 +45,7 @@ running as a worker -- then confirms clean shutdown):
 
 The build scripts install the exact versions in [`constraints.txt`](constraints.txt).
 
-Bundled: numpy, astropy, scipy, Pillow, psutil, rawpy (camera RAW),
+Bundled: numpy, scipy, Pillow, psutil, rawpy (camera RAW),
 tifffile (TIFF I/O), PySide6 (the desktop app's Qt UI; PyInstaller's own hook collects the Qt modules, platform plugin and DLLs), tkinter (stdlib; only `src/native_dialog.py`'s non-Windows message boxes),
 `astro_native` (built from a real `maturin build --release` wheel, not the
 dev-mode `maturin develop` editable install -- see `originstack.spec`'s

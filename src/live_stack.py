@@ -345,7 +345,7 @@ class LiveStacker:
         if stack is None or self.n == 0:
             safe_print("  Live stacking: no frames stacked — nothing to save")
             return
-        from astropy.io import fits
+        from src import fits_file as fits
         data_out = np.transpose(stack, (2, 0, 1)).astype(np.float32)
         hdu = fits.PrimaryHDU(data=data_out)
         # The reference frame's cards (time, pointing, camera, a WCS): every other frame was

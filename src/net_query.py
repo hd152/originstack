@@ -15,7 +15,7 @@ Gaia, VizieR, and SIMBAD are all standard IVOA TAP (Table Access Protocol)
 services, so they share one query path (``tap_query``) that POSTs an ADQL
 query to the service's ``/sync`` endpoint and parses the standard
 TAP-JSON response (``{"metadata": [...], "data": [[...], ...]}``) into an
-``astropy.table.Table`` -- the same column-access interface
+``astro_math.Catalog`` -- the same column-access interface
 (``table["colname"]``, ``len(table)``, boolean-mask indexing) astroquery's
 results already had, so call sites needed no changes beyond the query
 call itself.
@@ -43,6 +43,8 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
+
+from src.astro_math import Catalog
 
 _log = logging.getLogger("originstack")
 
@@ -206,10 +208,8 @@ def _http_post_multipart(url: str, fields: Dict[str, str], file_field: str,
 def tap_query(sync_url: str, adql: str, timeout: float = 60.0):
     """Run a synchronous ADQL query against a TAP ``/sync`` endpoint.
 
-    Returns an ``astropy.table.Table`` (same column-access interface
-    astroquery's TAP-backed results had) or ``None`` on any failure.
+    Returns an ``astro_math.Catalog`` or ``None`` on any failure.
     """
-    from astropy.table import Table
     try:
         raw = _http_post_form(sync_url, {
             "REQUEST": "doQuery",
@@ -233,7 +233,7 @@ def tap_query(sync_url: str, adql: str, timeout: float = 60.0):
             except (TypeError, ValueError):
                 arrays[name] = np.array(
                     ["" if v is None else v for v in vals], dtype=object)
-        return Table(arrays)
+        return Catalog(arrays)
     except Exception as exc:
         # a 429 from ESA's archive ("maximum number of jobs allowed per user in the queue")
         # and an unreachable TAPVizieR looked the same as an empty answer without this
@@ -247,8 +247,8 @@ _SIMBAD_TAP = "https://simbad.cds.unistra.fr/simbad/sim-tap/sync"
 
 
 def gaia_tap_query(adql: str, timeout: float = 60.0):
-    """Any ADQL query to Gaia's TAP service (e.g. the DR4 tables, ``src/gaia_dr4.py``); an
-    astropy Table or None. Not cached here."""
+    """Any ADQL query to Gaia's TAP service (e.g. the DR4 tables, ``src/gaia_dr4.py``); a
+    Catalog or None. Not cached here."""
     return tap_query(_GAIA_TAP, adql, timeout=timeout)
 
 
@@ -257,7 +257,7 @@ def gaia_cone_search(ra_deg: float, dec_deg: float, radius_deg: float,
                      require_not_null: Optional[List[str]] = None,
                      order_by: Optional[str] = "phot_g_mean_mag",
                      min_mag: Optional[float] = None):
-    """Gaia DR3 cone search, brightest first. Returns an astropy Table or None.
+    """Gaia DR3 cone search, brightest first. Returns a Catalog or None.
 
     ``order_by`` matters: ``TOP n`` without an ``ORDER BY`` lets the server return any
     n rows of a cone that holds more, a different subset on each call -- the same stack
@@ -328,7 +328,7 @@ def vizier_cone_search(ra_deg: float, dec_deg: float, radius_deg: float,
                        catalog: str, columns: List[str], max_rows: int = 500,
                        order_by: Optional[str] = None):
     """VizieR catalogue cone search (e.g. catalog='II/246/out' for 2MASS PSC).
-    Returns an astropy Table or None. Pass ``order_by`` (a magnitude column) whenever
+    Returns a Catalog or None. Pass ``order_by`` (a magnitude column) whenever
     ``max_rows`` can truncate the cone -- see ``gaia_cone_search``."""
     cols = ", ".join(columns)
     # See gaia_cone_search: ADQL over HTTP, not local SQL; coordinates are
@@ -346,8 +346,8 @@ def vizier_cone_search(ra_deg: float, dec_deg: float, radius_deg: float,
 
 
 def simbad_cone_search(ra_deg: float, dec_deg: float, radius_deg: float = 0.5):
-    """SIMBAD cone search for the nearest catalogued object. Returns an
-    astropy Table with (main_id, otype) columns, or None."""
+    """SIMBAD cone search for the nearest catalogued object. Returns a
+    Catalog with (main_id, otype) columns, or None."""
     # See gaia_cone_search: ADQL over HTTP, not local SQL; coordinates are
     # float()-cast.
     adql = (
@@ -464,8 +464,8 @@ def hips2fits_wcs(hips: str, wcs_json: str, timeout: float = 120.0) -> Optional[
 
 
 def simbad_name_lookup(name: str):
-    """Resolve a SIMBAD identifier/alias to its (main_id, otype). Returns
-    an astropy Table with (main_id, otype) columns, or None."""
+    """Resolve a SIMBAD identifier/alias to its (main_id, otype). Returns a
+    Catalog with (main_id, otype) columns, or None."""
     # See gaia_cone_search: ADQL over HTTP, not local SQL. `name` is the
     # one free-text value in this module and IS externally-influenced (a
     # target/object name), so it gets real ADQL string-literal escaping
@@ -647,8 +647,8 @@ def astrometry_net_poll_job(job_id: str, deadline: float,
 
 
 def astrometry_net_fetch_wcs(job_id: str, timeout: float = 30.0):
-    """Fetch the solved WCS as an astropy.io.fits.Header, or None."""
-    from astropy.io import fits
+    """Fetch the solved WCS as a Header, or None."""
+    from src import fits_file as fits
     try:
         raw = _http_get(f"https://nova.astrometry.net/wcs_file/{job_id}", timeout=timeout)
         with fits.open(io.BytesIO(raw)) as hdul:

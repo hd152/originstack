@@ -65,14 +65,29 @@ try:
 except Exception:          # pragma: no cover - scipy is a hard dependency in practice
     HAS_SCIPY = False
 
-try:
-    # scipy.fft's own pocketfft binding: the same transforms as sfft.rfft2 (which calls
-    # exactly this), but it takes ``out`` -- the combine pass FFTs into preallocated
-    # buffers instead of allocating (and page-faulting in) ~86 MB of spectra per frame.
-    # Private API, so the combine pass falls back to sfft.rfft2 when it is missing.
-    from scipy.fft._pocketfft import pypocketfft as _pfft
-except Exception:          # pragma: no cover
-    _pfft = None
+
+def _fft_with_out():
+    """scipy.fft's own C++ binding: the transforms sfft.rfft2 calls, but they take ``out``, so
+    the combine pass FFTs into preallocated buffers instead of allocating (and page-faulting
+    in) ~86 MB of spectra per frame. ducc0 since scipy 1.18, pocketfft before. Private API:
+    None when neither is there or their arguments changed, and the combine then runs on
+    sfft.rfft2, slower (``_tiled_ok``; a test fails if the installed scipy does that)."""
+    try:
+        try:
+            from scipy.fft._duccfft import pyduccfft as fft
+        except ImportError:
+            from scipy.fft._pocketfft import pypocketfft as fft
+        spec = np.empty((2, 3), np.complex64)
+        fft.r2c(np.ones((2, 4), np.float32), (1,), True, 0, spec, 1)
+        both = np.empty((2, 3), np.complex64)
+        fft.c2c(spec, (0,), True, 0, both, 1)
+        return fft if both[0, 0] == 8 and spec[1, 0] == 4 else None
+    except Exception:
+        _log.debug("proper coadd: no FFT binding with an output buffer", exc_info=True)
+        return None
+
+
+_pfft = _fft_with_out()
 
 _STAMP_R = 14            # stamp half-size for the aperture flux and background (29x29)
 _FIT_R = 8               # core half-size the shape is fitted on (17x17)
@@ -340,9 +355,11 @@ def _tiled_ok(aligned) -> bool:
 def _combine_tiled(aligned, frames, meas, ref_sig, PH: int, PW: int, tick=None):
     """One combine thread's share of the proper coadd: ``frames`` (in order) accumulated
     into its own float32 sums. Returns (num complex64 (C, PH, NF), den float32, s_w,
-    s_w2f, s_sky, n_bad, n_rep) -- bit-identical to the per-frame path in
-    ``proper_coadd`` (every FFT is pocketfft's own, every accumulator element takes the
-    same f64-add-then-round updates in the same frame order).
+    s_w2f, s_sky, n_bad, n_rep) -- the per-frame path in ``proper_coadd`` to float32
+    rounding: every accumulator element takes the same f64-add-then-round updates in the
+    same frame order, and with pocketfft (scipy < 1.18) every FFT was the same bits too.
+    ducc0 picks its algorithm by the shape of the batch, so a row in a band can differ in
+    the last bit from the same row in a 2-D transform.
 
     The per-frame path is memory-bound: six threads stopped scaling at ~43 ms per frame
     on a 532-frame session against ~70 ms of single-thread work. Here the traffic is cut
@@ -354,7 +371,7 @@ def _combine_tiled(aligned, frames, meas, ref_sig, PH: int, PW: int, tick=None):
       the column FFT reads contiguous 144 KB blocks, not one 128-byte piece per row;
     * the column FFT of a tile goes to a small buffer and is accumulated from there, B
       frames per pass over the accumulators (also tiled, converted back at the end);
-    * all FFT output goes into preallocated buffers (pocketfft's ``out``);
+    * all FFT output goes into preallocated buffers (the binding's ``out``);
     * a frame in RAM is read in place; a memmapped one is still copied once (the
       sequential read is what made a disk-backed stack fast) into a reused buffer.
     """
@@ -975,6 +992,9 @@ def proper_coadd(aligned, reference: np.ndarray, fwhm: float = 5.0,
     else:
         num = np.zeros((C,) + fshape, np.complex128)
         den = np.zeros((C,) + fshape, np.float64)
+        if verbose and acc32 and _pfft is None:
+            safe_print("    proper coadd: this scipy's FFT is not one OriginStack knows; "
+                       "using a slower combine")
         with ThreadPoolExecutor(max_workers=n_thr) as ex:
             parts = list(ex.map(worker_tiled if acc32 and _tiled_ok(aligned) else worker, range(n_thr)))
         n_bad_noise = 0

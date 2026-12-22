@@ -16,8 +16,8 @@ import tomllib
 from typing import List, Optional, Tuple
 
 import numpy as np
-from astropy.io import fits
 
+from src import fits_file as fits
 from src.background import _gaussian_blur
 from src.cleanup import deregister as _cleanup_deregister
 from src.cleanup import keep_session_stacks
@@ -45,7 +45,6 @@ from src.pipeline import save_final_preview, stack_target
 from src.utils import (
     CAMERA_SETTING_KEYS,
     TZ_OFFSET_RE,
-    disable_astropy_network,
     format_time,
     header_get_first,
     print_header,
@@ -583,8 +582,7 @@ def _postprocess_combined(combined, eff_args, output_path):
     eff_args._starless_final = getattr(eff, '_starless_final', None)
     sl_path = getattr(eff, '_starless_linear_path', None)
     if sl_path and os.path.isfile(output_path):
-        from astropy.io import fits
-
+        from src import fits_file as fits
         from src.postprocess import complete_starless_header
         complete_starless_header(sl_path, fits.getheader(output_path))
     return out
@@ -1563,8 +1561,8 @@ def _restore_args(args: argparse.Namespace, baseline: dict) -> None:
 
 _ONLINE_FEATURES = ('plate_solve', 'annotate', 'photometry', 'photometry_timeseries', 'aavso_report',
                     'color_calibrate', 'field_check')
-# --plate-solve stays on offline with the built-in solver (cached index tiles only)
-_OFFLINE_OK = {'plate_solve': lambda a: getattr(a, 'plate_solver', 'auto') in ('auto', 'local')}
+# --plate-solve stays on offline with the built-in solver (cached index tiles only) and ASTAP
+_OFFLINE_OK = {'plate_solve': lambda a: getattr(a, 'plate_solver', 'auto') in ('auto', 'local', 'astap')}
 
 
 def apply_network_policy(args: argparse.Namespace, announce: bool = False) -> bool:
@@ -3342,7 +3340,8 @@ def build_parser() -> argparse.ArgumentParser:
                         'is set. local: built-in only -- needs a position hint (session '
                         'info.json/header WCS or RA/DEC keywords); index tiles it lacks are '
                         'downloaded once and cached, or prebuilt with tools/build_star_index.py '
-                        'for fully offline use. astap: the ASTAP binary. astrometry: '
+                        'for fully offline use. astap: the ASTAP binary with its star '
+                        'database, then the built-in solver; nothing is uploaded. astrometry: '
                         'nova.astrometry.net (requires ASTROMETRY_API_KEY).')
     g_out.add_argument('--no-wcs-refine', dest='wcs_refine', action='store_false',
                    help='Do not refine the session info.json WCS against the local Gaia '
@@ -4114,7 +4113,6 @@ def main():
         run_combine_cli(sys.argv[2:])
         return
 
-    disable_astropy_network()
     args = parse_args()
     apply_network_policy(args)
 

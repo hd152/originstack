@@ -125,7 +125,7 @@ def write_ser(path: str, frames, width: int, height: int, depth: int = 8,
             fh.write(a.astype('<u2' if depth > 8 else np.uint8).tobytes())
             n += 1
         fh.seek(0)
-        fh.write(struct.pack('<14s7i40s40s40sqq', b'LUCAM-RECORDER', 0, color_id, 1,
+        fh.write(struct.pack('<14s7i40s40s40sqq', b'LUCAM-RECORDER', 0, color_id, 0,
                              width, height, depth, n, b'simulated'.ljust(40),
                              b'simulated'.ljust(40), b'simulated'.ljust(40), 0, 0))
     return n

@@ -304,7 +304,7 @@ def prepare(frames: dict, masters: dict, args, root: Optional[str] = None, quiet
     try:
         hdr = getattr(items[0], 'header', None)
         if hdr is None:
-            from astropy.io import fits
+            from src import fits_file as fits
             hdr = fits.getheader(lights[0])
         shape = (int(hdr.get('NAXIS2', 0) or 0), int(hdr.get('NAXIS1', 0) or 0))
     except Exception as e:

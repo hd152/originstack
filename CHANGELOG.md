@@ -94,6 +94,13 @@ match the `VERSION` file and `v*` git tags.
   applied, that step takes about 50 ms per frame instead of 1.7 s: a 60-frame session with a
   learned map took 1m30s instead of 1m53s. The alignment's resampling, star detection and wide
   blurs are faster too (1.2-3x each), which shows less in a whole run.
+- The clean-up step after the learned denoiser and sharpening is faster again (1.3 s -> 0.5 s on an
+  Origin frame), and background extraction around a galaxy or nebula takes about 15% less time, with
+  identical results (native module 0.72.0).
+- The default star-sharpening stack (proper coadd) uses its fast path again with scipy 1.18 and
+  later, where it had silently fallen back to a slower one: its combining pass took 5.8 s instead
+  of 7.9 s on 60 Origin frames. Pixels are the same or differ by less than 0.01% of the noise. If a future scipy breaks the
+  fast path again, the run says so.
 - Installing from source takes about 460 MB less disk space: `requirements.txt` asks for
   `PySide6_Essentials` instead of the full `PySide6`, whose web engine, PDF and add-on modules the
   app never used. An environment that already has `PySide6` keeps working. The packaged downloads
@@ -141,6 +148,10 @@ match the `VERSION` file and `v*` git tags.
   0-byte light files that an interrupted copy leaves behind.
 
 ### Fixed
+- Security: the files OriginStack keeps beside a stack to save time (`<stem>_phase4cache` and the
+  arrays in `<stem>_checkpoint`) are plain number arrays now. They were stored in a format that can
+  carry code, so opening a stack from someone else together with such a file could have run it. A
+  cache or an unfinished run's checkpoint from an earlier version is not read; it is made again.
 - A winsorized combine no longer crashes on a pixel that holds infinite samples.
 - Files of yours in the temp folder are no longer deleted. The clean-up of files left by a crashed
   run went by name, and `--temp-dir` can be a folder with your own images in it: an `M31_stack.fits`
@@ -150,6 +161,23 @@ match the `VERSION` file and `v*` git tags.
   `originstack_sessions`, and the clean-up looks for them only there. Session stacks kept after a
   failed combine stay until you delete them. Session stacks that a crashed earlier version left in
   the temp folder are not cleaned up any more; delete them by hand.
+- Files from other programs that were misread:
+  - XISF from PixInsight: colour images came out scrambled (the file leaves out that its colours are
+    stored one after the other) and the header keywords (filter, exposure, camera) were not found.
+    A calibrated frame that is not debayered yet is debayered now. Checked on files from PixInsight
+    1.9.3 to 1.9.5. A `Master Light` in a session folder is left out, like other programs' stacks.
+  - 16-bit SER video: the two bytes of each value were swapped in files from most capture programs.
+    The order is found from the pixels now. A video that was cut short gives the frames it holds.
+  - Lights stored as 0..1 values (calibrated in PixInsight or Siril; FITS, TIFF or XISF) were all
+    rejected as a "flat image". They are put on the camera's 0..65535 scale.
+  - Colour TIFFs with the colours stored one after the other were cut to three columns. A TIFF that
+    holds many images is refused with a reason.
+  - `XBAYROFF`, `YBAYROFF` and `ROWORDER` are followed, as Siril does. Frames with an odd offset
+    (a subframe) or stored bottom row first had wrong colours. Origin, Seestar and DWARF frames do
+    not have these keywords and are unchanged.
+- XISF export (`--export xisf`) follows the XISF specification: keywords are written where other
+  programs look for them, and the range of the values is given. Checked in Siril 1.4.5; not yet in
+  PixInsight.
 - A damaged file (a copy that was cut short, or an empty file) costs that file, not the run. A
   damaged first light ended the run before anything was stacked. A damaged first dark, flat or bias
   left the session without that calibration, and nothing said so. An empty light among frames with
@@ -165,6 +193,13 @@ match the `VERSION` file and `v*` git tags.
   clouded out): that stack is now finished and written to your output, and the sessions left out
   are named. It used to be deleted with the temporary files while the run said "All processing
   complete". The same happened with `--hierarchical` on a folder holding a single session.
+- `--plate-solver astap` works. ASTAP was given its options in the wrong units (the right ascension in
+  degrees instead of hours, the pixel scale in place of its star count), so it stopped on an error for
+  every stack with a known focal length, and only `--verbose` said so. Tested with ASTAP 2026.03.05 on
+  an Origin stack: the solution agrees with the built-in solver's within 0.1 pixel. When ASTAP cannot
+  solve an image, the reason is printed and the built-in solver tries. The image is no longer uploaded
+  to astrometry.net in that case (it was, with an `ASTROMETRY_API_KEY` set). It also runs under
+  `--offline` now.
 - A run that makes no stack at all, because every frame was rejected, now ends with an error (exit
   code 1 on the command line) instead of "All processing complete".
 - Resuming an interrupted run: a frame that cannot be read again is tried once more and then left
@@ -271,13 +306,21 @@ match the `VERSION` file and `v*` git tags.
     Frames now return to the host right after the GPU calibration.
 
 ### Removed
+- The `astropy` dependency, and with it `pyerfa`, `astropy-iers-data`, `PyYAML` and `packaging`
+  (about 58 MB). OriginStack now has its own FITS reader and writer, sky coordinates, period
+  searches and sigma-clipped statistics, each checked against astropy in the tests. What changes:
+  the packaged app's target altitude now counts precession, as a source install's always did; FITS
+  files compressed with HCOMPRESS or PLIO are refused with a message (Rice and gzip `.fz` files
+  still open); a stack whose sky coordinates use a projection other than TAN, SIN, STG, ARC or ZEA
+  (TPV, for one) counts as not plate-solved; Rice-compressed files open more slowly (1.2 s
+  instead of 0.25 s for a 12-megapixel frame).
 - The native module's optional `triage` build feature and its `tract-onnx` dependency (78 Rust
   crates). `--transient-triage` always scores with the numpy version, as every normal build already
   did. A `--transient-triage-model` must have the bundled model's architecture.
 - The `tqdm` dependency. The command line draws its own progress line, with the same count, elapsed
   and remaining time and speed; the remaining time now comes from the average speed so far.
-- The `tomli` fallback for `--config` files on Python 3.10: the required numpy and astropy already
-  need Python 3.11 or later, which reads TOML by itself.
+- The `tomli` fallback for `--config` files on Python 3.10: the required numpy already
+  needs Python 3.11 or later, which reads TOML by itself.
 - The SignPath signing steps in the release workflow: the project does not use SignPath, and
   releases ship unsigned. `CODE_SIGNING_POLICY.md` now says so.
 - `--bg-method physical` (the physical sky model). It declined on every field narrower than 5

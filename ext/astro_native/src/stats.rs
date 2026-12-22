@@ -183,6 +183,108 @@ pub(crate) fn sigma_clipped_median_f32(orig: &[f32], sigma: f64, iters: usize) -
     }
 }
 
+/// The two middle order statistics (equal for an odd count) of a selection of `0..len`, and
+/// how many it holds: `(n, lo, hi)`, or None when it is empty.
+///
+/// `value(i)` returns `(x, keep)`; no kept `x` may be NaN. Exact, whatever the sample below
+/// says: a strided sample brackets the middle, every core counts what lies under the bracket
+/// and collects what lies in it, and the select runs on those few percent. When the bracket
+/// misses the middle (possible if the sample is unlike the rest) everything is collected.
+fn par_middle<F>(len: usize, value: F) -> Option<(usize, f64, f64)>
+where
+    F: Fn(usize) -> (f64, bool) + Sync,
+{
+    const SAMPLE: usize = 1 << 14;
+    const CHUNK: usize = 1 << 15;
+    let cmp = |a: &f64, b: &f64| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal);
+    let mut sample: Vec<f64> =
+        (0..len).step_by((len / SAMPLE).max(1)).map(&value).filter(|v| v.1).map(|v| v.0).collect();
+    sample.sort_unstable_by(cmp);
+    let m = sample.len();
+    let margin = m / 32; // 8 standard deviations of the sample's middle rank, for 2^14 values
+    let everything = (f64::NEG_INFINITY, f64::INFINITY);
+    let bracket = if m < 1024 { everything } else { (sample[m / 2 - margin], sample[m / 2 + margin]) };
+
+    for (lo, hi) in [bracket, everything] {
+        let parts: Vec<(usize, usize, Vec<f64>)> = (0..len.div_ceil(CHUNK))
+            .into_par_iter()
+            .map(|c| {
+                let range = c * CHUNK..((c + 1) * CHUNK).min(len);
+                // branch-free: write every value, advance past the wanted ones
+                let mut inside = vec![0f64; range.len() + 1];
+                let (mut n, mut below, mut k) = (0usize, 0usize, 0usize);
+                for i in range {
+                    let (x, keep) = value(i);
+                    n += keep as usize;
+                    below += (keep & (x < lo)) as usize;
+                    inside[k] = x;
+                    k += (keep & (x >= lo) & (x <= hi)) as usize;
+                }
+                inside.truncate(k);
+                (n, below, inside)
+            })
+            .collect();
+        let n: usize = parts.iter().map(|p| p.0).sum();
+        if n == 0 {
+            return None;
+        }
+        let below: usize = parts.iter().map(|p| p.1).sum();
+        let mut inside: Vec<f64> = Vec::with_capacity(parts.iter().map(|p| p.2.len()).sum());
+        for p in &parts {
+            inside.extend_from_slice(&p.2);
+        }
+        let (a, b) = ((n - 1) / 2, n / 2);
+        if a < below || b >= below + inside.len() {
+            continue;
+        }
+        let (left, &mut upper, _) = inside.select_nth_unstable_by(b - below, cmp);
+        let lower = if a == b { upper } else { left.iter().copied().fold(f64::NEG_INFINITY, f64::max) };
+        return Some((n, lower, upper));
+    }
+    None
+}
+
+/// `nn_denoise._robust_sigma` of the finite pixels of `data` that `valid` marks (all, without
+/// it), and how many there are: 1.4826 x MAD, recomputed `iters` times over the pixels within
+/// 3 sigma of the last median. Bit-identical to numpy's medians; nothing is copied out.
+#[pyfunction]
+#[pyo3(signature = (data, iters, valid=None))]
+pub(crate) fn robust_sigma(
+    py: Python<'_>,
+    data: PyReadonlyArray2<'_, f64>,
+    iters: usize,
+    valid: Option<PyReadonlyArray2<'_, bool>>,
+) -> PyResult<(usize, f64)> {
+    let x = data.as_slice()?;
+    let ok = valid.as_ref().map(|v| v.as_slice()).transpose()?;
+    if ok.is_some_and(|v| v.len() != x.len()) {
+        return Err(pyo3::exceptions::PyValueError::new_err("valid must have the shape of data"));
+    }
+    Ok(py.detach(|| {
+        let usable = |i: usize| x[i].is_finite() & ok.is_none_or(|v| v[i]);
+        let count = (0..x.len()).into_par_iter().with_min_len(1 << 15).filter(|&i| usable(i)).count();
+        // the pixels of this round: those within `reach` of the last round's median
+        let (mut centre, mut reach) = (0.0f64, f64::INFINITY);
+        let mut s = 0.0f64;
+        for it in 0..iters {
+            let kept = |i: usize| usable(i) & ((x[i] - centre).abs() < reach);
+            let Some((_, a, b)) = par_middle(x.len(), |i| (x[i], kept(i))) else { break };
+            let med = 0.5 * (a + b);
+            let Some((_, a, b)) = par_middle(x.len(), |i| ((x[i] - med).abs(), kept(i))) else { break };
+            s = 1.4826 * (0.5 * (a + b));
+            if s <= 0.0 || it + 1 == iters {
+                break;
+            }
+            let near = |i: &usize| usable(*i) & ((x[*i] - med).abs() < 3.0 * s);
+            if (0..x.len()).into_par_iter().with_min_len(1 << 15).filter(near).count() < 100 {
+                break;
+            }
+            (centre, reach) = (med, 3.0 * s);
+        }
+        (count, s.max(1e-12))
+    }))
+}
+
 #[pyfunction]
 pub(crate) fn sigma_clipped_median_native(data: PyReadonlyArray1<'_, f32>, sigma: f64, iters: usize) -> f64 {
     let v: Vec<f32> = data.as_array().iter().copied().collect();

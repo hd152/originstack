@@ -49,7 +49,7 @@ def stack_from_drop(paths: List[str]) -> Optional[str]:
         return path
     if name.endswith(('.fits', '.fit', '.fts', '.fits.fz')):
         try:
-            from astropy.io import fits
+            from src import fits_file as fits
             hdr = fits.getheader(path)
         except Exception:
             return None

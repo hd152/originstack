@@ -119,7 +119,7 @@ def half_width_map(before: np.ndarray, after: np.ndarray, blend: float,
 
 
 def save_map(h: np.ndarray, info: dict, path: str, camera: Optional[str] = None) -> None:
-    from astropy.io import fits
+    from src import fits_file as fits
     hdu = fits.PrimaryHDU(data=h.astype(np.float32))
     hd = hdu.header
     hd["CREATOR"] = "originstack.py --nn-uncertainty"
@@ -137,7 +137,7 @@ def save_map(h: np.ndarray, info: dict, path: str, camera: Optional[str] = None)
     hd["NNUCAL"] = CALIBRATION_SET[:68]
     if camera:
         hd["CAMERA"] = camera
-    hd.add_comment("|true - output| <= value on >= 1-NNUALPHA of the pixels, for >= 1-NNUBETA of "
-                   "images like the calibration set; fine scales (< NNUKEEP px) of the luminance "
-                   "after --deconvolve nn. NaN: saturated cores, not calibrated.")
+    hd["COMMENT"] = ("|true - output| <= value on >= 1-NNUALPHA of the pixels, for >= 1-NNUBETA of "
+                     "images like the calibration set; fine scales (< NNUKEEP px) of the luminance "
+                     "after --deconvolve nn. NaN: saturated cores, not calibrated.")
     write_fits(hdu, path)

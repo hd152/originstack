@@ -485,8 +485,7 @@ def run_stream_stack(args) -> int:
 
     args.stack_method = 'online_sigma_clip'
 
-    from astropy.io import fits
-
+    from src import fits_file as fits
     from src.io_fits import populate_fits_header, preview_stretch_kw, save_preview_rgb
     from src.pipeline import _save_tiff
     from src.postprocess import postprocess_stack

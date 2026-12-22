@@ -10,7 +10,7 @@
 #      missing multiprocessing.freeze_support() (every pool worker re-running the whole app)
 #      or a missing native/bundled file fails here rather than on a user's machine.
 #
-#   ./packaging/verify_build.sh [path/to/OriginStack] [python-with-numpy-astropy]
+#   ./packaging/verify_build.sh [path/to/OriginStack] [python-with-numpy]
 #
 # Needs a display: uses $DISPLAY when set, else re-runs itself under xvfb-run.
 set -euo pipefail
