@@ -226,7 +226,10 @@ the preview is there with and without calibration (not investigated).
 1.31, G/R 1.63 and 1.78 above the pedestal). The position is kept as `DWARFIR`, and
 `FILTER` is set from `frame_discovery._DWARF_IR_FILTER` (1 Astro, 2 Duo-Band, as
 DWARFLAB's help page for the DWARF mini names them, https://help.dwarflab.com/en/docs/help-doc,
-consistent with the colours: ir_2 is the narrowband one; 0 = VIS is an assumption, not documented there). Flats of several filters none of which matches
+consistent with the colours: ir_2 is the narrowband one; 0 = VIS is an assumption, not documented there).
+The value is the name the lights write: `Astro` and `HO` (firmware 1.1.5.19). Until 2026-12-21
+ir_2 was named `Duo-Band`, which no light matched, so a Duo-Band session got no flat, and `HO`
+was not a nebula filter (`is_nebula_filter`), so those lights were white-balanced as broadband. Flats of several filters none of which matches
 the lights are never averaged (`select_matching_flats` uses none and says so). On
 NGC 869 the Astro flat alone: sky sigma 1.31 -> 1.27, Gaia stars 105 -> 128, B-R
 scatter 0.060 -> 0.056.
@@ -299,8 +302,26 @@ so the profile is refused there -- cautious, and not a night-sky case; not chang
 `CALI_FRAME/{Bias,Dark,Flat}/{cam_0,cam_1}` (tele, wide) and the user's single darks in
 `DWARF_DARK`. A type folder with `cam_0` is read with `cam_0` only (`frame_discovery.
 _camera_subfolders`; only the tele camera is profiled), a type folder holding only the
-camera folders counts as a library, and `DWARF_DARK` is a dark type folder. Not seen on
-real data yet: built from the documented layout.
+camera folders counts as a library, and `DWARF_DARK` is a dark type folder.
+
+**Seen on real data (2026-12-21).** The maintainer's own DWARF mini (firmware 1.1.5.19,
+GAIN 60, 15 s): M 31 (62 lights, Astro), M 42 (100, HO), M 45 (18, Astro), NGC 2237 (15, HO),
+2026-12-19/21, beside the scope's `CALI_FRAME`. The real folders are lower case
+(`CALI_FRAME/{bias,dark,flat}/{cam_0,cam_1}`); `dark/` has `cam_0` only, the darks at five
+temperatures (19, 20, 24, 25, 28 C; 2-16 frames each); `flat/cam_0` holds `ir_1` and `ir_2`,
+`flat/cam_1` one wide-camera flat (`flat_gain_200_bin_1.fits`). Lights write `FILTER` (`Astro`,
+`HO`) and `DET-TEMP`; the M 42 folder also has 3 `failed_*` lights. A run on the root holding
+`CALI_FRAME`, M 31 and NGC 2237: the library is found and used for both targets, `cam_1` left
+out, the sessions split by filter, the dark built by the temperature model (5 temperatures,
+degree 2) at the session's temperature, the Astro flat for M 31 and the `ir_2` flat
+for NGC 2237 (before the `HO` fix: none), whose lights now skip grayworld white balance. M 31:
+61/62 frames, hot-pixel map 7429 pixels from the dark (the GAIN 0 twilight series showed none).
+NGC 2237 lost all 15 frames, on main too: `quality_gate`'s hard limit `dynamic_range < 20`
+(17.7-17.8; SNR 1.7, 56-67 stars, FWHM ~7 px, scores 55-58 and all alike). Not changed here;
+the same limit may be why OriginStack kept 30 and 19 of the M 42 session's 100 lights (the scope's
+own stack: 97).
+Opening a session folder alone does not see a library beside it: choose the folder that holds
+both (the user's first M 31 run had no calibration for that reason).
 
 ## 8. ZWO Seestar S50 (2026-12-16)
 

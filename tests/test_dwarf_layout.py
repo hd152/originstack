@@ -71,6 +71,9 @@ def test_dwarf_calibration_names_fill_the_header():
     assert h['GAIN'] == 2 and 'EXPTIME' not in h
     assert h['DWARFIR'] == 1 and h['FILTER'] == 'Astro'
     h = {}
+    fd._merge_dwarf_calibration_name('c/flat_gain_2_bin_1_ir_2.fits', h)
+    assert h['DWARFIR'] == 2 and h['FILTER'] == 'HO'                     # as the lights write it
+    h = {}
     fd._merge_dwarf_calibration_name('c/flat_gain_2_bin_1_ir_7.fits', h)
     assert h['DWARFIR'] == 7 and 'FILTER' not in h                       # position unknown
     h = {'GAIN': 0}                                                        # never overwrites
@@ -249,6 +252,21 @@ def test_flats_of_several_filters_are_never_averaged():
     # neither matches: none, rather than an average of two filters
     other = [fd.FrameInfo('l', 'light', {'FILTER': 'VIS', 'NAXIS1': 8, 'NAXIS2': 8})]
     assert fd.select_matching_flats(other, flats) == []
+
+
+def test_duo_band_lights_take_the_ir_2_flat():
+    # DWARF mini firmware 1.1.5.19 writes FILTER = 'HO' on Duo-Band lights and 'Astro' on
+    # Astro ones; the library's flats carry the filter only as 'ir_N' in their names
+    flats = []
+    for ir in (1, 2):
+        h = {'NAXIS1': 1920, 'NAXIS2': 1080}
+        fd._merge_dwarf_calibration_name(f'c/flat_gain_2_bin_1_ir_{ir}.fits', h)
+        flats.append(fd.FrameInfo(f'ir_{ir}', 'flat', h))
+    for light_filter, want in (('HO', 'ir_2'), ('Astro', 'ir_1')):
+        lights = [fd.FrameInfo('l', 'light', {'FILTER': light_filter, 'NAXIS1': 1920,
+                                              'NAXIS2': 1080})]
+        assert [f.path for f in fd.select_matching_flats(lights, flats)] == [want]
+    assert fd.is_nebula_filter('HO') and not fd.is_nebula_filter('Astro')
 
 
 def test_session_scan_is_cancellable_and_reports_progress(tmp_path):
