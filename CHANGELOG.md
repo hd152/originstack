@@ -6,6 +6,8 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.33.0] - 2026-12-22
+
 ### Added
 - New icon and logo: a galaxy that goes from coarse blocks to a clear picture. `tools/make_icon.py`
   now also writes the website's and the Microsoft Store's copies.
