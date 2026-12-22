@@ -76,7 +76,8 @@ _WIDGET_HINTS: Dict[str, str] = {
 # Flags the desktop app doesn't drive a run through (they either loop with no
 # cancel support yet, or exit without stacking). 'live' is driven: Stop finishes it. 'gpu_coadd' needs an
 # astro_native built with the gpu feature, which the packaged app is not (dev-notes/gpu-coadd.md).
-_UNSUPPORTED_DESTS = {'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd'}
+# 'linear_only' is for handing the stack to another program; the window shows the finished picture.
+_UNSUPPORTED_DESTS = {'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd', 'linear_only'}
 
 # Integer options the form shows as a tick box: ticked submits this value, unticked leaves the
 # flag out (the command line's default). The number itself stays a command-line setting.

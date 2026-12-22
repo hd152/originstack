@@ -398,7 +398,9 @@ def save_effective_config(args: argparse.Namespace, output_path: str) -> None:
                  'verbose', 'debug_registration', 'keep_intermediates',
                  'preset', 'diagnostic', 'diagnostic_dir', 'merge',
                  # a --config re-run of a desktop live run stacks the folder, it does not watch
-                 'live', 'live_interval', 'live_duration'}
+                 'live', 'live_interval', 'live_duration',
+                 # --from-stack reads this file to run the Phase 4 that run left out
+                 'linear_only'}
 
     def _toml_value(value):
         if isinstance(value, bool):
@@ -568,8 +570,14 @@ def _postprocess_combined(combined, eff_args, output_path):
     target's own run ended up with (including --auto's choices). The frame
     list is empty, so measured-FWHM lookups fall back to their defaults.
     Returns the post-processed image, or None if it failed (the linear stack
-    on disk is unaffected either way).
+    on disk is unaffected either way). With ``--linear-only`` nothing runs and the
+    linear stack comes back with a neutral sky, for the preview.
     """
+    if getattr(eff_args, 'linear_only', False):
+        from src.pipeline import _sky_neutral_preview
+        safe_print("\n  Post-processing (Phase 4) left out (--linear-only): the linear stack is "
+                   "the result; --from-stack post-processes it later")
+        return _sky_neutral_preview(combined)
     from src.postprocess import postprocess_stack
     eff = argparse.Namespace(**vars(eff_args))
     eff.output = output_path
@@ -2621,6 +2629,14 @@ def build_parser() -> argparse.ArgumentParser:
                         'directory via --config diagnostic_dir), '
                         'intermediates (keep aligned per-frame FITS), '
                         'masks (save the star mask FITS).')
+    g_post.add_argument('--linear-only', action='store_true', default=False,
+                   help='Stop at the linear stack: leave out all post-processing (Phase 4), '
+                        'which never changes the output FITS. For finishing the stack in Siril, '
+                        'PixInsight or similar. The preview JPEG is then a plain stretch of the '
+                        'linear stack, and anything built on post-processing (--remove-stars, '
+                        '--detail-check, --uncertainty-propagate, --hdr-combine, the comparison '
+                        "with the Origin's own stack) is left out too. Run --from-stack on the "
+                        'FITS later to post-process it without stacking again.')
     g_post.add_argument('--skip-step', action='append', default=[], metavar='STEP',
                    help='Skip a named post-processing step. Can be specified multiple times. '
                         'Steps: hot_pixel, background, chroma_nr, sky_floor, '
@@ -3926,6 +3942,8 @@ def parse_args(argv=None):
     if not args.directory and not getattr(args, 'from_stack', None):
         p.error("the following arguments are required: -d/--directory "
                 "(or --from-stack STACK.fits)")
+    if args.linear_only and getattr(args, 'from_stack', None):
+        p.error("--linear-only leaves out post-processing, which is all --from-stack does")
 
     # ── Map the consolidated CLI surface onto the internal per-feature flags
     # (presets, --config, and the auto-advisor all operate on the internal

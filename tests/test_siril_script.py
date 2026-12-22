@@ -358,6 +358,43 @@ def test_build_command(script, tmp_path):
     assert cmd[-2:] == ['--stack-method', 'median']
     assert script.result_file('/x/a.fits', True) == '/x/a.tiff'
     assert script.result_file('/x/a.fits', False) == '/x/a.fits'
+    assert '--linear-only' not in cmd       # the finished picture needs post-processing
+
+
+def test_linear_stack_leaves_out_post_processing(script, tmp_path):
+    zip_path, _ = _build_engine(tmp_path)
+    eng = script.EngineStore(str(tmp_path / 's')).install_zip(str(zip_path), 't', 'engine')
+
+    def cmd(*extra):
+        return script.build_command(eng, '/d', '/o.fits', extra=list(extra))
+    assert '--linear-only' in cmd()
+    assert '--linear-only' in cmd('--stack-method', 'median')
+    assert cmd('--linear-only').count('--linear-only') == 1
+    for extra in (['--remove-stars'], ['--export=tiff'], ['--export', 'xisf']):
+        assert '--linear-only' not in cmd(*extra)
+    # a release from before the option would stop on it
+    cli = Path(eng.path) / 'src' / 'cli.py'
+    cli.write_text(cli.read_text(encoding='utf-8').replace("'--linear-only'", "'--gone'"),
+                   encoding='utf-8')
+    assert '--linear-only' not in cmd()
+
+
+def test_post_options_exist(script):
+    from src.cli import build_parser
+    known = {o for a in build_parser()._actions for o in a.option_strings}
+    assert set(script.POST_OPTIONS) <= known
+
+
+def test_window_icon_is_the_originstack_mark(script):
+    import base64
+    import io
+
+    import numpy as np
+    from PIL import Image
+    img = Image.open(io.BytesIO(base64.b64decode(script.ICON_PNG)))
+    assert img.format == 'PNG' and img.size == (64, 64)
+    mark = Image.open(ROOT / 'docs' / 'img' / 'favicon.png')      # the same 64 px rendering
+    assert np.array_equal(np.asarray(img.convert('RGBA')), np.asarray(mark.convert('RGBA')))
 
 
 def test_split_output_and_progress(script):
@@ -414,6 +451,7 @@ def test_headless_run_stacks_and_loads(script, tmp_path, monkeypatch):
     assert siril.commands == [('load', f'"{out}"')]
     log = '\n'.join(t for t, _ in siril.logs)
     assert 'Installed OriginStack' in log and 'PHASE 3' in log
+    assert '--linear-only' in log and 'PHASE 4' not in log
     # OriginStack's bar lines reached Siril's progress bar. A fast run (native kernels) may draw
     # only each bar's 0% line (it redraws every 0.1 s), so any parsed bar line counts here;
     # test_runner_streams_lines_and_progress checks fractions with a run paced to draw them.

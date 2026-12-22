@@ -66,6 +66,70 @@ SOURCE_TOP_FILES = ("originstack.py", "VERSION", "LICENSE", "THIRD_PARTY_NOTICES
 SOURCE_SKIP_DIRS = ("src/qt_app/",)
 OPTIONAL_PACKAGES = ["psutil>=5.9", "tifffile>=2023.1", "rawpy>=0.19", "certifi"]
 
+# More options that need OriginStack's post-processing: with one of these it runs even when the
+# linear stack is what opens in Siril.
+POST_OPTIONS = ("--export", "--remove-stars", "--starless-process", "--detail-check",
+                "--uncertainty-propagate", "--hdr-combine", "--share-card", "--annotate",
+                "--from-stack")
+
+# The window's icon: OriginStack's own, 64 px PNG in base64 (Siril wants scripts in one file).
+# Written by tools/make_icon.py.
+ICON_PNG = (
+    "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"
+)
+
 # A progress line from OriginStack: "  Registering:  83%|█████     | 5/6 [3.0s<0.6s, 1.6 frame/s]"
 _PROGRESS_RE = re.compile(r"^\s*([A-Za-z][\w .+\-/]*?):\s+(\d{1,3})%\|")
 
@@ -129,6 +193,15 @@ class Engine:
     @property
     def native(self) -> bool:
         return bool(self.manifest.get("native"))
+
+    def has_option(self, flag: str) -> bool:
+        """True when this engine's command line knows ``flag`` (an older release stops on one
+        it does not know)."""
+        try:
+            with open(os.path.join(self.path, "src", "cli.py"), encoding="utf-8") as f:
+                return "'{}'".format(flag) in f.read()
+        except OSError:
+            return False
 
     def describe(self) -> str:
         if self.native:
@@ -417,9 +490,14 @@ def build_command(engine: Engine, session: str, output: str, auto: bool = True,
     cmd = [sys.executable, "-u", engine.entry, "-d", session, "-o", output]
     if not auto:
         cmd.append("--no-auto")
+    extra = list(extra or [])
     if processed:
         cmd += ["--export", "tiff"]
-    cmd += list(extra or [])
+    elif (engine.has_option("--linear-only")
+          and not any(x.split("=", 1)[0] in POST_OPTIONS + ("--linear-only",) for x in extra)):
+        # the linear stack is saved before post-processing, which would only cost time
+        cmd.append("--linear-only")
+    cmd += extra
     return cmd
 
 
@@ -588,6 +666,10 @@ class Job:
         if self.cancelled:
             return None
         cmd = build_command(eng, self.session, self.output, self.auto, self.processed, self.extra)
+        if not self.processed and not eng.has_option("--linear-only"):
+            self.log("This OriginStack release also makes its finished picture, which the linear "
+                     "stack does not need. A newer one, when there is one, leaves that out: "
+                     "click Update (or use --update).")
         self.log("Stacking {} with {}".format(self.session, eng.describe()), s.LogColor.BLUE)
         self.log("Result: " + self.output)
         out_dir = os.path.dirname(self.output)
@@ -677,7 +759,8 @@ def run_headless(siril, a: argparse.Namespace) -> int:
 
 def run_gui(siril, a: argparse.Namespace) -> int:
     s.ensure_installed("PyQt6")
-    from PyQt6.QtCore import QObject, QThread, pyqtSignal
+    from PyQt6.QtCore import QByteArray, QObject, Qt, QThread, pyqtSignal
+    from PyQt6.QtGui import QIcon, QPixmap
     from PyQt6.QtWidgets import (
         QApplication,
         QCheckBox,
@@ -726,7 +809,13 @@ def run_gui(siril, a: argparse.Namespace) -> int:
                            "in Siril. Calibration frames in the folder (or darks/, flats/, bias/ "
                            "beside the lights) are used automatically.")
             intro.setWordWrap(True)
-            lay.addWidget(intro)
+            logo = QLabel()
+            logo.setPixmap(icon_pixmap)
+            head = QHBoxLayout()
+            head.setSpacing(12)
+            head.addWidget(logo, 0, Qt.AlignmentFlag.AlignTop)
+            head.addWidget(intro, 1)
+            lay.addLayout(head)
 
             form = QFormLayout()
             self.folder = QLineEdit(a.directory or wd)
@@ -751,6 +840,8 @@ def run_gui(siril, a: argparse.Namespace) -> int:
             self.load_what = QComboBox()
             self.load_what.addItems(["Linear stack (to process in Siril)",
                                      "OriginStack's finished picture"])
+            self.load_what.setToolTip("The linear stack leaves out OriginStack's own "
+                                      "post-processing, so it is ready sooner.")
             self.load_what.setCurrentIndex(1 if a.processed else 0)
             form.addRow("Open in Siril:", self.load_what)
 
@@ -888,7 +979,17 @@ def run_gui(siril, a: argparse.Namespace) -> int:
                     self.thread.wait(15000)
             event.accept()
 
+    if sys.platform.startswith("win"):
+        # without an identity of its own the window has Python's icon on the taskbar
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("OriginStack.Siril")
+        except (AttributeError, OSError):
+            pass
     app = QApplication.instance() or QApplication(sys.argv)
+    icon_pixmap = QPixmap()
+    icon_pixmap.loadFromData(QByteArray.fromBase64(ICON_PNG.encode("ascii")), "PNG")
+    app.setWindowIcon(QIcon(icon_pixmap))
     dlg = Dialog()
     dlg.show()
     app.exec()
