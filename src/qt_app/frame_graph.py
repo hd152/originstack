@@ -110,9 +110,6 @@ class FrameGraph(QWidget):
             self._cache_key, self._cache_values, self._cache_range = key, v, rng
         return self._cache_values, self._cache_range
 
-    def _values(self) -> np.ndarray:
-        return self._cached()[0]
-
     def _plot(self) -> QRectF:
         return QRectF(44, 8, max(10, self.width() - 54), max(10, self.height() - 26))
 

@@ -8,11 +8,18 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
-    ignore:
-      # numpy 2.5+ requires Python 3.12; CI and users still run 3.11 (#102).
-      # Drop this once 3.11 support ends.
-      - dependency-name: "numpy"
-        versions: [">=2.5"]
+
+  # packaging/constraints.txt: the exact versions the release builds install
+  - package-ecosystem: "pip"
+    directory: "/packaging"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    groups:
+      release-build:
+        patterns: ["*"]
+    labels:
+      - "dependencies"
 
   # ext/astro_native's Cargo.toml
   - package-ecosystem: "cargo"

@@ -260,4 +260,5 @@ Parallelism: `-j N`; `0` = auto (single-threaded processes on 3/4 of the physica
 .\packaging\build_windows.ps1
 .\packaging\verify_build.ps1
 ```
-PyInstaller onedir in `packaging\dist\OriginStack\` + `OriginStack-<VERSION>-windows-x64.zip`. Bump `VERSION` with each release tag. `astro_native` must be a real wheel (not `maturin develop`). `release.yml` attaches the zip to an existing `v*` release. [packaging/README.md](packaging/README.md).
+PyInstaller onedir in `packaging\dist\OriginStack\` + `OriginStack-<VERSION>-windows-x64.zip`. Bump `VERSION` with each release tag. `astro_native` must be a real wheel (not `maturin develop`). `release.yml` attaches the zip to an existing `v*` release. Release dependencies are pinned in
+[packaging/constraints.txt](packaging/constraints.txt), workflow actions to commit SHAs (Dependabot updates both). [packaging/README.md](packaging/README.md).

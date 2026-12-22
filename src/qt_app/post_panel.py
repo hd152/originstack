@@ -281,6 +281,3 @@ class PostProcessPanel(QWidget):
             self._pp_pending = False
             self._run_pp()
 
-    def is_busy(self) -> bool:
-        return self._pp_busy
-

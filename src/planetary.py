@@ -395,10 +395,6 @@ def place_aps(ref: np.ndarray, ap_size: int) -> np.ndarray:
     return np.array(out, dtype=np.int64).reshape(-1, 2)
 
 
-def _crop(a: np.ndarray, oy: int, ox: int, size: int) -> np.ndarray:
-    return a[oy:oy + size, ox:ox + size]
-
-
 def _even_origin(c: float, size: int, limit: int) -> int:
     """Even top-left corner of a ``size`` box centred on ``c``, inside ``[0, limit)``
     (even keeps a Bayer crop's pattern unchanged)."""

@@ -46,8 +46,10 @@ VPY="$VENV/bin/python"
 "$VPY" -m pip install --quiet --upgrade pip
 
 # Core + the extras the packaged app bundles (see build_windows.ps1 for why).
-"$VPY" -m pip install --quiet -r "$ROOT/requirements.txt"
-"$VPY" -m pip install --quiet "psutil>=5.9" "rawpy>=0.19" "tifffile>=2023.1" \
+# -c: the exact versions of constraints.txt, so a release does not pick up whatever was newest that day.
+CONSTRAINTS="$ROOT/packaging/constraints.txt"
+"$VPY" -m pip install --quiet -c "$CONSTRAINTS" -r "$ROOT/requirements.txt"
+"$VPY" -m pip install --quiet -c "$CONSTRAINTS" "psutil>=5.9" "rawpy>=0.19" "tifffile>=2023.1" \
     "pyinstaller>=6.0" "pyinstaller-hooks-contrib" "maturin>=1.7,<2.0"
 
 # astro_native as a REAL wheel, for this machine's architecture. Clear old wheels first --
@@ -57,7 +59,7 @@ VPY="$VENV/bin/python"
   "$VPY" -m maturin build --release
   wheels=(target/wheels/astro_native-*.whl)
   [ "${#wheels[@]}" -eq 1 ] || { echo "ERROR: expected exactly 1 wheel, found ${#wheels[@]}" >&2; exit 1; }
-  "$VPY" -m pip install --quiet --force-reinstall "${wheels[0]}" )
+  "$VPY" -m pip install --quiet --force-reinstall -c "$CONSTRAINTS" "${wheels[0]}" )
 
 # Fail now if the native module silently fell back to numpy or is a stale version.
 cargo_version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$ROOT/ext/astro_native/Cargo.toml" | head -1)"
