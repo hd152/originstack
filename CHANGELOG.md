@@ -6,6 +6,12 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- Website: a guide to using OriginStack in Siril (`docs/siril.html`).
+
+### Fixed
+- Website: the search box on the documentation page works again (a stray quote stopped its script).
+
 ## [2.33.0] - 2026-12-22
 
 ### Added

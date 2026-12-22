@@ -342,7 +342,8 @@ Eight built-in presets set a group of parameters at once (any flag you pass stil
 
 Siril 1.4 users can run OriginStack from Siril's *Scripts > Python Scripts* menu: the **OriginStack** script stacks
 the folder open in Siril and loads the result. It downloads the OriginStack engine (the
-command-line stacker, no window) into Siril on first use. Install and details:
+command-line stacker, no window) into Siril on first use. How to install and use it:
+[OriginStack in Siril](https://originstack.site/siril.html). For developers:
 [packaging/siril/README.md](packaging/siril/README.md).
 
 ## Install from source (command line)

@@ -6,6 +6,9 @@ opens the result in Siril. It is one file, as Siril's script repository asks, wi
 
 ## For users
 
+The full guide, with examples and fixes for common problems, is
+[OriginStack in Siril](https://originstack.site/siril.html) (`docs/siril.html`). In short:
+
 **Install, until the script is in Siril's repository:** download `OriginStack.py` from the latest
 [release](https://github.com/hd152/originstack/releases/latest), put it in a folder listed under
 Siril's *Preferences > Scripts > Script storage directories*, and click *Refresh* there (or restart
