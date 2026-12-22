@@ -83,7 +83,12 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 | `src/self_update.py` | In-app update of the installed Windows copy (downloads the release installer, SHA-256 checked) |
 | `src/noise_validation.py` | Odd/even half-stack noise map + consistency map (`--noise-validate`) |
 | `src/moving_objects.py` | Moving-object detection, velocity-space linking, tracked stacking (`--moving-objects`) |
-| `src/lightcurve_analysis.py` | Lomb-Scargle period + BLS/trapezoid transit analysis of light curves (`--lightcurve-analysis`); uses astropy.timeseries |
+| `src/lightcurve_analysis.py` | Lomb-Scargle period + BLS/trapezoid transit analysis of light curves (`--lightcurve-analysis`) |
+| `src/periodogram.py` | Lomb-Scargle and box-least-squares period searches |
+| `src/fits_file.py` | FITS reader and writer (images, headers, binary tables, compressed `.fz`) |
+| `src/fits_tiles.py` | Decoding of tile-compressed FITS images (Rice, gzip) |
+| `src/wcs.py` | FITS sky coordinates (TAN/SIN/STG/ARC/ZEA, SIP distortion) |
+| `src/astro_math.py` | Sigma-clipped statistics, Julian dates, angles, precession, catalogue tables |
 | `src/cfa_drizzle.py` | Bayer-aware drizzle (`--cfa-drizzle`), native `cfa_drizzle_frame` kernel + numpy mirror |
 | `src/pipeline.py` | Four-phase orchestrator, `stack_target` |
 | `src/cli.py` | `process_directory`, `parse_args`, `main` |
@@ -398,7 +403,7 @@ mean-variance relationship.
 
 - Stitches per-subfolder stacks into a single wide-field mosaic; turned on automatically when the subfolders point at overlapping but different parts of the sky
 - Panels matched to each other in their overlaps (gain and gradient) and blended, then finished once
-- WCS-to-WCS reprojection in `src/mosaic.py` (no dependency beyond numpy/scipy/astropy; `reproject` is no longer needed)
+- WCS-to-WCS reprojection in `src/mosaic.py` (no dependency beyond numpy/scipy; `reproject` is no longer needed)
 - Needs a WCS per panel: the Origin session solve, or a plate solve
 
 ### 24. Incremental Stacking (`--merge`)
@@ -604,7 +609,7 @@ See feature 11 (Stacking Methods) for details — additive per-frame background 
 
 ### 52. Light-Curve Analysis (`--lightcurve-analysis`)
 
-- On `--photometry-timeseries` output: Lomb-Scargle (astropy) up to half the baseline with a false-alarm probability; box-least-squares to place a dip, then a trapezoid least-squares fit with errors from the Jacobian and a BIC comparison against a flat curve
+- On `--photometry-timeseries` output: Lomb-Scargle up to half the baseline with a false-alarm probability; box-least-squares to place a dip, then a trapezoid least-squares fit with errors from the Jacobian and a BIC comparison against a flat curve
 
 ### 53. Bayer-Aware Drizzle (`--cfa-drizzle`)
 
@@ -809,7 +814,6 @@ python originstack.py -d lights/ -o m51.fits --auto --galaxy-mode --galaxy-cente
 | Package | Purpose |
 |---------|---------|
 | `numpy >= 2.4.6` | Array operations |
-| `astropy >= 8.0.3` | FITS I/O |
 | `scipy >= 1.7` | Shifting, interpolation, Gaussian filters |
 | `Pillow >= 13.0.0` | Preview JPEG generation |
 | `PySide6_Essentials >= 6.12.1` | The desktop app's window (the CLI does not need it); not the full `PySide6`, whose extra modules the app does not use |

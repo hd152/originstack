@@ -368,7 +368,7 @@ def write_outputs(res: Dict[str, Any], output_path: str, preview_uint8: Optional
     """``<stem>_detail_check.fits`` (support, claimed) and ``.jpg`` (overlay), ``.json``."""
     import json
 
-    from astropy.io import fits
+    from src import fits_file as fits
     stem = os.path.splitext(output_path)[0]
     paths = []
     hdr = fits.Header()

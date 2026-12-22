@@ -381,7 +381,8 @@ def synthetic_case(out_dir: str):
     mosaic -> noise -> debayer -> dither-stack model, written as a linear
     RAWSTACK so it goes through exactly the --from-stack path."""
     import bench_denoise_quality as bdq
-    from astropy.io import fits
+
+    from src import fits_file as fits
     bdq.SIZE = 768
     case = bdq.make_case("galaxy", sigma_mosaic=20.0, seed=7, scale=60.0)
     h, w = case["noisy"].shape[:2]
@@ -425,11 +426,8 @@ def main() -> None:
     ap.add_argument("--crops", action="store_true", help="write each display image as JPEG")
     a = ap.parse_args()
 
-    from astropy.io import fits
-
+    from src import fits_file as fits
     from src.merge import load_merge_stack
-    from src.utils import disable_astropy_network
-    disable_astropy_network()
     os.makedirs(a.work, exist_ok=True)
 
     variants = {"base": []}

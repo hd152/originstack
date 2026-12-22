@@ -2,7 +2,6 @@
 
 Requires:
   * The stacked image to have been plate-solved (WCS keywords in header).
-  * astropy     (already a core dependency)
 
 Gaia/2MASS catalogue access is direct HTTP (src/net_query.py, stdlib
 urllib) against the Gaia and VizieR TAP services -- no astroquery
@@ -27,19 +26,10 @@ from typing import Tuple
 
 import numpy as np
 
-# ---------------------------------------------------------------------------
-# Optional imports
-# ---------------------------------------------------------------------------
-
-try:
-    from astropy.wcs import WCS  # noqa: F401  (kept for HAS_ASTROPY_WCS gate)
-    HAS_ASTROPY_WCS = True
-except Exception:
-    HAS_ASTROPY_WCS = False
-
 from src import net_query
 from src.photometric_calibration import SCALE_LIMITS, clamp_scales
 from src.photometry_core import _pixel_coords, aperture_photometry_batch
+from src.wcs import WCS
 
 # ---------------------------------------------------------------------------
 # Catalog query
@@ -76,7 +66,7 @@ GAIA_MAX_STARS = 500
 def query_gaia_stars(header, max_stars: int = GAIA_MAX_STARS):
     """Query Gaia DR3 for stars within the image field.
 
-    Returns an astropy Table with columns: ra, dec, phot_g_mean_mag,
+    Returns a table with columns: ra, dec, phot_g_mean_mag,
     phot_bp_mean_mag, phot_rp_mean_mag, teff_gspphot.  Returns None on
     failure. ``teff_gspphot`` (GSP-Phot effective temperature estimate) is
     deliberately not in ``require_not_null`` -- most stars in a typical
@@ -84,8 +74,6 @@ def query_gaia_stars(header, max_stars: int = GAIA_MAX_STARS):
     colour-index relation per-star when it's NaN rather than losing those
     stars from the fit entirely.
     """
-    if not HAS_ASTROPY_WCS:
-        return None
     if "CRVAL1" not in header or "CRVAL2" not in header:
         return None
 
@@ -110,8 +98,6 @@ def query_gaia_stars(header, max_stars: int = GAIA_MAX_STARS):
 
 def query_2mass_stars(header, max_stars: int = 500):
     """Fallback: query 2MASS PSC via VizieR for J/H/K magnitudes."""
-    if not HAS_ASTROPY_WCS:
-        return None
     if "CRVAL1" not in header or "CRVAL2" not in header:
         return None
 

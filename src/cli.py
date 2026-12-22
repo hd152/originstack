@@ -16,8 +16,8 @@ import tomllib
 from typing import List, Optional, Tuple
 
 import numpy as np
-from astropy.io import fits
 
+from src import fits_file as fits
 from src.background import _gaussian_blur
 from src.cleanup import deregister as _cleanup_deregister
 from src.cleanup import keep_session_stacks
@@ -45,7 +45,6 @@ from src.pipeline import save_final_preview, stack_target
 from src.utils import (
     CAMERA_SETTING_KEYS,
     TZ_OFFSET_RE,
-    disable_astropy_network,
     format_time,
     header_get_first,
     print_header,
@@ -583,8 +582,7 @@ def _postprocess_combined(combined, eff_args, output_path):
     eff_args._starless_final = getattr(eff, '_starless_final', None)
     sl_path = getattr(eff, '_starless_linear_path', None)
     if sl_path and os.path.isfile(output_path):
-        from astropy.io import fits
-
+        from src import fits_file as fits
         from src.postprocess import complete_starless_header
         complete_starless_header(sl_path, fits.getheader(output_path))
     return out
@@ -4114,7 +4112,6 @@ def main():
         run_combine_cli(sys.argv[2:])
         return
 
-    disable_astropy_network()
     args = parse_args()
     apply_network_policy(args)
 

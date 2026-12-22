@@ -2968,9 +2968,8 @@ def _comet_ephemeris_track(final: List[FrameInfo], args, designation: str) -> Op
     ra_t = np.degrees(np.polyval(np.polyfit(sec[probe], ra, deg), sec))
     dec_t = np.polyval(np.polyfit(sec[probe], dec, deg), sec)
     try:
-        from astropy.wcs import WCS
-
         from src.pipeline import _stack_wcs_header
+        from src.wcs import WCS
         hdr = _stack_wcs_header(args)
         if hdr is None:
             return None

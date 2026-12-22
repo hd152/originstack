@@ -20,8 +20,8 @@ import time
 from typing import Optional
 
 import numpy as np
-from astropy.io import fits
 
+from src import fits_file as fits
 from src import net_query
 from src.debayer import luminance
 from src.utils import safe_print

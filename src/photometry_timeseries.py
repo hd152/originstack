@@ -30,6 +30,8 @@ from typing import Optional
 
 import numpy as np
 
+from src.astro_math import add_seconds
+from src.astro_math import mjd as _to_mjd
 from src.noise_model import temporal_noise
 from src.photometry import (
     _GAIA_BAND_FOR_CHANNEL,
@@ -52,7 +54,7 @@ def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=Non
     ``pipeline._settle_stack_wcs`` mapped through the registration and refined
     against Gaia) wins when given; the crop-only shift below is the fallback."""
     if stack_wcs:
-        from astropy.io import fits
+        from src import fits_file as fits
         h = fits.Header()
         h["NAXIS"] = 2
         h["NAXIS1"] = int(shape_hw[1])
@@ -63,8 +65,7 @@ def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=Non
     if session_info is None or not getattr(session_info, "has_wcs", False):
         return None
     try:
-        from astropy.io import fits
-
+        from src import fits_file as fits
         from src.session_info import build_wcs_keywords
         kw = build_wcs_keywords(session_info)
         if not kw:
@@ -89,8 +90,7 @@ def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=Non
 def _frame_time_iso(frame, session_info, j, n):
     """Naive-UTC ISO timestamp for sub *j*: the frame's own DATE-OBS (with
     its TIMEZONE applied -- Origin stamps local time) if present, else
-    interpolated from the session start + total duration. Always offset-free:
-    astropy Time cannot parse info.json's '-0700', which blanked every MJD."""
+    interpolated from the session start + total duration. Always offset-free."""
     hdr = getattr(frame, "header", {}) or {}
     own = obs_time_utc_iso(hdr)
     if own:
@@ -99,24 +99,8 @@ def _frame_time_iso(frame, session_info, j, n):
                              if session_info else None)
     dur_ms = getattr(session_info, "total_duration_ms", None) if session_info else None
     if start and dur_ms and n > 1:
-        try:
-            from astropy.time import Time, TimeDelta
-            t0 = Time(str(start))
-            dt = TimeDelta((dur_ms / 1000.0) * (j / (n - 1)), format="sec")
-            return (t0 + dt).isot
-        except Exception:
-            return start
+        return add_seconds(start, (dur_ms / 1000.0) * (j / (n - 1))) or start
     return start
-
-
-def _to_mjd(iso):
-    if not iso:
-        return np.nan
-    try:
-        from astropy.time import Time
-        return float(Time(str(iso)).mjd)
-    except Exception:
-        return np.nan
 
 
 def _parse_target(spec, gm, header):
@@ -136,7 +120,7 @@ def _parse_target(spec, gm, header):
         else:
             ra_s, dec_s = s.replace(";", ",").split(",")
             ra, dec = float(ra_s), float(dec_s)
-            from astropy.wcs import WCS
+            from src.wcs import WCS
             w = WCS(header).celestial
             tx, ty = [float(v) for v in w.all_world2pix(ra, dec, 0)]
     except Exception as exc:

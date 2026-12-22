@@ -258,13 +258,21 @@ match the `VERSION` file and `v*` git tags.
     Frames now return to the host right after the GPU calibration.
 
 ### Removed
+- The `astropy` dependency, and with it `pyerfa`, `astropy-iers-data`, `PyYAML` and `packaging`
+  (about 58 MB). OriginStack now has its own FITS reader and writer, sky coordinates, period
+  searches and sigma-clipped statistics, each checked against astropy in the tests. What changes:
+  the packaged app's target altitude now counts precession, as a source install's always did; FITS
+  files compressed with HCOMPRESS or PLIO are refused with a message (Rice and gzip `.fz` files
+  still open); a stack whose sky coordinates use a projection other than TAN, SIN, STG, ARC or ZEA
+  (TPV, for one) counts as not plate-solved; Rice-compressed files open more slowly (1.2 s
+  instead of 0.25 s for a 12-megapixel frame).
 - The native module's optional `triage` build feature and its `tract-onnx` dependency (78 Rust
   crates). `--transient-triage` always scores with the numpy version, as every normal build already
   did. A `--transient-triage-model` must have the bundled model's architecture.
 - The `tqdm` dependency. The command line draws its own progress line, with the same count, elapsed
   and remaining time and speed; the remaining time now comes from the average speed so far.
-- The `tomli` fallback for `--config` files on Python 3.10: the required numpy and astropy already
-  need Python 3.11 or later, which reads TOML by itself.
+- The `tomli` fallback for `--config` files on Python 3.10: the required numpy already
+  needs Python 3.11 or later, which reads TOML by itself.
 - The SignPath signing steps in the release workflow: the project does not use SignPath, and
   releases ship unsigned. `CODE_SIGNING_POLICY.md` now says so.
 - `--bg-method physical` (the physical sky model). It declined on every field narrower than 5

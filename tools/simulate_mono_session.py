@@ -19,10 +19,14 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 
 import numpy as np
-from astropy.io import fits
 from scipy.ndimage import shift as nd_shift
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from src import fits_file as fits  # noqa: E402
 
 # relative flux of a star's light through each filter, by star colour (blue, white, red)
 _STAR_RESPONSE = {
@@ -74,8 +78,7 @@ def make_session(out: str, filters, n_frames: int = 8, layout: str = 'headers',
     where = {}
     for fi, filt in enumerate(filters):
         base = scene(filt, shape)
-        fits.writeto(os.path.join(truth_dir, f'truth_{filt}.fits'), base.astype(np.float32),
-                     overwrite=True)
+        fits.PrimaryHDU(base.astype(np.float32)).writeto(os.path.join(truth_dir, f'truth_{filt}.fits'), overwrite=True)
         folder = os.path.join(out, filt) if layout == 'folders' else out
         os.makedirs(folder, exist_ok=True)
         where[filt] = folder
@@ -100,7 +103,7 @@ def make_session(out: str, filters, n_frames: int = 8, layout: str = 'headers',
             hdr['DATE-OBS'] = f'2026-12-10T{2 + fi:02d}:{i * 5 % 60:02d}:00'
             if filter_header:
                 hdr['FILTER'] = filt
-            fits.writeto(os.path.join(folder, name + '.fits'), data, header=hdr, overwrite=True)
+            fits.PrimaryHDU(data, header=hdr).writeto(os.path.join(folder, name + '.fits'), overwrite=True)
     return where
 
 

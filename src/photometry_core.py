@@ -2,7 +2,7 @@
 photometry and colour-calibration paths.
 
 Kept dependency-light on purpose: numpy + stdlib + the optional
-``astro_native`` kernel, with lazy ``astropy`` imports inside the functions
+``astro_native`` kernel, with lazy imports inside the functions
 that need a WCS. Higher-level orchestration (Gaia cross-match, zero-point
 fitting, the CLI-facing ``run_*`` entry points) lives in ``photometry.py``
 and ``photometry_timeseries.py``.
@@ -27,20 +27,9 @@ _APB_SUBPIX = 4  # aperture-edge supersampling factor (native + numpy paths)
 # ---------------------------------------------------------------------------
 
 def _celestial_wcs(header):
-    """``WCS(header).celestial`` with astropy's header-fix warnings silenced.
-
-    Building a WCS from a stack header emits ``FITSFixedWarning`` ('datfix',
-    'cdfix'), and astropy's warning handler iterates ``sys.modules``. While
-    another thread imports a module that raises ``RuntimeError: dictionary
-    changed size during iteration`` -- which the fail-soft callers here turned
-    into "no usable WCS", silently skipping colour calibration and photometry.
-    """
-    import warnings
-
-    from astropy.wcs import WCS
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        return WCS(header).celestial
+    """The RA/Dec coordinates of a header (``has_celestial`` False without any)."""
+    from src.wcs import WCS
+    return WCS(header)
 
 
 def _field_centre_and_radius(header, shape):
@@ -56,17 +45,12 @@ def _field_centre_and_radius(header, shape):
 def _wcs_centre_and_radius(w, shape):
     """``_field_centre_and_radius`` for an already-built celestial WCS. The
     search radius is the half-diagonal x 1.15, so it covers the frame corners."""
-    try:
-        from astropy.wcs.utils import proj_plane_pixel_scales
-    except Exception:
-        return None
+    from src.wcs import proj_plane_pixel_scales
     try:
         if not w.has_celestial:
             return None
         H, W = shape[:2]
-        sky = w.pixel_to_world(W / 2.0, H / 2.0)
-        ra0 = float(sky.ra.deg)
-        dec0 = float(sky.dec.deg)
+        ra0, dec0 = (float(v) for v in w.all_pix2world(W / 2.0, H / 2.0, 0))
         scales_deg = proj_plane_pixel_scales(w)  # deg/pixel, (x, y)
         scale_arcsec = float(np.mean(scales_deg)) * 3600.0
         half_diag_deg = 0.5 * math.hypot(W * scales_deg[0], H * scales_deg[1])
@@ -82,10 +66,6 @@ def _pixel_coords(table, header) -> Optional[np.ndarray]:
     ``DEJ2000`` (VizieR) columns. Returns an ``(N, 2)`` array of ``(x, y)``
     0-based pixel coordinates, or None.
     """
-    try:
-        from astropy.wcs import WCS  # noqa: F401  (availability check)
-    except Exception:
-        return None
     try:
         # .celestial: the stacked product is a (3, H, W) cube, so a bare
         # WCS(header) is 3-axis and the 2-argument all_world2pix below raises.

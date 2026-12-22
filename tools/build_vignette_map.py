@@ -30,10 +30,10 @@ import os
 import sys
 
 import numpy as np
-from astropy.io import fits
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from src import fits_file as fits
 from src.background import _border_pixels, _build_emission_mask, _sigma_sky, extract_background, gaussian_filter_ds
 from src.debayer import debayer, green_equalize
 from src.io_fits import load_frame

@@ -383,7 +383,7 @@ def write_outputs(result: Dict[str, Any], frames: np.ndarray, times_min: np.ndar
     write_tracks_csv(result, csv_path)
     paths.append(csv_path)
     if stack_tracks:
-        from astropy.io import fits
+        from src import fits_file as fits
         for k, t in enumerate(result['tracks'][:3], 1):
             img = tracked_stack(frames, times_min, t)
             if img is None:

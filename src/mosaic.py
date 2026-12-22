@@ -19,8 +19,7 @@ a multi-night combine). ``stitch_mosaic_panels`` then:
   6. writes a linear mosaic FITS (``RAWSTACK``, ``MOSAIC``); the caller runs Phase 4
      once on it, so background extraction and the stretch see one image, not N.
 
-No dependency beyond numpy/scipy/astropy (``reproject`` used to be required and was not
-in the packaged app, so ``--mosaic`` fell back to an ordinary combine there).
+No dependency beyond numpy and scipy.
 
 ``predict_mosaic`` decides from metadata alone whether a folder of sessions is a mosaic:
 sessions pointed more than ``_SAME_POINTING_FRAC`` of a field apart whose fields
@@ -39,15 +38,10 @@ import os
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-from astropy.io import fits
 
+from src import fits_file as fits
 from src.utils import safe_print, write_fits
-
-try:
-    from astropy.wcs import WCS
-    HAS_WCS = True
-except Exception:
-    HAS_WCS = False
+from src.wcs import WCS
 
 try:
     from scipy import ndimage as ndi
@@ -357,10 +351,7 @@ def _load_panel(path: str) -> Tuple[np.ndarray, fits.Header]:
 def _panel_wcs(hdr: fits.Header) -> "WCS":
     """A 2-axis celestial WCS from a panel header (built with naxis=2: the data is a
     (3, H, W) cube)."""
-    import warnings
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        return WCS(hdr, naxis=2)
+    return WCS(hdr, naxis=2)
 
 
 def _has_wcs(hdr: fits.Header) -> bool:
@@ -667,8 +658,8 @@ def stitch_mosaic_panels(panel_paths: List[str], output_path: str, args) -> bool
     caller post-processes it). Returns False -- caller falls back to an ordinary
     combine -- when a panel has no WCS or the panels do not overlap."""
     verbose = getattr(args, 'verbose', False)
-    if not (HAS_WCS and HAS_SCIPY):
-        safe_print("  WARNING: mosaic stitching needs astropy.wcs and scipy")
+    if not HAS_SCIPY:
+        safe_print("  WARNING: mosaic stitching needs scipy")
         return False
     imgs, hdrs = [], []
     for path in panel_paths:

@@ -129,8 +129,7 @@ def run_nmf_separation_report(img: np.ndarray, output_path: str,
     Fails soft (prints a message) rather than raising, matching this
     project's other opt-in diagnostic/utility outputs.
     """
-    from astropy.io import fits
-
+    from src import fits_file as fits
     from src.utils import safe_print
 
     try:

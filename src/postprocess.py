@@ -10,6 +10,7 @@ from typing import List, Optional
 import numpy as np
 from scipy import ndimage
 
+from src.astro_math import clipped_median_std
 from src.background import (
     _border_pixels,
     _dbe_prepare_emission_mask,
@@ -58,11 +59,6 @@ from src.quality import detect_stars_auto, generate_star_mask
 from src.utils import format_time, safe_print, write_fits
 
 _log = logging.getLogger('originstack')
-
-try:
-    from astropy.stats import sigma_clipped_stats
-except Exception:
-    sigma_clipped_stats = None
 
 try:
     import astro_native as _native
@@ -139,7 +135,7 @@ def _diag_save(img: np.ndarray, diag_dir: Optional[str], counter: list, slug: st
     if not diag_dir:
         return
     try:
-        from astropy.io import fits as _fits
+        from src import fits_file as _fits
         fname = f"{counter[0]:02d}_{slug}.fits"
         path = os.path.join(diag_dir, fname)
         data_out = np.transpose(img, (2, 0, 1)).astype(np.float32)
@@ -161,7 +157,7 @@ def _diag_save(img: np.ndarray, diag_dir: Optional[str], counter: list, slug: st
 def _save_sidecar_fits(img: np.ndarray, output_path: str, suffix: str, header=None) -> str:
     """Save a (H, W, 3) or (H, W) float32 array as a sidecar FITS file; returns its path.
     ``header`` (optional) supplies the cards; the data's own structure cards win."""
-    from astropy.io import fits as _fits
+    from src import fits_file as _fits
     path = os.path.splitext(output_path)[0] + suffix + ".fits"
     if img.ndim == 3:
         data_out = np.transpose(img.astype(np.float32), (2, 0, 1))
@@ -176,7 +172,7 @@ def _save_sidecar_fits(img: np.ndarray, output_path: str, suffix: str, header=No
     return path
 
 
-# Cards a copied header must not carry onto new float32 data (astropy writes the structure)
+# Cards a copied header must not carry onto new float32 data (PrimaryHDU writes the structure)
 _STRUCTURE_CARDS = ('SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'NAXIS3', 'EXTEND',
                     'BZERO', 'BSCALE', 'BLANK', 'DATAMIN', 'DATAMAX', 'CHECKSUM', 'DATASUM')
 
@@ -188,7 +184,7 @@ def starless_linear_header(args, base=None):
     starless image again: it has no stars to calibrate on). ``base`` is the stack's own
     header when known (``--from-stack``'s input; a full run completes the file from its main
     FITS header afterwards, ``complete_starless_header``)."""
-    from astropy.io import fits as _fits
+    from src import fits_file as _fits
     if base is None:
         try:
             from src.pipeline import stack_header_for_phase4
@@ -214,15 +210,15 @@ def complete_starless_header(path: str, main_header) -> None:
     a full run writes the nn starless sidecar in Phase 4, before its main header exists. Its
     own cards (``CREATOR``, ``STARLESS``) are kept. Never fails the run."""
     try:
-        from astropy.io import fits as _fits
-        with _fits.open(path, mode='update') as hdul:
-            hdr = hdul[0].header
-            for card in main_header.cards:
-                key = card.keyword
-                if (not key or key in _STRUCTURE_CARDS or key in ('COMMENT', 'HISTORY')
-                        or key in hdr):
-                    continue
-                hdr[key] = (card.value, card.comment)
+        from src import fits_file as _fits
+        hdr = _fits.getheader(path)
+        for card in main_header.cards:
+            key = card.keyword
+            if (not key or key in _STRUCTURE_CARDS or key in ('COMMENT', 'HISTORY')
+                    or key in hdr):
+                continue
+            hdr[key] = (card.value, card.comment)
+        _fits.rewrite_header(path, hdr)
     except Exception:
         _log.debug("starless sidecar: header not completed", exc_info=True)
 
@@ -436,20 +432,19 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
     _pp_sources = None
     _bg_star_mask = None   # star mask for background *sampling* only (wing-aware)
     _check_cancel()
-    if sigma_clipped_stats is not None:
-        try:
-            _pp_lum = luminance(stacked)
-            _, _bg_med, _bg_std = sigma_clipped_stats(_pp_lum, sigma=3.0, maxiters=5)
-            _pp_sources = detect_stars_auto(_pp_lum, float(_bg_std), background=float(_bg_med))
-            if _pp_sources is not None and len(_pp_sources) > 0:
-                pp_star_mask = generate_star_mask(_pp_lum.shape, _pp_sources, fwhm=4.0)
-                if args.verbose:
-                    safe_print(f"    Post-processing star mask: {len(_pp_sources)} stars")
-                if getattr(args, 'bg_wing_mask', False):
-                    _bg_star_mask = wing_aware_star_mask(
-                        _pp_lum, _pp_sources, pp_star_mask, verbose=args.verbose)
-        except Exception:
-            _log.debug("_postprocess_early: ignored error", exc_info=True)
+    try:
+        _pp_lum = luminance(stacked)
+        _bg_med, _bg_std = clipped_median_std(_pp_lum, sigma=3.0, maxiters=5)
+        _pp_sources = detect_stars_auto(_pp_lum, float(_bg_std), background=float(_bg_med))
+        if _pp_sources is not None and len(_pp_sources) > 0:
+            pp_star_mask = generate_star_mask(_pp_lum.shape, _pp_sources, fwhm=4.0)
+            if args.verbose:
+                safe_print(f"    Post-processing star mask: {len(_pp_sources)} stars")
+            if getattr(args, 'bg_wing_mask', False):
+                _bg_star_mask = wing_aware_star_mask(
+                    _pp_lum, _pp_sources, pp_star_mask, verbose=args.verbose)
+    except Exception:
+        _log.debug("_postprocess_early: ignored error", exc_info=True)
     if _bg_star_mask is None:
         _bg_star_mask = pp_star_mask
 
@@ -762,23 +757,15 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             except Exception:
                 _log.debug("_postprocess_early: ignored error", exc_info=True)
             try:
-                if sigma_clipped_stats is not None:
-                    sample = lum_s[sky_mask].ravel() if sky_mask.any() else lum_s.ravel()
-                    _, lum_med, lum_std = sigma_clipped_stats(sample, sigma=3.0, maxiters=5)
-                    sky_mask &= (lum_s < float(lum_med) + 3.0 * float(lum_std))
+                sample = lum_s[sky_mask].ravel() if sky_mask.any() else lum_s.ravel()
+                lum_med, lum_std = clipped_median_std(sample, sigma=3.0, maxiters=5)
+                sky_mask &= (lum_s < float(lum_med) + 3.0 * float(lum_std))
             except Exception:
                 _log.debug("_postprocess_early: ignored error", exc_info=True)
             if sky_mask.sum() > 1000:
                 for c in range(3):
                     col = stacked[:, :, c][sky_mask].ravel()
-                    if sigma_clipped_stats is not None:
-                        try:
-                            _, sky_floor, _ = sigma_clipped_stats(col, sigma=3.0, maxiters=5)
-                            sky_floor = float(sky_floor)
-                        except Exception:
-                            sky_floor = float(np.median(col))
-                    else:
-                        sky_floor = float(np.median(col))
+                    sky_floor = float(clipped_median_std(col, sigma=3.0, maxiters=5)[0])
                     if sky_floor > 0:
                         stacked[:, :, c] -= sky_floor
                         if args.verbose:

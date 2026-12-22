@@ -365,25 +365,6 @@ def get_memory_usage_mb() -> float:
     return 0.0
 
 
-def disable_astropy_network() -> None:
-    """Stop astropy silently reaching for the network mid-run.
-
-    astropy refreshes its IERS earth-orientation table over HTTP when the
-    bundled one looks stale. That turns an offline or firewalled machine into
-    a multi-second socket timeout per mirror, inside functions that then fail
-    soft and report nothing -- and it fires during a stack, not at startup.
-    This project's ephemeris math is closed-form precisely to avoid depending
-    on those tables (see ``observing_geometry``), so there is nothing to refresh.
-
-    No-op when astropy is absent.
-    """
-    try:
-        from astropy.utils import iers
-        iers.conf.auto_download = False
-    except Exception:
-        _log.debug("disable_astropy_network: ignored error", exc_info=True)
-
-
 def parse_timestamp(when: str):
     """Parse an ISO-8601-ish timestamp to a naive UTC ``datetime``, or None.
 
@@ -441,7 +422,7 @@ def obs_time_utc_iso(header=None, fallback=None) -> Optional[str]:
     the horizon -- for a target at 72 deg). A valid TIMEZONE is appended when
     DATE-OBS carries no offset of its own. ``fallback`` (e.g. an info.json
     ``dateTime`` like ``2026-08-31T20:40:32-0700``) is used when the header
-    has no DATE-OBS. The result has no offset, so astropy ``Time`` parses it
+    has no DATE-OBS. The result has no offset, so any reader parses it
     too (it rejects ``-0700``).
     """
     when = header_get_first(header, _DATE_OBS_KEYS, cast=str) if header is not None else None
@@ -510,7 +491,7 @@ def mp_context():
     return multiprocessing.get_context("spawn")
 
 
-_COMPRESSED_EXTS = ('.gz', '.bz2', '.xz', '.zip', '.z')     # astropy compresses by the name's ending
+_COMPRESSED_EXTS = ('.gz', '.bz2', '.xz', '.zip', '.z')     # fits_file compresses by the name's ending
 
 
 @contextmanager
@@ -551,7 +532,7 @@ def _replace_file(tmp: str, path: str, tries: int = 6) -> None:
 
 
 def write_fits(hdu, path: str) -> None:
-    """Write an astropy HDU or HDUList to ``path``, replacing what is there only once the new
+    """Write an HDU or HDUList (``src/fits_file.py``) to ``path``, replacing what is there only once the new
     file is complete. Every FITS output goes through here."""
     with atomic_path(path) as tmp:
         hdu.writeto(tmp, overwrite=True)

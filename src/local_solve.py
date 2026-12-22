@@ -324,7 +324,7 @@ def hint_from_header(header, shape: Tuple[int, int]) -> Optional[SolveHint]:
     ctype = str(header.get('CTYPE1', ''))
     if 'TAN' in ctype and header.get('CRVAL1') is not None and scale:
         try:
-            from astropy.wcs import WCS
+            from src.wcs import WCS
             wcs = WCS(header, naxis=2)
             ra, dec = wcs.all_pix2world([[(w - 1) / 2.0, (h - 1) / 2.0]], 0)[0]
             fov = scale * max(h, w) / 3600.0
@@ -714,7 +714,7 @@ def header_wcs_agreement(lum: np.ndarray, header, fetch: bool = False,
     truth: 0.40-1.00 on six real stacks, 0.40 on one with 2:1 trailed stars the solver could
     not match. One for another part of the sky (Stephan's Quintet 2025-10-30, pointed 5.4 deg
     off its info.json solve) gets 0.06: no shift matches more than chance."""
-    from astropy.wcs import WCS
+    from src.wcs import WCS
     h, w = lum.shape
     try:
         wcs = WCS(header, naxis=2)

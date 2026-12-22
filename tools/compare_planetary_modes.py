@@ -74,7 +74,7 @@ def equivalent_blur(stack: np.ndarray, truth: np.ndarray) -> Tuple[float, float]
 
 
 def _load_fits(path: str) -> np.ndarray:
-    from astropy.io import fits
+    from src import fits_file as fits
     d = np.asarray(fits.getdata(path), dtype=np.float32)
     if d.ndim == 3 and d.shape[0] == 3:
         d = np.transpose(d, (1, 2, 0))

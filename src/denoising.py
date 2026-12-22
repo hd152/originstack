@@ -7,6 +7,7 @@ import numpy as np
 from scipy import ndimage
 
 from src import wavelet
+from src.astro_math import clipped_median_std
 from src.background import (
     _estimate_sky_sigma,
     _gaussian_blur,
@@ -25,12 +26,6 @@ try:
 except Exception:
     _native = None
     _HAS_NATIVE = False
-
-try:
-    from astropy.stats import sigma_clipped_stats
-except Exception:
-
-    sigma_clipped_stats = None
 
 
 def _bayesshrink_threshold(coeffs: np.ndarray, sigma_noise: float) -> float:
@@ -523,31 +518,14 @@ def reduce_chroma_noise(img: np.ndarray, sigma: float = 2.0,
         # sky to >=0 (which makes lum[lum <= median] a list of exact zeros ->
         # std=0 -> protect_range~epsilon -> every non-zero pixel treated as a star ->
         # chroma NR silently disabled for all sky pixels).
-        if sigma_clipped_stats is not None:
-            try:
-                _, sky_med, sky_std = sigma_clipped_stats(lum.ravel(), sigma=3.0, maxiters=5)
-                sky_med = float(sky_med)
-                sky_std = float(sky_std)
-            except Exception:
-                sky_med = float(np.median(lum))
-                sky_std = 0.0
-        else:
-            sky_med = float(np.median(lum))
-            sky_std = 0.0
+        sky_med, sky_std = map(float, clipped_median_std(lum, sigma=3.0, maxiters=5))
         # If std is still near zero (e.g., all sky is exactly 0), estimate from
         # the non-zero pixels which represent the positive half of the noise dist.
         # Their std ~= 0.603*sigma_sky, so scale up to recover the true noise level.
         if sky_std < 0.5:
             pos = lum[lum > 0]
             if pos.size > 100:
-                try:
-                    if sigma_clipped_stats is not None:
-                        _, _, sky_std = sigma_clipped_stats(pos, sigma=3.0, maxiters=3)
-                    else:
-                        sky_std = float(np.std(pos))
-                    sky_std = float(sky_std) / 0.603  # half-normal correction
-                except Exception:
-                    _log.debug("reduce_chroma_noise: ignored error", exc_info=True)
+                sky_std = float(clipped_median_std(pos, sigma=3.0, maxiters=3)[1]) / 0.603  # half-normal correction
 
         # protect = 0 -> sky (smooth), protect = 1 -> star (leave alone)
         # Ramp from sky_med to sky_med + 3*sky_std

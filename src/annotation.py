@@ -44,7 +44,7 @@ _DSO_NAME_PREFIXES = ('M %', 'NGC %', 'IC %')
 
 
 def _build_wcs(header) -> Optional[object]:
-    """Return a 2D celestial astropy WCS from a FITS header, or None if the
+    """Return a celestial WCS from a FITS header, or None if the
     header has no WCS solution (plate-solve/session-info didn't run)."""
     if 'CTYPE1' not in header or 'CRVAL1' not in header:
         return None

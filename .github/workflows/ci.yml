@@ -60,7 +60,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest pytest-xdist maturin
+          pip install pytest pytest-xdist maturin "astropy>=8.0.3"
           cd ext/astro_native
           maturin build --release
           pip install --force-reinstall --no-deps target/wheels/astro_native-*.whl
@@ -137,7 +137,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest maturin
+          pip install pytest maturin "astropy>=8.0.3"
           cd ext/astro_native
           maturin build --release --features gpu
           pip install --force-reinstall --no-deps target/wheels/astro_native-*.whl
@@ -190,7 +190,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest pytest-xdist pip-audit bandit maturin
+          pip install pytest pytest-xdist pip-audit bandit maturin "astropy>=8.0.3"
 
       - name: Build astro_native
         run: |

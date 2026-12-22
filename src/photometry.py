@@ -62,7 +62,7 @@ def _airmass(header, session_info, ra_deg, dec_deg, when=None):
 
     Needs site lat/long (info.json GPS) and a timestamp: ``when`` if given,
     else header DATE-OBS, else info.json dateTime. Returns None when either
-    is missing or astropy can't parse the time -- the caller then drops the
+    is missing or the time cannot be parsed -- the caller then drops the
     k*X term and lets the zero point absorb the mean extinction.
     """
     if session_info is None or not getattr(session_info, "has_gps", False):

@@ -77,6 +77,25 @@ The pipeline is split across `src/` modules. [originstack.py](../originstack.py)
 | [src/health_check.py](../src/health_check.py) | `run_health_check` |
 | [src/cli.py](../src/cli.py) | `process_directory`, `parse_args`, `main`. **originvision (the bundled defect/quality/category classifier) was removed in 2.6**: its flags are hidden `_RemovedFlag` actions, accepted and ignored with one notice, so old command lines and saved configs keep working. `save_effective_config` writes strings through `_toml_str`: an unescaped Windows path (`log_file = "C:\Users\..."`) made every GUI-saved config unparseable ("Invalid hex value"), and the run then silently fell back to defaults with only a warning; regression-tested by round-tripping through `tomllib`. `tools/lint_conventions.py`'s `_git` decodes as UTF-8 for the same platform-codepage reason |
 
+## astropy removed (2026-12)
+
+`src/` no longer imports astropy (`tests/test_no_astropy.py`); it stays in `requirements-dev.txt` as
+the reference the tests compare with. Older entries in these notes that name `astropy.io.fits`,
+`astropy.wcs`, `astropy.timeseries`, `disable_astropy_network`, the IERS tables or the `altaz`
+fallback describe the code before this.
+
+- `astro_math.clipped_median_std` repeats `sigma_clipped_stats`' operations in the same order on the
+  packed (not masked) values and returns numpy scalars: both matter for bit-identity.
+- `fits_file.py`: files come out byte for byte like astropy's, headers read back the same
+  (`tests/test_fits_file.py`). No update mode: `rewrite_header`. `add_comment` does not exist, use
+  `hdr['COMMENT'] = ...`. Write 0.08 s against 0.15 s, header 1.2 ms against 5 ms; Rice `.fz` 1.22 s
+  against 0.25 s for 12 MP (numpy decode in `fits_tiles.py`; a native kernel would fix it).
+- `wcs.py` agrees with wcslib to 1e-7 arcsec on 18 header variants (`tests/test_wcs.py`). Units become
+  degrees at load. `MJD-OBS` is copied only when the header holds it: astropy derived it from
+  `DATE-OBS` as if that were UTC, which on Origin files is local time.
+- `observing_geometry.altaz` precesses J2000 to the date and leaves out nutation and aberration: within
+  0.02 deg of astropy. The packaged app used to run the fallback without precession.
+
 ## Detail moved out of CLAUDE.md
 
 Full text of entries trimmed from CLAUDE.md (2026-11), unchanged.

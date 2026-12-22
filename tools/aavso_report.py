@@ -19,10 +19,9 @@ sys.path.insert(0, ROOT)
 
 
 def main() -> None:
-    from astropy.io import fits
-    from astropy.wcs import WCS
-
+    from src import fits_file as fits
     from src.aavso_report import format_summary, write_aavso_report
+    from src.wcs import WCS
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("stack", help="the run's linear output FITS (next to its _lightcurves.csv)")
     ap.add_argument("--star", help="AAVSO name of the variable star")

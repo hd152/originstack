@@ -37,6 +37,8 @@ from typing import List, Optional
 
 import numpy as np
 
+from src.astro_math import Catalog
+
 _log = logging.getLogger('originstack')
 
 ORDER_COLUMN = 'phot_g_mean_mag'
@@ -117,8 +119,7 @@ def _answer(cols: dict, meta: dict, ra, dec, radius, columns, max_rows,
         idx = idx[:max_rows]               # rows are stored brightest first
     elif meta.get('truncated', True):
         return None                         # the cone may hold stars this entry never saw
-    from astropy.table import Table
-    return Table({c: np.asarray(cols[c])[idx] for c in columns})
+    return Catalog({c: np.asarray(cols[c])[idx] for c in columns})
 
 
 def lookup(ra: float, dec: float, radius: float, columns: List[str], max_rows: int,

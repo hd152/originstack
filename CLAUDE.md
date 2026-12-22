@@ -58,7 +58,10 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 |--------|----------|
 | `gpu_context.py` | `GpuContext` (`xp` = numpy/cupy), `get_gpu()`; `--use-gpu` |
 | `models.py` | `Config` (all magic numbers), `FrameInfo`, `ProcessingStats`, `RunCancelled` |
-| `utils.py` | `write_fits`/`atomic_path` (every FITS output: temp name, then replace), `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `disable_astropy_network`, `embed_to_shape`, `native_status`, `read_version`, `progress_bar` (the console progress line; no `tqdm`) |
+| `utils.py` | `write_fits`/`atomic_path` (every FITS output: temp name, then replace), `safe_print`, `header_get_first`, `parse_timestamp` (the one home for Origin's `-0700` offset), `embed_to_shape`, `native_status`, `read_version`, `progress_bar` (the console progress line; no `tqdm`) |
+| `fits_file.py` / `fits_tiles.py` | FITS reader and writer (`from src import fits_file as fits`: `open` is read-only, change a header on disk with `rewrite_header`); Rice/gzip `.fz` tiles |
+| `wcs.py` | `WCS`: TAN/SIN/STG/ARC/ZEA + SIP; anything else gives `has_celestial` False |
+| `astro_math.py` / `periodogram.py` | `clipped_median_std` (bit-identical to astropy's), `mjd`, angles, precession, `Catalog`; Lomb-Scargle, BLS |
 | `io_fits.py` | FITS I/O, `load_frame` (the format dispatcher), `make_master`, `populate_fits_header`, preview rendering (`render_preview_float`; stretches linear/arcsinh/ghs/masked/multiscale/seti/noisefloor/oklab/clahe), `preview_stretch_kw(args)` |
 | `io_raw.py` / `io_tiff.py` / `io_xisf.py` / `io_ser.py` / `xisf_writer.py` | RAW (rawpy), TIFF, XISF read/write, SER video (virtual frames `path::index`; `open_ser` memmaps a whole file) |
 | `io_avi.py` | Uncompressed AVI reader (`open_avi`: Y800/8-bit/24-bit BI_RGB/Y16, no video library; compressed AVI refused), used by `planetary.py` |
@@ -192,7 +195,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Compare with Siril by shared-star widths, per channel, at matched resolution (`tools/bench_vs_siril.py`, `--os-args=...`); never single-frame FWHM against stack FWHM.
 
 **Packaged app / network**
-- The frozen exe has no IERS tables: the default path must not need `Time.sidereal_time("apparent")` or `AltAz` (use `observing_geometry`'s closed forms).
+- `src/` never imports astropy (`tests/test_no_astropy.py`; the packaged app does not hold it). It is a test tool (`requirements-dev.txt`): new FITS, WCS or time code is checked against it in `tests/`.
 - All HTTP goes through `net_query`'s `_http_*` helpers. The default run queries SIMBAD; keep README "Network use" accurate.
 - Every desktop failure path goes through `_fatal()` (no console in the windowed exe).
 

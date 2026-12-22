@@ -363,7 +363,7 @@ def survey_shows_source(fits_bytes: Optional[bytes], core_arcsec: float, fov_arc
     try:
         import io
 
-        from astropy.io import fits
+        from src import fits_file as fits
         with fits.open(io.BytesIO(fits_bytes)) as hl:
             img = np.asarray(hl[0].data, dtype=np.float64)
     except Exception:

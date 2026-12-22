@@ -138,13 +138,13 @@ def read_merge_meta(path: str) -> Dict[str, Any]:
     read one integer. Deliberately does not check ``RAWSTACK``: that is
     ``load_merge_stack``'s job, and it runs on whichever stack is chosen.
     """
-    from astropy.io import fits as _fits
+    from src import fits_file as _fits
     return _meta_from_header(path, _fits.getheader(path))
 
 
 def load_merge_stack(path: str) -> Tuple[np.ndarray, Dict[str, Any]]:
     """Load and validate one ``--merge`` input. Returns (HWC float32, meta)."""
-    from astropy.io import fits as _fits
+    from src import fits_file as _fits
 
     with _fits.open(path) as hdul:
         hdr = hdul[0].header
@@ -908,12 +908,11 @@ def copy_celestial_wcs(header, ref_header) -> bool:
 
     A hierarchical combine lands every session on the reference stack's pixel
     grid, so the reference's WCS describes the combined image exactly. The
-    combined header was built from scratch and carried none: astropy then reads
-    a 1 deg/px identity WCS, and photometry, annotation and --transient-detect
+    combined header was built from scratch and carried none: photometry, annotation and --transient-detect
     on a multi-night stack had no sky coordinates. Returns whether one was copied.
     """
     try:
-        from astropy.wcs import WCS
+        from src.wcs import WCS
         w = WCS(ref_header, naxis=2)
     except Exception:
         return False
@@ -963,7 +962,7 @@ def crop_to_coverage(img: np.ndarray, info: Optional[Dict[str, Any]],
 
 
 def shift_crpix(cards, top: int, left: int):
-    """Move a WCS (an astropy Header or ``{key: (value, comment)}``) with a crop."""
+    """Move a WCS (a Header or ``{key: (value, comment)}``) with a crop."""
     for key, d in (('CRPIX1', left), ('CRPIX2', top)):
         if key not in cards:
             continue
