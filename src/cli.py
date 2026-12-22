@@ -1563,8 +1563,8 @@ def _restore_args(args: argparse.Namespace, baseline: dict) -> None:
 
 _ONLINE_FEATURES = ('plate_solve', 'annotate', 'photometry', 'photometry_timeseries', 'aavso_report',
                     'color_calibrate', 'field_check')
-# --plate-solve stays on offline with the built-in solver (cached index tiles only)
-_OFFLINE_OK = {'plate_solve': lambda a: getattr(a, 'plate_solver', 'auto') in ('auto', 'local')}
+# --plate-solve stays on offline with the built-in solver (cached index tiles only) and ASTAP
+_OFFLINE_OK = {'plate_solve': lambda a: getattr(a, 'plate_solver', 'auto') in ('auto', 'local', 'astap')}
 
 
 def apply_network_policy(args: argparse.Namespace, announce: bool = False) -> bool:
@@ -3342,7 +3342,8 @@ def build_parser() -> argparse.ArgumentParser:
                         'is set. local: built-in only -- needs a position hint (session '
                         'info.json/header WCS or RA/DEC keywords); index tiles it lacks are '
                         'downloaded once and cached, or prebuilt with tools/build_star_index.py '
-                        'for fully offline use. astap: the ASTAP binary. astrometry: '
+                        'for fully offline use. astap: the ASTAP binary with its star '
+                        'database, then the built-in solver; nothing is uploaded. astrometry: '
                         'nova.astrometry.net (requires ASTROMETRY_API_KEY).')
     g_out.add_argument('--no-wcs-refine', dest='wcs_refine', action='store_false',
                    help='Do not refine the session info.json WCS against the local Gaia '

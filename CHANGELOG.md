@@ -164,6 +164,13 @@ match the `VERSION` file and `v*` git tags.
   clouded out): that stack is now finished and written to your output, and the sessions left out
   are named. It used to be deleted with the temporary files while the run said "All processing
   complete". The same happened with `--hierarchical` on a folder holding a single session.
+- `--plate-solver astap` works. ASTAP was given its options in the wrong units (the right ascension in
+  degrees instead of hours, the pixel scale in place of its star count), so it stopped on an error for
+  every stack with a known focal length, and only `--verbose` said so. Tested with ASTAP 2026.03.05 on
+  an Origin stack: the solution agrees with the built-in solver's within 0.1 pixel. When ASTAP cannot
+  solve an image, the reason is printed and the built-in solver tries. The image is no longer uploaded
+  to astrometry.net in that case (it was, with an `ASTROMETRY_API_KEY` set). It also runs under
+  `--offline` now.
 - A run that makes no stack at all, because every frame was rejected, now ends with an error (exit
   code 1 on the command line) instead of "All processing complete".
 - Resuming an interrupted run: a frame that cannot be read again is tried once more and then left

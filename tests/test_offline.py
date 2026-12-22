@@ -93,9 +93,10 @@ def test_policy_turns_online_features_off_and_says_so(capsys):
     assert 'Offline mode' in out and '--plate-solve' in out and '--annotate' in out
 
 
-@pytest.mark.parametrize('solver', ['auto', 'local'])
+@pytest.mark.parametrize('solver', ['auto', 'local', 'astap'])
 def test_policy_keeps_plate_solve_for_the_local_solver(solver):
-    """The built-in solver works from the cached Gaia index, so --offline keeps it."""
+    """The built-in solver works from the cached Gaia index and ASTAP from its own database,
+    so --offline keeps them."""
     args = argparse.Namespace(offline=True, plate_solve=True, plate_solver=solver,
                               annotate=True, photometry=False,
                               photometry_timeseries=False, color_calibrate=False)
