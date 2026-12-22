@@ -108,7 +108,8 @@ def session_stack_dir(directory: str) -> str:
     import hashlib
     import tempfile
     key = os.path.normcase(os.path.abspath(directory)).encode('utf-8', 'surrogatepass')
-    folder = os.path.join(tempfile.gettempdir(), _SESSION_ROOT, hashlib.sha1(key).hexdigest()[:12])
+    name = hashlib.sha1(key, usedforsecurity=False).hexdigest()[:12]
+    folder = os.path.join(tempfile.gettempdir(), _SESSION_ROOT, name)
     os.makedirs(folder, exist_ok=True)
     try:
         os.remove(os.path.join(folder, _KEEP_MARK))     # a new run replaces what was kept
