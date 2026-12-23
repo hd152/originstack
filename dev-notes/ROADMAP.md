@@ -169,8 +169,11 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   targets with a map learned from 123 real sessions ([research-2026-12](research-2026-12.md) #15). The learned
   vignette map works (every night checked is flatter) and stays on by default. `--bg-method plane` stays opt-in:
   better than DBE on Pleiades, Horsehead and Eagle, twice as bad on NGC 2244, worse on most small targets.
-  Open: Andromeda, where the plane agrees 7x better between two nights than DBE; repeat on more pairs of
-  frame-filling galaxies before changing the galaxy preset. **data**, S.
+  Repeated 2026-12-23 on three large galaxies: the plane wins on Andromeda (8 of 8 night pairs), not on
+  Triangulum (1 of 4) or Sculptor (0 of 4), so the galaxy preset stays on DBE.
+- `--bg-method plane` for Andromeda alone: 2.6x lower night-to-night mismatch than DBE. Before `--auto` picks
+  it there, compare finished Phase 4 pictures by eye and find a rule that does not rest on the target's name
+  (how much of the frame the galaxy covers). **code**, S.
 - Multi-night merge against the median gradient (`merge._sky_offset_surface` maps every night onto the
   deepest one, keeping its gradient). Check the parallactic-angle spread between nights first.
   **code**, S.

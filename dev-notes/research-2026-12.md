@@ -720,6 +720,33 @@ pair of nights each, restacked without and with the map (the map built without t
   reason is that the score fits out a scaled copy of the raw stack's shape, which hides curvature both nights share.
   `kept` counts leftover gradient as light for the same reason. Read both with that in mind.
 
+**Large galaxies (2026-12-23): the plane wins on Andromeda only.** Consecutive nights of three galaxies, all
+stacked with the learned map (built without the target's own sessions), scored as above. `mismatch` / `kept`:
+
+| Pair | DBE | Plane |
+|---|---|---|
+| Andromeda 1 | 0.16 / 0.33 | 0.07 / 0.99 |
+| Andromeda 2 | 1.53 / 0.51 | 0.30 / 1.00 |
+| Andromeda 3 | 1.83 / 0.92 | 0.55 / 1.00 |
+| Andromeda 4 | 1.17 / 0.74 | 0.88 / 1.00 |
+| Andromeda 5 | 0.70 / 0.00 | 0.37 / 0.19 |
+| Andromeda 6 | 0.57 / 0.71 | 0.32 / 1.00 |
+| Andromeda 7 | 0.18 / 0.72 | 0.14 / 1.00 |
+| Andromeda 8 | 1.78 / 0.77 | 0.18 / 1.00 |
+| Triangulum 1 | 0.11 / 0.82 | 0.15 / 0.90 |
+| Triangulum 2 | 0.12 / 0.67 | 0.09 / 0.96 |
+| Triangulum 3 | 0.10 / 0.76 | 0.17 / 0.96 |
+| Triangulum 4 | 0.27 / 0.66 | 0.32 / 0.97 |
+| Sculptor 1 | 0.17 / 0.00 | 0.66 / 0.02 |
+| Sculptor 2 | 0.76 / 0.00 | 1.15 / 0.42 |
+| Sculptor 3 | 0.10 / 0.00 | 0.57 / 0.07 |
+| Sculptor 4 | 0.04 / 0.00 | 0.29 / 0.10 |
+
+- Plane mismatch over DBE's, geometric mean: Andromeda 0.38, Triangulum 1.18, Sculptor 3.9.
+- Consecutive pairs share a night, so these are not independent tests: 9, 5 and 5 nights.
+- The galaxy preset stays on DBE. A switch for Andromeda alone is open in the roadmap.
+- Not checked: why Andromeda 5 keeps so little with either method, and how finished pictures compare by eye.
+
 Sources: Siril background extraction docs (siril.readthedocs.io), Seti Astro Suite Pro `docs/srgc.html`
 and `docs/abe.html` (github.com/setiastro/setiastrosuitepro), NSNS HiPS record (dc.g-vo.org),
 StarTools Wipe docs, stdpipe `photometry_background` (GP, morphology, percentile backgrounds),
