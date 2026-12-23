@@ -236,6 +236,18 @@ class TestScienceMode:
         f.science_picker.picture.setChecked(True)
         assert f.fields['denoiser'].label.isVisibleTo(f) and 'linear_only' not in f.model.read_form()
 
+    def test_every_science_card_has_its_own_picture(self, qapp):
+        from src.desktop_common import _SCIENCE_CARDS
+        from src.qt_app.setup_form import SetupForm
+        from src.qt_app.widgets import PixmapLabel, science_pixmap
+        blank = science_pixmap('no such card').toImage()
+        seen = [science_pixmap(c[0]).toImage() for c in _SCIENCE_CARDS]
+        assert all(img != blank for img in seen)
+        assert all(a != b for i, a in enumerate(seen) for b in seen[:i])
+        for card in SetupForm().science_picker.cards.values():
+            pic = card.findChild(PixmapLabel)
+            assert (pic.sizeHint().width(), pic.sizeHint().height()) == (132, 60)    # not the 2x size
+
     def test_opening_a_stack_leaves_science(self, win, tmp_path):
         stack = tmp_path / 'a.fits'
         stack.write_bytes(b'')

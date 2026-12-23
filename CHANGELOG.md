@@ -22,7 +22,7 @@ match the `VERSION` file and `v*` git tags.
 - Desktop app: a **Stacking / Science** switch at the top of the form. Stacking makes the finished
   picture, as before. Science asks what to measure (star brightnesses, a variable star, asteroids,
   what changed in the field, a double star, or a comparison with an earlier stack), stops at the
-  linear stack, and can finish the picture too. Settings made in one mode wait, unused, while
+  linear stack, and can finish the picture too. Each choice is a card with a small drawing. Settings made in one mode wait, unused, while
   the other is on; *Field check* moved from the main form to Science. Saved settings that hold a
   measurement open in Science with the picture finished, so they run as they did.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).

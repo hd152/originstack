@@ -49,6 +49,7 @@ from src.qt_app.widgets import (
     card_pixmap,
     label,
     repolish,
+    science_pixmap,
     set_role,
 )
 
@@ -209,7 +210,7 @@ class SciencePicker(QWidget):
         grid.setSpacing(8)
         self.cards: Dict[str, Card] = {}
         for i, (key, title, text, _sets, _fields) in enumerate(_SCIENCE_CARDS):
-            c = Card(_(title), _(text))
+            c = Card(_(title), _(text), science_pixmap(key))
             c.clicked.connect(lambda k=key: model.toggle_science(k))
             grid.addWidget(c, i // 3, i % 3)
             self.cards[key] = c
