@@ -51,7 +51,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from src.debayer import luminance
-from src.models import Config, FrameInfo, ProcessingStats
+from src.models import FrameInfo, ProcessingStats
 from src.utils import format_time, get_memory_usage_mb, progress_bar, progress_disabled, safe_print, write_fits
 
 _log = logging.getLogger("originstack")
@@ -232,6 +232,7 @@ def _register_frame_to_reference(ref_lum: np.ndarray, ref_stars, img_lum: np.nda
         HAS_SKIMAGE_TRANSFORM,
         _blind_match_transform,
         calculate_shift,
+        credible_fit,
         match_stars_affine,
     )
 
@@ -248,14 +249,10 @@ def _register_frame_to_reference(ref_lum: np.ndarray, ref_stars, img_lum: np.nda
                 corr_downsample=2)
             affine_tf = match_stars_affine(ref_stars, img_stars, initial_shift=(sy, sx))
             method = 'blind_match+seed'
+        affine_tf = credible_fit(affine_tf, ref_stars, img_stars, H, W, shift_frac=0.1)
         if affine_tf is not None:
-            tf_tx, tf_ty = affine_tf.params[0, 2], affine_tf.params[1, 2]
-            tf_rot_deg = abs(np.degrees(np.arctan2(
-                affine_tf.params[1, 0], affine_tf.params[0, 0])))
-            if not (abs(tf_tx) > 0.1 * W or abs(tf_ty) > 0.1 * H
-                    or tf_rot_deg > Config.AFFINE_MAX_ROTATION_DEG):
-                return tf_ty, tf_tx, affine_tf, method
-            # Unrealistic affine fit -- fall through to translation-only.
+            return affine_tf.params[1, 2], affine_tf.params[0, 2], affine_tf, method
+        # No credible fit -- fall through to translation-only.
 
     sy, sx = calculate_shift(
         ref_lum, img_lum, verbose=getattr(args, 'verbose', False),

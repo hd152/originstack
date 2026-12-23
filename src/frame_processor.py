@@ -2103,7 +2103,9 @@ def quality_gate(
             reject_reason = f"extremely low SNR ({m['snr']:.2f} < 0.5)"
         elif m['contrast'] < 2.0:
             reject_reason = f"extremely low contrast ({m['contrast']:.1f} < 2.0)"
-        elif m['dynamic_range'] < 20:
+        elif m['dynamic_range'] < 20 and m['star_count'] < Config.REG_MIN_STARS:
+            # A blank frame. ADU, so a 12-bit camera behind a dual-band filter under a dark
+            # sky falls below it with good frames: 15 of 15 on a DWARF mini (19 ADU, 40 stars)
             reject_reason = f"extremely low dynamic range ({m['dynamic_range']:.1f} < 20)"
         # NOTE: the old "excessive noise" hard limit (noise > brightness*0.8)
         # compared a robust noise *sigma* to the background *median* — a

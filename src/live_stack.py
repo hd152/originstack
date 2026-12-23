@@ -207,26 +207,16 @@ class LiveStacker:
     def _rigid(self, lum: np.ndarray, metrics: dict, seed: Tuple[float, float]):
         """Rotation + translation onto the reference from the two star catalogs
         (Phase 2's own matchers and sanity limits), or None."""
-        from src.models import Config
-        from src.registration import HAS_SKIMAGE_TRANSFORM, _blind_match_transform, match_stars_affine
+        from src.registration import HAS_SKIMAGE_TRANSFORM, credible_fit, match_stars_affine
         if (not HAS_SKIMAGE_TRANSFORM or self.ref_stars is None
                 or getattr(self.args, 'no_affine', False)):
             return None
         stars = self._stars(lum, metrics)
         if stars is None or len(stars) < 3:
             return None
-        tf = match_stars_affine(self.ref_stars, stars, initial_shift=seed)
-        if tf is None:
-            tf = _blind_match_transform(self.ref_stars, stars)
-        if tf is None:
-            return None
         H, W = lum.shape
-        rot = abs(np.degrees(np.arctan2(tf.params[1, 0], tf.params[0, 0])))
-        if (abs(tf.params[0, 2]) > Config.MAX_REALISTIC_SHIFT_FRAC * W
-                or abs(tf.params[1, 2]) > Config.MAX_REALISTIC_SHIFT_FRAC * H
-                or rot > Config.AFFINE_MAX_ROTATION_DEG):
-            return None
-        return tf
+        tf = match_stars_affine(self.ref_stars, stars, initial_shift=seed)
+        return credible_fit(tf, self.ref_stars, stars, H, W)
 
     def current_stack(self) -> Optional[np.ndarray]:
         if self.acc is None:

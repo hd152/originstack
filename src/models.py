@@ -152,7 +152,9 @@ class Config:
     AFFINE_MAX_STARS = 80  # Max stars for affine matching
     REG_MIN_STARS = 12  # Registration catalog thinner than this is re-detected at lower thresholds (noisy/hazy subs)
     AFFINE_MATCH_RADIUS = 10.0  # Max pixel distance for star matching
-    AFFINE_MAX_ROTATION_DEG = 20.0  # Reject an affine fit rotating more than this (bad RANSAC match)
+    AFFINE_MAX_ROTATION_DEG = 20.0  # A fit rotating more than this needs many matched stars (registration.credible_fit)
+    AFFINE_SUPPORT_MIN_STARS = 8     # ... at least this many,
+    AFFINE_SUPPORT_MIN_FRAC = 0.25   # ... and this share of the shorter star list (real frames 40 deg apart: 0.7-0.8)
     MAX_REALISTIC_SHIFT_FRAC = 0.3  # Reject a shift/affine translation exceeding this fraction of frame W/H (bad match, not real drift)
     GPU_PHASE1_WORKER_MB = 450.0   # VRAM per thread: raw+cal+green_eq+debayer+hotpix+wb peak
     GPU_FFT_WORKER_MB = 800.0      # VRAM per thread for padded complex128 FFT

@@ -69,6 +69,13 @@ match the `VERSION` file and `v*` git tags.
   (native module 0.73.0).
 
 ### Fixed
+- Long sessions on an alt-az mount keep their frames. The field turns through the night, and a frame turned
+  more than 20 degrees from the reference was taken for a bad match and dropped. A large turn now counts when
+  many stars agree with it, also in `--live` and `--stream`. On a DWARF mini's Rosette Nebula that turned 70
+  degrees in 3 h 44 min, 715 of 757 frames are stacked instead of 446. The picture is the largest
+  rectangle that at least half the frames cover (`--full-field 0.3` keeps more). Sessions that turn less are stacked as before.
+- Good frames of a 12-bit camera under a dark sky, above all through a dual-band filter, are no longer
+  rejected for "extremely low dynamic range" when they show stars.
 - Light curves: a star near the edge of the picture is left out of the frames where it, or the sky
   ring around it, was off the sensor. Such frames gave it a wrong brightness (by up to 5 mag on one
   session), and it was then reported as variable.
