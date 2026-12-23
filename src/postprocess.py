@@ -1244,6 +1244,23 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
                                "not the survey fusion -- skipped")
                 else:
                     _write_nn_uncertainty(args, _pre_nn, stacked, _blend, _rel)
+            # what the network leaves of the noise is mostly 4-32 px blotches (src/sky_mottle.py).
+            # Not under --nn-uncertainty (its map is calibrated on the network's own output) or
+            # the survey fusion (not measured there).
+            if (getattr(args, 'nn_sky_smooth', True) and nn_strength > 0 and not _fused
+                    and not (_nn_deconv and getattr(args, 'nn_uncertainty', False))):
+                from src.sky_mottle import smooth_sky
+                _sm_start = time.time()
+                stacked, _sm = smooth_sky(_pre_nn, stacked)
+                if _sm is None:
+                    safe_print("    Sky smoothing: too little empty sky to measure -- skipped")
+                else:
+                    safe_print("    Sky smoothing: kept "
+                               + "/".join(f"{100 * g:.0f}" for g in _sm['luminance'])
+                               + "% of the brightness and "
+                               + "/".join(f"{50 * (r + b):.0f}" for r, b in zip(_sm['red'], _sm['blue']))
+                               + "% of the colour fluctuations at 1/2/4/8/16 px and up "
+                               f"({format_time(time.time() - _sm_start)})")
             del _pre_nn
             if _nn_deconv and getattr(args, 'nn_tilt_equalise', False) and _fused:
                 safe_print("    --nn-local-optics: not applied over the survey fusion")

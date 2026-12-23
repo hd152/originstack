@@ -770,3 +770,48 @@ So there is no calibration or coadd fault to repair. Colour blotches are the dem
 three times white noise at 8-16 px; the place to act is chroma noise reduction before the network, or
 the network's pass-through. Not measured: Black Eye 2026-07-19, where the item began (luminance 1.99 at
 16 px at high galactic latitude, more than M51's 1.63).
+
+## 17. Sky blotches after the networks: `nn_sky_smooth` (2026-12-23)
+
+`src/sky_mottle.py`, after the network and its blend. Difference-of-Gaussian bands (under 2, 2-4, 4-8,
+8-16, 16-32 px) of the luminance and of R-L and B-L; each is multiplied by the share of its variance that is
+light, measured on the network's input. What stands out by itself (2.5-4.5 sigma ramp, any width) is kept.
+
+**How the noise is known.** The 2-4 px band of the linear stack is noise (0-2% shared with another night on
+all five fields), and white noise through RCD gives the wider bands in proportion (width x sigma, 2-4 px = 1):
+
+| | 4-8 | 8-16 | 16-32 |
+|---|---|---|---|
+| White noise through RCD, luminance (white-balance gains) | 1.03 | 1.04 | 1.05 |
+| M101 2026-04-27 (34 frames), luminance | 1.01 | 1.02 | 1.23 |
+| White noise through RCD, R-L | 1.18 | 1.26 | 1.26 |
+| M101 2026-04-27, R-L | 1.18 | 1.25 | 1.31 |
+
+Taking the 2-4 px level itself as the noise, the excess predicts the light the other night confirms at
+16-32 px: M101 27% (28% seen), Hercules 53 (62), Horsehead 76 (92), NGC 891 97 (96), Sunflower 58 (36).
+
+**Checked against a second night** (sky pixels; rms difference between the network's output and the other
+night's linear stack, before -> after, ADU; "light" = share of what was removed that the other night shows):
+
+| | luminance 8-16 px | light | R-G 8-16 px | light |
+|---|---|---|---|---|
+| M101 (34 frames) | 2.50 -> 1.53 | 7% | 6.03 -> 3.69 | 0% |
+| Hercules (45) | 2.33 -> 1.74 | 21% | 5.79 -> 4.01 | 1% |
+| Horsehead (44) | 3.06 -> 2.56 | 47% | 6.95 -> 5.01 | 4% |
+| Sunflower (39) | 10.60 -> 10.25 | 12% | 27.95 -> 27.41 | 12% |
+| NGC 891 (50) | 8.47 -> 8.34 | 98% (little removed) | 19.75 -> 17.54 | 17% |
+
+Of 40 band/stack pairs 39 moved closer; NGC 891's 16-32 px luminance did not change (13.40 -> 13.41).
+
+**Finished picture** (`bench_phase4`, off -> on): sky noise M101 0.192 -> 0.045, Horsehead 0.299 -> 0.124,
+Trifid (198 frames) 0.499 -> 0.266, Pleiades 0.507 -> 0.293; faint contrast x4.1 / x2.5 / x1.9 / x1.8.
+Andromeda and Hercules show no sky noise either way (black point above it). On all six: star width within 1%,
+Gaia colour agreement within 2%, linear star colour slope 0 to -3%, hue error equal or lower. `ring` rises because it is
+divided by the sky noise; in 8-bit units it goes 0.77 -> 0.60 (M101), 0.50 -> 0.41 (Horsehead), 0.19 -> 0.33
+(Trifid). `blotch` and `flatness` measure wider scales and barely move.
+
+**Cost.** Stars at 5-7 sigma on the other night keep 96-100% of their light, brighter ones 99-100%. Injected
+Gaussian smudges (sigma 4 / 10 / 20 px, luminance kept, M101): peak 1.0 pixel sigma 0.86 -> 0.82, 0.95 -> 0.93,
+0.98 -> 0.98; 0.5 sigma 0.62 -> 0.31, 0.88 -> 0.81, 0.93 -> 0.91; 0.2 sigma 0.56 -> 0.16, 0.84 -> 0.55,
+0.90 -> 0.76. The ones that fade most are below ~2.5 sigma as a detection. Blotches inside a galaxy's disc stay:
+the ramp treats the whole disc as light. Origin data only; the growth factors are RCD's.

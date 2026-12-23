@@ -4062,6 +4062,7 @@ def build_parser() -> argparse.ArgumentParser:
         # keep the nn restore only where it stands out of the noise (nn_denoise.restore_gate): the
         # plain restore puts the sky's 8-16 px noise back as blotches on short stacks
         nn_restore_gate=True,
+        nn_sky_smooth=True,      # damp the 4-32 px sky blotches the networks leave (src/sky_mottle.py)
         deconvolve_nn=False,     # --deconvolve nn (src/data/nn_deconv.npz at the nn step)
         deconvolve_survey=False,  # --deconvolve survey: nn + the Pan-STARRS fusion (src/survey_fusion.py)
         nn_deconv_restore_sigma=4.0,
