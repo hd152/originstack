@@ -15,6 +15,7 @@ from typing import Dict, List, Optional
 import numpy as np
 
 from src.effective_exposure import LOW_T_EFF, frame_t_eff
+from src.quality import ellipticity_limit
 from src.utils import safe_print
 
 _log = logging.getLogger("originstack")
@@ -62,6 +63,9 @@ def build_frame_report(lights, rejected_reasons: Dict[str, str], final,
     metrics."""
     kept = {id(f) for f in final}
     med = {k: _median(lights, k) for k in ('fwhm', 'star_count', 'background')}
+    if max_ellipticity:
+        max_ellipticity = ellipticity_limit([_num((f.metrics or {}).get('ellipticity')) for f in lights],
+                                            max_ellipticity)
     rows = []
     for f in lights:
         m = f.metrics or {}
@@ -92,7 +96,7 @@ def build_frame_report(lights, rejected_reasons: Dict[str, str], final,
                          f"transparency combined)")
         ell = _num(m.get('ellipticity'))
         if max_ellipticity and ell is not None and ell > max_ellipticity:
-            notes.append(f"ellipticity {ell:.2f} > {max_ellipticity:g}")
+            notes.append(f"ellipticity {ell:.2f} > {max_ellipticity:.2f} (trailed stars)")
         el = _num(m.get('reg_residual_elastic_px'))
         if el is not None:
             notes.append(f"registration residual {el:.2f} px after the elastic displacement field "
