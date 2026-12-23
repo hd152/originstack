@@ -165,17 +165,12 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   the term in `halpha_reference.py` (opt-in, beside `dbe_halpha_reference`) and score it with
   `tools/eval_background_nights.py`; if neither does, record it as dropped in research #14 and the
   tried-and-reverted list. **code**, M.
-- Plane plus a per-instrument template instead of DBE on nebula targets. On synthetic frames a plane
-  keeps 90% of a broad faint glow (DBE 42%); on real samples a plane leaves 0.1-0.5 pixel sigma of a
-  1-hour stack on 5 of 7 sessions and 1.4-1.7 on two GBRG sessions whose leftover is one shape (0.98),
-  about 0.3 with a template ([research-2026-12](research-2026-12.md) #15). Built 2026-12-20 as the
-  opt-in `--bg-method plane` (pair with `--vignette-map`). Next: `tools/eval_background_nights.py
-  --method dbe plane` on the eight weak two-night targets and six controls, then on stacks made with
-  a vignette map; make it a nebula-preset default only if both hold. 2026-12-20: the template no
-  longer needs building by hand: `--learned-vignette` learns it per camera from the sessions
-  stacked with it (`tools/learn_vignette.py` from past ones); simulated only so far. On by default
-  through the auto advisor since 2026-12-20 (`--no-learned-vignette` to turn off). Next: fill the
-  store from the real sessions on the PC, then run the bench with `--learned-vignette`. **data**, S.
+- ~~Plane plus a per-instrument template instead of DBE on nebula targets~~: measured 2026-12-22 on 14 two-night
+  targets with a map learned from 123 real sessions ([research-2026-12](research-2026-12.md) #15). The learned
+  vignette map works (every night checked is flatter) and stays on by default. `--bg-method plane` stays opt-in:
+  better than DBE on Pleiades, Horsehead and Eagle, twice as bad on NGC 2244, worse on most small targets.
+  Open: Andromeda, where the plane agrees 7x better between two nights than DBE; repeat on more pairs of
+  frame-filling galaxies before changing the galaxy preset. **data**, S.
 - Multi-night merge against the median gradient (`merge._sky_offset_surface` maps every night onto the
   deepest one, keeping its gradient). Check the parallactic-angle spread between nights first.
   **code**, S.
