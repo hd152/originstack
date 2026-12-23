@@ -207,6 +207,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 
 **Desktop app (Qt)**
 - One value per `dest` lives in `qt_app.form_model.FormModel`; widgets mirror it. `read_form` submits only changed-from-default dests (submitted = explicit, `--auto` stops tuning it). A dest shared by two flags takes its last action's field.
+- Stacking / Science (`FormModel.app_mode`): a setting the mode does not use is neither shown nor submitted (`in_use`), and keeps its value. Measuring flags live in `cli.py`'s `Science` group, outside the fingerprinted groups. [qt-ui](dev-notes/qt-ui.md)
 - Single-letter shortcuts are scoped to the picture widget.
 - Background work emits Qt signals from a `threading.Thread`; only the GUI thread touches widgets. Only the newest live-stretch request is shown; Phase 4 re-run, `restretch` and the live editor share `fs['kw']`.
 - The live stretch renders a point-sampled reduction (`stretch_editor.subsample`), never an average, with its area ratio passed as `pixel_scale` (pixel-count rules); `tests/test_stretch_editor.py`.
