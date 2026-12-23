@@ -7,6 +7,7 @@ from unittest import mock
 
 import numpy as np
 import pytest
+import scipy.ndimage as ndi
 
 from src import cli
 from src import fits_file as fits
@@ -210,6 +211,26 @@ def test_nebula_filling_the_frame_is_not_sky():
     keep = np.ones(a.shape, bool)
     assert np.median(g.sky_surface(a, keep, 1)[0]) > 1030               # a plain fit takes the nebula for sky
     assert np.median(g.sky_level(a, keep, 1)) == pytest.approx(1000, abs=15)
+
+
+@pytest.mark.parametrize('gas, ripple', [(0.007, 0.0), (0.0, 0.007)])
+def test_faint_smooth_gas_needs_a_flat_sky(gas, ripple):
+    """A glow of 0.7% of the sky is gas over a flat sky (the Rosette's oxygen came out in hard-edged patches);
+    a sky uneven by as much is not."""
+    h, w, sky = 900, 1200, 1000.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    glow = gas * sky * np.exp(-((xx - 350) ** 2 + (yy - 450) ** 2) / (2 * 130 ** 2))
+    m = glow + ripple * sky * np.sin(xx / 60) * np.sin(yy / 60) + np.random.default_rng(1).normal(0, 1.5, (h, w))
+    none = np.zeros((h, w), bool)
+    r = dict(keep=~none, bad=none, edge=none, S=np.zeros((h, w), np.float32), fwhm=3.0, x=np.array([900.0]), y=np.array([700.0]),
+             f=np.zeros((1, 6)), unsat=np.array([True]), sky0=np.full(6, sky))
+    out = g.clean_layer(r, m.astype(np.float32), np.ones(6), 4, False)[0]
+    if gas:
+        assert np.corrcoef(out[::8, ::8].ravel(), glow[::8, ::8].ravel())[0, 1] > 0.95
+        half = (glow > 0.45 * glow.max()) & (glow < 0.55 * glow.max())
+        assert np.median(out[half]) > 0.8 * np.median(glow[half])
+    else:
+        assert np.abs(ndi.gaussian_filter(out, 40)).max() < 0.1 * ripple * sky
 
 
 def test_sensitivity_from_the_header():
