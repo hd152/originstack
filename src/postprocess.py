@@ -69,19 +69,26 @@ except Exception:
 
 
 def _halpha_reference_model(stacked: np.ndarray, args):
-    """The survey H-alpha model DBE must not remove (``dbe_halpha_reference``), or None with a
-    note in the log; never fails the run (``halpha_reference.reference_model``)."""
+    """The survey light DBE must not remove (``dbe_halpha_reference``, ``dbe_dust_reference``, or
+    both fitted together), or None with a note in the log; never fails the run."""
+    halpha = getattr(args, 'dbe_halpha_reference', False)
+    label = 'H-alpha'
     try:
-        from src.halpha_reference import reference_model
+        from src.halpha_reference import dust_reference_model, reference_model
         from src.pipeline import stack_header_for_phase4
-        model, note = reference_model(stacked, stack_header_for_phase4(args))
+        header = stack_header_for_phase4(args)
+        if getattr(args, 'dbe_dust_reference', False):
+            label = 'H-alpha and dust' if halpha else 'Dust'
+            model, note = dust_reference_model(stacked, header, halpha=halpha)
+        else:
+            model, note = reference_model(stacked, header)
     except Exception as e:
-        _log.debug("H-alpha reference failed", exc_info=True)
+        _log.debug("background reference failed", exc_info=True)
         model, note = None, f"failed ({e})"
     if model is None:
-        safe_print(f"    H-alpha reference not used: {note}")
+        safe_print(f"    {label} reference not used: {note}")
     else:
-        safe_print(f"    H-alpha reference kept out of the background fit: {note}")
+        safe_print(f"    {label} reference kept out of the background fit: {note}")
     return model
 
 
@@ -631,7 +638,8 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             _entropy_bg = getattr(args, 'entropy_bg', False)
             _diffuse_threshold = getattr(args, 'dbe_diffuse_threshold_sigma', 1.0)
             _ha_model = (_halpha_reference_model(stacked, args)
-                         if getattr(args, 'dbe_halpha_reference', False) else None)
+                         if (getattr(args, 'dbe_halpha_reference', False)
+                             or getattr(args, 'dbe_dust_reference', False)) else None)
             if _ha_model is not None:
                 stacked = stacked - _ha_model
             stacked = dynamic_background_extraction(
@@ -654,7 +662,8 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                 safe_print("    Note: no vignette map (--vignette-map or a learned one from --learned-vignette); "
                            "any curvature in the gradient stays in the image")
             _ha_model = (_halpha_reference_model(stacked, args)
-                         if getattr(args, 'dbe_halpha_reference', False) else None)
+                         if (getattr(args, 'dbe_halpha_reference', False)
+                             or getattr(args, 'dbe_dust_reference', False)) else None)
             if _ha_model is not None:
                 stacked = stacked - _ha_model
             stacked = plane_background_extraction(

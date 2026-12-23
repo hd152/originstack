@@ -74,7 +74,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `vignette_calib.py` | `--vignette-map` (built by `tools/build_vignette_map.py`) |
 | `vignette_learn.py` | `--learned-vignette` (on with auto; `--no-learned-vignette`): per-camera store of session background shapes (fraction of sky), median applied per frame; `tools/learn_vignette.py` fills it from past sessions |
 | `debayer.py` | Calibration, hot pixels, RCD (default) / Malvar / Menon, white balance, session CFA equalisation, `--spike-reject`, `luminance()` (use it, don't write 0.299/0.587/0.114 out) |
-| `halpha_reference.py` | Survey H-alpha reference for DBE (`--config dbe_halpha_reference=true`, opt-in) |
+| `halpha_reference.py` | Survey H-alpha and IRIS dust references for DBE (`--config dbe_halpha_reference=true`, `dbe_dust_reference=true`; opt-in, fitted together with both on) |
 | `banding.py` / `trail_reject.py` / `local_normalize.py` | `--banding-removal`; `--trail-reject` (Phase 1); `--local-normalize` |
 | `effective_exposure.py` | DES-style per-frame `t_eff` (`TEFFTIME`/`TEFFRATIO`); diagnostic only |
 | `quality.py` / `star_detect.py` / `matched_filter.py` / `quality_sweep.py` | Quality metrics, FWHM, `estimate_bortle`; `detect_stars_matched_filter`; `--matched-filter`; `--quality-sweep` |

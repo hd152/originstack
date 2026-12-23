@@ -570,7 +570,30 @@ Scaling the first Pleiades night by the ISO gain ratio (x2.58) gives 1.59 / 1.83
 gradient would not do. Flaming Star's November night used the 'Nebula' filter, which passes OIII only
 (#7), so no red signal is expected there; its other night is the only broadband one, so its scale has
 no second night to confirm it. The H-alpha map is no substitute: unusable on Flaming Star (0.11-0.14 beyond
-a quadratic) and +0.18 to +0.28 in red on Pleiades. Next: build the term and score it on two nights.
+a quadratic) and +0.18 to +0.28 in red on Pleiades. 
+
+**Built and scored (2026-12-23): `dbe_dust_reference`, opt-in.** `halpha_reference.fit_maps` fits the maps
+together with the quadratic; each map needs its own contrast (dust: 3 MJy/sr), a shape a quadratic cannot follow
+and a red correlation of 0.30, as it is or with the other map taken out (a strong nebula in one map otherwise hid
+the other). `tools/eval_background_nights.py` on the learned-vignette stacks, mismatch (kept):
+
+| Target | DBE | DBE + H-alpha | DBE + dust | DBE + both |
+|---|---|---|---|---|
+| Pleiades | 0.997 (0.99) | declined | 0.716 (0.99) | as dust |
+| Horsehead | 0.544 (0.86) | 0.485 (0.98) | declined | 0.207 (0.97) |
+| NGC 2244 | 0.331 (0.41) | 0.413 (0.83) | not scored | 0.422 (0.80) |
+| Andromeda | 1.805 (0.77) | not scored | 0.802 (0.95) | not scored |
+| Pinwheel | 0.091 (0.83) | not scored | 0.096 (0.83) | not scored |
+| M101 | 0.140 (0.02) | not scored | 0.181 (0.03) | not scored |
+
+It declines on Hercules, NGC 891, Sunflower and Trifid. A plane is still better on Pleiades (0.466) and
+Andromeda (0.181). Eagle, Flaming Star and Lagoon each pair an OIII-only night with a broadband one, so they
+cannot score a reference that treats the filters differently. In the finished pictures the Pleiades' nebula reaches
+slightly further and the Horsehead's ridge is clearly brighter, but faint brown patches appear at the
+bottom left, not checked against a deeper image. One pair of nights per target.
+
+A trap in such comparisons: with `--from-stack`, a `--config` file replaces the stack's saved
+`_config.toml`, so the two pictures differ in every `--auto` choice. Add the setting to the saved file.
 
 **Multi-night merge against the median gradient -- not tested.** `merge._sky_offset_surface` maps
 every stack's sky onto the deepest one, so the merged image keeps that night's gradient in full;
