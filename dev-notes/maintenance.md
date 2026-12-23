@@ -23,7 +23,9 @@ The 2.21.0 release followed these steps; `6395855` (2.20.0) has the same shape.
    `## [X.Y.Z] - date` (leave a fresh empty `[Unreleased]`); add a block to `docs/whats-new.html`
    (plain language, one `<section id="vX-Y">`); run `python tools/build_cli_reference.py` (the
    command-line page prints the version); set `version`, `softwareVersion` and `dateModified` in
-   `codemeta.json`; run `python tools/build_site_i18n.py --check`.
+   `codemeta.json`; run `python tools/build_site_i18n.py --check`; rebuild the browser version's
+   engine with `python tools/build_web_engine.py --keep-native` (after a crate change, with
+   `--wheel` and the wheel from the `browser version` workflow; [browser](browser.md)).
 2. Full suite (`pytest -q -n auto`, ~2 minutes) and `python -m ruff check .`, then a PR "Release
    X.Y.Z" and merge it.
 3. `gh release create vX.Y.Z --target <merge commit> --title "OriginStack X.Y.Z" --notes-file notes.md`.

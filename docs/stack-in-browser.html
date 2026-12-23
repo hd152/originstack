@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stack astrophotos in your browser, free | OriginStack</title>
+<meta name="description" content="Stack the FITS frames from a Seestar, DWARF or other smart-telescope session right in your web browser with OriginStack. Nothing is uploaded: the frames stay on your computer. Free and open source.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/stack-in-browser.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/stack-in-browser.html">
+<meta property="og:title" content="Stack astrophotos in your browser">
+<meta property="og:description" content="OriginStack's stacker running in a browser tab: pick a session folder, press Start, download the FITS and JPEG. Your frames never leave your computer.">
+<meta property="og:image" content="https://originstack.site/img/pinwheel-galaxy-m101-seestar-s50.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="browser/stack.css">
+<script type="module" src="browser/app.js"></script>
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+
+</head>
+<body>
+<a class="skip-link" href="#app">Skip to the stacker</a>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Stack in your browser</h1>
+    <p class="lede">Pick the folder of frames from a session and press Start. OriginStack's own stacker runs right here in this tab: it calibrates, aligns and stacks the frames and finishes the picture, the same way the desktop app does. <b>Your frames stay on this computer.</b> The page reads them from your disk and uploads nothing.</p>
+  </div>
+</header>
+
+<main>
+<section id="app" class="bs-section">
+  <div class="wrap bs-grid">
+    <div class="bs-left">
+      <div class="bs-drop" id="drop">
+        <p class="bs-drop-title">Choose a session folder</p>
+        <p class="bs-drop-text">or drop it here. For a Seestar, that is the <code>_sub</code> folder of frames.</p>
+        <div class="bs-pick">
+          <label class="btn primary" for="pick-folder">Choose a folder</label>
+          <input id="pick-folder" type="file" webkitdirectory multiple hidden>
+          <label class="bs-link" for="pick-files">or choose the frame files</label>
+          <input id="pick-files" type="file" multiple accept=".fit,.fits,.fts,.fz,.xisf,.tif,.tiff,.ser,.avi" hidden>
+        </div>
+      </div>
+
+      <div id="session" class="bs-session" hidden>
+        <h2 class="bs-h">The session</h2>
+        <dl class="bs-facts" id="facts"></dl>
+        <p class="bs-warn" id="fit-warn" hidden></p>
+      </div>
+
+      <form id="options" class="bs-options" hidden>
+        <h2 class="bs-h">Settings</h2>
+        <label class="bs-field">What you imaged
+          <select id="target-type">
+            <option value="auto">Find out from the frames</option>
+            <option value="galaxy">Galaxy</option>
+            <option value="emission_nebula">Emission nebula</option>
+            <option value="reflection_nebula">Reflection nebula</option>
+            <option value="planetary_nebula">Planetary nebula</option>
+            <option value="globular_cluster">Star cluster</option>
+            <option value="star_field">Star field</option>
+            <option value="wide_field">Wide field</option>
+          </select>
+        </label>
+        <label class="bs-check"><input type="checkbox" id="quick"> Quick look: faster, with less noise reduction and no sharpening</label>
+        <label class="bs-check"><input type="checkbox" id="share-card" checked> Make a share card (the picture with the target, telescope and exposure under it)</label>
+        <div class="bs-buttons">
+          <button type="submit" class="btn primary" id="start">Start</button>
+          <button type="button" class="btn bs-quiet" id="cancel" hidden>Stop</button>
+        </div>
+      </form>
+      <p class="bs-status" id="status" role="status" aria-live="polite">The stacker loads when you choose a folder.</p>
+    </div>
+
+    <div class="bs-right">
+      <div class="bs-preview" id="preview">
+        <img id="preview-img" alt="" hidden>
+        <p class="bs-preview-empty" id="preview-empty">The picture appears here as the run goes.</p>
+        <p class="bs-caption" id="preview-caption"></p>
+      </div>
+      <div id="progress" class="bs-progress" hidden>
+        <ol class="bs-phases" id="phases"></ol>
+        <div class="bs-bar"><div id="bar"></div></div>
+        <p class="bs-step" id="step"></p>
+      </div>
+      <div id="results" class="bs-results" hidden>
+        <h2 class="bs-h">Your results</h2>
+        <p class="bs-done" id="done-text"></p>
+        <div class="bs-downloads" id="downloads"></div>
+      </div>
+      <details class="bs-log">
+        <summary>Show the log</summary>
+        <pre id="log"></pre>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <dl class="feat">
+      <div><dt>Nothing is uploaded</dt>
+        <dd><p>The page loads the stacker into this tab, then reads your frames straight from your disk as it needs them. The frames, the run and the results never leave your computer. The only downloads are the stacker itself: Python and numpy from the jsDelivr CDN, OriginStack from this site.</p></dd></div>
+      <div><dt>How big a session fits</dt>
+        <dd><p>A browser tab can use about 4 GB of memory, so the page checks the session before it starts. A Seestar session of up to about 450 frames fits; the page tells you if yours does not. Frames from a Celestron Origin or a DWARF 3 have three to four times the pixels, so up to about 150 Origin or 120 DWARF 3 frames fit. For longer sessions, use the <a href="./#get">desktop app</a>, which has no such limit.</p>
+        <p>During the run the page also keeps working copies of the frames in the browser's storage for this site, about 4.5 GB for 100 Seestar frames, and deletes them when the run ends.</p></dd></div>
+      <div><dt>How long it takes</dt>
+        <dd><p>A tab uses one processor core, so a run is slower than in the desktop app, which uses all of them. In tests on simulated Seestar sessions, 41 frames took under 2 minutes and 200 frames about 5 minutes. The first visit also downloads about 40 MB of stacker, which the browser then keeps.</p></dd></div>
+      <div><dt>What it leaves out</dt>
+        <dd><p>The tab cannot reach the star catalogues, so the colours are balanced so the frame averages to grey, rather than matched to the colours of Gaia stars, and a target name the frames do not explain is not looked up online. The live stacking, frame review, before-and-after views and science measurements of the desktop app are not here either.</p></dd></div>
+      <div><dt>Which browsers</dt>
+        <dd><p>Current Chrome, Edge, Firefox and Safari on a computer. A phone or tablet may run out of memory on anything but a short session. Keep this tab open while it runs.</p></dd></div>
+      <div><dt>Want to try it first?</dt>
+        <dd><p>Download one of the <a href="sample-sessions.html">sample sessions</a>, unzip it, and choose its folder here.</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="advanced.html">Advanced features</a> &nbsp; <a href="how-it-works.html">How it works</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a data-goatcounter-click="source-github-stack-in-browser" href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

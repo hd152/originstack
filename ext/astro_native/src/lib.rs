@@ -118,6 +118,9 @@ pub(crate) use wavelet::*;
 
 #[pymodule]
 fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // A browser (Emscripten) build has no threads: rayon runs on the calling thread only.
+    #[cfg(target_os = "emscripten")]
+    let _ = rayon::ThreadPoolBuilder::new().num_threads(1).use_current_thread().build_global();
     m.add_function(wrap_pyfunction!(compress_frame, m)?)?;
     m.add_function(wrap_pyfunction!(decompress_frame, m)?)?;
     m.add_function(wrap_pyfunction!(compress_frame_chunked, m)?)?;
