@@ -17,6 +17,10 @@ match the `VERSION` file and `v*` git tags.
   linear stack, and can finish the picture too. Settings made in one mode wait, unused, while
   the other is on; *Field check* moved from the main form to Science. Saved settings that hold a
   measurement open in Science with the picture finished, so they run as they did.
+- Desktop app: a **Measurements** tab under the picture after a Science run. A sortable table of
+  each measurement; choosing a star rings it on the picture and plots its light curve (red, green
+  or blue, detrended when asked for). Double stars are plotted frame by frame. *Open the CSV*
+  opens the file itself.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
 
 ### Changed
