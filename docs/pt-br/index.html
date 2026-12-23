@@ -151,7 +151,7 @@
       </div>
       <div>
         <h3>2. Aperte Iniciar</h3>
-        <p>Ele combina centenas de exposições curtas e ruidosas em uma imagem limpa e depois a finaliza para você. Uma noite de quadros leva cerca de um minuto em um notebook comum.</p>
+        <p>Ele combina centenas de exposições curtas e ruidosas em uma imagem limpa e depois a finaliza para você. Uma noite de quadros leva cerca de dois minutos em um notebook comum.</p>
       </div>
       <div>
         <h3>3. Receba sua imagem</h3>
@@ -301,22 +301,26 @@ cd OriginStack-*-linux-x64
     <p class="intro measure">Tudo acima é o que você precisa para obter uma boa imagem. Esta seção é para quem quer os números: a velocidade, como ele se compara a outros programas e como instalá-lo a partir do código-fonte. Abra qualquer parte para ler.</p>
 
     <details class="tech" id="time">
-      <summary>Velocidade e memória: uma noite de quadros em cerca de um minuto</summary>
-    <p class="intro measure">A Nebulosa Ômega, 114 frames, num notebook de 8 núcleos: <strong>62 segundos</strong> dos arquivos brutos até a imagem final, contra 89 no início de outubro. O bloco vermelho é a parte que deixa a imagem bonita; o resto é fazer 114 frames se alinharem.</p>
+      <summary>Velocidade e memória: uma noite de quadros em cerca de dois minutos</summary>
+    <p class="intro measure">A Nebulosa Ômega, 114 frames, num notebook de 8 núcleos: <strong>114 segundos</strong> dos arquivos brutos até a imagem final. O bloco vermelho é a parte que deixa a imagem bonita. O bloco dourado ajusta as cores com estrelas do catálogo Gaia e é quase todo espera pelo arquivo dele: na sessão da Girassol a mesma etapa levou um segundo.</p>
 
-    <div class="run" role="img" aria-label="Barra mostrando 62 segundos divididos em carregamento e avaliação 13,7, registro 1,6, alinhamento e empilhamento 22,0, finalização 18,1 e disco e preparação 6,3 segundos">
-      <span style="width:22.2%; background:#1d7f86"></span>
-      <span style="width:2.6%; background:#4fa3a8"></span>
-      <span style="width:35.7%; background:#8cc5c8"></span>
-      <span style="width:29.3%; background:#b3312a"></span>
-      <span style="width:10.2%; background:#b9c3cf"></span>
+    <div class="run" role="img" aria-label="Barra mostrando 114 segundos divididos em carregamento e avaliação 12,4, registro 2,1, alinhamento e empilhamento 26,9, cores do Gaia 26,9, finalização 24,1, comparação com o empilhamento do telescópio 9,3 e disco e preparação 12,5 segundos">
+      <span style="width:10.9%; background:#1d7f86"></span>
+      <span style="width:1.8%; background:#4fa3a8"></span>
+      <span style="width:23.6%; background:#8cc5c8"></span>
+      <span style="width:23.6%; background:#d9a441"></span>
+      <span style="width:21.1%; background:#b3312a"></span>
+      <span style="width:8.1%; background:#7d8b9a"></span>
+      <span style="width:10.9%; background:#b9c3cf"></span>
     </div>
     <ul class="legend">
-      <li><i style="background:#1d7f86"></i>Carregar, calibrar, avaliar<b>13,7 s</b></li>
-      <li><i style="background:#4fa3a8"></i>Registrar<b>1,6 s</b></li>
-      <li><i style="background:#8cc5c8"></i>Alinhar e empilhar<b>22,0 s</b></li>
-      <li><i style="background:#b3312a"></i>Finalizar a imagem<b>18,1 s</b></li>
-      <li><i style="background:#b9c3cf"></i>Disco e preparação<b>6,3 s</b></li>
+      <li><i style="background:#1d7f86"></i>Carregar, calibrar, avaliar<b>12,4 s</b></li>
+      <li><i style="background:#4fa3a8"></i>Registrar<b>2,1 s</b></li>
+      <li><i style="background:#8cc5c8"></i>Alinhar e empilhar<b>26,9 s</b></li>
+      <li><i style="background:#d9a441"></i>Cores do Gaia<b>26,9 s</b></li>
+      <li><i style="background:#b3312a"></i>Finalizar a imagem<b>24,1 s</b></li>
+      <li><i style="background:#7d8b9a"></i>Comparar com o empilhamento do telescópio<b>9,3 s</b></li>
+      <li><i style="background:#b9c3cf"></i>Disco e preparação<b>12,5 s</b></li>
     </ul>
 
     <div class="phases">
@@ -350,7 +354,7 @@ cd OriginStack-*-linux-x64
       <tbody>
         <tr><th>De frames brutos a imagem pronta em uma execução</th><td class="yes">Sim, em um clique</td><td>Empilhamento por script, finalização passo a passo</td><td>Empilhamento e níveis básicos</td><td>Empilhamento automatizado, finalização passo a passo</td><td class="yes">Sim, no telescópio</td></tr>
         <tr><th>Gradientes, cor Gaia, ruído, estrelas, esticamento</th><td class="yes">Tudo automático, ajustado ao alvo</td><td>Ferramentas separadas</td><td>Não incluído</td><td>Processos separados, alguns complementos pagos</td><td>Remoção de gradientes; o resto não informado</td></tr>
-        <tr><th>Tamanho das estrelas nos mesmos frames (OriginStack = 1,00; menor é mais nítido)</th><td class="yes">1.00</td><td>1,01 a 1,13</td><td>1.09</td><td>Não medido</td><td>1,04 a 1,36</td></tr>
+        <tr><th>Tamanho das estrelas nos mesmos frames (OriginStack = 1,00; menor é mais nítido)</th><td class="yes">1.00</td><td>1,01 a 1,12</td><td>1.09</td><td>Não medido</td><td>1,04 a 1,36</td></tr>
         <tr><th>Preço</th><td class="yes">Grátis, código aberto</td><td>Grátis, código aberto</td><td>Grátis, código aberto</td><td>Licença paga</td><td>Vem com o telescópio</td></tr>
       </tbody>
     </table>
@@ -359,12 +363,12 @@ cd OriginStack-*-linux-x64
     <p class="intro measure">Mesmos frames, mesmos bias, dark e flat, uma única máquina, cada ferramenta com configurações próximas do padrão. Três sessões do Celestron Origin: a Nebulosa Ômega (114 × 30 s), a Galáxia do Girassol (158 × 20 s) e a Galáxia do Escultor (532 × 10 s).</p>
 
     <table class="wide">
-      <caption>OriginStack primeiro, Siril em segundo. Só o empilhamento significa sem as etapas de finalização do OriginStack, que o Siril não tem.</caption>
+      <caption>OriginStack primeiro, Siril em segundo. Só o empilhamento significa que os dois programas fazem as mesmas etapas, cronometradas do início ao fim. As outras colunas são a execução padrão do OriginStack.</caption>
       <thead><tr><th>Sessão</th><th class="n">Só o empilhamento</th><th class="n">OriginStack, imagem final</th><th class="n">Pico de memória</th><th class="n">Largura das estrelas</th></tr></thead>
       <tbody>
-        <tr><th>Ômega, 114 frames</th><td class="n">44 s / 54 s</td><td class="n">62 s</td><td class="n">12.0 / 6.5 GB</td><td class="n">4,42 / 4,56 px</td></tr>
-        <tr><th>Girassol, 158 frames</th><td class="n">54 s / 67 s</td><td class="n">81 s</td><td class="n">14.3 / 8.9 GB</td><td class="n">3,51 / 3,60 px</td></tr>
-        <tr><th>Escultor, 532 frames</th><td class="n">128 s / 159 s</td><td class="n">144 s</td><td class="n">9.1 / 11.2 GB</td><td class="n">2.66 / 3.01 px</td></tr>
+        <tr><th>Ômega, 114 frames</th><td class="n">53 s / 52 s</td><td class="n">114 s</td><td class="n">6,0 / 8,1 GB</td><td class="n">4,46 / 4,56 px</td></tr>
+        <tr><th>Girassol, 158 frames</th><td class="n">65 s / 67 s</td><td class="n">102 s</td><td class="n">7,1 / 7,9 GB</td><td class="n">3,51 / 3,60 px</td></tr>
+        <tr><th>Escultor, 532 frames</th><td class="n">137 s / 140 s</td><td class="n">261 s</td><td class="n">8,3 / 11,2 GB</td><td class="n">2,68 / 3,00 px</td></tr>
       </tbody>
     </table>
 
@@ -372,31 +376,31 @@ cd OriginStack-*-linux-x64
       <div class="chart">
         <h3>Largura das estrelas nas mesmas estrelas (menor é mais nítido)</h3>
         <h3 class="sub">Ômega</h3>
-        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:68.0%"></i><b>4,42 px</b></div></div>
+        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:68.6%"></i><b>4,46 px</b></div></div>
         <div class="row"><span>Siril</span><div class="track"><i style="width:70.2%"></i><b>4,56 px</b></div></div>
         <div class="row"><span>DeepSkyStacker</span><div class="track"><i style="width:74.3%"></i><b>4,83 px</b></div></div>
         <h3 class="sub">Girassol</h3>
         <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:54.0%"></i><b>3,51 px</b></div></div>
         <div class="row"><span>Siril</span><div class="track"><i style="width:55.4%"></i><b>3,60 px</b></div></div>
         <h3 class="sub">Escultor</h3>
-        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:40.9%"></i><b>2.66 px</b></div></div>
-        <div class="row"><span>Siril</span><div class="track"><i style="width:46.3%"></i><b>3,01 px</b></div></div>
+        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:41.2%"></i><b>2.68 px</b></div></div>
+        <div class="row"><span>Siril</span><div class="track"><i style="width:46.2%"></i><b>3,00 px</b></div></div>
         <small>Um ajuste gaussiano a cada uma de até 400 estrelas brilhantes, não saturadas e isoladas, nas mesmas posições nos dois empilhamentos, cada um na sua própria grade de pixels.</small>
       </div>
 
       <div class="verdict">
         <h3>O que os números dizem</h3>
-        <p><strong>Nitidez: mais nítido que o Siril nas três.</strong> Nas mesmas estrelas, o OriginStack é 3% mais estreito na Ômega (4,42 contra 4,56 px), 2% mais estreito na Girassol e 10% mais estreito na Escultor. Duas mudanças levaram a isso: a <em>coadição ótima de imagens</em>, ativa por padrão, pondera cada escala de detalhe pelo quão nítido, transparente e ruidoso cada frame foi (Zackay &amp; Ofek, 2017); e a correção de uma etapa de hot pixels que vinha achatando o pico da maioria das estrelas brilhantes em todos os frames &mdash; em estrelas subamostradas, o centro de uma estrela parece exatamente um hot pixel para um teste que só compara um pixel com seus vizinhos. Ele também usou mais frames: 114, 158 e 532, onde o Siril usou 111, 157 e 525.</p>
-        <p><strong>Ruído: menos ruidoso que o Siril com a nitidez igualada.</strong> Um empilhamento mais nítido tem mais ruído por pixel, então a comparação justa desfoca cada canal do OriginStack até que suas estrelas fiquem exatamente tão largas quanto as do Siril. Aí o ruído, em vermelho/verde/azul, é 0,80, 0,86, 0,88 vezes o do Siril na Ômega, 0,84, 0,66, 0,93 na Girassol (suas estrelas vermelhas já eram tão largas quanto as do Siril) e 0,82, 0,72, 0,89 na Escultor. Sem igualar, por pixel, é 0,92, 1,02, 1,05; 0,84, 0,73, 0,97; e 0,98, 0,85, 1,28 &mdash; quanto mais nítidas as estrelas, maior esse número.</p>
-        <p><strong>Velocidade: mais rápido que o Siril nas três.</strong> Até o empilhamento, rodando um após o outro na mesma máquina: 44 s contra 54 s do Siril na Ômega, 54 contra 67 s na Girassol e 128 contra 159 s na Escultor. O OriginStack ainda faz trabalho por frame que o Siril não faz &mdash; avaliação de qualidade, balanço de branco e detecção de estrelas em cada frame &mdash; e recupera esse tempo no registro e no empilhamento. Os tempos das duas ferramentas variaram até um terço entre execuções idênticas ao longo do dia (só o Siril levou de 55 a 86 s na Ômega), então compare dentro de uma mesma linha. A imagem final custa outros 16 a 27 s.</p>
-        <p><strong>Memória e disco.</strong> O OriginStack mantém os frames alinhados na memória quando há espaço, como nas duas sessões mais curtas: 12,0 e 14,3 GB, contra 6,5 e 8,9 do Siril. Na Escultor eles vão para arquivos temporários e ele usa 9,1 GB contra 11,2 do Siril. O disco temporário é menor nas duas sessões mais curtas (11 e 15 GB contra 19 e 23 GB) e maior na Escultor (63 contra 57 GB).</p>
-        <p><strong>Astro Pixel Processor</strong> (2.0.0-beta48, padrões, só os quadros de Omega): nas mesmas estrelas, as do OriginStack são 2% mais estreitas, mas não mais estreitas no vermelho. Com a mesma nitidez, seu ruído é 0.92, 0.71 e 0.69 vezes o do APP (vermelho, verde, azul). O APP levou 3 min 47 s, cronometrado à mão em sua janela, contra 57 s até o empilhamento do OriginStack na mesma execução. Uma sessão, uma execução.</p>
-        <p><strong>StackingWizard</strong> (beta, padrões, só os quadros de Omega): as estrelas do OriginStack são 5% mais estreitas (4.39 contra 4.61 px) e, com a mesma nitidez, seu ruído é 0.74, 0.62 e 0.54 vezes o do StackingWizard (vermelho, verde, azul). O StackingWizard manteve 80 dos 114 quadros, o que explica parte da diferença de ruído. Levou 3 min 2 s, cronometrado à mão, contra 55 s até o empilhamento do OriginStack. Uma sessão, uma execução.</p>
+        <p><strong>Nitidez: mais nítido que o Siril nas três.</strong> Nas mesmas estrelas, o OriginStack é 3% mais estreito na Ômega (4,46 contra 4,56 px), 2% mais estreito na Girassol e 10% mais estreito na Escultor. Duas mudanças levaram a isso: a <em>coadição ótima de imagens</em>, ativa por padrão, pondera cada escala de detalhe pelo quão nítido, transparente e ruidoso cada frame foi (Zackay &amp; Ofek, 2017); e a correção de uma etapa de hot pixels que vinha achatando o pico da maioria das estrelas brilhantes em todos os frames &mdash; em estrelas subamostradas, o centro de uma estrela parece exatamente um hot pixel para um teste que só compara um pixel com seus vizinhos. Ele também usou mais frames: 114, 158 e 532, onde o Siril usou 111, 157 e 525.</p>
+        <p><strong>Ruído: igual ao do Siril, ou um pouco menor, com a nitidez igualada.</strong> Um empilhamento mais nítido tem mais ruído por pixel, então a comparação justa desfoca cada canal do OriginStack até que suas estrelas fiquem exatamente tão largas quanto as do Siril. Aí o ruído, em vermelho/verde/azul, é 0,88, 0,92, 0,92 vezes o do Siril na Ômega, 0,98, 0,93, 0,97 na Girassol e 0,98, 0,97, 0,93 na Escultor. Cada número depende de igualar o brilho dos dois empilhamentos, então leia-o com uma margem de mais ou menos 5 a 10%. Sem igualar a nitidez, por pixel, é 0,98, 1,09, 1,07; 0,99, 1,04, 1,02; e 1,14, 1,12, 1,29 &mdash; quanto mais nítidas as estrelas, maior esse número.</p>
+        <p><strong>Velocidade: tão rápido quanto o Siril nas mesmas etapas.</strong> Rodando um após o outro na mesma máquina, o OriginStack levou 53 s contra 52 s do Siril na Ômega, 65 contra 67 s na Girassol e 137 contra 140 s na Escultor; execuções idênticas diferem mais do que isso. Por padrão o OriginStack faz mais e leva de 1,6 a 2,2 vezes esse tempo: ele estende a imagem além da área que todos os frames compartilham (60 s na Escultor, onde isso mais que dobra o campo, de 2 a 4 s nas outras), ajusta as cores com estrelas do Gaia (de 1 a 30 s, quase tudo espera pelo arquivo), compara o resultado com o empilhamento do próprio telescópio (9 s) e finaliza a imagem (de 21 a 26 s).</p>
+        <p><strong>Memória e disco.</strong> O OriginStack precisa de menos memória que o Siril nas três: no máximo 6,0, 7,1 e 8,3 GB, contra 8,1, 7,9 e 11,2 GB. Ele mantém os frames alinhados na memória quando há espaço, como nas duas sessões mais curtas; na Escultor eles vão para arquivos temporários. A conta é do que cada programa reserva para si. O Windows também mantém os arquivos temporários do OriginStack na memória que estaria livre, então o Gerenciador de Tarefas pode mostrar mais. O disco temporário é menor nas duas sessões mais curtas (11 e 15 GB contra 17 e 23 GB) e quase igual na Escultor (56 contra 57 GB).</p>
+        <p><strong>Astro Pixel Processor</strong> (2.0.0-beta48, padrões, só os quadros de Omega): nas mesmas estrelas, as do OriginStack são 2% mais estreitas, mas não mais estreitas no vermelho. O APP levou 3 min 47 s, cronometrado à mão em sua janela, contra 57 s até o empilhamento do OriginStack na mesma execução. Uma sessão, uma execução.</p>
+        <p><strong>StackingWizard</strong> (beta, padrões, só os quadros de Omega): as estrelas do OriginStack são 5% mais estreitas (4.39 contra 4.61 px). O StackingWizard manteve 80 dos 114 quadros. Levou 3 min 2 s, cronometrado à mão, contra 55 s até o empilhamento do OriginStack. Uma sessão, uma execução.</p>
         <p><strong>DeepSkyStacker</strong> levou 14 min 8 s na Ômega, produziu estrelas mais suaves que as dos outros dois e, nas configurações padrão, deixou rastros de hot pixels e alguns frames mal registrados.</p>
       </div>
     </div>
 
-    <p class="caveat measure">O ponto forte do OriginStack é o que vem depois do empilhamento: ele finaliza a imagem na mesma execução sem configuração, explica a noite com <a href="../advanced.html#diagnostics">diagnósticos</a>, resolve a posição no céu no seu próprio computador, roda <a href="../advanced.html#workflow">totalmente offline</a> se você pedir e faz o <a href="../advanced.html">resto</a> que as outras ferramentas deixam para você. Num empilhamento simples, agora ele é mais nítido que o Siril nas três sessões, menos ruidoso com a nitidez igualada e mais rápido nas três. As três sessões foram medidas de novo em 2026-10-20 com esta versão; o número do DeepSkyStacker é de uma execução anterior e não foi repetido. Estes números já foram corrigidos antes: uma versão anterior desta página exagerava a nitidez por causa da forma como as estrelas eram escolhidas para a medição, e outra atribuía à detecção de raios cósmicos uma melhora de ruído que na verdade era suavização. Três sessões de uma única câmera são uma amostra pequena, e as duas ferramentas ficaram com configurações próximas do padrão. <a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> repete tudo isso com os seus próprios frames.</p>
+    <p class="caveat measure">O ponto forte do OriginStack é o que vem depois do empilhamento: ele finaliza a imagem na mesma execução sem configuração, explica a noite com <a href="../advanced.html#diagnostics">diagnósticos</a>, resolve a posição no céu no seu próprio computador, roda <a href="../advanced.html#workflow">totalmente offline</a> se você pedir e faz o <a href="../advanced.html">resto</a> que as outras ferramentas deixam para você. Num empilhamento simples, ele é mais nítido que o Siril nas três sessões, igualmente rápido, precisa de menos memória e tem mais ou menos o mesmo ruído com a nitidez igualada. As três sessões foram medidas de novo em 2026-12-23 com a versão de desenvolvimento posterior à 2.33.0; os números do DeepSkyStacker, do Astro Pixel Processor e do StackingWizard são de execuções anteriores e não foram repetidos. Estes números já foram corrigidos antes: uma versão anterior desta página exagerava a nitidez por causa da forma como as estrelas eram escolhidas para a medição, outra atribuía à detecção de raios cósmicos uma melhora de ruído que na verdade era suavização, e até dezembro de 2026 o brilho dos dois empilhamentos era igualado nos pixels mais brilhantes, o que fazia o OriginStack parecer até 30% menos ruidoso do que é. Os números de ruído frente ao Astro Pixel Processor e ao StackingWizard foram medidos assim e saíram: os empilhamentos deles não foram guardados. Três sessões de uma única câmera são uma amostra pequena, e as duas ferramentas ficaram com configurações próximas do padrão. <a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> repete tudo isso com os seus próprios frames.</p>
 
     <h2 id="vs-origin" class="again">E com o empilhamento do próprio telescópio</h2>
     <p class="intro measure">Toda pasta de sessão do Celestron Origin também guarda o resultado do próprio telescópio, <code>FinalStackedMaster.tiff</code>. Quatro sessões, os mesmos lights para os três: a Galáxia do Olho Negro (81 &times; 20 s), a Galáxia do Girassol (158 &times; 20 s), a Nebulosa do Caranguejo (133 frames) e o Aglomerado de Hércules (56 frames). OriginStack nos padrões, Siril com as configurações acima.</p>

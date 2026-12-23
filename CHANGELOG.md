@@ -93,6 +93,12 @@ match the `VERSION` file and `v*` git tags.
   works on fewer frames at a time, which takes longer but gives the same picture.
 
 ### Fixed
+- README and website: the comparison with Siril was measured again and three statements changed. For the
+  same steps the two programs take the same time (the pages said OriginStack was faster). At equal
+  sharpness OriginStack's noise is 2-12% below Siril's, not up to 34%: the old figure compared the two
+  stacks' brightness on clipped star cores. And OriginStack now needs less memory than Siril on all three
+  sessions. The noise figures against Astro Pixel Processor and StackingWizard, measured the old way, are
+  gone. `tools/bench_vs_siril.py` takes the brightness from the same stars and has `--same-work`.
 - Long sessions on an alt-az mount keep their frames. The field turns through the night, and a frame turned
   more than 20 degrees from the reference was taken for a bad match and dropped. A large turn now counts when
   many stars agree with it, also in `--live` and `--stream`. On a DWARF mini's Rosette Nebula that turned 70

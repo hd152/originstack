@@ -480,15 +480,14 @@ def _untile(plane: np.ndarray, NF: int) -> np.ndarray:
 
 def _combine_threads(lanes: int, lane_bytes: float) -> int:
     """How many of the combine's ``lanes`` run at once: all, or fewer when they would take more
-    than half the available memory. The frames stay split into ``lanes`` partial sums, so the
-    result does not depend on it. Fewer means as many as keep all threads busy to the end (6
-    lanes: 3, 2 or 1; with 5, four would wait for the last lane)."""
-    try:
-        import psutil
-        fit = int(psutil.virtual_memory().available * 0.5 / max(lane_bytes, 1))
-    except Exception:
-        _log.debug("proper coadd: available memory unknown", exc_info=True)
+    than half the free memory (``frame_store.free_memory``). The frames stay split into ``lanes``
+    partial sums, so the result does not depend on it. Fewer means as many as keep all threads
+    busy to the end (6 lanes: 3, 2 or 1; with 5, four would wait for the last lane)."""
+    from src.frame_store import free_memory
+    free = free_memory()
+    if free is None:
         return lanes
+    fit = int(free * 0.5 / max(lane_bytes, 1))
     rounds = -(-lanes // min(max(fit, 1), lanes))
     return -(-lanes // rounds)
 
