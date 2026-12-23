@@ -109,7 +109,8 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   took ~10% from a 0.2-sigma disc: not built. Re-check both on the real Black Eye session. **code**, M.
   **(a) answered 2026-12-22** ([research-2026-12](research-2026-12.md) #16): the random part of the blotch
   noise is demosaic correlation, the rest is faint stars; not calibration pattern, not the proper coadd.
-  Left: (b), and the Black Eye re-check (its session is on the drive that failed that day).
+  **(b) done 2026-12-23** (`nn_sky_smooth`, [research-2026-12](research-2026-12.md) #17). Left: the Black
+  Eye re-check (its session is on the drive that failed 2026-12-22).
   **Real data 2026-12-18** (Black Eye unreadable on the USB drive; two 30-frame M45 mosaic tiles, 01 and
   16, 2026-12-13, `--auto` = reflection nebula, deconvolver blend 0.75; `bench_phase4` gate on vs
   `@nn_restore_gate=false`, plus an 8 px band-pass (8-32 px) mottle on the preview sky): mottle

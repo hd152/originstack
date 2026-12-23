@@ -14,6 +14,11 @@ match the `VERSION` file and `v*` git tags.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
 
 ### Changed
+- Smoother sky on short stacks. The learned denoiser and deconvolver left the sky mottled with soft
+  blotches, many of them coloured. These are now damped, by as much as each stack's own noise explains, so
+  faint stars and nebulosity stay. On four stacks the sky noise in the finished picture fell by 42-76%;
+  star widths and colours did not change. The faintest smudges, at the limit of what a stack can show, get
+  dimmer. `--config nn_sky_smooth=false` gives the old sky. Adds about 5 s per picture.
 - Andromeda keeps its outer disc. When a galaxy runs off the frame there is no sky on that side to measure,
   and the usual background step took part of the galaxy away, on some nights all but the core. The auto
   advisor now removes the background of such a picture as a plane (`--bg-method dbe` for the usual method).
