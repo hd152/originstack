@@ -46,6 +46,12 @@ match the `VERSION` file and `v*` git tags.
   (native module 0.73.0).
 
 ### Fixed
+- Light curves: a star near the edge of the picture is left out of the frames where it, or the sky
+  ring around it, was off the sensor. Such frames gave it a wrong brightness (by up to 5 mag on one
+  session), and it was then reported as variable.
+- Double stars: which star is the primary is decided once, on the stack. With two equally bright
+  stars it changed from frame to frame, which turned the angle by 180 degrees, spoiled its average and
+  made the brightness difference too large.
 - The warning about a frame with trailed stars could never appear. A frame is now compared with the rest
   of its session (log and `--frame-report`); it is still stacked, which does no harm.
 - Website: the search box on the documentation page works again (a stray quote stopped its script).

@@ -128,12 +128,13 @@ def _model(p, yy, xx):
 
 
 def fit_pair(lum: np.ndarray, p1: Tuple[float, float], p2: Tuple[float, float],
-             fwhm0: float = 3.5) -> PairFit:
+             fwhm0: float = 3.5, keep_order: bool = False) -> PairFit:
     """Joint fit of two Moffat profiles with one shared shape (alpha, beta) and a flat
     sky in a box around both stars. A Moffat follows real star wings, which a
     Gaussian does not: with a Gaussian the separation of a wide, faint companion came
     out about 2% short and its magnitude 0.5 too faint. Fluxes are
-    ``a pi alpha^2 / (beta - 1)``; ``fwhm`` is the shared FWHM in pixels."""
+    ``a pi alpha^2 / (beta - 1)``; ``fwhm`` is the shared FWHM in pixels. The brighter star
+    comes back as the primary, or with ``keep_order`` the one that started at ``p1``."""
     h, w = lum.shape
     sep = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
     pad = int(math.ceil(max(8.0, 3.0 * fwhm0)))
@@ -172,7 +173,7 @@ def fit_pair(lum: np.ndarray, p1: Tuple[float, float], p2: Tuple[float, float],
     fwhm = 2.0 * alpha * math.sqrt(2.0 ** (1.0 / beta) - 1.0)
     ok = bool(r.status > 0 and a1 > 0 and a2 > 0
               and math.hypot(x2f - x1f, y2f - y1f) > 0.5)
-    if a2 > a1:          # keep the brighter star as the primary
+    if a2 > a1 and not keep_order:          # keep the brighter star as the primary
         x1f, y1f, x2f, y2f, a1, a2 = x2f, y2f, x1f, y1f, a2, a1
     return PairFit(float(x1f), float(y1f), float(x2f), float(y2f),
                    float(a1 * k), float(a2 * k), float(fwhm), ok)
@@ -302,7 +303,9 @@ def run_double_star(final, final_indices, mem_rgb, shifts, transforms, displacem
         aligned = apply_transform(frame, shift=shifts[j], transform=transforms[j],
                                   local_field=lf)
         sub = luminance(aligned[top:bottom, left:right])
-        fit = fit_pair(sub, p1, p2, fwhm0=sfit.fwhm)
+        # The stack says which star is the primary. Chosen per frame, the noise swapped a pair of
+        # near-equal stars: the angle flipped by 180 deg and delta mag was never negative.
+        fit = fit_pair(sub, p1, p2, fwhm0=sfit.fwhm, keep_order=True)
         iso = _frame_time_iso(final[j], session_info, final_indices[j], len(mem_rgb))
         isos.append(iso)
         row = {'frame': os.path.basename(getattr(final[j], 'path', f'frame{j}')),
