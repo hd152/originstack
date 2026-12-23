@@ -478,6 +478,18 @@ def header_get_first(header, keys, cast=None, default=None):
     return default
 
 
+def is_android() -> bool:
+    """Running in the Android app (``sys.platform`` says 'linux' there before Python 3.13)."""
+    return hasattr(sys, 'getandroidapilevel')
+
+
+def processes_available() -> bool:
+    """Whether a run may start worker processes. An Android app cannot (no POSIX semaphores or
+    shared memory): Phase 1 then uses its thread pool, with the same result.
+    ``ORIGINSTACK_NO_PROCESSES=1`` turns them off elsewhere, for a test."""
+    return not (is_android() or os.environ.get('ORIGINSTACK_NO_PROCESSES') == '1')
+
+
 def mp_context():
     """The multiprocessing context every process pool here must use: ``spawn``.
 

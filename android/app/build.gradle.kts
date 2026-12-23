@@ -1,0 +1,92 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.chaquo.python")
+}
+
+val repo: File = rootDir.parentFile
+val appVersion = repo.resolve("VERSION").readText().trim()
+val versionParts = appVersion.split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+val local = Properties().apply {
+    rootDir.resolve("local.properties").takeIf(File::exists)?.inputStream()?.use(::load)
+}
+
+// The engine as the Siril archive and the browser version ship it (tools/build_engine.py):
+// src/ without the desktop window and its translations.
+val engineDir = layout.buildDirectory.dir("engine")
+val stageEngine = tasks.register<Sync>("stageEngine") {
+    from(repo.resolve("VERSION"))
+    from(repo.resolve("src")) {
+        into("src")
+        exclude("qt_app/**", "locales/**", "data/examples/**", "**/__pycache__/**", "desktop_app.py")
+    }
+    into(engineDir)
+}
+
+android {
+    namespace = "site.originstack.app"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "site.originstack.app"
+        minSdk = 26
+        targetSdk = 36
+        versionName = appVersion
+        versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+        // -Pabis=x86_64 builds for one of them only
+        ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a,x86_64").split(",") }
+    }
+    buildFeatures {
+        compose = true
+        aidl = true
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release { isMinifyEnabled = false }
+    }
+}
+
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
+chaquopy {
+    defaultConfig {
+        // The newest Python with ready-made SciPy wheels for Android (dev-notes/android.md).
+        version = "3.10"
+        // A Python 3.10 on this computer, when it is not on the PATH: local.properties
+        local.getProperty("buildPython")?.let { buildPython(it) }
+        pip {
+            options("--find-links", projectDir.resolve("wheels").path)
+            install("numpy==1.23.3")
+            install("scipy==1.8.1")
+            install("pillow==11.0.0")
+            install("psutil==7.1.3")
+            install("tifffile==2023.7.10")
+            install("tomli==2.2.1")
+            install("certifi")
+            install("astro_native")         // tools/build_android_native.py
+        }
+        // Phase 4 reads the source of one of its functions (postprocess._early_args_read).
+        pyc { src = false }
+    }
+    sourceSets.getByName("main") { setSrcDirs(listOf(engineDir.get().asFile)) }
+}
+
+tasks.configureEach {
+    if (name.matches(Regex("(merge|generate).*Python.*"))) dependsOn(stageEngine)
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2025.10.01"))
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+}

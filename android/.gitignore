@@ -1,0 +1,9 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+app/wheels/
+*.apk
+*.aab
+*.jks

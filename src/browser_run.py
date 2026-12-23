@@ -254,7 +254,7 @@ def summarize(directory: str = SESSION_DIR) -> Dict[str, Any]:
     if not lights:
         return out
     hdr = lights[0].header or {}
-    out['camera'] = _header_value(hdr, 'INSTRUME', 'TELESCOP', 'CAMERA')
+    out['camera'] = _header_value(hdr, 'INSTRUME', 'CAMERA', 'TELESCOP')
     out['target'] = _header_value(hdr, 'OBJECT')
     exps = [e for e in (_exposure(f.header or {}) for f in lights) if e]
     if exps:

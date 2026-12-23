@@ -50,6 +50,8 @@ packaging/build_macos/
 !docs/img/*.png
 # Example results shown on the desktop app's target cards.
 !src/data/examples/*.jpg
+# The Android app icon (a copy of assets/icon.png).
+!android/app/src/main/res/drawable-nodpi/icon.png
 
 # Temporary files
 *.tmp
