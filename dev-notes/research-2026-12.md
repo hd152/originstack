@@ -756,6 +756,33 @@ than one pixel sigma above a plane through the darkest blocks, and the peak in t
 takes the plane above 0.12 and 50, for galaxies only, unless a background method was chosen. Limits: one
 galaxy and one camera on the "yes" side.
 
+**Triangulum and Sculptor (2026-12-23): DBE is right there.** Consecutive nights, five of each, stacked and
+scored as above. `mismatch` / `kept`:
+
+| Pair | DBE | Plane |
+|---|---|---|
+| Triangulum 1 | 0.11 / 0.82 | 0.15 / 0.90 |
+| Triangulum 2 | 0.12 / 0.67 | 0.09 / 0.96 |
+| Triangulum 3 | 0.10 / 0.76 | 0.17 / 0.96 |
+| Triangulum 4 | 0.27 / 0.66 | 0.32 / 0.97 |
+| Sculptor 1 | 0.17 / 0.00 | 0.66 / 0.02 |
+| Sculptor 2 | 0.76 / 0.00 | 1.15 / 0.42 |
+| Sculptor 3 | 0.10 / 0.00 | 0.57 / 0.07 |
+| Sculptor 4 | 0.04 / 0.00 | 0.29 / 0.10 |
+
+- Plane mismatch over DBE's, geometric mean: Triangulum 1.18, Sculptor 3.9 (Andromeda's eight consecutive pairs
+  0.38). Consecutive pairs share a night, so these are not independent tests.
+- `galaxy_runs_off_frame` decides all 19 nights as the scores do: plane on nine of nine Andromeda nights, DBE on
+  the ten others (border up to 0.13, peak up to 23). Two Sculptor nights pass the border limit (0.13 against 0.12);
+  the peak limit keeps them on DBE. The peak is in sky sigmas, so it grows with exposure: a much deeper stack of a
+  smaller galaxy could pass it, and then only the border limit is left. Not seen in these stacks.
+- Why DBE takes Andromeda's disc: `find_extended_source_ellipse` measures down to 10% of the peak, and the core is
+  so bright that the ellipse covers 6-7% of the frame on all nine nights, so the disc is sampled as sky. A mask over
+  the whole disc (`--galaxy-mask-radius 1450`) removes most of the damage but showed its own oval edge on
+  2026-01-13.
+- In finished pictures of 2025-12-27 and 2026-01-13 with the black point lifted (`--preview-black-sigma=-3`) the
+  plane leaves a slightly less even sky than DBE.
+
 Sources: Siril background extraction docs (siril.readthedocs.io), Seti Astro Suite Pro `docs/srgc.html`
 and `docs/abe.html` (github.com/setiastro/setiastrosuitepro), NSNS HiPS record (dc.g-vo.org),
 StarTools Wipe docs, stdpipe `photometry_background` (GP, morphology, percentile backgrounds),

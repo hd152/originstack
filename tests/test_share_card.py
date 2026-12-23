@@ -5,6 +5,7 @@ import argparse
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 from PIL import Image
@@ -35,6 +36,79 @@ class TestShareCard(unittest.TestCase):
         self.assertEqual(title, 'Whirlpool Galaxy')
         self.assertEqual(details, [share_card.CREDIT])
         self.assertEqual(share_card.lines_from_header(None), (None, [share_card.CREDIT]))
+
+    def test_details_of_an_origin_stack(self):
+        hdr = {'OBJECT': 'Messier 101', 'DATE-OBS': '2026-04-27T20:50:55',
+               'DATEFRST': '2026-04-27T20:50:55', 'DATELAST': '2026-04-28T01:04:27',
+               'TOTEXP': 680.0, 'NFRAMES': 34, 'EXPTIME': 20.0, 'TELESCOP': 'RASA6',
+               'FOCALLEN': 335.0, 'ISO': 200, 'FILTER': 'Clear',
+               'SITELAT': 12.345, 'SITELONG': -67.891}
+        title, fields = share_card.details_from_header(hdr)
+        self.assertEqual([t for _l, t in fields],
+                         ['2026-04-27', '34 x 20 s (11 min)', 'Celestron Origin', '335 mm',
+                          'ISO 200', 'Clear filter'])
+        post = share_card.post_text(title, fields, 'Jane, Bortle 5')
+        self.assertTrue(post.startswith('Messier 101\nDate: 2026-04-27\n'))
+        self.assertIn('\nJane, Bortle 5\n', post)
+        # where the user lives is never printed
+        self.assertNotIn('12.3', post)
+        self.assertNotIn('67.8', post)
+
+    def test_pillows_own_font_has_the_strips_characters(self):
+        font = share_card.ImageFont.load_default(size=20)
+        self.assertFalse(share_card._lacks(font, '34 x 20 s (11 min) \u00b7 ' + share_card.CREDIT))
+        self.assertTrue(share_card._lacks(font, '\u661f'))
+
+    def test_merged_sessions(self):
+        hdr = {'DATEFRST': '2026-04-20T20:00:00', 'DATELAST': '2026-04-27T21:00:00',
+               'TOTEXP': 900.0, 'NFRAMES': 40, 'EXPTIME': 20.0}
+        _title, fields = share_card.details_from_header(hdr)
+        self.assertEqual([t for _l, t in fields],
+                         ['2026-04-20 to 2026-04-27', '15 min (40 frames)'])
+
+    def test_own_line_and_wrapping_make_the_strip_taller(self):
+        pic = Image.new('RGB', (300, 300))
+        details = ['a detail of the shot'] * 6
+        plain = share_card.add_caption(pic, 'M 51', ['short'])
+        wrapped = share_card.add_caption(pic, 'M 51', details)
+        own = share_card.add_caption(pic, 'M 51', details, 'my name')
+        self.assertLess(plain.height, wrapped.height)
+        self.assertLess(wrapped.height, own.height)
+
+    def test_from_stack_uses_the_input_header(self):
+        with tempfile.TemporaryDirectory() as d:      # no FITS beside the preview
+            args = argparse.Namespace(_stack_header={'OBJECT': 'M 13'})
+            self.assertEqual(share_card.details_for_stack(os.path.join(d, 'o.jpg'), args),
+                             ('M 13', []))
+
+    def test_switched_on_after_the_run_and_follows_a_restretch(self):
+        from src import pipeline
+        from src.ui_events import UIEvents
+        ui = UIEvents()              # not the shared one: other tests read its run state
+        ui.attach()
+        with mock.patch('src.ui_events.get_ui_events', return_value=ui):
+            with tempfile.TemporaryDirectory() as d:
+                args = parse_args(['-d', d, '-o', os.path.join(d, 'out.fits')])
+                args._stack_header = {'OBJECT': 'M 13'}
+                rgb = np.random.default_rng(0).normal(1000, 30, (64, 80, 3)).astype(np.float32)
+                rgb[20:40, 20:40] += 3000
+                pipeline.save_final_preview(rgb, os.path.join(d, 'out.jpg'), args)
+                card = os.path.join(d, 'out_share.jpg')
+                self.assertFalse(os.path.exists(card))
+                self.assertEqual(ui.share_state()['title'], 'M 13')
+                ui.restretch('ghs', 'preserve')
+                self.assertFalse(os.path.exists(card))         # off: a re-stretch writes none
+                self.assertEqual(os.path.normcase(ui.set_share(True, 'me')),
+                                 os.path.normcase(os.path.abspath(card)))
+                self.assertIsNotNone(ui.named_jpeg('share'))
+                with open(card, 'rb') as f:
+                    before = f.read()
+                ui.restretch('linear', 'channel')
+                with open(card, 'rb') as f:
+                    self.assertNotEqual(before, f.read())
+                self.assertEqual(ui.snapshot()['latest_slug'], 'final')
+                self.assertIsNone(ui.set_share(False))
+                self.assertIsNone(ui.named_jpeg('share'))
 
     def test_caption_strip_below_unchanged_picture(self):
         rng = np.random.default_rng(1)
