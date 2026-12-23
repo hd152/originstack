@@ -26,7 +26,8 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 | Item | Needs | Size |
 |---|---|---|
 | Test on a ZWO/QHY mono set (a raw session, not Siril stacks) and a mirrorless RAW stack. ~~DSLR~~: done 2026-12-13 on the Canon 40D sets above | data | S each |
-| ~~DSLR darks at another ISO~~: dropped since 2026-12-15 (PR #424). Open: darks at the wrong exposure leave dark streaks: the 40D set's darks are 45 s ISO 1600, scaled to 75 s lights and used for the ISO 640 stack too (PR #397). Check the scaled dark against the lights | code | S |
+| ~~DSLR darks at another ISO or exposure~~: ISO done 2026-12-15 (PR #424); exposure measured 2026-12-23, no code needed ([research-2026-12](research-2026-12.md) #18). The 40D set's 45 s ISO 1600 darks match its 73 ISO 1600 lights (also 45 s); only the 38 ISO 640 lights are 75 s, and those no longer use the darks. The streaks came from hot pixels smoothed into the master dark, fixed the same day they were reported (fda8d95) | code | S |
+| RAW frame discovery decodes every file in full: `rawpy`'s `raw_pattern` unpacks the pixels, so `io_raw.read_raw_header` costs about as much as `read_raw` (0.6-0.8 s per 10 MP CR2 on a busy laptop), contrary to `_visible_raw_pattern`'s docstring. Read the pattern without unpacking, or once per camera (found 2026-12-23) | code | S |
 | ~~ZWO colour camera~~: done 2026-12-04 on 15 x 180 s of M8/M20 from an ASI2600MC Pro (26 MP, 2.0"/px, no calibration frames; not redistributable). Default run 4.5 min: solved from the header pointing, Gaia colour calibration (374 stars), `--deconvolve nn` ran (stack PSF 2.7 px). The residual gate dropped the last 2 frames (1.61 / 1.68 px against a 1.5 px floor, residuals rising steadily from 1.1 px through the night); stacking all 15 widened stars 2-4.6% (most at the bottom of the field), so the gate was right. `--elastic-registration` made the 13-frame stack 0.5% narrower (2.7% in the bottom corner). Since 2026-12-10, with `--elastic-registration` a frame failing the gate is re-scored after its displacement field on held-out stars (`registration.elastic_residual`): both frames are kept, stars 0.9-1.0% wider than the 13-frame elastic stack (uniform across the field; the two frames' own FWHM is the session median) and sky noise 4.9% lower | code | S |
 | Star removal on other cameras (same rescale idea; in progress) | code | M |
 | Ellipticity guard (0.35) against a real trailed-star *stack*: needs a session trailed throughout (Stephan's Quintet 2025-09-15; the drive with it was unreadable on 2026-12-22). Single trailed frames are settled (2026-12-22, Dumbbell 2026-09-01, also the public M27 sample): Light0034, 0035, 0039, 0040 and 0041 have jumped or streaked stars; the gates drop 0035 and 0040, and stacking the other three changes nothing (star width 0.04% apart, equal noise, no ghost above 0.6 noise sigma in 5x5 means), so no rejection rule was added. The per-frame warning could never fire (threshold 0.5, the detector's own cut); it now uses twice the session's median | data | S |
@@ -160,15 +161,11 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   where the H-alpha map fails ([research-2026-12](research-2026-12.md) #14). 2026-12-20: one raw sub of
   each fell short of the 0.30 red gate (Flaming Star R +0.28, its glow on the dust peak where the
   H-alpha map is too smooth to help; Pleiades R +0.11), too noisy and unflattened to decide.
-  **Next (on the PC that holds the stacks):** download IRIS_nohole_4_1024.fits (49 MB) from the IRIS
-  page at NASA LAMBDA (https://lambda.gsfc.nasa.gov/product/iras/iras_iris_get.html), then run
-  `python tools/check_dust_reference.py --dust-map IRIS_nohole_4_1024.fits --halpha-map <star index
-  folder>/lambda_halpha_fwhm06_0512.fits --stack Pleiades_2026-11-02_20-37-38_stacked.fits
-  <Flaming Star>_stacked.fits` on the linear (pre-stretch) stacks. A stack without a celestial WCS is
-  skipped: plate-solve it first. If red reaches 0.30 with a positive dust scale on either field, build
-  the term in `halpha_reference.py` (opt-in, beside `dbe_halpha_reference`) and score it with
-  `tools/eval_background_nights.py`; if neither does, record it as dropped in research #14 and the
-  tried-and-reverted list. **code**, M.
+  **Gate passed 2026-12-23** ([research-2026-12](research-2026-12.md) #14): red +0.54 / +0.29 on two
+  Pleiades nights and +0.61 on Flaming Star, all with a positive scale; the two Pleiades nights give the
+  same dust scale within ~25% once their ISO is taken out. Next: build the term in `halpha_reference.py`
+  (opt-in, beside `dbe_halpha_reference`) and score it with `tools/eval_background_nights.py`. Decline it
+  for the OIII-only 'Nebula' filter in red. **code**, M.
 - ~~Plane plus a per-instrument template instead of DBE on nebula targets~~: measured 2026-12-22 on 14 two-night
   targets with a map learned from 123 real sessions ([research-2026-12](research-2026-12.md) #15). The learned
   vignette map works (every night checked is flatter) and stays on by default. `--bg-method plane` stays opt-in:
