@@ -80,6 +80,10 @@ match the `VERSION` file and `v*` git tags.
 - Needs less memory on Windows. Every process of a run reserved memory it never used, 1 GB each on a PC
   with 16 CPU threads. On such a PC the most a 55-frame session reserves fell from 9.0 to 5.0 GB; the
   picture and the run time are the same. Computers with little memory are less likely to run out.
+- The step that sharpens the stack from its single frames (proper coadd) needs less memory. The most the
+  same session reserves fell further, from 5.1 to 4.3 GB, or from 3.0 to 2.5 GB when the aligned frames
+  are kept on disk. The picture and the run time are the same. When little memory is free, the step now
+  works on fewer frames at a time, which takes longer but gives the same picture.
 
 ### Fixed
 - A FITS frame on a file system that refuses memory mapping (a browser's folder of your files;
