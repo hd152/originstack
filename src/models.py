@@ -107,6 +107,18 @@ class Config:
     # compact nebula, left alone); faint-region L* Soul 7.3 -> 10.6, California 5.9 -> 7.0, for
     # 17-55% more visible sky noise. Galaxy, cluster and star-field presets never reach it.
     PREVIEW_DIFFUSE_NEBULA_FRAC = 0.05
+    # The automatic white point (white_pct None): this luminance percentile, and in that diffuse
+    # nebula case a higher one. There the brightest pixels are stars, no roll-off holds their
+    # cores back, and the lift's strength is solved again for the new white point, so the nebula
+    # keeps its level. Measured 2026-12-23, 99.5 -> 99.97: star centres shown pure white 57 -> 8%
+    # (DWARF mini Rosette) and 35 -> 10% (one California Nebula field), their colour (max - min) /
+    # max 0.00 -> 0.17 and 0.06 -> 0.14, the brightest nebula 47 -> 40 and 35 -> 34 L*, the faint
+    # half no darker. The case is decided at PREVIEW_WHITE_PCT: a flat 99.97 took fields of the
+    # California, the Eastern Veil and the Pleiades out of the nebula cases and rendered them
+    # nearly black. The first of these the curve can follow within PREVIEW_NEBULA_MAX_B is used
+    # (very bright stars over a faint nebula need more than that at 99.97).
+    PREVIEW_WHITE_PCT = 99.5
+    PREVIEW_NEBULA_WHITE_PCT = (99.97, 99.95, 99.9, 99.8)
     # Extended clipped core (io_fits._feather_clipped_core): the largest connected
     # region at >= LEVEL of the image's peak luminance, when it has at least
     # MIN_PIXELS (Orion's Trapezium plateau ~15k px; saturated star cores a few

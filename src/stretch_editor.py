@@ -30,8 +30,10 @@ PARAM_RANGES: Dict[str, Tuple[float, float, float, int]] = {
     'white_pct': (95.0, 99.99, 0.01, 2),
     'temperature': (-100.0, 100.0, 1.0, 0),     # mireds from the calibrated white, + warmer
 }
-PARAM_DEFAULTS = {'ghs_b': 8.0, 'ghs_sp': 0.15, 'ghs_hp': 0.95, 'black_sigma': 0.0, 'white_pct': 99.5,
+PARAM_DEFAULTS = {'ghs_b': 8.0, 'ghs_sp': 0.15, 'ghs_hp': 0.95, 'black_sigma': 0.0, 'white_pct': None,
                   'temperature': 0.0, 'nebula_auto': True}
+# What the White point slider shows for None, automatic, until a render says what was used.
+WHITE_PCT_SHOWN = 99.5
 
 GHS_FAMILY = ('ghs', 'masked', 'multiscale', 'oklab', 'clahe', 'object')
 
@@ -54,11 +56,14 @@ def controls_for(stretch: str) -> Tuple[str, ...]:
 
 
 def clamp_params(params: Dict[str, float]) -> Dict[str, float]:
-    """Only known settings, each held inside its range (``nebula_auto`` is a switch)."""
+    """Only known settings, each held inside its range (``nebula_auto`` is a switch, and a
+    ``white_pct`` of None stays None: automatic)."""
     out = {}
     for k, v in params.items():
         if k == 'nebula_auto':
             out[k] = bool(v)
+        elif k == 'white_pct' and v is None:
+            out[k] = None
         elif k in PARAM_RANGES:
             lo, hi, _step, _dec = PARAM_RANGES[k]
             out[k] = float(min(hi, max(lo, float(v))))

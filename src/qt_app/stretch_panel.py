@@ -295,6 +295,8 @@ class StretchEditor(QWidget):
         bottom.addWidget(self.status, 1)
         lay.addLayout(bottom)
 
+        self._white_auto = True                      # the White point row is automatic
+        self._white_used = se.WHITE_PCT_SHOWN        # the percentile the last render used
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(lambda: self._request(show=True))
@@ -325,8 +327,19 @@ class StretchEditor(QWidget):
 
     def params(self) -> dict:
         out = {k: r.value() for k, r in self.rows.items()}
+        if self._white_auto:
+            out['white_pct'] = None
         out['nebula_auto'] = self.auto_box.isChecked()
         return out
+
+    def _show_param(self, key: str, value: Optional[float]) -> None:
+        """Put ``value`` in the row of ``key``. None is the automatic white point: the row then
+        shows the percentile the last render used (``_on_live``) until the user moves it."""
+        if key == 'white_pct':
+            self._white_auto = value is None
+            if value is None:
+                value = self._white_used
+        self.rows[key].set_value(float(value))
 
     def state_now(self) -> dict:
         """Everything the editor sets: the stretch, the colour mode and the parameters."""
@@ -337,8 +350,8 @@ class StretchEditor(QWidget):
         """Show ``state`` (``UIEvents.stretch_state``) in the controls without rendering."""
         self.stretch_combo.setCurrentText(state.get('stretch', 'ghs'))
         self.color_combo.setCurrentText(state.get('color', 'preserve'))
-        for k, row in self.rows.items():
-            row.set_value(float(state.get(k, se.PARAM_DEFAULTS[k])))
+        for k in self.rows:
+            self._show_param(k, state.get(k, se.PARAM_DEFAULTS[k]))
         self.auto_box.blockSignals(True)
         self.auto_box.setChecked(bool(state.get('nebula_auto', True)))
         self.auto_box.blockSignals(False)
@@ -379,9 +392,10 @@ class StretchEditor(QWidget):
             if state is None:
                 return
             self._base = dict(state)
+            self._white_used = se.WHITE_PCT_SHOWN
             self.load_state(state)
             for k, row in self.rows.items():
-                row.set_base(float(state.get(k, se.PARAM_DEFAULTS[k])))
+                row.set_base(row.value())
             self._history = [self.state_now()]
             self._hist_i = 0
             self._update_history_buttons()
@@ -408,6 +422,8 @@ class StretchEditor(QWidget):
         self._commit_timer.start(COMMIT_MS)
 
     def _on_param(self, key: str, _value: float) -> None:
+        if key == 'white_pct':
+            self._white_auto = False
         self._update_labels()
         self._on_edit()
 
@@ -419,16 +435,16 @@ class StretchEditor(QWidget):
         if not on and self._last is not None:
             # hand over the strength and symmetry point the lift chose, so nothing jumps
             eff = self._last.get('effective') or {}
-            for k in ('ghs_b', 'ghs_sp'):
-                if k in eff:
-                    self.rows[k].set_value(float(eff[k]))
+            for k in ('ghs_b', 'ghs_sp', 'white_pct'):
+                if k in eff and not (k == 'white_pct' and eff[k] == se.WHITE_PCT_SHOWN):
+                    self._show_param(k, eff[k])
             self._update_labels()
         self._on_edit()
 
     def _reset_param(self, key: str) -> None:
         if self._base is None:
             return
-        self.rows[key].set_value(float(self._base.get(key, se.PARAM_DEFAULTS[key])))
+        self._show_param(key, self._base.get(key, se.PARAM_DEFAULTS[key]))
         self._update_labels()
         self._on_edit()
 
@@ -447,8 +463,8 @@ class StretchEditor(QWidget):
     def _on_white_dragged(self, u: float) -> None:
         if self._last is None:
             return
-        self.rows['white_pct'].set_value(
-            se.white_pct_at(u, self._last['lum'], self._last['med'], self._last['sigma']))
+        self._show_param('white_pct', se.white_pct_at(u, self._last['lum'], self._last['med'],
+                                                      self._last['sigma']))
         self._update_labels()
         self._on_edit()
 
@@ -586,6 +602,13 @@ class StretchEditor(QWidget):
             self._last = value
             m = value['markers']
             eff = value.get('effective') or {}
+            if (value.get('kw') or {}).get('white_pct') is None:      # an automatic render
+                self._white_used = float(eff.get('white_pct', se.WHITE_PCT_SHOWN))
+            if self._white_auto:
+                self._show_param('white_pct', None)
+                if self._base is not None and self._base.get('white_pct') is None:
+                    self.rows['white_pct'].set_base(self._white_used)
+                self._update_labels()
             sym = None
             if 'ghs_sp' in eff:
                 xb, xw = float(se.from_axis(m['black'])), float(se.from_axis(m['white']))

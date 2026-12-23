@@ -916,8 +916,8 @@ class UIEvents:
         false (the editor's "show the stretch the run used" peek). Returns ``{'jpeg':
         viewer JPEG bytes, 'hist': linear histogram, 'curve': (axis, output), 'markers':
         {'black': axis position, 'white': axis position}, 'kw': settings used, 'effective':
-        the strength and symmetry point actually used and whether the nebula lift changed
-        them, 'lum', 'med', 'sigma'}``. ``RuntimeError`` when there is no finished preview or the stretch is
+        the strength, symmetry point and white percentile actually used and whether the nebula
+        lift changed the first two, 'lum', 'med', 'sigma'}``. ``RuntimeError`` when there is no finished preview or the stretch is
         unavailable. Call it off the GUI thread."""
         from src import stretch_editor as se
         from src.io_fits import (
@@ -959,7 +959,7 @@ class UIEvents:
         out_lum = luminance(img)
         med, sigma, lum = cache['med'], cache['sigma'], cache['lum']
         black = se.marker_axis(med + kw['black_sigma'] * sigma, med, sigma)
-        white = se.marker_axis(se.white_value(lum, med, sigma, kw['white_pct'], kw['black_sigma'],
+        white = se.marker_axis(se.white_value(lum, med, sigma, info.get('white_pct', se.WHITE_PCT_SHOWN), kw['black_sigma'],
                                                    kw.get('noise_scale', 1.0)),
                                med, sigma)
         if persist:
