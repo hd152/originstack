@@ -320,7 +320,7 @@ pub(crate) fn drizzle_accumulate_lanczos3<'py>(
     py.detach(|| {
         let row = |oy: usize, arow: &mut [f64], mrow: Option<&mut [f64]>, buf: &mut Vec<f32>| {
             buf.resize(out_w * 3, 0.0);
-            lanczos3_row_flat(img, h, w, 3, oy, buf, [m00, m01, m10, m11], [o0, o1], &col_tab, 0.0, 0);
+            lanczos3_row_flat(img, h, w, 3, oy, buf, [m00, m01, m10, m11], [o0, o1], &col_tab, 0.0, 0, None);
             if use_pf {
                 let mrow = mrow.unwrap();
                 for ox in 0..out_w {

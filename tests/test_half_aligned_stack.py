@@ -170,7 +170,8 @@ def _args(**kw):
     return SimpleNamespace(**base)
 
 
-def test_when_the_half_stack_is_used():
+def test_when_the_half_stack_is_used(monkeypatch):
+    from src import registration
     from src.stacking import HAS_NATIVE, _half_stack_wanted
     q = [np.ones((2, 2))] * 4
     if not HAS_NATIVE:
@@ -181,7 +182,11 @@ def test_when_the_half_stack_is_used():
     assert not _half_stack_wanted(_args(aligned_stack='full'), q, 4, None)
     assert not _half_stack_wanted(_args(stack_method='median'), q, 4, None)
     assert not _half_stack_wanted(_args(), None, 4, None)                  # no patch maps
-    assert not _half_stack_wanted(_args(), q, 4, [None] * 4)               # elastic
+    # elastic: only when the native kernel warps the frames that have a field
+    monkeypatch.setattr(registration, 'native_field_warp', lambda: True)
+    assert _half_stack_wanted(_args(), q, 4, [None] * 4)
+    monkeypatch.setattr(registration, 'native_field_warp', lambda: False)
+    assert not _half_stack_wanted(_args(), q, 4, [None] * 4)
     for flag in ('moving_objects', 'moving_objects_stack', 'gpu_coadd'):
         assert not _half_stack_wanted(_args(**{flag: True}), q, 4, None), flag
     # local normalisation is subtracted while decoding (HalfFloatStack.background)

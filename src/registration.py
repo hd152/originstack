@@ -156,6 +156,12 @@ def _blind_match_transform(ref_stars: Optional[Any], img_stars: Optional[Any]) -
         return None
 
 
+def native_field_warp() -> bool:
+    """Can the native kernel warp a frame with a local displacement field? If not, such a
+    frame takes scipy (or the GPU) over full-frame coordinate grids, several times slower."""
+    return HAS_NATIVE and hasattr(_native, 'warp_field_lanczos3_into')
+
+
 def apply_transform(img: np.ndarray, shift: Optional[Tuple[float, float]] = None,
                     transform: Optional[Any] = None,
                     local_field: Optional[np.ndarray] = None,
@@ -173,7 +179,14 @@ def apply_transform(img: np.ndarray, shift: Optional[Tuple[float, float]] = None
     ``out`` (with ``crop``): an array of the window's shape to write the result into,
     which is returned. The native path warps straight into it (``warp_affine_lanczos3_into``,
     bit-identical); otherwise the result is computed as usual and copied in.
+
+    ``local_field`` (see ``_apply_transform_impl``) goes through the same Lanczos-3 kernel
+    (``warp_field_lanczos3_into``), so a session's frames with and without a field are
+    resampled alike; only without the native module does it take scipy's cubic spline.
     """
+    if (crop is None and local_field is not None and isinstance(img, np.ndarray)
+            and img.ndim == 3):
+        crop = (0, img.shape[0], 0, img.shape[1])
     if crop is None:
         if out is not None:
             out[...] = _apply_transform_impl(img, shift, transform, local_field)
@@ -183,7 +196,7 @@ def apply_transform(img: np.ndarray, shift: Optional[Tuple[float, float]] = None
     # Native even with --use-gpu: the multithreaded Lanczos-3 kernel is the validated
     # warp, and cupy's order-3 spline ran alignment at 0.8 frames/s on a 4 GB card
     # (VRAM-capped workers) against 10 on the CPU.
-    native_ok = (local_field is None and HAS_NATIVE
+    native_ok = ((local_field is None or native_field_warp()) and HAS_NATIVE
                  and isinstance(img, np.ndarray) and img.dtype == np.float32
                  and img.flags['C_CONTIGUOUS'] and img.ndim == 3
                  and hasattr(_native, 'warp_affine_lanczos3')
@@ -195,15 +208,27 @@ def apply_transform(img: np.ndarray, shift: Optional[Tuple[float, float]] = None
                 t_xy = transform.params[:2, 2]
                 mat = R
                 off = -R @ np.array([t_xy[1], t_xy[0]])
-            else:
+            elif shift is not None:
                 mat = np.eye(2)
                 off = np.array([-shift[0], -shift[1]], dtype=np.float64)
+            else:
+                mat, off = np.eye(2), np.zeros(2)
             mat_l = mat.astype(np.float64).ravel().tolist()
             off_l = off.astype(np.float64).tolist()
-            if (out is not None and hasattr(_native, 'warp_affine_lanczos3_into')
-                    and isinstance(out, np.ndarray) and out.dtype == np.float32
-                    and out.shape == (bottom - top, right - left, img.shape[2])
-                    and out.flags['C_CONTIGUOUS'] and out.flags['WRITEABLE']):
+            shape = (bottom - top, right - left, img.shape[2])
+            into = (isinstance(out, np.ndarray) and out.dtype == np.float32
+                    and out.shape == shape
+                    and out.flags['C_CONTIGUOUS'] and out.flags['WRITEABLE'])
+            if local_field is not None:
+                dst = out if into else np.empty(shape, np.float32)
+                _native.warp_field_lanczos3_into(
+                    img, dst, mat_l, off_l,
+                    np.ascontiguousarray(local_field, dtype=np.float32), 0.0, (top, left))
+                if out is None or into:
+                    return dst
+                out[...] = dst
+                return out
+            if into and hasattr(_native, 'warp_affine_lanczos3_into'):
                 _native.warp_affine_lanczos3_into(img, out, mat_l, off_l, 0.0, (top, left))
                 return out
             res = _native.warp_affine_lanczos3(img, mat_l, off_l, bottom - top, right - left,
@@ -234,9 +259,9 @@ def _apply_transform_impl(img: np.ndarray, shift: Optional[Tuple[float, float]] 
     pass as the affine/shift warp (source coordinate = affine_src(o) -
     R @ D(o), sampled via ``map_coordinates``) rather than a second warp —
     two independent interpolation passes would compound blur/ringing.
-    Bypasses the native Rust Lanczos-3 fast path (matrix+offset only, no
-    per-pixel coordinate grid); falls through to scipy/cupyx cubic
-    ``map_coordinates`` instead, only for frames actually using it.
+    This is the path without the native module (cubic ``map_coordinates``);
+    with it, ``apply_transform`` warps such a frame by
+    ``warp_field_lanczos3_into`` and never gets here.
     """
     # Ensure 3D shape for consistent channel processing (H, W, 1) for grayscale
     original_ndim = img.ndim
@@ -1548,7 +1573,7 @@ def elastic_residual(ref_xy: np.ndarray, frame_xy: np.ndarray, H: int, W: int,
 # Elastic registration on its own (no --elastic-registration / --no-elastic-registration):
 # used when the residual-check sample shows that a local displacement field would move the
 # stars closer, scored on stars each field was not fit to (``elastic_residual``). It costs a
-# star match on every frame and the float32 aligned stack, so it must pay for itself.
+# star match on every frame and the full-field extension, so it must pay for itself.
 ELASTIC_AUTO_MIN_FRAMES = 5       # sampled frames with a held-out score needed to decide
 ELASTIC_AUTO_MAX_RATIO = 0.85     # median held-out residual / median rigid residual
 ELASTIC_AUTO_MIN_GAIN_PX = 0.10   # and at least this much closer (px RMS)

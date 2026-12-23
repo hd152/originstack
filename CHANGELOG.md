@@ -9,6 +9,17 @@ match the `VERSION` file and `v*` git tags.
 ### Added
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
 
+### Changed
+- Elastic registration and the session distortion model are much faster. Frames corrected by a
+  local field are now warped by the same native Lanczos-3 kernel as all others, instead of
+  SciPy's cubic spline, and held as 16-bit floats before the combine like any other session. On a
+  laptop with 15 GB of RAM, stacking 120 Andromeda frames with `--elastic-registration` (without
+  post-processing) went from 5 min 16 s to 1 min 27 s; aligning 25 Black Eye frames from 29 s to
+  5 s. These stacks change slightly: on both sessions stars are 0.7-0.8% narrower, the
+  pixel-to-pixel noise is 2-3% higher (the spline smoothed it a little; the noise at 8 px is the
+  same) and star brightness agrees within 0.2%. Stacks where no field is used are unchanged
+  (native module 0.73.0).
+
 ### Fixed
 - Website: the search box on the documentation page works again (a stray quote stopped its script).
 

@@ -53,15 +53,17 @@ def _half_stack_wanted(args, quality_maps, n_final: int, displacement_fields) ->
     noise validation, all of which read it in decoded float32 blocks -- unless
     ``--aligned-stack full``. Local normalisation is subtracted while decoding
     (``HalfFloatStack.background``). The other combines, the moving-object search and the
-    GPU coadd take the stack as one float32 array and keep it. The choice never depends
+    GPU coadd take the stack as one float32 array and keep it, as do frames with a
+    displacement field when the native kernel cannot warp them. The choice never depends
     on where the stack is placed, so RAM and disk give the same bits."""
     if getattr(args, 'aligned_stack', 'half') != 'half':
         return False
+    from src.registration import native_field_warp
     return bool(HAS_NATIVE
                 and hasattr(_native, 'patch_weighted_sigma_combine_fast')
                 and args.stack_method in ('sigma_clip', 'winsorized')
                 and quality_maps is not None and len(quality_maps) == n_final
-                and displacement_fields is None
+                and (displacement_fields is None or native_field_warp())
                 and not getattr(args, 'moving_objects', False)
                 and not getattr(args, 'moving_objects_stack', False)
                 and not getattr(args, 'gpu_coadd', False))
@@ -2130,9 +2132,12 @@ def run_stacking_phase(
                     _measure_sky(j, mem_aligned[j])
 
         from src.registration import HAS_NATIVE as _warp_native
-        # VRAM caps workers only when the GPU really warps (no native kernel, or
-        # elastic fields); the native warp runs on the CPU with --use-gpu too.
-        _gpu_warps = gpu.active and (not _warp_native or displacement_fields is not None)
+        from src.registration import native_field_warp
+        # Frames with a displacement field that the native kernel cannot warp
+        _slow_fields = displacement_fields is not None and not native_field_warp()
+        # VRAM caps workers only when the GPU really warps (no native kernel for the
+        # frames); the native warp runs on the CPU with --use-gpu too.
+        _gpu_warps = gpu.active and (not _warp_native or _slow_fields)
         n_align = (min(gpu.max_gpu_workers(Config.GPU_ALIGN_WORKER_MB,
                                            Config.GPU_VRAM_RESERVE_MB), n_final)
                    if _gpu_warps else min(os.cpu_count() or 4, n_final))
@@ -2141,15 +2146,15 @@ def run_stacking_phase(
         # place and the native warp writes straight into the slot, so a worker then
         # holds almost nothing; counting a source + warped frame regardless cut a
         # disk-backed run to 4 workers once Phase 1's memmap pages filled the cache.
-        # The compressed store returns a fresh decompressed frame; the GPU, elastic
-        # and non-native paths build the warped crop before copying it in.
+        # The compressed store returns a fresh decompressed frame; the GPU and
+        # non-native paths build the warped crop before copying it in.
         try:
             import psutil as _ps
 
             from src.registration import _native as _reg_native_mod
             _avail_mb = _ps.virtual_memory().available / 1e6
             _src_view = isinstance(mem_rgb, np.ndarray)
-            _warp_into = (not _gpu_warps and displacement_fields is None
+            _warp_into = (not _gpu_warps and not _slow_fields
                           and hasattr(_reg_native_mod, 'warp_affine_lanczos3_into')
                           and isinstance(mem_aligned, np.ndarray))
             _src_mb  = 0.0 if _src_view else H * W * C * 4 / 1e6
@@ -2830,7 +2835,9 @@ def run_stacking_phase(
                                              local_field=lf, crop=(top, bottom, left, right))
 
             from src.registration import HAS_NATIVE as _warp_native
-            _gpu_warps = gpu.active and (not _warp_native or displacement_fields is not None)
+            from src.registration import native_field_warp
+            _gpu_warps = gpu.active and (not _warp_native or (
+                displacement_fields is not None and not native_field_warp()))
             n_workers = (min(gpu.max_gpu_workers(Config.GPU_ALIGN_WORKER_MB,
                                                   Config.GPU_VRAM_RESERVE_MB), n_final)
                          if _gpu_warps else min(os.cpu_count() or 4, n_final))
