@@ -502,7 +502,7 @@ mean-variance relationship.
 | TIFF 32-bit | `--export tiff` | 32-bit float RGB for external tools |
 | XISF 1.0 | `--export xisf` | PixInsight native format |
 | PNG, 8 or 16 bit | `--export png`, `--export png16` | The preview image, lossless |
-| Share card | `--share-card` | `<output>_share.jpg` — the preview with a caption strip from the output header (target, date, exposure, telescope); values the header lacks are left out |
+| Share card | `--share-card` | `<output>_share.jpg` — the preview with a caption strip from the output header (target, date, exposure, telescope, focal length, ISO or gain, filter) and the `--share-text` line; values the header lacks are left out. Desktop: *Caption for sharing* under the finished picture |
 | Per-frame JPEGs | `--export-frames-dir` | Stretched preview for every accepted frame |
 | Star mask FITS | `--debug masks` | Star detection mask as `<output>_star_mask.fits` |
 | Matched-filter SNR map | `--matched-filter` | `<output>_matched_filter.fits` — stacked image correlated with its own estimated PSF, the SNR-optimal linear detector for a known-shape point source; complementary to `--stack-method ivw`, not a replacement |
@@ -868,6 +868,7 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--preview-black-sigma N` | -0.0868 | Preview black point in sky-sigma (auto-set per target and stack depth) |
 | `--export FMT[,FMT]` | — | Extra formats: tiff, xisf, png, png16 |
 | `--share-card` | off | Also write `<output>_share.jpg`, the picture with a caption strip |
+| `--share-text TEXT` | none | A line of your own in that strip |
 | `--matched-filter` | off | Write a per-stack matched-filter SNR map (feature 28) |
 | `--plate-solve` | off | Solve WCS (`--plate-solver {auto,local,astap,astrometry}`, `--astap-path`) |
 | `--no-wcs-refine` | — | Keep the session's own sky position without refining it against Gaia |

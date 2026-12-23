@@ -888,5 +888,15 @@
  "For a nebula or galaxy with at least one session taken without a dual-band filter and one taken with it. The app tells them apart by their stars. Stars keep their natural colours, and a slider sets the strength of the gas afterwards.": "Pour une nébuleuse ou une galaxie avec au moins une session sans filtre double bande et une avec. L'application les distingue par leurs étoiles. Les étoiles gardent leurs couleurs naturelles, et un curseur règle ensuite l'intensité du gaz.",
  "How much hydrogen and oxygen light is added to the picture, times its own brightness.": "Quantité de lumière d'hydrogène et d'oxygène ajoutée à l'image, en multiple de sa propre luminosité.",
  "Put a session taken without a dual-band filter and one taken with it in one folder: the picture keeps natural star colours, and hydrogen and oxygen stand out.": "Placez dans un même dossier une session sans filtre double bande et une avec : l'image garde les couleurs naturelles des étoiles, et l'hydrogène et l'oxygène ressortent.",
- "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Avec les couches de gaz : quantité de lumière d'hydrogène et d'oxygène ajoutée. Un curseur sous l'image finie la modifie aussi."
+ "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Avec les couches de gaz : quantité de lumière d'hydrogène et d'oxygène ajoutée. Un curseur sous l'image finie la modifie aussi.",
+ "Caption for sharing": "Légende pour le partage",
+ "Your own line: name, sky conditions…": "Votre propre ligne : nom, conditions du ciel…",
+ "Copy details": "Copier les détails",
+ "Copies the same details as text, to paste into a post.": "Copie les mêmes détails sous forme de texte, à coller dans un message.",
+ "Copied": "Copié",
+ "Saving…": "Enregistrement…",
+ "Not saved: {error}": "Non enregistré : {error}",
+ "Saves a copy of the picture (_share.jpg) with a strip under it: target, date, exposure, telescope and filter, ready to post. The picture itself is unchanged. Apply and save updates the copy too.": "Enregistre une copie de l’image (_share.jpg) avec un bandeau dessous : cible, date, pose, télescope et filtre, prête à publier. L’image elle-même ne change pas. « Appliquer et enregistrer » met aussi la copie à jour.",
+ "Share card": "Image à partager",
+ "Share text": "Texte à partager"
 }

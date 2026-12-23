@@ -888,5 +888,15 @@
  "For a nebula or galaxy with at least one session taken without a dual-band filter and one taken with it. The app tells them apart by their stars. Stars keep their natural colours, and a slider sets the strength of the gas afterwards.": "Voor een nevel of sterrenstelsel met minstens één sessie zonder en één met dualbandfilter. De app herkent ze aan hun sterren. Sterren houden hun natuurlijke kleuren en met een schuif stelt u daarna de sterkte van het gas in.",
  "How much hydrogen and oxygen light is added to the picture, times its own brightness.": "Hoeveel licht van waterstof en zuurstof aan het beeld wordt toegevoegd, als veelvoud van de eigen helderheid.",
  "Put a session taken without a dual-band filter and one taken with it in one folder: the picture keeps natural star colours, and hydrogen and oxygen stand out.": "Zet een sessie zonder en een met dualbandfilter in één map: het beeld houdt natuurlijke sterkleuren, en waterstof en zuurstof vallen op.",
- "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Met gaslagen: hoeveel licht van waterstof en zuurstof wordt toegevoegd. Een schuif onder het voltooide beeld verandert dit ook."
+ "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Met gaslagen: hoeveel licht van waterstof en zuurstof wordt toegevoegd. Een schuif onder het voltooide beeld verandert dit ook.",
+ "Caption for sharing": "Bijschrift om te delen",
+ "Your own line: name, sky conditions…": "Je eigen regel: naam, hemelomstandigheden…",
+ "Copy details": "Details kopiëren",
+ "Copies the same details as text, to paste into a post.": "Kopieert dezelfde details als tekst, om in een bericht te plakken.",
+ "Copied": "Gekopieerd",
+ "Saving…": "Opslaan…",
+ "Not saved: {error}": "Niet opgeslagen: {error}",
+ "Saves a copy of the picture (_share.jpg) with a strip under it: target, date, exposure, telescope and filter, ready to post. The picture itself is unchanged. Apply and save updates the copy too.": "Slaat een kopie van de foto op (_share.jpg) met een strook eronder: object, datum, belichting, telescoop en filter, klaar om te plaatsen. De foto zelf verandert niet. \"Toepassen en opslaan\" werkt ook de kopie bij.",
+ "Share card": "Foto om te delen",
+ "Share text": "Tekst om te delen"
 }

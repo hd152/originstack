@@ -2799,9 +2799,12 @@ def build_parser() -> argparse.ArgumentParser:
                         'softer regions toward the sharpest region. Off by default.')
     g_out.add_argument('--share-card', action='store_true', default=False,
                    help='Also write <output>_share.jpg: the finished picture with a caption '
-                        'strip under it (target, date, total exposure, telescope and '
-                        '"Processed with OriginStack"), ready to post. The plain preview '
-                        'JPEG is unchanged.')
+                        'strip under it (target, date, exposure, telescope, focal length, '
+                        'ISO or gain, filter and "Processed with OriginStack"), ready to '
+                        'post. The plain preview JPEG is unchanged.')
+    g_out.add_argument('--share-text', default=None, metavar='TEXT',
+                   help='With --share-card: a line of your own in the caption strip, such as '
+                        'your name or the sky conditions.')
     g_out.add_argument('--export', default=None, metavar='FMT[,FMT]',
                    help='Extra output formats alongside FITS: tiff (32-bit float), '
                         'xisf (PixInsight), png (the preview JPEG\'s image, lossless 8-bit), '

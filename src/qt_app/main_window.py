@@ -56,6 +56,7 @@ from src.qt_app.frame_graph import FramesPanel, names_to_setting, setting_to_nam
 from src.qt_app.help_dialog import ShortcutsDialog
 from src.qt_app.post_panel import PostProcessPanel
 from src.qt_app.setup_form import SetupForm
+from src.qt_app.share_bar import ShareBar
 from src.qt_app.stretch_panel import StretchEditor
 from src.qt_app.taskbar import ERROR, PAUSED, TaskbarProgress
 from src.qt_app.viewer import PreviewPane
@@ -529,6 +530,8 @@ class MainWindow(QMainWindow):
         self.stars_box.setEnabled(False)
         ct.addWidget(self.stars_box)
         vb.addLayout(ct)
+        self.share = ShareBar(self.ui, self.rm)
+        vb.addWidget(self.share)
         gl.addWidget(self.view_bar)
         self.view_bar.hide()
 
@@ -1771,6 +1774,7 @@ class MainWindow(QMainWindow):
 
         self.post.sync(snap)
         self.editor.sync(snap)
+        self.share.sync(snap)
         self._sync_tabs()
         self._refresh_run_button(snap)
 

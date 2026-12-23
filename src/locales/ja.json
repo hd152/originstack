@@ -888,5 +888,15 @@
  "For a nebula or galaxy with at least one session taken without a dual-band filter and one taken with it. The app tells them apart by their stars. Stars keep their natural colours, and a slider sets the strength of the gas afterwards.": "デュアルバンドフィルターなしのセッションとありのセッションが少なくとも1つずつある星雲や銀河向けです。アプリが星から両者を見分けます。星は自然な色のままで、ガスの強さはあとからスライダーで調整できます。",
  "How much hydrogen and oxygen light is added to the picture, times its own brightness.": "画像に加える水素と酸素の光の量（元の明るさに対する倍率）。",
  "Put a session taken without a dual-band filter and one taken with it in one folder: the picture keeps natural star colours, and hydrogen and oxygen stand out.": "デュアルバンドフィルターなしのセッションとありのセッションを1つのフォルダーに入れてください。星の自然な色を保ったまま、水素と酸素が際立ちます。",
- "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "ガスレイヤー使用時：加える水素と酸素の光の量。完成画像の下のスライダーでも変更できます。"
+ "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "ガスレイヤー使用時：加える水素と酸素の光の量。完成画像の下のスライダーでも変更できます。",
+ "Caption for sharing": "共有用の説明文",
+ "Your own line: name, sky conditions…": "自由記入行：名前、空の状態など…",
+ "Copy details": "詳細をコピー",
+ "Copies the same details as text, to paste into a post.": "同じ詳細をテキストとしてコピーし、投稿に貼り付けられます。",
+ "Copied": "コピーしました",
+ "Saving…": "保存中…",
+ "Not saved: {error}": "保存できませんでした：{error}",
+ "Saves a copy of the picture (_share.jpg) with a strip under it: target, date, exposure, telescope and filter, ready to post. The picture itself is unchanged. Apply and save updates the copy too.": "画像の下に対象、日付、露出、望遠鏡、フィルターを記した帯を付けたコピー（_share.jpg）を保存します。そのまま投稿できます。元の画像は変わりません。「適用して保存」でコピーも更新されます。",
+ "Share card": "共有用画像",
+ "Share text": "共有用テキスト"
 }

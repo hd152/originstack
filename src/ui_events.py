@@ -169,6 +169,7 @@ class UIEvents:
         # The image the run's preview JPEG was stretched from, kept so the
         # user can pick another stretch once the run is done (restretch()).
         self._final_src: Optional[dict] = None
+        self._share_lock = threading.Lock()
         # What switching Phase 4 steps off and on afterwards needs (remember_postprocess).
         self._pp_session: Optional[dict] = None
         self._state: Dict[str, Any] = {
@@ -535,14 +536,15 @@ class UIEvents:
             self._bump()
 
     def remember_final_preview(self, rgb, path: str, args=None, starless=None,
-                               starless_img=None) -> None:
+                               starless_img=None, share=None) -> None:
         """Keep the image ``path`` (the run's preview JPEG) was just stretched
         from, with the settings used, so ``restretch`` can redo it with another
         stretch. Holds a full-resolution float image until the next run starts,
         so it is only kept while the desktop app is attached. The last call
         wins: in a multi-target run that is the last JPEG written. ``starless``
         is the layered stretch's layer; ``starless_img`` the run's own starless
-        picture (``--remove-stars``), which ``starless_view`` then shows."""
+        picture (``--remove-stars``), which ``starless_view`` then shows. ``share``: what the share card says
+        (``{'title', 'fields', 'text', 'on'}``, see ``set_share``)."""
         if not self.active:
             return
         kw = self._stretch_kw(args)
@@ -553,13 +555,15 @@ class UIEvents:
             starless = None if starless is None else np.asarray(starless)
             starless_img = None if starless_img is None else np.asarray(starless_img)
         self._deliver('_apply_final_src', rgb, starless, os.path.abspath(path), kw, exports,
-                      starless_img)
+                      starless_img, share)
 
     def _apply_final_src(self, rgb, starless, path: str, kw: dict, exports,
-                         starless_img=None) -> None:
+                         starless_img=None, share=None) -> None:
         with self._lock:
             self._final_src = {'rgb': rgb, 'starless': starless, 'path': path,
-                               'kw': kw, 'kw0': dict(kw), 'exports': exports}
+                               'kw': kw, 'kw0': dict(kw), 'exports': exports,
+                               'share': dict(share or {'title': None, 'fields': [],
+                                                       'text': None, 'on': False})}
             if starless_img is not None:
                 self._final_src['starless_img'] = starless_img
             self._bump()
@@ -807,6 +811,10 @@ class UIEvents:
         if img is None:
             raise RuntimeError(f'the {stretch} stretch is unavailable')
         write_final_images(img, src['path'], src.get('exports', ()))
+        try:
+            self._write_share(src)       # a share card shows the picture as it is now
+        except Exception as e:           # the picture itself is saved
+            _log.warning("share card not updated: %s", e)
         data = preview_jpeg_from_uint8(to_uint8(img))
         with self._lock:
             # A new run may have started while this rendered: its state wins.
@@ -815,6 +823,60 @@ class UIEvents:
                 caption = self._named.get('final', {}).get('caption', 'Final (post-processed)')
                 self._set_named_slot('final', caption, data)
         return data
+
+    # ── the picture with a caption strip (share card) ───────────────────
+
+    def share_state(self) -> Optional[dict]:
+        """What the finished picture's share card says: ``{'title', 'fields', 'text', 'on'}``,
+        or None without a finished picture."""
+        with self._lock:
+            fs = self._final_src
+            return None if fs is None else dict(fs['share'])
+
+    def set_share(self, on: bool, text: Optional[str] = None) -> Optional[str]:
+        """Switch the share card of the finished picture on or off, with the user's own line
+        ``text``. On: writes ``<stem>_share.jpg`` from the saved preview JPEG, shows it in the
+        viewer's 'share' slot and returns its path; ``restretch`` then keeps it up to date.
+        Off: takes the slot away; a card already written stays on disk. Call it off the GUI
+        thread. ``RuntimeError`` when there is no finished picture or no card could be made."""
+        with self._lock:
+            fs = self._final_src
+            if fs is None:
+                raise RuntimeError('no finished picture to caption')
+            fs['share'].update(on=bool(on), text=text)
+            if not on:
+                if self._named.pop('share', None) is not None:
+                    self._named_version += 1
+                    self._latest_slug = next(reversed(self._named), '')
+                    self._bump()
+                return None
+        path = self._write_share(fs)
+        if path is None:
+            raise RuntimeError('the saved picture is missing')
+        return path
+
+    def _write_share(self, fs: dict) -> Optional[str]:
+        """Write the share card of ``fs`` when it is on, and show it in the 'share' slot."""
+        from PIL import Image
+
+        from src.io_fits import preview_jpeg_from_uint8
+        from src.share_card import CREDIT, write_share_card
+        with self._share_lock:           # a tick and a re-stretch must not write it at once
+            with self._lock:
+                share = dict(fs['share'])
+            if not share['on']:
+                return None
+            path = write_share_card(fs['path'], share['title'],
+                                    [t for _label, t in share['fields']] + [CREDIT], share['text'])
+            if path is None:
+                return None
+            with Image.open(path) as im:
+                data = preview_jpeg_from_uint8(np.asarray(im.convert('RGB')))
+            with self._lock:
+                if self._final_src is fs and fs['share']['on']:
+                    self._set_named_slot('share', 'Share picture', data)
+                    self._bump()
+        return path
 
     # ── interactive stretch editor ─────────────────────────────────────
 

@@ -2476,3 +2476,41 @@ class TestOpenStackedImage:
         acts = [a for m in win.menuBar().actions() for a in m.menu().actions()
                 if a.text() == 'Open a stacked image…']
         assert len(acts) == 1 and acts[0].shortcut().toString() == 'Ctrl+Shift+O'
+
+
+class TestShareBar:
+    class _UI:
+        def __init__(self):
+            self.calls = []
+            self.state = {'title': 'M 13', 'fields': [('Date', '2026-05-01')], 'text': None,
+                          'on': False}
+
+        def share_state(self):
+            return dict(self.state)
+
+        def set_share(self, on, text=None):
+            self.calls.append((on, text))
+            return 'C:/x/out_share.jpg' if on else None
+
+    def test_tick_after_the_run(self, qapp):
+        from src.qt_app.share_bar import ShareBar
+        ui = self._UI()
+        bar = ShareBar(ui, _FakeRM())
+        assert bar.isHidden()
+        bar.sync(_snap())
+        assert not bar.isHidden() and not bar.box.isChecked() and ui.calls == []
+        bar.box.setChecked(True)
+        assert _wait(qapp, lambda: 'out_share.jpg' in bar.status.text())
+        bar.text.setText('me')
+        bar.text.editingFinished.emit()
+        assert _wait(qapp, lambda: len(ui.calls) == 2)
+        bar.text.editingFinished.emit()                 # nothing typed since: no new write
+        bar.box.setChecked(False)
+        assert _wait(qapp, lambda: len(ui.calls) == 3)
+        assert ui.calls == [(True, ''), (True, 'me'), (False, 'me')]
+        bar.copy_btn.click()
+        assert QApplication.clipboard().text().startswith('M 13\nDate: 2026-05-01\nme\n')
+        bar.sync({'restretch': None, 'run_status': 'running'})
+        assert bar.isHidden()
+        bar.sync(_snap('next.fits'))                    # the own line is remembered
+        assert bar.text.text() == 'me'

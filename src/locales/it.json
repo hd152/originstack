@@ -888,5 +888,15 @@
  "For a nebula or galaxy with at least one session taken without a dual-band filter and one taken with it. The app tells them apart by their stars. Stars keep their natural colours, and a slider sets the strength of the gas afterwards.": "Per una nebulosa o una galassia con almeno una sessione senza filtro a doppia banda e una con. L'app le distingue dalle stelle. Le stelle mantengono i colori naturali e un cursore regola poi l'intensità del gas.",
  "How much hydrogen and oxygen light is added to the picture, times its own brightness.": "Quanta luce di idrogeno e ossigeno viene aggiunta all'immagine, in multipli della sua luminosità.",
  "Put a session taken without a dual-band filter and one taken with it in one folder: the picture keeps natural star colours, and hydrogen and oxygen stand out.": "Metti in una cartella una sessione senza filtro a doppia banda e una con: l'immagine mantiene i colori naturali delle stelle, e idrogeno e ossigeno risaltano.",
- "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Con gli strati di gas: quanta luce di idrogeno e ossigeno viene aggiunta. La cambia anche un cursore sotto l'immagine finita."
+ "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Con gli strati di gas: quanta luce di idrogeno e ossigeno viene aggiunta. La cambia anche un cursore sotto l'immagine finita.",
+ "Caption for sharing": "Didascalia per la condivisione",
+ "Your own line: name, sky conditions…": "Una tua riga: nome, condizioni del cielo…",
+ "Copy details": "Copia dettagli",
+ "Copies the same details as text, to paste into a post.": "Copia gli stessi dettagli come testo, da incollare in un post.",
+ "Copied": "Copiato",
+ "Saving…": "Salvataggio…",
+ "Not saved: {error}": "Non salvato: {error}",
+ "Saves a copy of the picture (_share.jpg) with a strip under it: target, date, exposure, telescope and filter, ready to post. The picture itself is unchanged. Apply and save updates the copy too.": "Salva una copia dell’immagine (_share.jpg) con una striscia sotto: oggetto, data, esposizione, telescopio e filtro, pronta da pubblicare. L’immagine stessa non cambia. «Applica e salva» aggiorna anche la copia.",
+ "Share card": "Immagine da condividere",
+ "Share text": "Testo da condividere"
 }

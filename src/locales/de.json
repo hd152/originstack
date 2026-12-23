@@ -888,5 +888,15 @@
  "For a nebula or galaxy with at least one session taken without a dual-band filter and one taken with it. The app tells them apart by their stars. Stars keep their natural colours, and a slider sets the strength of the gas afterwards.": "Für einen Nebel oder eine Galaxie mit mindestens einer Sitzung ohne und einer mit Dualband-Filter. Die App unterscheidet sie anhand der Sterne. Die Sterne behalten ihre natürlichen Farben, und ein Regler stellt danach die Stärke des Gases ein.",
  "How much hydrogen and oxygen light is added to the picture, times its own brightness.": "Wie viel Wasserstoff- und Sauerstofflicht dem Bild hinzugefügt wird, als Vielfaches der eigenen Helligkeit.",
  "Put a session taken without a dual-band filter and one taken with it in one folder: the picture keeps natural star colours, and hydrogen and oxygen stand out.": "Legen Sie eine Sitzung ohne und eine mit Dualband-Filter in einen Ordner: Das Bild behält natürliche Sternfarben, Wasserstoff und Sauerstoff treten hervor.",
- "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Mit Gasebenen: wie viel Wasserstoff- und Sauerstofflicht hinzugefügt wird. Ein Regler unter dem fertigen Bild ändert es ebenfalls."
+ "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Mit Gasebenen: wie viel Wasserstoff- und Sauerstofflicht hinzugefügt wird. Ein Regler unter dem fertigen Bild ändert es ebenfalls.",
+ "Caption for sharing": "Bildunterschrift zum Teilen",
+ "Your own line: name, sky conditions…": "Eigene Zeile: Name, Himmelsbedingungen…",
+ "Copy details": "Details kopieren",
+ "Copies the same details as text, to paste into a post.": "Kopiert dieselben Angaben als Text, zum Einfügen in einen Beitrag.",
+ "Copied": "Kopiert",
+ "Saving…": "Wird gespeichert…",
+ "Not saved: {error}": "Nicht gespeichert: {error}",
+ "Saves a copy of the picture (_share.jpg) with a strip under it: target, date, exposure, telescope and filter, ready to post. The picture itself is unchanged. Apply and save updates the copy too.": "Speichert eine Kopie des Bildes (_share.jpg) mit einem Streifen darunter: Objekt, Datum, Belichtung, Teleskop und Filter, fertig zum Posten. Das Bild selbst bleibt unverändert. „Anwenden und speichern“ aktualisiert auch die Kopie.",
+ "Share card": "Bild zum Teilen",
+ "Share text": "Text zum Teilen"
 }
