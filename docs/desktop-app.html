@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OriginStack desktop app guide</title>
-<meta name="description" content="How to use the OriginStack desktop app: choose a folder, say what you imaged, start, watch each step, compare previews, re-stretch the result and find the files it writes. For Windows, macOS and Linux.">
+<meta name="description" content="How to use the OriginStack desktop app: stack a folder into a finished picture, or measure star brightnesses, variable stars, asteroids and double stars in Science mode. For Windows, macOS and Linux.">
 <meta name="keywords" content="OriginStack app, astrophotography stacking app, stack Celestron Origin images, free stacking software Windows, desktop stacker guide">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#0b1220">
@@ -14,7 +14,7 @@
 <meta property="og:url" content="https://originstack.site/desktop-app.html">
 <meta property="og:title" content="OriginStack desktop app guide">
 <meta property="og:description" content="Choose a folder, say what you imaged, press Start: a walk through the app, screen by screen.">
-<meta property="og:image" content="https://originstack.site/img/app-setup-v232.png">
+<meta property="og:image" content="https://originstack.site/img/app-setup-modes.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/favicon.png">
 <link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -37,13 +37,14 @@
       </nav>
     </div>
     <h1>The desktop app</h1>
-    <p class="lede">Everything the command line does, in one window: choose a folder, say what you imaged, press Start. This page walks through the app screen by screen. It applies to version 2.32 on Windows, macOS and Linux.</p>
+    <p class="lede">Everything the command line does, in one window: choose a folder, say what you imaged, press Start. This page walks through the app screen by screen. It covers version 2.33 on Windows, macOS and Linux; what comes with the next release is marked <em>after 2.33</em>.</p>
     <p class="toc">
       <a href="#install">Install</a>
       <a href="#setup">Set up a run</a>
       <a href="#settings">Settings</a>
       <a href="#running">While it runs</a>
       <a href="#done">When it is done</a>
+      <a href="#science">Science mode</a>
       <a href="#files">The files</a>
       <a href="#tips">Tips</a>
     </p>
@@ -70,10 +71,13 @@
   <div class="wrap">
     <h2>Set up a run</h2>
     <figure class="shot-wide">
-      <picture><source type="image/webp" srcset="img/app-setup-v232-800.webp 800w, img/app-setup-v232-1200.webp 1200w, img/app-setup-v232-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-setup-v232.png" width="1600" height="1100" loading="lazy" alt="The OriginStack window before a run: the Light frames field with a Sunflower Galaxy session and its count of 158 lights, 1 dark, 1 flat and 1 bias, empty Output and Temp folder fields, six picture cards for the target type with Auto-detect selected, Full quality chosen, the main settings, Start and the preflight check on the left; on the right an example galaxy in the preview and a This run summary."></picture>
-      <figcaption>A Sunflower Galaxy session chosen. The app has counted the frames, read the target from the session file and will start from Galaxy; <em>This run</em> says what Start will do, here including the two checks ticked further down.</figcaption>
+      <picture><source type="image/webp" srcset="img/app-setup-modes-800.webp 800w, img/app-setup-modes-1200.webp 1200w, img/app-setup-modes-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-setup-modes.png" width="1600" height="1100" loading="lazy" alt="The OriginStack window before a run: the Stacking and Science buttons with Stacking chosen, the Light frames field with a Sunflower Galaxy session and its count of 158 lights, 1 dark, 1 flat and 1 bias, empty Output and Temp folder fields, six picture cards for the target type with Auto-detect selected, Full quality chosen and Start on the left; on the right an example galaxy in the preview and a This run summary."></picture>
+      <figcaption>A Sunflower Galaxy session chosen in Stacking mode. The app has counted the frames, read the target from the session file and will start from Galaxy; <em>This run</em> says what Start will do.</figcaption>
     </figure>
     <dl class="feat">
+      <div><dt>Stacking or Science<code>after 2.33</code></dt>
+        <dd><p>Two buttons at the top say what the run is for. <strong>Stacking</strong>, the one the app opens with the first time, turns your frames into a finished picture and is what the rest of this section describes. <strong>Science</strong> measures the stars in them instead: see <a href="#science">Science mode</a>.</p>
+        <p>You can switch at any time before a run. Nothing you set is lost: settings that belong to one mode wait, unused, while the other is on.</p></dd></div>
       <div><dt>1. Light frames</dt>
         <dd><p>Choose the folder with your light frames. For a Celestron Origin, that is the session folder you copied from the telescope. The line underneath counts what it found (lights, darks, flats, bias frames) and names the target if it can tell, from the session file, the FITS header or the folder name. Calibration frames are found in the same folder; a separate calibration library can be set under <em>Additional options</em> (<code>--cal-dir</code>).</p>
         <p>A folder of several session folders works too: the app stacks the nights together or separately, whichever keeps more of the picture, and finishes them as one image.</p></dd></div>
@@ -103,19 +107,19 @@
     <h2>Settings, if you want them</h2>
     <p class="intro measure">You do not need to change anything: settings are tuned to the target and the frames automatically, and anything you set yourself wins over the tuning. Below the cards are the handful of settings that most change a result; <em>Additional options</em> opens the rest.</p>
     <figure class="shot-wide">
-      <picture><source type="image/webp" srcset="img/app-search-v232-800.webp 800w, img/app-search-v232-1200.webp 1200w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-search-v232.png" width="1600" height="1100" loading="lazy" alt="The settings area: the last main settings, then the boxes Real-detail check and Field check ticked and Animation of what moved unticked, and below them Additional options with the search box containing drizzle and the matching settings of the Registration and stacking group."></picture>
-      <figcaption>The end of the main settings, with the boxes for the checks and the animation, and <em>Additional options</em> searched for "drizzle".</figcaption>
+      <picture><source type="image/webp" srcset="img/app-search-modes-800.webp 800w, img/app-search-modes-1200.webp 1200w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-search-modes.png" width="1600" height="1100" loading="lazy" alt="The settings area: the last main settings, with the box Real-detail check ticked and Animation of what moved unticked, and below them Additional options with the search box containing drizzle and the matching settings of the Registration and stacking group."></picture>
+      <figcaption>The end of the main settings, with the boxes for the real-detail check and the animation, and <em>Additional options</em> searched for "drizzle".</figcaption>
     </figure>
     <dl class="feat">
       <div><dt>The main settings</dt>
         <dd><p>Stacking method, denoiser, deconvolution, drizzle scale, trail rejection, GPU and the number of workers. Every setting has a one-line description under it; hover for the full help.</p></dd></div>
       <div><dt>Checks and extras<code>off by default</code></dt>
-        <dd><p>Three boxes under the main settings add work after the stack is made; none of them changes the stack.</p>
+        <dd><p>These boxes under the main settings add work after the stack is made; none of them changes the stack.</p>
         <p><strong>Real-detail check</strong> processes the odd and the even frames separately and outlines detail the two halves do not agree on: detail the processing may have made out of noise. About two minutes more.</p>
-        <p><strong>Field check: what changed?</strong> compares the stack with star catalogues: stars brighter or fainter than Gaia expects, sources no catalogue lists (with a survey picture beside yours), known asteroids in the field, and a draft Minor Planet Center report. It needs an internet connection. A mark is a place to look, not a discovery.</p>
+        <p><strong>Field check: what changed?</strong> (after 2.33: the card <em>What changed?</em> in <a href="#science">Science mode</a>) compares the stack with star catalogues: stars brighter or fainter than Gaia expects, sources no catalogue lists (with a survey picture beside yours), known asteroids in the field, and a draft Minor Planet Center report. It needs an internet connection. A mark is a place to look, not a discovery.</p>
         <p><strong>Animation of what moved</strong> saves an animation of a comet (with the Comet card) or an asteroid moving past the stars, about 30 frames each averaging several subs.</p></dd></div>
       <div><dt>Additional options<code>search</code></dt>
-        <dd><p>All the other options, grouped like the pipeline: frames and calibration, registration and stacking, post-processing, output and plate solving, multiple sessions, comet mode, diagnostics. Type in <em>Search settings</em> to find one by name or description. They are the same options as the <a href="command-line.html">command line</a>.</p></dd></div>
+        <dd><p>All the other options, grouped like the pipeline: frames and calibration, registration and stacking, post-processing, output and plate solving, multiple sessions, comet mode, diagnostics. Each mode lists only the options it uses. Type in <em>Search settings</em> to find one by name or description. They are the same options as the <a href="command-line.html">command line</a>.</p></dd></div>
       <div><dt>Expert options</dt>
         <dd><p>A checkbox at the bottom of the groups shows the fine-tuning the automatic settings normally manage, the diagnostics, and features that are experimental or did not help on typical data in testing.</p></dd></div>
       <div><dt>What you changed</dt>
@@ -191,6 +195,53 @@
   </div>
 </section>
 
+<section id="science">
+  <div class="wrap">
+    <h2>Science mode</h2>
+    <p class="intro measure">Your frames hold more than a picture: every star in them can be measured. Choose <strong>Science</strong> at the top of the window, pick what to measure and press Start. The frames are checked, aligned and stacked as usual, the measuring is done on the untouched linear data, and the run stops there unless you ask for the picture too. Science mode comes with the release after 2.33; in 2.33 and earlier the same measurements are under <em>Additional options</em>.</p>
+    <figure class="shot-wide">
+      <picture><source type="image/webp" srcset="img/app-science-setup-800.webp 800w, img/app-science-setup-1200.webp 1200w, img/app-science-setup-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-science-setup.png" width="1600" height="1100" loading="lazy" alt="The window in Science mode: the question What do you want to measure? with five cards, Variable star and Double star chosen; the box Finish the picture too, unticked; fields for the target star, the AAVSO report, the double star and an earlier stack to compare with; and on the right the This run summary listing what will be measured."></picture>
+      <figcaption>Science mode with <em>Variable star</em> and <em>Double star</em> chosen. Each card brings up its own fields; <em>This run</em> lists what will be measured.</figcaption>
+    </figure>
+    <h3 style="margin-top: 56px">What it can measure</h3>
+    <p class="measure">Choose one card or several: one run answers them all.</p>
+    <dl class="feat">
+      <div><dt>Star brightnesses</dt>
+        <dd><p>Every star on the stack in red, green and blue, calibrated against the Gaia catalogue. Expect an accuracy of about 0.05 magnitudes.</p></dd></div>
+      <div><dt>Variable star</dt>
+        <dd><p>Every star on every frame, as light curves, with the stars that seem to vary marked. Give your own star under <em>Target star</em>, as <code>RA,DEC</code> in degrees or <code>px:X,Y</code> on the stack, and it comes first in the results. The search for periods and dips needs at least 20 frames over at least half an hour.</p>
+        <p>Tick <em>AAVSO report</em> and fill in the star's AAVSO name and your observer code to get a file you can upload to the AAVSO.</p></dd></div>
+      <div><dt>Asteroids</dt>
+        <dd><p>Finds what moves in a straight line against the stars, and lists each track with its speed and direction. A track is a candidate: a satellite or a chance line-up can look like one too.</p></dd></div>
+      <div><dt>What changed?<code>needs internet</code></dt>
+        <dd><p>The field check: compares the stack with star catalogues and a survey picture, for stars brighter or fainter than they should be, sources nobody lists, and known asteroids. With your name filled in it also drafts a Minor Planet Center report when something moved. A mark is a place to look, not a discovery.</p></dd></div>
+      <div><dt>Double star</dt>
+        <dd><p>The separation, position angle and brightness difference of a pair, measured on every frame. <em>auto</em> takes the brightest star with a neighbour; give the main star as <code>RA,DEC</code> for another pair. Do not lean on the numbers for a pair so close that its stars run together.</p></dd></div>
+      <div><dt>Compare with an earlier stack</dt>
+        <dd><p>A field under the cards rather than a card. Choose the linear FITS of an earlier stack of the same field, and the run reports what appeared, faded or moved since.</p></dd></div>
+      <div><dt>Finish the picture too<code>off by default</code></dt>
+        <dd><p>Without it the run ends at the linear stack, with a plain preview, and is faster. Tick it to get the finished picture as in Stacking as well. You can also finish the picture later: open the stack with <em>File &gt; Open a stacked image</em>, which switches the app to Stacking.</p></dd></div>
+    </dl>
+    <p class="plain measure">Measuring needs to know where on the sky the picture is, and looks the stars up in the Gaia catalogue, so the first run on a field needs an internet connection. Frames from a Celestron Origin bring their position in the session's <code>info.json</code>.</p>
+    <h3 style="margin-top: 56px">Reading the results</h3>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/app-measurements-797.webp 797w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-measurements.png" width="797" height="1060" loading="lazy" alt="The preview and the Measurements tab after a Science run: a star near the left edge of the picture is ringed, the table lists Gaia stars with their magnitude and scatter, and the plot beside it shows the chosen star's green magnitude in 19 frames with error bars, most near 11.2."></picture>
+      <figcaption>A 19-frame session of about eight minutes around the Cigar Galaxy, with the picture finished too. The chosen star is ringed on the picture and its brightness in each frame is plotted. One frame lies 0.3 magnitudes off the rest: a single point like that is more likely a bad frame than a changing star.</figcaption>
+    </figure>
+    <dl class="feat">
+      <div><dt>The Measurements tab</dt>
+        <dd><p>Opens under the picture when the run is done. The drop-down at its top left switches between the measurements you asked for. Click a column heading to sort; the stars most worth a look come first.</p></dd></div>
+      <div><dt>Choose a row</dt>
+        <dd><p>The star is ringed on the picture, and with light curves its brightness over time is plotted: green, red or blue. Brighter is up, the dashed line is the middle value and the bars are the measurement errors. For a double star the plot shows the separation frame by frame.</p></dd></div>
+      <div><dt>Is it really variable?</dt>
+        <dd><p>A mark in the <em>Variable</em> column means that the star scattered more than its errors explain. Faint stars near the limit of a single frame can do that from noise alone. Look at the curve, and at stars of similar brightness, before you believe it.</p></dd></div>
+      <div><dt>Open the CSV</dt>
+        <dd><p>Opens the table as a file, for a spreadsheet or your own analysis. All the files are listed <a href="#files">below</a>.</p></dd></div>
+    </dl>
+    <p class="plain measure">How each measurement works, and how well it did in tests, is under <a href="advanced.html#science">Measurement, not just pictures</a>. The same options for the command line are in the <a href="command-line.html#opt-science">Science group</a>.</p>
+  </div>
+</section>
+
 <section id="files">
   <div class="wrap">
     <h2>The files it writes</h2>
@@ -198,12 +249,17 @@
       <thead><tr><th>File</th><th>What it is</th></tr></thead>
       <tbody>
         <tr><td><code>NAME.fits</code></td><td>The stack itself, linear and in 32-bit floating point, with the frame count and integration time in its header. Use it in other software, measure it, or merge it with another night later.</td></tr>
-        <tr><td><code>NAME.jpg</code></td><td>The finished, stretched picture, ready to look at and share.</td></tr>
+        <tr><td><code>NAME.jpg</code></td><td>The finished, stretched picture, ready to look at and share. From Science mode without the finished picture: a plain preview of the stack.</td></tr>
         <tr><td><code>NAME_config.toml</code></td><td>Every setting the run used, including those tuned automatically. Load it again with <code>--config</code>, or let <code>--from-stack</code> pick it up.</td></tr>
         <tr><td><code>NAME_vs_origin.jpg</code></td><td>The target cropped from the Origin's own stack and from yours, side by side, when the session folder holds the Origin's stack (with the numbers in <code>NAME_vs_origin.json</code>).</td></tr>
         <tr><td><code>NAME_detail_check.jpg</code></td><td>With the real-detail check: the picture with unconfirmed detail outlined (and a map and numbers as <code>.fits</code> and <code>.json</code>).</td></tr>
         <tr><td><code>NAME_field_check.html</code></td><td>With the field check: the report, with your stack and a survey picture side by side for each candidate, and a draft MPC report when something moved.</td></tr>
         <tr><td><code>NAME_animation.webp</code></td><td>With the animation: the small file for sharing, and a <code>.gif</code> that plays everywhere.</td></tr>
+        <tr><td><code>NAME_photometry.csv</code></td><td>Star brightnesses: one row per star, with its Gaia match.</td></tr>
+        <tr><td><code>NAME_lightcurves.csv</code></td><td>Light curves: one row per star and frame. <code>NAME_lightcurve_stats.csv</code> sums up each star, <code>NAME_lightcurve_analysis.csv</code> holds the periods and dips when the session is long enough, and <code>NAME_aavso.txt</code> is the AAVSO report.</td></tr>
+        <tr><td><code>NAME_moving_objects.csv</code></td><td>Asteroids: one row per track.</td></tr>
+        <tr><td><code>NAME_double_star.csv</code></td><td>Double star: separation, angle and brightness difference on each frame.</td></tr>
+        <tr><td><code>NAME_transients.csv</code></td><td>With an earlier stack to compare with: what changed, with the difference image as <code>NAME_difference.fits</code>.</td></tr>
       </tbody>
     </table>
     <p class="plain measure">Some options write more, such as a starless copy, a comet stack, an annotated JPEG or diagnostic reports; each is named after the stack and described with its option in the <a href="command-line.html">command-line reference</a>.</p>

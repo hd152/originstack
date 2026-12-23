@@ -93,6 +93,8 @@ class ImageView(QGraphicsView):
         self._markers: list = []         # field-check findings (scene items)
         self._markers_size = (0, 0)
         self._markers_wanted = False
+        self._pick: Optional[QGraphicsEllipseItem] = None     # the star chosen in Measurements
+        self._pick_size = (0, 0)
         self._pix_b: Optional[QPixmap] = None
         self._qimg: Optional[QImage] = None
         self._logical = (0, 0)           # the real image's size; the scene is measured in its pixels
@@ -155,6 +157,7 @@ class ImageView(QGraphicsView):
         self._scene.setSceneRect(QRectF(0, 0, logical[0], logical[1]))
         self._place_overlay()
         self._place_markers()
+        self._place_pick()
         if refit:
             self.fit()
         else:
@@ -269,6 +272,35 @@ class ImageView(QGraphicsView):
             it.setVisible(self._markers_wanted and fits)
         self.viewport().update()
 
+    def set_pick(self, pick) -> None:
+        """Ring one star: ``(x, y, (width, height) of its stack, label)``, or None. Hidden over a
+        picture of another size, like the findings."""
+        if self._pick is not None and self._pick.scene() is self._scene:
+            self._scene.removeItem(self._pick)
+        self._pick = None
+        if pick is not None:
+            x, y, size, text = pick
+            colour = QColor(theme.ACCENT3)
+            ring = QGraphicsEllipseItem(-16, -16, 32, 32)
+            ring.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
+            ring.setPos(float(x) + 0.5, float(y) + 0.5)
+            ring.setPen(QPen(colour, 2.5))
+            ring.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+            ring.setZValue(4)
+            ring.setToolTip(text)
+            self._scene.addItem(ring)
+            self._pick, self._pick_size = ring, tuple(size)
+        self._place_pick()
+
+    def pick_shown(self) -> bool:
+        return self._pick is not None and self._pick.isVisible()
+
+    def _place_pick(self) -> None:
+        if self._pick is not None:
+            self._pick.setVisible(self._item is not None
+                                  and tuple(self._logical) == tuple(self._pick_size))
+        self.viewport().update()
+
     def set_compare_image(self, img: Optional[QImage]) -> None:
         self._pix_b = None if img is None else QPixmap.fromImage(img)
         self.viewport().update()
@@ -278,6 +310,7 @@ class ImageView(QGraphicsView):
         self._item = None
         self._overlay = None
         self._markers = []
+        self._pick = None
         self._pix_b = None
         self._qimg = self._thumb = None
         self._logical = (0, 0)
