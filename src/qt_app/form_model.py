@@ -346,6 +346,31 @@ class FormModel(QObject):
         elif self.merge_previous():
             self.set('merge', '')
 
+    def target_text(self) -> str:
+        """The target in one line, for the folded cards: the choice, or what was detected."""
+        key = self.selected_target()
+        if key is None:
+            return _('{label} (your choice)', label=_target_label(self.get('target_type')))
+        if key != 'auto':
+            return _('{label} (your choice)',
+                     label=next(_(c[1]) for c in _TARGET_CARDS if c[0] == key))
+        name, ttype = self.inferred[0], self.inferred[1]
+        if ttype:
+            label = _target_label(ttype)
+            return (_('{label} ({name}, detected)', label=label, name=name) if name
+                    else _('{label} (detected)', label=label))
+        return _(_TARGET_CARDS[0][1]) + (f' ({name})' if name else '')
+
+    def output_text(self) -> str:
+        """Where the stack will be saved ('' with neither an output nor a light-frames folder)."""
+        output = str(self.get('output') or '').strip()
+        directory = str(self.get('directory') or '').strip()
+        if output or not directory:
+            return output
+        folder = os.path.abspath(directory.rstrip('/\\'))
+        return (os.path.join(os.path.dirname(folder), os.path.basename(folder) + '_stacked.fits')
+                + '  ' + _('(next to the folder; never overwrites)'))
+
     def auto_card_text(self) -> str:
         """The Auto-detect card's description: what it will start from, once known."""
         _name, ttype = self.inferred[0], self.inferred[1]
@@ -448,21 +473,21 @@ class FormModel(QObject):
             rows.append((_('Changed'), _('Nothing; defaults, tuned by --auto') if auto
                          else _('Nothing; defaults')))
 
-        output = str(v.get('output') or '').strip()
+        output = self.output_text()
         if output:
             rows.append((_('Output'), output))
-        elif directory:
-            folder = os.path.abspath(directory.rstrip('/\\'))
-            rows.append((_('Output'), os.path.join(os.path.dirname(folder),
-                                                   os.path.basename(folder) + '_stacked.fits')
-                         + '  ' + _('(next to the folder; never overwrites)')))
         return rows
 
-    def _science_rows(self) -> List[Tuple[str, str]]:
-        """What a Science run measures, and what it does with the picture."""
+    def measurements(self) -> List[str]:
+        """Names of what a Science run measures."""
         what = [_(c[1]) for c in _SCIENCE_CARDS if self.science_on(c[0])]
         if self.get('transient_detect'):
             what.append(_('Compare with an earlier stack'))
+        return what
+
+    def _science_rows(self) -> List[Tuple[str, str]]:
+        """What a Science run measures, and what it does with the picture."""
+        what = self.measurements()
         return [(_('Measure'), ', '.join(what) or _('Nothing yet: choose what to measure')),
                 (_('Picture'), _('Finished picture too') if self.science_picture
                  else _('Plain preview of the stack, no post-processing'))]

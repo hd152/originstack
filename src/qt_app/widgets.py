@@ -66,6 +66,25 @@ class NoWheelSpinBox(QSpinBox):
             event.ignore()
 
 
+class ElidedLabel(QLabel):
+    """One line cut with an ellipsis where the space ends (the whole text is the tooltip), so a
+    long path does not set the width of the Setup column."""
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setToolTip(text)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        r = self.contentsRect()
+        p.drawText(r, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                   self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, r.width()))
+        p.end()
+
+
 class ClickableLabel(QLabel):
     """A label that emits ``clicked`` (header links, the reset link)."""
     clicked = Signal()

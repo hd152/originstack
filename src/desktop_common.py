@@ -11,15 +11,10 @@ from typing import Any, Dict, Optional
 
 from src.i18n import N_, _
 
-#  Shown directly on the main form, in this order -- everything else lives
-# behind the "Additional options" toggle. This is the same small set the
-# old browser dashboard treated as "quick fields", chosen because they're
-# the ones almost every run touches (where the lights are, what to call the
-# output, and the handful of settings that most change the result) while
-# the other ~110 flags are fine-tuning most runs never need.
-_COMMON_DESTS = ['directory', 'output', 'temp_dir', 'live', 'auto', 'stack_method',
-                 'denoiser', 'deconvolve_mode', 'drizzle_scale', 'trail_reject',
-                 'use_gpu', 'parallel', 'imagemm', 'imagemm_scale', 'detail_check', 'animate']
+# Shown on the main form itself; every other setting lives behind "Additional options", in its
+# group. Only what most runs must decide belongs here: a new setting goes in its group, or the
+# form fills up again (it once held 17 of these and was taller than two windows).
+_COMMON_DESTS = ['directory', 'live', 'output', 'temp_dir']
 
 # Human field labels. Anything not listed falls back to the dest name with
 # underscores spaced and the first letter capitalised ("stack_method" ->
@@ -71,7 +66,7 @@ _FIELD_LABELS = {
 # found not to help on typical data. The CLI is unaffected.
 _EXPERT_GROUP_PREFIXES = ('Advanced', 'Diagnostics')
 _EXPERT_DESTS = {'cfa_drizzle', 'nmf_separate', 'starless_process', 'layered_stretch',
-                 'bg_method', 'distortion_model', 'use_gpu'}
+                 'bg_method', 'distortion_model'}
 
 
 def _is_expert_group(title: str) -> bool:

@@ -28,6 +28,11 @@ match the `VERSION` file and `v*` git tags.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
 
 ### Changed
+- The app's Setup form is much shorter: folder, target, run mode and Start fit a 1280x720 window without
+  scrolling. The target is one line with **Change** for the picture cards; output folder, temp folder and
+  PNG files are under **Output**; stack method, denoiser, deconvolution, drizzle and the other settings that
+  were on the form are now in their groups under **Additional options** (the search finds them). *This run*
+  appears when a run starts. No setting was removed and saved settings still load.
 - Command line: the measuring options (photometry, light curves, AAVSO, double stars, transients,
   moving objects, field check) are listed in a `Science` group of `--help`. No flag was renamed.
 - Smoother sky on short stacks. The learned denoiser and deconvolver left the sky mottled with soft
@@ -52,6 +57,8 @@ match the `VERSION` file and `v*` git tags.
 ### Fixed
 - `--share-card` with `--from-stack` captioned the picture with the credit alone; it now reads the
   input stack's header.
+- The app's disk space check looked at the drive with the light frames. It now looks at the drive the
+  temporary files go to.
 - The warning about a frame with trailed stars could never appear. A frame is now compared with the rest
   of its session (log and `--frame-report`); it is still stacked, which does no harm.
 - Website: the search box on the documentation page works again (a stray quote stopped its script).
