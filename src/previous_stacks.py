@@ -61,6 +61,8 @@ def find_previous_stacks(target: Optional[str], dirs: Iterable[str],
         except Exception:
             _log.debug("find_previous_stacks: unreadable %s", path, exc_info=True)
             continue
+        if hdr.get("GASPART"):          # the dual-band half of a gas layers picture
+            continue
         if not hdr.get("RAWSTACK", False) or _norm(hdr.get("OBJECT")) != want:
             continue
         found.append({"path": path, "frames": int(hdr.get("NFRAMES", 0) or 0),

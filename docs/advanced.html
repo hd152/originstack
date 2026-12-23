@@ -66,6 +66,9 @@
       <div><dt>Sessions stacked together or apart<code>folder of sessions</code></dt>
         <dd><p>Pooling every night into one stack keeps only the area every frame covers, and rotation shrinks that area. OriginStack reads each session's metadata first, works out the rotation that pooling would lose, and stacks the sessions separately when it is more than 3 degrees. They are then registered onto the deepest one and finished once.</p>
         <p class="fact">Pooling five Lagoon Nebula sessions would have spanned 26.8 degrees of rotation and cost 42% of the frame.</p></dd></div>
+      <div><dt>Gas layers<code>--gas-layers</code></dt>
+        <dd><p>For a nebula or galaxy shot both with and without a dual-band filter, such as the SV240, the L-eNhance or the one built into a Seestar or DWARF. Put the sessions in one folder: the picture keeps the natural star colours of the session without the filter, and glowing hydrogen and oxygen stand out. The stars tell which session had which filter, and the strength of the gas can be changed afterwards. Maps of the hydrogen and the oxygen are saved too.</p>
+        <p class="fact">Against a professional narrowband survey the Veil Nebula's hydrogen map matched at 0.89 and its oxygen map at 0.94 (1 is perfect), from 8 minutes without the filter and 20 with it. Tested with an Origin and an SV240 so far, not yet with other filters or telescopes.</p></dd></div>
       <div><dt>Mosaics<code>--mosaic</code></dt>
         <dd><p>Stacks each subfolder as a panel, matches the panels to each other where they overlap, and joins them. It turns on by itself when the sessions point at overlapping but different parts of the sky.</p></dd></div>
     </dl>

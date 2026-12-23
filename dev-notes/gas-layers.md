@@ -1,0 +1,150 @@
+# Gas layers: hydrogen and oxygen maps from the stars' own colours
+
+`--gas-layers` (`src/gas_layers.py`, 2026-12-22, opt-in) takes stacks of one target made without a narrowband filter and
+through a dual-band one, and splits every pixel into starlight, hydrogen and oxygen. No learned model, no star removal,
+nothing drawn in: each map is a linear combination of the stacks' own channels, then cleaned.
+
+```bash
+python originstack.py -d TARGET/ -o NAME.fits --gas-layers                  # TARGET/ holds the sessions, a folder each
+python originstack.py --gas-with REGULAR.fits DUALBAND.fits -o NAME.fits    # stacks that are finished already
+python originstack.py --from-stack NAME.fits -o NAME_soft.fits --gas-strength 2
+```
+
+About 35 s and 1.3 GB for two 6 Mpx stacks, besides stacking and Phase 4.
+
+## How it runs
+
+1. Every session (and every FILTER within one) is stacked on its own, linear (`cli._process_directory`, `gas`).
+2. `stack_kind` tells the filter from the stack's own stars, because the Origin heads every filter 'Clear': a colour without
+   stars is blocked; stars that differ little in colour (`MIN_COLOUR_SPREAD`, 0.06 mag) are behind a dual-band filter
+   (16 real regular stacks 0.068-0.157, 6 dual-band ones 0.032-0.052); the rest by the slope of red. A FILTER header is
+   believed only when it names a dual-band filter (DWARF 'HO', Seestar 'LP').
+3. Sessions of one kind are combined (`cli._merge_stacks`, what a hierarchical run uses). The picture is built on the
+   unfiltered stack; one through a light-pollution filter is the base only when more than four times deeper. M33 on its
+   broadband stack had duller star colours and false gas at an edge.
+4. `make_layers`, `save_layers`: the maps go beside the base stack, which is not changed (`GASLAYER = T` in its header).
+5. Phase 4 adds `--gas-strength` times the gas (`finished_with_gas`), so `--from-stack` and the slider in the window change
+   it later. The settings are the dual-band session's. For a nebula the sky measured here (on every 8th pixel in
+   `NAME_hydrogen.fits`, extension SKY) comes off instead of background extraction, which takes faint gas for sky; SCNR
+   and the gray locus are off: SCNR turned the Veil's oxygen from teal to dull blue, and the gray locus on a sky pedestal
+   turned a stack without Gaia calibration blue all over. A galaxy gets compact gas only and keeps the normal steps
+   (with the sky surface instead, M33 had a red glow in a corner).
+
+Without both kinds the sessions are combined as usual, and the log says what is missing.
+
+## Method
+
+A star of any temperature behind any dust lies on one curve in log-colour space,
+`ln F_c = ln F_G + alpha_c + beta_c t` with `t = ln(F_G / F_B)`. The field's own stars give `alpha_c` and `beta_c` for
+every channel of every stack, so filter, sensor, white balance and air are calibrated by the picture itself. Then per
+pixel, with the noise covariance measured in empty apertures:
+
+    y = S rho(t) + D rho'(t) + H h + O o
+
+`S` starlight, `D` its first-order colour error (prior `|D| < 0.12 S`), `H` hydrogen, `O` oxygen. Solving for `D`
+makes the line maps blind to a small error in the star colour, the trick used to null foregrounds in microwave
+background maps. One stack has three channels, enough for one gas map with H-alpha positive and [OIII] negative; the
+prototype made it and it was not worth finishing (below), so the app wants two stacks. Behind a dual-band filter H-beta falls in the [OIII] band: "oxygen" is [OIII] + H-beta.
+
+Relatives, none of which does this: continuum subtraction with one factor per image (Siril, PixInsight), the
+reddening-free Q index, stellar locus regression, constrained ILC.
+
+## Measured, not assumed
+
+- **The header does not say which filter was used.** The SV240 and a broadband filter are both headed `FILTER = 'Clear'`, and
+  3 of the 11 sessions headed `Nebula` have the sky colour of the broadband one. By colour and brightness of the raw sky,
+  217 of 308 sessions fall in three groups: none (84), broadband (87), SV240 (46). Among stacks solved together the stars tell them apart:
+  the slope of red against blue-green is 0.57-0.81 without a filter and 1.21-1.47 behind the broadband one, and behind the
+  SV240 green and blue follow each other (`filter_of`).
+- **White balance depends on the filter**: stack / raw for red is 1.46 without one, 1.81 broadband, 1.85 behind the SV240
+  (`CHANNEL_SCALE`). One set of numbers for all was wrong.
+- **The SV240 stack gets 0.70 of the hydrogen light and 1.0 of the oxygen light** of the other stack per exposure
+  (`THROUGHPUT`; fitted on five targets, leftover within 5-20% of each one's own best). Without the filter red also catches
+  [SII] at 672 nm. With 1.0 for both, California showed "starlight" where there is only gas.
+- **No place can be darker than the sky.** Slightly over-subtracted corners came out as negative starlight, made up for with
+  false oxygen (the teal corners of the first California map). `sky_level` puts that back.
+- **A nebula that fills the frame passes for uneven sky.** Where sky blocks differ from a plane by more than 5 times what they
+  differ from their neighbours (7-8 for California and Orion, below 4 elsewhere) the darkest part is the sky.
+
+## Results
+
+Against the Northern Sky Narrowband Survey (NSNS DR0.2, read through CDS hips2fits; its HiPS record says CC BY-NC-SA 4.0) in
+4x4 px bins, stars masked; correlation with the line's own map:
+
+| Target | Stacks | Hydrogen | Oxygen |
+|---|---|---|---|
+| Veil, eastern | 8 min broadband + 20 min SV240 | 0.89 | 0.94 |
+| California | 25 min broadband + 14 min SV240 | 0.97 | none there |
+| Dumbbell | 2.7 min broadband + 7 min SV240 | 0.99 | 1.00 |
+| M33, galaxy | 59 min none + 126 min SV240 + 94 min broadband | 0.52 | 0.53 |
+| Trifid (against VPHAS+ H-alpha and r) | 22 min none + 12 min SV240 | 0.997 | no reference |
+| Orion, Horsehead, Rosette: one stack | 17 / 43 / 21 min none | 0.90 / 0.70 / 0.68 | - |
+
+Bright stars leave a median of 0.5% of their light in the Veil's hydrogen map and 0.2% in the oxygen map (scatter 5% and 3%).
+M33's number is low because most of the frame holds knots at the noise level; the bright ones match one to one.
+
+**Is the finished picture better than the SV240 stack alone?** Judged by eye against the user's own finished pictures, with
+the same saved settings: Veil and M33 clearly better (faint gas, natural star and galaxy colours), California a little
+(brighter, the same structure), Trifid about equal, Dumbbell worse (its other stack is under 3 minutes and noisy).
+A first comparison against plain default finishing looked far better for the combination and was unfair: the defaults
+subtract nebulosity that `--auto` keeps.
+
+## Does it need the SV240?
+
+No, as far as this can be tested without frames through another filter. The Veil and Dumbbell pairs were solved again with the
+numbers of filters and cameras they were *not* taken with; correlation with the survey, and strength of the gas light against
+the default run:
+
+| Numbers used behind the dual-band filter | Veil H / O | Dumbbell H / O | Strength, H and O |
+|---|---|---|---|
+| as measured: throughput 0.70 / 1.0 | 0.893 / 0.940 | 0.987 / 0.999 | 1 |
+| 1.0 / 1.0 | 0.889 / 0.944 | 0.988 / 0.999 | 0.66-0.69, 0.91-0.94 |
+| 0.9 / 0.9 | 0.892 / 0.942 | 0.989 / 0.999 | 0.76-0.81, 1.05-1.10 |
+| 0.5 / 1.0 | 0.893 / 0.936 | 0.985 / 0.998 | 1.38-1.45, 1.06-1.11 |
+| 0.7 / 0.7 | 0.896 / 0.938 | 0.992 / 0.998 | 1.10-1.25, 1.53-1.64 |
+| white balance of an unfiltered stack | 0.894 / 0.941 | 0.987 / 0.999 | 1.27-1.30, 1.02-1.03 |
+| a sensor whose colours overlap more (both stacks) | 0.879 / 0.938 | 0.978 / 0.999 | 0.96-0.99, 0.94-1.00 |
+
+The pattern stays within 0.993 of the default run's in every case. The starlight is calibrated by the field's stars anyway; the
+line numbers mostly set how strong the gas comes out, which `--gas-strength` changes too. So no table of filters is needed, at most
+one strength per picture. This says nothing yet about faint gas in a galaxy (M33), where the lines are near the noise.
+
+## Limits
+
+- Needs a decent stack without the narrowband filter: 20-30 minutes, not 3.
+- The brightest stars keep a false teal halo (Pleiades null test: only there, 6% of the frame). Most likely a reflection in the
+  filter: around such a star the SV240 stack has about 60% more light than the other one.
+- Clusters, reflection nebulae and gas-poor galaxies gain nothing. In a galaxy only compact gas is kept: blended starlight is
+  not quite the mix of the foreground stars and leaves a few per cent of itself as false diffuse gas.
+- Smooth glow under 1% of the sky or 4% of the local starlight is not claimed, so the faintest gas ends
+  in hard-edged holes. An over-exposed nebula core is filled smoothly from its surroundings.
+- The sharper stack is blurred to the softer one: a star shape that covers both in every direction. Matching mean widths only
+  left a double dot at every bright star when the two were stretched in different directions (Trifid).
+- Line colours, scales and throughput are for the IMX178 and the SV240. With another camera or dual-band filter the gas map should
+  keep its pattern and only its strength be off (see above); no other filter or camera has been tried on real frames yet.
+- A filter for one line only is recognised by the colours in which the stars are missing (`CLOSED`), and the other gas comes from
+  the remaining stacks, so it is only as good as they are. Tried on imitations made from the Veil's SV240 stack, not on real
+  frames, against the dual-band result: [OIII] only, hydrogen 0.88 and oxygen 0.98; H-alpha only, hydrogen 0.95 but oxygen
+  0.56 with a quarter of the light. Before this the blocked gas came out as "none there".
+- One stack without any narrowband filter is not worth finishing into a picture: Orion, Horsehead, Rosette and California at
+  strength 5 and 1.5, against the normal `--auto` picture of the same stack, were no better by eye (red cast, fewer faint
+  stars), except that the Rosette showed more at 5, and at 1.5 it came out blue.
+- The app's folder run was tested from raw frames only on frames made from the Veil's two stacks (12 each, dithered, new noise);
+  the pairs above went in as finished stacks.
+- Without a WCS (offline, no star catalogue cached) the stacks are aligned by their star pattern, which needs one pixel scale.
+
+## Tried and dropped
+
+- A quadratic surface through the finished line maps as their zero: took real hydrogen (California fell from 0.88 to 0.50).
+- A floor of 2-3% of the sky for smooth glow: also cut real oxygen in the Veil (0.94 to 0.91 and 0.88).
+- Fitting the filter's throughput anew for each picture: starlight and gas trade off, M33 went to negative starlight.
+- Threshold denoising alone: blobs and rings. Part of the measured texture stays where gas is found.
+- Finishing a nebula with the normal background removal: it takes one that fills the frame for sky.
+- `--bg-method plane` on the SV240 stack alone: next to no difference to the default.
+
+## Next, if it goes further
+
+1. Record the per-frame white-balance gains and the recognised filter in the stack header; the learned vignette store
+   (`vignette_learn.py`) could then be kept per filter.
+2. A model of the bright-star reflection, the largest false signal left.
+3. Add the gas at the sharper stack's own sharpness.

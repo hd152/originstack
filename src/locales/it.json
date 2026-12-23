@@ -879,5 +879,14 @@
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once…": "Impara la forma fissa del fondo di questa camera da ogni sessione impilata con questa opzione e la sottrae fotogramma per fotogramma quando…",
  "Learned vignette": "Vignettatura appresa",
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once 5 earlier sessions of the same camera are stored -- --vignette-map without building one by hand. Pairs with --bg-method plane. On by default with the auto advisor.": "Impara la forma fissa del fondo di questa camera da ogni sessione impilata con questa opzione e la sottrae fotogramma per fotogramma quando sono salvate 5 sessioni precedenti della stessa camera -- --vignette-map senza costruire una mappa a mano. Da usare con --bg-method plane. Attivo per impostazione predefinita con il consulente automatico.",
- "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "Non imparare né applicare la mappa di vignettatura appresa, anche con il consulente automatico attivo."
+ "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "Non imparare né applicare la mappa di vignettatura appresa, anche con il consulente automatico attivo.",
+ "Gas layers": "Strati di gas",
+ "Gas strength": "Intensità del gas",
+ "Finished stacks for the gas layers": "Stack finiti per gli strati di gas",
+ "Finished linear stacks to use as the other half of the gas layers.": "Stack lineari finiti da usare come altra metà degli strati di gas.",
+ "One session was shot with a dual-band filter: make hydrogen and oxygen stand out": "Una sessione è stata ripresa con un filtro a doppia banda: metti in risalto idrogeno e ossigeno",
+ "For a nebula or galaxy with at least one session taken without a dual-band filter and one taken with it. The app tells them apart by their stars. Stars keep their natural colours, and a slider sets the strength of the gas afterwards.": "Per una nebulosa o una galassia con almeno una sessione senza filtro a doppia banda e una con. L'app le distingue dalle stelle. Le stelle mantengono i colori naturali e un cursore regola poi l'intensità del gas.",
+ "How much hydrogen and oxygen light is added to the picture, times its own brightness.": "Quanta luce di idrogeno e ossigeno viene aggiunta all'immagine, in multipli della sua luminosità.",
+ "Put a session taken without a dual-band filter and one taken with it in one folder: the picture keeps natural star colours, and hydrogen and oxygen stand out.": "Metti in una cartella una sessione senza filtro a doppia banda e una con: l'immagine mantiene i colori naturali delle stelle, e idrogeno e ossigeno risaltano.",
+ "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Con gli strati di gas: quanta luce di idrogeno e ossigeno viene aggiunta. La cambia anche un cursore sotto l'immagine finita."
 }

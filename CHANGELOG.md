@@ -7,6 +7,10 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- Gas layers (`--gas-layers`, `--gas-with`, `--gas-strength`, opt-in; in the app a tick box under the
+  folder and a slider under the finished picture): sessions of a nebula or galaxy taken without and
+  with a dual-band filter become one picture with natural star colours in which hydrogen and oxygen
+  stand out. Tested on Origin sessions with an SV240 filter.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
 
 ### Fixed

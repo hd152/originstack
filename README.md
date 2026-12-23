@@ -325,6 +325,7 @@ Eight built-in presets set a group of parameters at once (any flag you pass stil
 - **HDR combining** — blends short/long exposure stacks for high-dynamic-range targets
 - **Mosaic stitching** (`--mosaic`, or detected from the sessions' pointing) — panels matched to each other in their overlaps (gain + gradient, one global solve), blended, and finished once as one image; no extra dependency
 - **Incremental stacking** — fold previous nights' saved stacks into tonight's run in seconds (`--merge`); output chains into future merges. Stacks from different exposure/ISO are mapped onto one flux scale first and weighted by measured noise, not frame count
+- **Gas layers** (`--gas-layers`, opt-in) — combines a session taken without a narrowband filter with one through a dual-band filter (SV240, L-eNhance, the one built into a Seestar or DWARF) into one picture: natural star colours, with glowing hydrogen and oxygen standing out. The field's own stars tell the sessions apart and calibrate the split, so nights, exposures and orientation may differ. Also writes `_hydrogen.fits` and `_oxygen.fits` maps; the strength can be changed afterwards (`--gas-strength`, a slider in the app). Tested on Origin sessions with an SV240; other filters and cameras should work but are untested
 - **Multi-session (hierarchical) runs post-process the combined stack** — the combined output goes through Phase 4 with the reference session's settings, and the reference grid is the session with the most integration time
 - **Desktop app** — a native window (`python desktop_app.py`, or the packaged `OriginStack.exe`): pick the target from picture cards and a run mode, see what the run will do before you start, then follow phase progress, the log, per-frame quality and an interactive preview (zoom/pan, before/after wipe compare); once a run is done, tune the result live: stretch sliders and a draggable histogram, Phase 4 steps switched on and off — see [Desktop App](#desktop-app) above
 - **Collection quality sweep** — recursively score every light in a folder tree and rename poor frames to `*.fits.rejected` (`--quality-sweep`, dry-run by default, reversible with `--sweep-undo`)
@@ -822,6 +823,9 @@ python originstack.py -d <dir> -o <output.fits> [options]
 | `--hdr-combine PATH` | Blend short-exposure stack for HDR |
 | `--mosaic` | Stitch per-subfolder panel stacks into one mosaic (also detected automatically) |
 | `--merge STACK.fits [...]` | Incremental stacking: fold previous linear stacks into this run |
+| `--gas-layers` | Regular and dual-band sessions of one target into one picture with hydrogen and oxygen brought out |
+| `--gas-with STACK.fits [...]` | The same with stacks that are already finished, alone or together with `-d` |
+| `--gas-strength K` | How much of the gas light is added (default 5; also with `--from-stack`) |
 | `--quality-sweep [--apply]` | Recursively flag poor lights across a collection (dry-run by default) |
 | `--keep-checkpoint` | Save raw pre-post-processing stack for re-processing |
 | `--quality-report PATH` | Write per-frame quality metrics to CSV |

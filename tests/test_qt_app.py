@@ -406,6 +406,101 @@ def _wait(app, cond, seconds=5.0):
     return cond()
 
 
+class _GasUI(_FakeUI):
+    """A finished run with gas layers: switched off, the background steps come back."""
+    def __init__(self, strength=5.0):
+        super().__init__()
+        self.strength, self.off = strength, []
+
+    def postprocess_steps(self):
+        on = 'gas' not in self.off
+        steps = [{'id': 'gas', 'label': 'Gas layers', 'on': on, 'strength': self.strength}]
+        if not on:
+            steps.append({'id': 'background', 'label': 'Background extraction', 'on': True})
+        return steps + [{'id': 'scnr', 'label': 'SCNR', 'on': 'scnr' not in self.off}]
+
+    def rerun_postprocess(self, off, gas=None):
+        self.off, self.strength = list(off), gas
+        self.reruns.append((list(off), gas))
+        return b'JPEG'
+
+
+class TestGasLayers:
+    @pytest.fixture
+    def make(self, qapp):
+        from src.qt_app import post_panel
+        post_panel.PP_DEBOUNCE_MS = 20
+
+        def _make(ui):
+            p = post_panel.PostProcessPanel(ui, _FakeRM())
+            p.show()
+            p.sync(_snap())
+            return p
+        return _make
+
+    def test_slider_only_with_gas_layers(self, make):
+        assert not make(_FakeUI()).gas_row.isVisible()
+        p = make(_GasUI())
+        assert p.gas_row.isVisible() and p.gas_value.text() == '5.0'
+
+    def test_moving_the_slider_redoes_the_picture(self, qapp, make):
+        p = make(_GasUI())
+        p.gas_slider.set_fraction(0.5)
+        assert _wait(qapp, lambda: p.ui.reruns)
+        assert p.ui.reruns == [([], 7.8)]
+        assert p.gas_value.text() == '7.8'
+
+    def test_while_dragging_it_waits_for_the_release(self, qapp, make):
+        p = make(_GasUI())
+        p.gas_slider.setSliderDown(True)
+        p.gas_slider.set_fraction(0.9)
+        assert not _wait(qapp, lambda: p.ui.reruns, 0.2)
+        p.gas_slider.setSliderDown(False)
+        assert _wait(qapp, lambda: p.ui.reruns)
+
+    def test_a_strength_beyond_the_slider_is_kept(self, qapp, make):
+        p = make(_GasUI(strength=40.0))
+        p._pp_boxes['scnr'].setChecked(False)
+        assert _wait(qapp, lambda: p.ui.reruns)
+        assert p.ui.reruns == [(['scnr'], 40.0)]
+
+    def test_switching_it_off_brings_the_background_steps_back(self, qapp, make):
+        p = make(_GasUI())
+        p._pp_boxes['gas'].setChecked(False)
+        assert _wait(qapp, lambda: 'background' in p._pp_boxes)
+        assert not p._pp_boxes['gas'].isChecked() and p._pp_boxes['background'].isChecked()
+        p._pp_boxes['gas'].setChecked(True)
+        assert _wait(qapp, lambda: 'background' not in p._pp_boxes)
+        assert p.ui.reruns == [(['gas'], 5.0), ([], 5.0)]
+
+    def test_offered_for_several_sessions_only(self, qapp, monkeypatch, tmp_path):
+        from src.models import FrameInfo
+        from src.qt_app.form_model import FormModel
+        from src.qt_app.setup_form import SetupForm
+
+        def light(name, filt):
+            return FrameInfo(path=name, type='light', header={'FILTER': filt, 'NAXIS1': 8, 'NAXIS2': 8}, metrics={})
+        held = {'one': [light('a', 'Clear')], 'two': [light('b', 'Clear')], 'both': [light('c', 'Astro'), light('d', 'HO')]}
+        for name in held:
+            (tmp_path / 'solo' / name).mkdir(parents=True)
+        (tmp_path / 'pair' / 'one').mkdir(parents=True)
+        (tmp_path / 'pair' / 'two').mkdir()
+        monkeypatch.setattr('src.frame_discovery.discover_frames',
+                            lambda d, *a, **k: {'light': held.get(os.path.basename(d), []), 'dark': [], 'flat': [], 'bias': []})
+        m = FormModel()
+        form = SetupForm(m)
+        for folder, offered in (('solo/one', False), ('pair', True), ('solo/both', True), ('solo/two', False)):
+            m.set('directory', str(tmp_path / folder))
+            m.rescan_directory()
+            assert form.gas_box.isHidden() is not offered, folder
+        m.set('directory', str(tmp_path / 'pair'))
+        m.rescan_directory()
+        form.gas_box.setChecked(True)
+        assert m.get('gas_layers') is True
+        m.set('gas_layers', False)
+        assert not form.gas_box.isChecked()
+
+
 class TestPostProcessPanel:
     @pytest.fixture
     def panel(self, qapp):

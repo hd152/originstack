@@ -879,5 +879,14 @@
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once…": "Leert de vaste achtergrondvorm van deze camera uit elke sessie die met deze optie wordt gestapeld, en trekt die per frame af zodra…",
  "Learned vignette": "Geleerde vignettering",
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once 5 earlier sessions of the same camera are stored -- --vignette-map without building one by hand. Pairs with --bg-method plane. On by default with the auto advisor.": "Leert de vaste achtergrondvorm van deze camera uit elke sessie die met deze optie wordt gestapeld, en trekt die per frame af zodra 5 eerdere sessies van dezelfde camera zijn opgeslagen -- --vignette-map zonder zelf een kaart te maken. Hoort bij --bg-method plane. Standaard aan met de automatische adviseur.",
- "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "De geleerde vignetteringskaart niet leren en niet toepassen, ook niet met de automatische adviseur aan."
+ "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "De geleerde vignetteringskaart niet leren en niet toepassen, ook niet met de automatische adviseur aan.",
+ "Gas layers": "Gaslagen",
+ "Gas strength": "Gassterkte",
+ "Finished stacks for the gas layers": "Voltooide stacks voor de gaslagen",
+ "Finished linear stacks to use as the other half of the gas layers.": "Voltooide lineaire stacks als andere helft van de gaslagen.",
+ "One session was shot with a dual-band filter: make hydrogen and oxygen stand out": "Eén sessie is met een dualbandfilter opgenomen: laat waterstof en zuurstof opvallen",
+ "For a nebula or galaxy with at least one session taken without a dual-band filter and one taken with it. The app tells them apart by their stars. Stars keep their natural colours, and a slider sets the strength of the gas afterwards.": "Voor een nevel of sterrenstelsel met minstens één sessie zonder en één met dualbandfilter. De app herkent ze aan hun sterren. Sterren houden hun natuurlijke kleuren en met een schuif stelt u daarna de sterkte van het gas in.",
+ "How much hydrogen and oxygen light is added to the picture, times its own brightness.": "Hoeveel licht van waterstof en zuurstof aan het beeld wordt toegevoegd, als veelvoud van de eigen helderheid.",
+ "Put a session taken without a dual-band filter and one taken with it in one folder: the picture keeps natural star colours, and hydrogen and oxygen stand out.": "Zet een sessie zonder en een met dualbandfilter in één map: het beeld houdt natuurlijke sterkleuren, en waterstof en zuurstof vallen op.",
+ "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Met gaslagen: hoeveel licht van waterstof en zuurstof wordt toegevoegd. Een schuif onder het voltooide beeld verandert dit ook."
 }

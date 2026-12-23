@@ -26,6 +26,7 @@ from src.qt_app.viewer import PreviewPane
 from src.qt_app.widgets import HSlider, NoWheelComboBox, set_role
 
 PP_DEBOUNCE_MS = 600
+GAS_STRENGTH = (0.5, 15.0)     # ends of the gas slider; none at all is the step's own box
 
 
 class _Results(QObject):
@@ -92,6 +93,22 @@ class PostProcessPanel(QWidget):
         pl.setContentsMargins(0, 0, 0, 0)
         self.boxes_grid = QGridLayout()
         pl.addLayout(self.boxes_grid)
+        self.gas_row = QWidget()
+        grow = QHBoxLayout(self.gas_row)
+        grow.setContentsMargins(0, 0, 0, 0)
+        grow.addWidget(QLabel(_('Gas strength')))
+        self.gas_slider = HSlider()
+        self.gas_slider.setToolTip(_('How much hydrogen and oxygen light is added to the picture, times '
+                                     'its own brightness.'))
+        self.gas_slider.setAccessibleName(_('Gas strength'))
+        self.gas_slider.moved.connect(lambda _f: self._on_gas_moved())
+        self.gas_slider.sliderReleased.connect(self._on_step_changed)
+        grow.addWidget(self.gas_slider, 1)
+        self.gas_value = QLabel('')
+        self.gas_value.setMinimumWidth(40)
+        grow.addWidget(self.gas_value)
+        pl.addWidget(self.gas_row)
+        self.gas_row.hide()
         self.starless_box = QCheckBox(_('Show without stars (also saves a _starless JPEG)'))
         self.starless_box.toggled.connect(lambda _on: self._run_pp())
         pl.addWidget(self.starless_box)
@@ -123,6 +140,7 @@ class PostProcessPanel(QWidget):
 
         self._pp_boxes: Dict[str, QCheckBox] = {}
         self._cmp_ids: Dict[str, str] = {}
+        self._gas: Optional[float] = None     # gas strength; None: a run without gas layers
         self._pp_shown: Optional[str] = None
         self._pp_busy = False
         self._pp_pending = False
@@ -155,6 +173,13 @@ class PostProcessPanel(QWidget):
         self.starless_box.setChecked(False)
         self.starless_box.blockSignals(False)
         self._starless_shown = False
+        self._build_steps(steps)
+        self.pp_status.setText('')
+        self.pp_group.show()
+
+    def _build_steps(self, steps, ticked: Optional[Dict[str, bool]] = None) -> None:
+        """A box per step the run used, and the slider when it has gas layers."""
+        ticked = ticked or {}
         while self.boxes_grid.count():
             w = self.boxes_grid.takeAt(0).widget()
             if w is not None:
@@ -164,15 +189,29 @@ class PostProcessPanel(QWidget):
         self._pp_boxes = {}
         for n, st in enumerate(steps):
             box = QCheckBox(_(_PP_STEP_LABELS.get(st['id'], st['label'])))
-            box.setChecked(st['on'])
+            box.setChecked(ticked.get(st['id'], st['on']))
             box.toggled.connect(lambda _on: self._on_step_changed())
             self._pp_boxes[st['id']] = box
             self.boxes_grid.addWidget(box, n // 3, n % 3)
         self._cmp_ids = {_(_PP_STEP_LABELS.get(st['id'], st['label'])): st['id'] for st in steps}
         self.cmp_combo.clear()
         self.cmp_combo.addItems(list(self._cmp_ids))
-        self.pp_status.setText('')
-        self.pp_group.show()
+        gas = next((st for st in steps if st['id'] == 'gas'), None)
+        if gas is not None:
+            lo, hi = GAS_STRENGTH
+            self.gas_slider.blockSignals(True)
+            self.gas_slider.set_fraction((gas['strength'] - lo) / (hi - lo))
+            self.gas_slider.blockSignals(False)
+            self.gas_value.setText(f"{gas['strength']:.1f}")
+        self._gas = gas['strength'] if gas is not None else None     # may lie outside the slider's range
+        self.gas_row.setVisible(gas is not None)
+
+    def _on_gas_moved(self) -> None:
+        lo, hi = GAS_STRENGTH
+        self._gas = round(lo + (hi - lo) * self.gas_slider.fraction(), 1)
+        self.gas_value.setText(f'{self._gas:.1f}')
+        if not self.gas_slider.isSliderDown():       # while dragging, wait for the release
+            self._on_step_changed()
 
     # ── steps on and off ────────────────────────────────────────────────
 
@@ -192,6 +231,7 @@ class PostProcessPanel(QWidget):
             self._pp_pending = True
             return
         off = [i for i, b in self._pp_boxes.items() if not b.isChecked()]
+        gas = self._gas
         starless = self.starless_box.isChecked()
         shown_before = self._starless_shown
         self._pp_busy = True
@@ -200,12 +240,16 @@ class PostProcessPanel(QWidget):
 
         def _bg() -> None:
             try:
-                data = self.ui.rerun_postprocess(off)        # shows the stars-in image again
+                # shows the stars-in image again
+                data = (self.ui.rerun_postprocess(off) if gas is None
+                        else self.ui.rerun_postprocess(off, gas))
+                # without the gas layers the background steps run again, and the other way round
+                steps = self.ui.postprocess_steps() if gas is not None else None
                 shown = False if data is not None else shown_before
                 if starless or starless != shown:
                     data = self.ui.starless_view(starless)
                     shown = starless
-                self._res.rerun.emit('ok', (data, shown), time.time() - started)
+                self._res.rerun.emit('ok', (data, shown, steps), time.time() - started)
             except Exception as e:
                 self._res.rerun.emit('error', str(e), 0.0)
         threading.Thread(target=_bg, daemon=True).start()
@@ -213,7 +257,9 @@ class PostProcessPanel(QWidget):
     def _on_rerun_done(self, status: str, value, secs: float) -> None:
         self._pp_busy = False
         if status == 'ok':
-            data, self._starless_shown = value
+            data, self._starless_shown, steps = value
+            if steps and {st['id'] for st in steps} != set(self._pp_boxes):
+                self._build_steps(steps, {i: b.isChecked() for i, b in self._pp_boxes.items()})
             if data is not None:
                 self.leave_compare.emit()
                 self.image_ready.emit(bytes(data), 'final', _('Final (starless)')

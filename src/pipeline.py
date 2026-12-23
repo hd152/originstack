@@ -2529,7 +2529,7 @@ def _settle_external_stack(args, stacked: np.ndarray, header, stack_path: str) -
 
 
 def postprocess_from_stack(stack_path: str, output_path: str,
-                           args: argparse.Namespace) -> np.ndarray:
+                           args: argparse.Namespace, own_output: bool = False) -> np.ndarray:
     """``--from-stack``: Phase 4 alone, on the linear main FITS of an earlier run.
 
     That FITS (``RAWSTACK=True``) is exactly what Phase 3 handed Phase 4, so
@@ -2540,11 +2540,12 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     auto-advisor itself is not re-run, since it classifies from per-frame
     metrics this path does not have. Writes the preview JPEG and any
     ``--export`` files for *output_path*; the input FITS is left untouched.
+    *own_output*: a run finishing the linear stack it has just written, under its own name.
     """
     from src.stack_input import load_stack_any
 
     stacked, header, notes = load_stack_any(stack_path)
-    if os.path.abspath(output_path) == os.path.abspath(stack_path):
+    if not own_output and os.path.abspath(output_path) == os.path.abspath(stack_path):
         raise ValueError("--from-stack: -o must differ from the input stack "
                          "(the linear FITS is never overwritten)")
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)   # as a full run does
@@ -2574,6 +2575,9 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     args._stack_header = header
     prepare_linear_for_phase4(args, stacked, header)
     _load_noise_rel(args, stack_path, stacked.shape[:2])
+    from src.gas_layers import load_layers
+    args._gas = load_layers(stack_path, header, stacked.shape,      # --gas-layers: added by Phase 4
+                            None if header.get('COLCAL', False) else getattr(args, '_colcal_scales', None))
 
     stats = ProcessingStats()
     # Background/sky steps are reused from this file while the stack and their

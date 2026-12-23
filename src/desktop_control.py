@@ -154,6 +154,11 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'export': ('Extra file formats to save alongside the FITS: tiff, xisf, png (a lossless '
                'copy of the preview), png16 (the preview in 16 bits, for further editing).'),
     'stretch': 'How the preview JPEG is brightened from the linear stack.',
+    'gas_layers': 'Put a session taken without a dual-band filter and one taken with it in one folder: '
+                  'the picture keeps natural star colours, and hydrogen and oxygen stand out.',
+    'gas_strength': 'With gas layers: how much hydrogen and oxygen light is added. A slider under the '
+                    'finished picture changes it too.',
+    'gas_with': 'Finished linear stacks to use as the other half of the gas layers.',
     'merge': 'Add earlier stacks of the same target to this one (their linear FITS files).',
     'session_cfa_eq': 'Measure sensor colour offsets once per session (faster). '
                       'Untick to re-measure on every frame.',

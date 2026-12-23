@@ -598,8 +598,9 @@ class UIEvents:
             return self._remote_call('postprocess_steps')
         return None if sess is None else phase4_toggles(sess['args'])
 
-    def rerun_postprocess(self, off: Iterable[str]) -> Optional[bytes]:
-        """Redo Phase 4 with exactly the toggleable steps in ``off`` skipped, resuming at the
+    def rerun_postprocess(self, off: Iterable[str], gas: Optional[float] = None) -> Optional[bytes]:
+        """Redo Phase 4 with exactly the toggleable steps in ``off`` skipped (and the gas layers at
+        strength ``gas``, when the run has them), resuming at the
         earliest step that differs from the last run (``postprocess.StepSnapshots``), then
         re-render the final preview with the stretch it has now (as ``restretch``). Returns
         the viewer JPEG, or None when nothing changed. Slow (seconds to a minute): call it
@@ -608,8 +609,8 @@ class UIEvents:
             sess, fs = self._pp_session, self._final_src
         if sess is None or fs is None:
             raise RuntimeError('no finished run to post-process again')
-        out = (self._remote_call('_rerun_compute', sorted(off)) if sess.get('remote')
-               else self._rerun_compute(off))
+        out = (self._remote_call('_rerun_compute', sorted(off), gas) if sess.get('remote')
+               else self._rerun_compute(off, gas))
         if out is None:
             return None
         result, starless, kw = out
@@ -629,30 +630,37 @@ class UIEvents:
             fs.pop('_sky', None)
         return self.restretch(kw['stretch'], kw['color'])
 
-    def _rerun_compute(self, off: Iterable[str]):
+    def _rerun_compute(self, off: Iterable[str], gas: Optional[float] = None):
         """The Phase 4 re-run of ``rerun_postprocess``, where the session is held: ``(result,
         starless, stretch kw of the new run)``, or None when nothing changed."""
-        from src.postprocess import PHASE4_TOGGLES, phase4_resume_step, postprocess_stack
+        from src.postprocess import phase4_resume_step, phase4_toggles, postprocess_stack
         with self._lock:
             sess = self._pp_session
         if sess is None:
             raise RuntimeError('no finished run to post-process again')
         args, snaps = sess['args'], sess['snaps']
-        ids = {i for i, _, _, _ in PHASE4_TOGGLES}
+        # a step this run cannot switch (the background steps while the gas layers are on)
+        # keeps its setting
+        ids = {t['id'] for t in phase4_toggles(args)}
         old = set(getattr(args, 'skip_step', None) or [])
         new = (old - ids) | (set(off) & ids)
         changed = (old ^ new) & ids
+        strength = getattr(args, 'gas_strength', None)
+        if gas is not None and 'gas' in ids and gas != strength:
+            changed.add('gas')
+        else:
+            gas = strength
         if not changed:
             return None
         resume = phase4_resume_step(changed)
         snaps.resume = None if resume == 'early' else resume
-        args.skip_step = sorted(new)
+        args.skip_step, args.gas_strength = sorted(new), gas
         args._pp_snaps = snaps
         try:
             result = postprocess_stack(sess['linear'].copy(), args, sess['final'], sess['stats'])
         except BaseException:
             # the snapshots no longer match args.skip_step: restore it and start over
-            args.skip_step = sorted(old)
+            args.skip_step, args.gas_strength = sorted(old), strength
             snaps.reset()
             raise
         finally:

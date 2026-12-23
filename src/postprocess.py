@@ -847,13 +847,20 @@ _SNAP_BUDGET_BYTES = 1_500_000_000
 # The steps the desktop app lets the user switch on and off after a run:
 # (skip_step name, label, enabled in this run?, where a re-run resumes). 'early' redoes the
 # background/sky block and everything after it; a step name resumes at that step's snapshot.
+def _extracts_background(a) -> bool:
+    """The background steps run: on, and not replaced by the sky the gas layers measured."""
+    from src.gas_layers import gas_sets_the_sky
+    return bool(a.background_extraction) and not gas_sets_the_sky(a)
+
+
 PHASE4_TOGGLES = (
+    ('gas', 'Gas layers', lambda a: getattr(a, '_gas', None) is not None, 'early'),
     ('hot_pixel', 'Hot pixels', lambda a: True, 'early'),
-    ('background', 'Background extraction', lambda a: bool(a.background_extraction), 'early'),
+    ('background', 'Background extraction', _extracts_background, 'early'),
     ('chroma_nr', 'Chroma noise reduction', lambda a: bool(getattr(a, 'chroma_nr', True)), 'early'),
     # --auto skips it on nebulae and galaxies (it can fit faint nebulosity away as sky), so a
     # gradient DBE left behind stays too: switching it back on is the user's call, per image.
-    ('sky_residual', 'Sky residual correction', lambda a: bool(a.background_extraction), 'early'),
+    ('sky_residual', 'Sky residual correction', _extracts_background, 'early'),
     ('bilateral', 'Bilateral denoise', lambda a: bool(getattr(a, 'denoise_bilateral', False)), 'bilateral'),
     ('acdnr', 'ACDNR denoise', lambda a: bool(getattr(a, 'denoise_acdnr', False)), 'acdnr'),
     ('wavelet', 'Wavelet denoise', lambda a: bool(getattr(a, 'denoise_curvelet', False)), 'wavelet'),
@@ -868,17 +875,21 @@ PHASE4_TOGGLES = (
     ('star_reduce', 'Star reduction', lambda a: bool(getattr(a, 'star_reduce', False)), 'star_reduce'),
     ('local_contrast', 'Local contrast', lambda a: bool(getattr(a, 'local_contrast', False)),
      'local_contrast'),
-    ('sky_neutralize', 'Final sky flatten', lambda a: bool(a.background_extraction),
-     'sky_neutralize'),
-    ('edge_bands', 'Edge bands', lambda a: bool(a.background_extraction), 'sky_neutralize'),
+    ('sky_neutralize', 'Final sky flatten', _extracts_background, 'sky_neutralize'),
+    ('edge_bands', 'Edge bands', _extracts_background, 'sky_neutralize'),
 )
 
 
 def phase4_toggles(args) -> list:
-    """The steps ``args`` ran, in run order, as dicts {id, label, on} (``on``: not in skip_step)."""
+    """The steps ``args`` ran, in run order, as dicts {id, label, on} (``on``: not in skip_step);
+    the gas layers' also holds their ``strength``."""
     skip = set(getattr(args, 'skip_step', None) or [])
-    return [{'id': i, 'label': label, 'on': i not in skip}
-            for i, label, enabled, _ in PHASE4_TOGGLES if enabled(args)]
+    steps = [{'id': i, 'label': label, 'on': i not in skip}
+             for i, label, enabled, _ in PHASE4_TOGGLES if enabled(args)]
+    for st in steps:
+        if st['id'] == 'gas':
+            st['strength'] = float(getattr(args, 'gas_strength', 0) or 0)
+    return steps
 
 
 def phase4_resume_step(changed: set) -> str:
@@ -974,6 +985,13 @@ def postprocess_stack(
     stats: ProcessingStats,
 ) -> np.ndarray:
     """Apply all post-processing steps to the stacked image and return it."""
+    from src.gas_layers import finished_with_gas
+    with finished_with_gas(stacked, args) as image:
+        return _postprocess_stack(image, args, final, stats)
+
+
+def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: List[FrameInfo],
+                       stats: ProcessingStats) -> np.ndarray:
     from src.utils import is_mono_rgb
     # a mono stack (replicated planes): SCNR and gray-locus calibration have nothing to do on it
     _mono = is_mono_rgb(stacked)

@@ -335,6 +335,14 @@ class SetupForm(QWidget):
         self.merge_box = QCheckBox('')
         self.merge_box.hide()
         self.merge_box.toggled.connect(self._merge_toggled)
+        self.gas_box = QCheckBox(_('One session was shot with a dual-band filter: make hydrogen and '
+                                   'oxygen stand out'))
+        self.gas_box.setToolTip(_('For a nebula or galaxy with at least one session taken without a dual-band '
+                                  'filter and one taken with it. The app tells them apart by their stars. '
+                                  'Stars keep their natural colours, and a slider sets the strength of the gas '
+                                  'afterwards.'))
+        self.gas_box.hide()
+        self.gas_box.toggled.connect(lambda on: self.model.set('gas_layers', on))
         for dest in _COMMON_DESTS:
             field = all_fields.get(dest)
             if field is not None:
@@ -347,6 +355,8 @@ class SetupForm(QWidget):
                 cgrid.addWidget(self.camera_label, row, 1, 1, 4)    # under the hints
                 row += 1
                 cgrid.addWidget(self.merge_box, row, 0, 1, 5)
+                row += 1
+                cgrid.addWidget(self.gas_box, row, 0, 1, 5)
                 row += 1
         self.goal = GoalPicker(self.model)
         cgrid.addWidget(self.goal, goal_row, 0, 1, 5)
@@ -488,6 +498,8 @@ class SetupForm(QWidget):
             fv.load()
         if dest == 'merge':
             self._refresh_merge_box()
+        if dest == 'gas_layers':
+            self._refresh_gas_box()
         if self.changed_only.isChecked():
             self.refresh_visibility()
         self.refresh_toggle_text()
@@ -508,8 +520,16 @@ class SetupForm(QWidget):
         self.merge_box.setVisible(bool(prev))
         self.merge_box.blockSignals(False)
 
+    def _refresh_gas_box(self) -> None:
+        """Offered for a folder of several sessions (the scan cannot see which filter each had)."""
+        self.gas_box.blockSignals(True)
+        self.gas_box.setChecked(bool(self.model.get('gas_layers')))
+        self.gas_box.setVisible(self.model.several_sessions)
+        self.gas_box.blockSignals(False)
+
     def _on_scanned(self) -> None:
         self._refresh_merge_box()
+        self._refresh_gas_box()
         self.refresh_camera_label()
         fv = self.fields.get('directory')
         if fv is not None and fv.hint is not None:

@@ -879,5 +879,14 @@
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once…": "从每个使用此选项叠加的会话中学习这台相机固定的背景形状，当同一相机已保存 5 个较早的会话后…",
  "Learned vignette": "学习的暗角",
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once 5 earlier sessions of the same camera are stored -- --vignette-map without building one by hand. Pairs with --bg-method plane. On by default with the auto advisor.": "从每个使用此选项叠加的会话中学习这台相机固定的背景形状，当同一相机已保存 5 个较早的会话后，在每帧中减去它 -- 无需手工制作地图的 --vignette-map。与 --bg-method plane 搭配使用。启用自动顾问时默认开启。",
- "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "即使启用了自动顾问，也不学习、不应用学习到的暗角地图。"
+ "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "即使启用了自动顾问，也不学习、不应用学习到的暗角地图。",
+ "Gas layers": "气体图层",
+ "Gas strength": "气体强度",
+ "Finished stacks for the gas layers": "用于气体图层的已完成叠加图",
+ "Finished linear stacks to use as the other half of the gas layers.": "用作气体图层另一半的已完成线性叠加图。",
+ "One session was shot with a dual-band filter: make hydrogen and oxygen stand out": "有一次拍摄使用了双窄带滤镜：突出氢和氧",
+ "For a nebula or galaxy with at least one session taken without a dual-band filter and one taken with it. The app tells them apart by their stars. Stars keep their natural colours, and a slider sets the strength of the gas afterwards.": "适用于至少有一次未用双窄带滤镜、一次使用该滤镜拍摄的星云或星系。应用会根据恒星区分它们。恒星保持自然颜色，之后可用滑块调节气体强度。",
+ "How much hydrogen and oxygen light is added to the picture, times its own brightness.": "向图像中加入多少氢和氧的光，以其自身亮度的倍数表示。",
+ "Put a session taken without a dual-band filter and one taken with it in one folder: the picture keeps natural star colours, and hydrogen and oxygen stand out.": "将一次未用双窄带滤镜和一次使用该滤镜的拍摄放入同一文件夹：图像保持恒星的自然颜色，氢和氧更加突出。",
+ "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "使用气体图层时：加入多少氢和氧的光。完成图像下方的滑块也可更改。"
 }

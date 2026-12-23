@@ -40,7 +40,7 @@ from src.frame_processor import apply_frame_exclusions
 from src.gpu_context import get_gpu, reset_gpu
 from src.health_check import run_health_check
 from src.io_fits import make_master, mono_reason
-from src.models import Config, FrameInfo, ProcessingStats
+from src.models import Config, FrameInfo, ProcessingStats, check_cancel
 from src.pipeline import save_final_preview, stack_target
 from src.utils import (
     CAMERA_SETTING_KEYS,
@@ -396,7 +396,7 @@ def save_effective_config(args: argparse.Namespace, output_path: str) -> None:
     # merge: the previous stacks are an input, like directory, not a setting
     skip_keys = {'directory', 'output', 'config', 'health_check', 'dry_run',
                  'verbose', 'debug_registration', 'keep_intermediates',
-                 'preset', 'diagnostic', 'diagnostic_dir', 'merge',
+                 'preset', 'diagnostic', 'diagnostic_dir', 'merge', 'gas_with',
                  # a --config re-run of a desktop live run stacks the folder, it does not watch
                  'live', 'live_interval', 'live_duration',
                  # --from-stack reads this file to run the Phase 4 that run left out
@@ -1710,9 +1710,11 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
         return
 
     overall_start = time.time()
+    gas = False      # --gas-layers: every session stacked on its own, told apart by its stars
     subdirs = [os.path.join(directory, d) for d in os.listdir(directory)
                if os.path.isdir(os.path.join(directory, d)) and not is_os_metadata(d)]
     targets = []
+    tmp_stacks = []
     # Several sessions stacked separately then combined: Phase 4 belongs on the
     # combined stack, not on each input to it (see stack_target).
     defer_phase4 = False
@@ -1756,7 +1758,19 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                        "OriginStack stacks AVI only with --planetary-align; save other "
                        "captures as SER or FITS.")
             raise SystemExit('No planet in the AVI video')
-    if root_has_lights:
+    gas = _gas_layers_apply(args, [directory] if root_has_lights else subdirs, output)
+    if gas:
+        from src.cleanup import session_stack_dir
+        _stack_dir = session_stack_dir(directory)
+        for d in [directory] if root_has_lights else sorted(subdirs):
+            outp = os.path.join(_stack_dir, f'{os.path.basename(os.path.abspath(d))}_stack.fits')
+            targets.append((d, outp))
+            tmp_stacks.append(outp)
+            for _side in _stack_side_files(outp):
+                _cleanup_register(_side)
+        defer_phase4 = True
+        safe_print(f"  Mode: Gas layers ({len(targets)} session(s), each stacked on its own)")
+    elif root_has_lights:
         # single folder
         targets = [(directory, output)]
         safe_print("  Mode: Single folder")
@@ -1776,7 +1790,6 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
     elif subdirs:
         # hierarchical: produce per-subfolder stacks then combine
         from src.cleanup import session_stack_dir
-        tmp_stacks = []
         # never straight into the temp folder: --temp-dir may hold a <name>_stack.fits of the user's
         _stack_dir = session_stack_dir(directory)
         for d in sorted(subdirs):
@@ -1785,7 +1798,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
             targets.append((d, outp))
             tmp_stacks.append(outp)
             # the per-session stack's preview and saved settings land beside it
-            for _side in (outp, outp[:-5] + '.jpg', outp[:-5] + '_config.toml', outp[:-5] + '_coverage.fits'):
+            for _side in _stack_side_files(outp):
                 _cleanup_register(_side)
         safe_print(f"  Mode: Hierarchical ({len(targets)} subfolders)")
         defer_phase4 = True
@@ -1806,7 +1819,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
 
     # Process each target. Every target shares this one `args`, and --auto
     # mutates it in place -- see _snapshot_args for why that needs a reset.
-    _baseline = _snapshot_args(args) if len(targets) > 1 else None
+    _baseline = _snapshot_args(args) if len(targets) > 1 or gas else None
 
     produced = []
     _effective_args: dict = {}   # produced stack path -> the args it was made with
@@ -2041,7 +2054,11 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
         _no_stack_made(empty)
     # If hierarchical combine. A lone survivor (the other nights were clouded out) goes the
     # same way: its stack is a linear temp file that still needs Phase 4 and the output's name.
-    if len(targets) > 1 and produced:
+    gas_done = False
+    if gas and produced:
+        _restore_args(args, _baseline)
+        gas_done = _make_gas_picture(produced, output, args, _effective_args)
+    if (len(targets) > 1 or gas) and produced and not gas_done:
         print_header("HIERARCHICAL COMBINING", "=")
         if empty:
             safe_print(f"  ⚠ WARNING: {len(empty)} of {len(targets)} sessions gave no stack and "
@@ -2083,6 +2100,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
             else:
                 _combine_stacks(produced, output, args, _effective_args)
 
+    if gas_done or ((len(targets) > 1 or gas) and produced):
         # Remove per-target temp stacks now that the combined output is written
         for p in tmp_stacks:
             try:
@@ -2154,8 +2172,7 @@ def _stack_filter_groups(frames: dict, filter_groups: dict, input_dir: str, outp
         # other's.
         args.output = group_outp
         if defer_phase4:
-            for _side in (group_outp, group_outp[:-5] + '.jpg', group_outp[:-5] + '_config.toml',
-                          group_outp[:-5] + '_coverage.fits'):
+            for _side in _stack_side_files(group_outp):
                 _cleanup_register(_side)
         args._defer_phase4 = defer_phase4
         try:
@@ -2216,6 +2233,155 @@ def _combine_filter_set(stacks: dict, outp: str, args: argparse.Namespace) -> li
                        f"combine {' '.join(argv)}")
     return written
 
+
+def _stack_side_files(stack: str) -> tuple:
+    """A per-session stack and what is written beside it."""
+    stem = stack[:-5]
+    return stack, stem + '.jpg', stem + '_config.toml', stem + '_coverage.fits'
+
+
+def _gas_layers_apply(args, sessions: list, output: str) -> bool:
+    """--gas-layers with something to compare: several sessions, lights through several
+    filters in one, or finished stacks given with --gas-with. Says so when there is not."""
+    if not (getattr(args, 'gas_layers', False) or getattr(args, 'gas_with', None)):
+        return False
+    if getattr(args, 'mosaic', False):
+        safe_print("  Note: --gas-layers is left out with --mosaic")
+        return False
+    given = getattr(args, 'gas_with', None) or []
+    for path in given:                         # before the hours of stacking, not after
+        if not os.path.isfile(path):
+            raise SystemExit(f'--gas-with: {path} does not exist')
+        if os.path.abspath(path) == os.path.abspath(output):
+            raise SystemExit('--gas-with: the output must differ from the given stacks (they are never overwritten)')
+    if (given and sessions) or len(sessions) + len(given) > 1:
+        return True
+    if sessions and len(group_lights_by_filter(_discover(sessions[0])['light'])) > 1:
+        return True
+    safe_print("  Note: --gas-layers needs a second session of this target, taken through a "
+               "dual-band filter; stacking this one as usual")
+    return False
+
+
+# kind of stack (gas_layers.stack_kind) -> how the log names its filter, and its file name
+_GAS_KINDS = {'none': ('no filter, or UV/IR only', 'regular'),
+              'broadband': ('a broadband filter', 'broadband'),
+              'narrowband': ('a dual-band filter', 'dualband'),
+              'hydrogen': ('a filter for hydrogen only', 'hydrogen_line'),
+              'oxygen': ('a filter for oxygen only', 'oxygen_line')}
+# header cards a merged stack takes from its reference: the merge puts every session on its scale
+_REFERENCE_CARDS = ('OBJECT', 'OBJTYPE', 'FILTER', 'TELESCOP', 'INSTRUME', 'EXPTIME', 'ISO', 'ISOVALUS',
+                    'GAIN', 'DATE-OBS', 'TIMEZONE', 'COLCAL', 'COLCAL_R', 'COLCAL_G', 'COLCAL_B')
+
+
+def _make_gas_picture(paths: list, output: str, args, effective_args: dict) -> bool:
+    """--gas-layers: from linear stacks of one target, some through a dual-band filter,
+    ``output`` (the regular ones combined, linear and unaltered), the hydrogen and oxygen
+    maps beside it (``src/gas_layers.py``) and the picture finished with their light added.
+
+    The Origin labels every filter 'Clear', so each stack's own stars say which it is.
+    Returns False when the stacks do not hold both kinds: the caller combines them as usual."""
+    from src import gas_layers
+    from src.merge import read_merge_meta
+    from src.pipeline import postprocess_from_stack
+    print_header("GAS LAYERS", "=")
+
+    def check():
+        check_cancel(getattr(args, '_cancel_event', None), "cancelled during the gas layers")
+
+    kinds: dict = {}
+    for path in list(paths) + list(getattr(args, 'gas_with', None) or []):
+        check()
+        try:
+            kind, spread = gas_layers.stack_kind(path)
+        except (OSError, ValueError) as exc:
+            safe_print(f"  ⚠ WARNING: no gas layers: {exc}")
+            return False
+        safe_print(f"  {os.path.basename(path)}: {_GAS_KINDS[kind][0]}")
+        _log.debug("gas layers: %s: %s, star colours differ by %.3f mag", path, kind, spread)
+        kinds.setdefault(kind, []).append(path)
+
+    def depth(group):
+        metas = [read_merge_meta(p) for p in group]
+        return sum(m['intgtime'] or m['nframes'] for m in metas)
+
+    # the picture is built on the stack without a filter, whose stars have their natural colours, unless
+    # the one through a light-pollution filter is much deeper
+    regular = [k for k in ('none', 'broadband') if k in kinds]
+    if len(regular) == 2 and depth(kinds['broadband']) > 4 * depth(kinds['none']):
+        regular.reverse()
+    gas_kinds = [k for k in ('narrowband', 'hydrogen', 'oxygen') if k in kinds]
+    if not regular or not gas_kinds:
+        missing = ("taken without a narrowband filter (the stars' own colours come from it)" if gas_kinds
+                   else "taken through a dual-band filter")
+        safe_print(f"  ⚠ No gas layers: they need a session {missing}, and there is none here")
+        return False
+
+    stem = os.path.splitext(output)[0]
+    if os.path.isfile(stem + '_coverage.fits'):       # of the output this run replaces
+        os.remove(stem + '_coverage.fits')
+    order, stacks, refs = regular + gas_kinds, [], {}
+    for kind in order:
+        check()
+        out = output if kind == order[0] else f"{stem}_{_GAS_KINDS[kind][1]}.fits"
+        _img, refs[kind], info = _merge_stacks(kinds[kind], out, args)
+        header = fits.getheader(out)
+        if info is not None:
+            source = fits.getheader(refs[kind])
+            for card in _REFERENCE_CARDS:
+                if card in source:
+                    header[card] = source[card]
+        if kind != order[0]:
+            header['GASPART'] = (_GAS_KINDS[kind][1], 'the other half of a gas layers picture')
+        fits.rewrite_header(out, header)
+        stacks.append(out)
+        del _img
+
+    galaxy = 'galaxy' in (getattr(args, 'target_type', None),
+                          str(fits.getheader(output).get('OBJTYPE') or '').strip())
+    try:
+        gas_layers.save_layers(output, gas_layers.make_layers(stacks, galaxy, check))
+        header = fits.getheader(output)
+        header['GASLAYER'] = (True, 'hydrogen and oxygen maps beside this stack')
+        fits.rewrite_header(output, header)
+    except ValueError as exc:
+        safe_print(f"  ⚠ WARNING: no gas layers: {exc}. Finishing the regular stack without them")
+
+    # Phase 4 with the settings of the stack that holds the gas: they were chosen for it
+    # (its --auto), or are the ones saved beside a finished stack
+    done = argparse.Namespace(**_snapshot_args(args))
+    done.output = output
+    for kind in gas_kinds + regular:
+        ref = refs[kind]
+        saved = os.path.splitext(ref)[0] + '_config.toml'
+        if ref in effective_args:
+            save_effective_config(effective_args[ref], output)
+        elif os.path.isfile(saved):
+            shutil.copyfile(saved, stem + '_config.toml')
+        else:
+            continue
+        done.config = stem + '_config.toml'
+        load_config_file(done.config, done)
+        break
+    # this run's own choices, not the ones a finished stack was made with
+    for name in ('gas_layers', 'gas_strength', 'log_file', 'output_png', 'output_png16', 'output_tiff', 'output_xisf'):
+        if hasattr(args, name):
+            setattr(done, name, getattr(args, name))
+    # as for a dual-band session on its own (auto_settings._apply_nebula_filter): removing green takes
+    # oxygen, and the gray locus expects a neutral scene on a zero sky
+    if not galaxy:
+        for name in ('scnr', 'photometric_calibration'):
+            if name not in getattr(args, '_explicit_cli_dests', ()):
+                setattr(done, name, False)
+    save_effective_config(done, output)
+    if getattr(args, 'linear_only', False):
+        safe_print("  Post-processing (Phase 4) left out (--linear-only)")
+    else:
+        postprocess_from_stack(output, output, done, own_output=True)
+    safe_print(f"  ✓ Regular stack (linear, without the gas added): {os.path.basename(output)}")
+    return True
+
+
 def _group_stacks_by_filter(paths: list) -> dict:
     """``{filter_tag: [stack paths]}`` from each stack's FILTER header (the tag
     ``group_lights_by_filter`` uses); stacks without one share 'unfiltered'."""
@@ -2258,10 +2424,10 @@ def _finish_mosaic(output: str, panels: list, args, effective_args: dict) -> Non
     safe_print(f"  ✓ Preview: {os.path.basename(preview_path)}")
 
 
-def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> None:
-    """Register and combine per-session linear stacks into ``output`` (rotation-aware,
-    the same path --merge uses), then post-process the combined stack once with the
-    reference session's settings. A single stack is finished on its own."""
+def _merge_stacks(paths: list, output: str, args) -> tuple:
+    """Register and combine per-session linear stacks into the linear FITS ``output``
+    (rotation-aware, the same path --merge uses); a single stack is copied with its header.
+    Returns ``(image, path of the reference stack, merge info or None)``."""
     # --- Rotation-aware combine, via the same path --merge uses ---
     #
     # This used to register the per-subfolder stacks with
@@ -2326,7 +2492,7 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
         # end-of-run cleanup would otherwise delete them.
         kept = []
         for _p in paths:
-            for _side in (_p, _p[:-5] + '.jpg', _p[:-5] + '_config.toml', _p[:-5] + '_coverage.fits'):
+            for _side in _stack_side_files(_p):
                 _cleanup_deregister(_side)
             if os.path.exists(_p):
                 kept.append(_p)
@@ -2340,7 +2506,6 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
 
     from src.merge import crop_to_coverage, shift_crpix
     combined, _cut = crop_to_coverage(combined, merge_info)
-    Hf, Wf = combined.shape[:2]
     out_hdu = fits.PrimaryHDU()
     out_hdu.data = np.transpose(combined, (2, 0, 1))
     if merge_info is None:
@@ -2365,6 +2530,18 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
     # the per-session stacks went to the temp folder, so nothing has made this one yet
     os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
     write_fits(out_hdu, output)
+    _cov = os.path.splitext(ref_path)[0] + '_coverage.fits'
+    if merge_info is None and os.path.isfile(_cov):
+        shutil.copyfile(_cov, os.path.splitext(output)[0] + '_coverage.fits')   # --from-stack reads it
+    return combined, ref_path, merge_info
+
+
+def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> None:
+    """Combine per-session linear stacks into ``output`` (``_merge_stacks``), then
+    post-process the combined stack once with the reference session's settings. A single
+    stack is finished on its own."""
+    combined, ref_path, _info = _merge_stacks(paths, output, args)
+    Hf, Wf = combined.shape[:2]
     preview_path = os.path.splitext(output)[0] + '.jpg'
     _eff = effective_args.get(ref_path)
     _processed = None
@@ -2387,12 +2564,20 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
     # choices): without them --from-stack on the combined stack fell back to
     # the command line and rendered another image (Ring Nebula).
     save_effective_config(_eff if _processed is not None else args, output)
-    _cov = os.path.splitext(ref_path)[0] + '_coverage.fits'
-    if merge_info is None and os.path.isfile(_cov):
-        shutil.copyfile(_cov, os.path.splitext(output)[0] + '_coverage.fits')   # --from-stack reads it
 
     safe_print(f"  ✓ Combined output: {os.path.basename(output)} ({Hf}×{Wf}×3)")
     safe_print(f"  ✓ Preview: {os.path.basename(preview_path)}")
+
+
+def _non_negative_float(text: str) -> float:
+    """argparse type: a finite number, 0 or more."""
+    try:
+        v = float(text)
+    except ValueError:
+        v = -1.0
+    if not 0 <= v < float('inf'):
+        raise argparse.ArgumentTypeError(f"must be 0 or more, got {text!r}")
+    return v
 
 
 def _positive_float(text: str) -> float:
@@ -2637,6 +2822,10 @@ def build_parser() -> argparse.ArgumentParser:
                         '--detail-check, --uncertainty-propagate, --hdr-combine, the comparison '
                         "with the Origin's own stack) is left out too. Run --from-stack on the "
                         'FITS later to post-process it without stacking again.')
+    g_post.add_argument('--gas-strength', type=_non_negative_float, default=5.0, metavar='K',
+                   help='With --gas-layers: how much of the hydrogen and oxygen light is added to the '
+                        'picture, times its own brightness (default 5; 0 = none). Can be changed '
+                        'later with --from-stack.')
     g_post.add_argument('--skip-step', action='append', default=[], metavar='STEP',
                    help='Skip a named post-processing step. Can be specified multiple times. '
                         'Steps: hot_pixel, background, chroma_nr, sky_floor, '
@@ -3285,6 +3474,19 @@ def build_parser() -> argparse.ArgumentParser:
                         'stack. No cross-session outlier rejection (each session '
                         'already rejected internally). Not supported with '
                         '--drizzle-scale > 1.')
+    g_sessions.add_argument('--gas-layers', action='store_true',
+                   help='Combine a regular session of a nebula or galaxy with one taken through a '
+                        'dual-band filter (SV240, L-eNhance, the built-in one of a Seestar or '
+                        'DWARF) into one picture: the stars keep the colours of the regular '
+                        'session, and glowing hydrogen and oxygen stand out. Put both sessions in '
+                        'the input folder, one subfolder each; the nights, exposures and '
+                        'orientation may differ. The stars tell which session had which filter. '
+                        'Also saves maps of the hydrogen and the oxygen. Without a dual-band '
+                        'session the sessions are combined as usual.')
+    g_sessions.add_argument('--gas-with', nargs='+', default=None, metavar='STACK.fits',
+                   help='--gas-layers with linear stacks that are already finished (the main output '
+                        'FITS of earlier runs), alone or together with the sessions in the input '
+                        'folder. Example: --gas-with regular.fits dualband.fits -o both.fits')
     g_sessions.add_argument('--merge-consistency', action='store_true',
                    help='With --merge or a multi-session combine: reject what only one '
                         'night shows. Per wavelet scale, a night is left out where it '
@@ -3939,7 +4141,7 @@ def parse_args(argv=None):
     # KEY=VALUE overrides count as explicit settings: --auto and presets leave them alone
     _explicit_dests |= set(args._config_overrides)
     args._explicit_cli_dests = _explicit_dests
-    if not args.directory and not getattr(args, 'from_stack', None):
+    if not args.directory and not getattr(args, 'from_stack', None) and not args.gas_with:
         p.error("the following arguments are required: -d/--directory "
                 "(or --from-stack STACK.fits)")
     if args.linear_only and getattr(args, 'from_stack', None):
@@ -4121,6 +4323,10 @@ def apply_post_parse_setup(args: argparse.Namespace) -> None:
         # so Phase 4 starts where that run ended; explicit flags still win.
         if not getattr(args, 'config', None) and os.path.isfile(_stem + '_config.toml'):
             args.config = _stem + '_config.toml'
+    elif not args.directory and getattr(args, 'gas_with', None):
+        if not args.output:
+            args.output = os.path.splitext(args.gas_with[0])[0] + '_gas_layers.fits'
+            safe_print(f"  --gas-with: writing to {os.path.basename(args.output)}")
     elif not args.health_check and not getattr(args, 'dry_run', False):
         if not args.output:
             dir_name = os.path.basename(os.path.abspath(args.directory))
@@ -4217,6 +4423,15 @@ def main():
             safe_print(f"  ERROR: {e}")
             raise SystemExit(1)
         raise SystemExit(0)
+
+    # --gas-with alone: finished stacks, nothing to stack.
+    if not args.directory:
+        try:
+            made = _gas_layers_apply(args, [], args.output) and _make_gas_picture([], args.output, args, {})
+        except (OSError, ValueError) as e:
+            safe_print(f"  ERROR: {e}")
+            raise SystemExit(1)
+        raise SystemExit(0 if made else 1)
 
     # Two-pass streaming stack of an already-complete directory.
     if getattr(args, 'stream', False):
