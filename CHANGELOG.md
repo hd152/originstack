@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Stack in your browser** (originstack.site/stack-in-browser.html): choose a session folder and
+  OriginStack's own stacker runs in the browser tab, with nothing to install and nothing uploaded.
+  The frames are read from your disk as they are needed; during the run working copies sit in the
+  browser's private storage for the site and are deleted at the end. It runs offline (no Gaia
+  colour, no SIMBAD) on one core: a simulated 200-frame Seestar session took about 5 minutes in
+  headless Chromium. The engine is built by `tools/build_web_engine.py`, with the Rust kernels
+  compiled for WebAssembly (`tools/build_wasm_native.sh`; crate 0.74.0: rayon on one thread under
+  Emscripten, a WebAssembly SIMD kernel for the learned sharpening, 3x faster there, same bits).
 - `--config dbe_dust_reference=true` (opt-in): background extraction keeps the light of reflection
   nebulae and dusty fields as the all-sky IRIS dust map shows it, and can be combined with
   `dbe_halpha_reference`. Between two nights the leftover background error fell from 1.00 to 0.72 sky
@@ -67,6 +75,11 @@ match the `VERSION` file and `v*` git tags.
   pixel-to-pixel noise is 2-3% higher (the spline smoothed it a little; the noise at 8 px is the
   same) and star brightness agrees within 0.2%. Stacks where no field is used are unchanged
   (native module 0.73.0).
+- Finding the frames in a folder of camera RAW files is faster: a frame's pixels are decoded only for the
+  first file of each camera, not for every file (90 Canon CR2 files: 5.8 s to 1 s).
+- Needs less memory on Windows. Every process of a run reserved memory it never used, 1 GB each on a PC
+  with 16 CPU threads. On such a PC the most a 55-frame session reserves fell from 9.0 to 5.0 GB; the
+  picture and the run time are the same. Computers with little memory are less likely to run out.
 
 ### Fixed
 - Long sessions on an alt-az mount keep their frames. The field turns through the night, and a frame turned
@@ -76,6 +89,10 @@ match the `VERSION` file and `v*` git tags.
   rectangle that at least half the frames cover (`--full-field 0.3` keeps more). Sessions that turn less are stacked as before.
 - Good frames of a 12-bit camera under a dark sky, above all through a dual-band filter, are no longer
   rejected for "extremely low dynamic range" when they show stars.
+- A FITS frame on a file system that refuses memory mapping (a browser's folder of your files;
+  errno ENODEV) is read instead of failing with "No such device".
+- A strong brightness gradient across the whole frame (thin cloud, a lamp, twilight) is no longer kept as
+  if it were a nebula. It showed as a coloured slab with a sharp edge over part of the picture.
 - Light curves: a star near the edge of the picture is left out of the frames where it, or the sky
   ring around it, was off the sensor. Such frames gave it a wrong brightness (by up to 5 mag on one
   session), and it was then reported as variable.

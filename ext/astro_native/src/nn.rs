@@ -29,6 +29,15 @@ pub(crate) struct NnConvGeom {
 /// the same order as `nn_conv_row_avx2`, so both paths give identical results. LeakyReLU is
 /// applied by the caller.
 pub(crate) fn nn_conv_row_portable(xp: &[f32], wt: &[f32], b: &[f32], g: &NnConvGeom, y: usize, out_row: &mut [f32]) {
+    // A WebAssembly build with SIMD (no run-time detection there: the feature is chosen at
+    // build time) takes the 4-wide twin below; same operations in the same order.
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    {
+        // SAFETY: the buffers are sized from g exactly as for this function (see its callers);
+        // the twin reads the same elements, NN_XV at a time.
+        return unsafe { nn_conv_row_simd128(xp, wt, b, g, y, out_row) };
+    }
+    #[allow(unreachable_code)]
     let mut x0 = 0;
     while x0 < g.wd {
         let n = (g.wd - x0).min(NN_XV);
@@ -55,6 +64,56 @@ pub(crate) fn nn_conv_row_portable(xp: &[f32], wt: &[f32], b: &[f32], g: &NnConv
             }
             for k in 0..NN_OB.min(g.o_n - o0) {
                 out_row[(o0 + k) * g.wd + x0..(o0 + k) * g.wd + x0 + n].copy_from_slice(&acc[k][..n]);
+            }
+            o0 += NN_OB;
+        }
+        x0 += NN_XV;
+    }
+}
+
+/// WebAssembly SIMD (128-bit) twin of `nn_conv_row_portable`: each 8-pixel block is two
+/// 4-lane vectors, NN_OB x 2 accumulators, mul then add (no FMA) in the portable order, so
+/// the results are identical to it.
+///
+/// # Safety
+/// `xp`, `wt`, `b` and `out_row` must be sized from `g` as for `nn_conv_row_portable`
+/// (the loads are unchecked; each reads the same NN_XV elements the portable slice does).
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+pub(crate) unsafe fn nn_conv_row_simd128(xp: &[f32], wt: &[f32], b: &[f32], g: &NnConvGeom, y: usize, out_row: &mut [f32]) {
+    use std::arch::wasm32::*;
+    debug_assert!(xp.len() >= g.c * g.hp * g.wp && wt.len() >= g.c * 9 * g.o_pad && y + 2 < g.hp);
+    let (xptr, wptr) = (xp.as_ptr(), wt.as_ptr());
+    let mut x0 = 0;
+    while x0 < g.wd {
+        let n = (g.wd - x0).min(NN_XV);
+        let mut o0 = 0;
+        while o0 < g.o_n {
+            let mut lo = [f32x4_splat(0.0); NN_OB];
+            let mut hi = [f32x4_splat(0.0); NN_OB];
+            for k in 0..NN_OB {
+                lo[k] = f32x4_splat(b[o0 + k]);
+                hi[k] = lo[k];
+            }
+            for ci in 0..g.c {
+                for ky in 0..3 {
+                    let row = xptr.add((ci * g.hp + y + ky) * g.wp + x0);
+                    for kx in 0..3 {
+                        let s0 = v128_load(row.add(kx) as *const v128);
+                        let s1 = v128_load(row.add(kx + 4) as *const v128);
+                        let wq = wptr.add((ci * 9 + ky * 3 + kx) * g.o_pad + o0);
+                        for k in 0..NN_OB {
+                            let wv = f32x4_splat(*wq.add(k));
+                            lo[k] = f32x4_add(lo[k], f32x4_mul(wv, s0));
+                            hi[k] = f32x4_add(hi[k], f32x4_mul(wv, s1));
+                        }
+                    }
+                }
+            }
+            let mut tmp = [0f32; NN_XV];
+            for k in 0..NN_OB.min(g.o_n - o0) {
+                v128_store(tmp.as_mut_ptr() as *mut v128, lo[k]);
+                v128_store(tmp.as_mut_ptr().add(4) as *mut v128, hi[k]);
+                out_row[(o0 + k) * g.wd + x0..(o0 + k) * g.wd + x0 + n].copy_from_slice(&tmp[..n]);
             }
             o0 += NN_OB;
         }

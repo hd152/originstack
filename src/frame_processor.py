@@ -925,8 +925,9 @@ def _pin_worker_to_single_thread(rayon_threads: int = _RAYON_WORKER_CAP) -> None
       (~3.5x back at 4 threads) while bounding worst-case oversubscription
       to workers x _RAYON_WORKER_CAP instead of workers x cores.
 
-    Env vars are read lazily by OpenBLAS/MKL/rayon at first use, so setting
-    them here (in the pool initializer, before any task runs) takes effect.
+    rayon and MKL read their variables at first use, so setting them here (in the
+    pool initializer, before any task runs) takes effect. OpenBLAS reads its own
+    while numpy loads, which is before this runs: src/__init__.py sets that one.
     """
     for var in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS',
                'NUMEXPR_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
@@ -1242,8 +1243,10 @@ def _parallel_frame_worker(
         # measured, so its initializer could not carry them)
         set_session_cfa(args_tuple[15])
     global _worker_masters
-    from src.frame_store import COMPRESSED_PREFIX, open_frame_array
-    compressed_store = mm_rgb_path.startswith(COMPRESSED_PREFIX)
+    from src.frame_store import COMPRESSED_PREFIX, FILES_PREFIX, open_frame_array
+    # a frame-indexed store (compressed, or one file per frame): reads are copies, so the
+    # finished frame is written back as a whole
+    compressed_store = mm_rgb_path.startswith((COMPRESSED_PREFIX, FILES_PREFIX))
     mem_rgb = open_frame_array(mm_rgb_path, 'float32', rgb_shape)
     slot = (np.empty(rgb_shape[1:], dtype=np.float32) if compressed_store
             else mem_rgb[frame_idx])

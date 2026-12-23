@@ -27,7 +27,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 |---|---|---|
 | Test on a ZWO/QHY mono set (a raw session, not Siril stacks) and a mirrorless RAW stack. ~~DSLR~~: done 2026-12-13 on the Canon 40D sets above | data | S each |
 | ~~DSLR darks at another ISO or exposure~~: ISO done 2026-12-15 (PR #424); exposure measured 2026-12-23, no code needed ([research-2026-12](research-2026-12.md) #18). The 40D set's 45 s ISO 1600 darks match its 73 ISO 1600 lights (also 45 s); only the 38 ISO 640 lights are 75 s, and those no longer use the darks. The streaks came from hot pixels smoothed into the master dark, fixed the same day they were reported (fda8d95) | code | S |
-| RAW frame discovery decodes every file in full: `rawpy`'s `raw_pattern` unpacks the pixels, so `io_raw.read_raw_header` costs about as much as `read_raw` (0.6-0.8 s per 10 MP CR2 on a busy laptop), contrary to `_visible_raw_pattern`'s docstring. Read the pattern without unpacking, or once per camera (found 2026-12-23) | code | S |
+| ~~RAW frame discovery decodes every file in full~~: done 2026-12-23. rawpy unpacks the pixels before it gives any CFA information, so the header scan decodes the first file of each camera and frame geometry and remembers its pattern (90 CR2 files, threaded scan: 5.8 s -> 1 s). CR3 files are still decoded each (Pillow cannot read their camera name) | code | S |
 | ~~ZWO colour camera~~: done 2026-12-04 on 15 x 180 s of M8/M20 from an ASI2600MC Pro (26 MP, 2.0"/px, no calibration frames; not redistributable). Default run 4.5 min: solved from the header pointing, Gaia colour calibration (374 stars), `--deconvolve nn` ran (stack PSF 2.7 px). The residual gate dropped the last 2 frames (1.61 / 1.68 px against a 1.5 px floor, residuals rising steadily from 1.1 px through the night); stacking all 15 widened stars 2-4.6% (most at the bottom of the field), so the gate was right. `--elastic-registration` made the 13-frame stack 0.5% narrower (2.7% in the bottom corner). Since 2026-12-10, with `--elastic-registration` a frame failing the gate is re-scored after its displacement field on held-out stars (`registration.elastic_residual`): both frames are kept, stars 0.9-1.0% wider than the 13-frame elastic stack (uniform across the field; the two frames' own FWHM is the session median) and sky noise 4.9% lower | code | S |
 | Star removal on other cameras (same rescale idea; in progress) | code | M |
 | Ellipticity guard (0.35) against a real trailed-star *stack*: needs a session trailed throughout (Stephan's Quintet 2025-09-15; the drive with it was unreadable on 2026-12-22). Single trailed frames are settled (2026-12-22, Dumbbell 2026-09-01, also the public M27 sample): Light0034, 0035, 0039, 0040 and 0041 have jumped or streaked stars; the gates drop 0035 and 0040, and stacking the other three changes nothing (star width 0.04% apart, equal noise, no ghost above 0.6 noise sigma in 5x5 means), so no rejection rule was added. The per-frame warning could never fire (threshold 0.5, the detector's own cut); it now uses twice the session's median | data | S |
@@ -140,9 +140,14 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   step and the stretch's sky level and noise took the light. Open: agreement between nights got worse on
   NGC 2244 and Andromeda while more light is kept, so neither setting is ready for `--auto`; a deep
   reference image of each field would settle which of the kept light is real. **data**, S.
-- Eagle Nebula, 2026-08-25 ('Nebula' filter, 34 frames): the default picture shows a green slab over the
-  bottom third, a sky gradient of the stack that background extraction keeps as if it were nebula. Seen with
-  both survey settings off; not investigated. **code**, S.
+- ~~Eagle Nebula, 2026-08-25 ('Nebula' filter): green slab over the bottom third of the default picture~~: fixed
+  2026-12-23. The sky climbs ~25% down the frame (the frames' gradients differ by 2300 ADU, so it is
+  sky), and DBE's diffuse-emission mask kept the bright half as nebula. `background._steep_sky_ramp`
+  switches that mask off when a plane explains the frame and spans over 15% of the sky level. Of 68 linear
+  stacks on disk (some are the same field) it acts on that one and on M24, whose picture hardly changes. Limits:
+  a nebula about as bright as the sky hides the ramp, and faint light filling such a frame is protected only
+  by its red colour (`dbe_halpha_mask`). That colour mask leaves a faint dark patch at the Eagle's right edge:
+  the 'Nebula' filter passes OIII only, so its red channel says nothing there. **code**, S.
 - The colour-mask version of the first item (rejected):
   Measured 2026-12-04 on eight nebula stacks (Eagle, Horsehead, NGC 2244, Flaming Star, Rosette, Lagoon,
   Orion, Omega; `tools/bench_phase4.py`, each with its own settings and with `dbe_halpha_mask` on): a

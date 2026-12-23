@@ -365,3 +365,18 @@ def test_no_warnings_from_ours(tmp_path):
         path = str(tmp_path / 'a.fits')
         fits.PrimaryHDU(_pixels('uint16')).writeto(path)
         assert fits.getdata(path).shape == (7, 11)
+
+
+def test_memmap_falls_back_to_reading_where_files_cannot_be_mapped(tmp_path, monkeypatch):
+    """A browser's folder of the person's files (and some network shares) refuses mmap with
+    ENODEV: the pixels are read instead."""
+    import errno
+    data = np.arange(24, dtype=np.int16).reshape(4, 6)
+    path = str(tmp_path / 'a.fits')
+    fits.PrimaryHDU(data).writeto(path)
+
+    def no_map(*a, **k):
+        raise OSError(errno.ENODEV, 'No such device')
+    monkeypatch.setattr(np, 'memmap', no_map)
+    with fits.open(path, memmap=True) as hd:
+        np.testing.assert_array_equal(hd[0].data, data)

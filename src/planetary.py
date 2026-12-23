@@ -844,9 +844,8 @@ def warp_coords_lanczos3(img: np.ndarray, cy: np.ndarray, cx: np.ndarray) -> np.
 def _one_thread_per_worker() -> None:
     """Pool initializer: the frames already run in parallel across processes, so the
     native kernels (``warp_coords_lanczos3``, the debayer) run single-threaded in each;
-    rayon's own pool on top would oversubscribe the cores. (BLAS has usually started its
-    threads by now, while the worker imports numpy, so it is kept out of the per-frame
-    work instead.)"""
+    rayon's own pool on top would oversubscribe the cores. (OpenBLAS starts its threads
+    while the worker imports numpy, before this runs: src/__init__.py holds it to one.)"""
     for var in ('RAYON_NUM_THREADS', 'OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS',
                 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
         os.environ[var] = '1'
