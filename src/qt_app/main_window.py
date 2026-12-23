@@ -197,6 +197,7 @@ class MainWindow(QMainWindow):
 
         self.model.value_changed.connect(lambda _d: self._form_changed())
         self.model.scanned.connect(self._form_changed)
+        self.model.mode_changed.connect(self._form_changed)
         self.model.restore_folders()
         from src.desktop_control import load_app_setting
         if not self.model.get('temp_dir'):
@@ -784,6 +785,7 @@ class MainWindow(QMainWindow):
     def open_stack(self, path: str) -> None:
         """Post-process this stacked image alone (Phase 4): OriginStack's own linear stack,
         the Origin's FinalStackedMaster.tiff, or another program's stack. Start runs it."""
+        self.model.set_app_mode('stack')       # Science measures the frames, not a finished file
         self.model.set('from_stack', path, rescan=False)
         self._form_changed()
 
@@ -871,6 +873,8 @@ class MainWindow(QMainWindow):
                 'tools_collapsed': self._tools_collapsed,
                 'advanced_open': self.form._advanced_shown,
                 'goals_open': self.form.goal.cards_open,
+                'app_mode': self.model.app_mode,
+                'science_picture': self.model.science_picture,
             })
         except Exception as exc:                 # never block closing on a settings file
             import logging
@@ -892,6 +896,7 @@ class MainWindow(QMainWindow):
             if st.get('advanced_open') and not self.form._advanced_shown:
                 self.form.toggle_advanced()
             self.form.goal.set_cards_open(st.get('goals_open', True))
+            self.model.set_app_mode(st.get('app_mode', 'stack'), bool(st.get('science_picture')))
             self._wanted_tab = st.get('tab', '')
         except Exception as exc:
             import logging
@@ -1233,7 +1238,8 @@ class MainWindow(QMainWindow):
         if self.rm.is_running():
             return
         folder = str(self.model.get('directory')).strip()
-        stack = str(self.model.get('from_stack') or '').strip()
+        stack = (str(self.model.get('from_stack') or '').strip()
+                 if self.model.in_use('from_stack') else '')
         if stack:
             msg = (_('Stacked image: {name}. Start runs the post-processing only.',
                      name=os.path.basename(stack)) if os.path.isfile(stack)

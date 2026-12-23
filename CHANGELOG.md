@@ -19,9 +19,22 @@ match the `VERSION` file and `v*` git tags.
   folder and a slider under the finished picture): sessions of a nebula or galaxy taken without and
   with a dual-band filter become one picture with natural star colours in which hydrogen and oxygen
   stand out. Tested on Origin sessions with an SV240 filter.
+- Desktop app: a **Stacking / Science** switch at the top of the form. Stacking makes the finished
+  picture, as before. Science asks what to measure (star brightnesses, a variable star, asteroids,
+  what changed in the field, a double star, or a comparison with an earlier stack), stops at the
+  linear stack, and can finish the picture too. Settings made in one mode wait, unused, while
+  the other is on; *Field check* moved from the main form to Science. Saved settings that hold a
+  measurement open in Science with the picture finished, so they run as they did.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
 
 ### Changed
+- Command line: the measuring options (photometry, light curves, AAVSO, double stars, transients,
+  moving objects, field check) are listed in a `Science` group of `--help`. No flag was renamed.
+- Smoother sky on short stacks. The learned denoiser and deconvolver left the sky mottled with soft
+  blotches, many of them coloured. These are now damped, by as much as each stack's own noise explains, so
+  faint stars and nebulosity stay. On four stacks the sky noise in the finished picture fell by 42-76%;
+  star widths and colours did not change. The faintest smudges, at the limit of what a stack can show, get
+  dimmer. `--config nn_sky_smooth=false` gives the old sky. Adds about 5 s per picture.
 - Andromeda keeps its outer disc. When a galaxy runs off the frame there is no sky on that side to measure,
   and the usual background step took part of the galaxy away, on some nights all but the core. The auto
   advisor now removes the background of such a picture as a plane (`--bg-method dbe` for the usual method).

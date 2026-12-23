@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QCheckBox,
     QFileDialog,
     QGridLayout,
@@ -25,7 +26,11 @@ from src.desktop_common import (
     _NO_CHANGE_MARK,
     _PICKER_DESTS,
     _RUN_MODES,
+    _SCIENCE_CARDS,
+    _SCIENCE_FIELDS,
     _TARGET_CARDS,
+    APP_MODES,
+    SCIENCE_GROUP,
     _field_label,
     _field_label_ui,
     _is_expert_field,
@@ -157,6 +162,74 @@ class GoalPicker(QWidget):
             card.set_badge(_('SUGGESTED') if key == self.model.suggested and key != target else '')
         for key, m in self.modes.items():
             m.set_state(key == mode)
+
+
+class ModeSwitch(QWidget):
+    """Stacking | Science at the top of the form, with one line on what the chosen one does."""
+
+    def __init__(self, model: FormModel, parent=None):
+        super().__init__(parent)
+        self.model = model
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 12)
+        lay.setSpacing(6)
+        self.buttons: Dict[str, QPushButton] = {}
+        group = QButtonGroup(self)
+        for key, title, _text in APP_MODES:
+            b = set_role(QPushButton(_(title)), 'mode')
+            b.setCheckable(True)
+            b.clicked.connect(lambda _c=False, k=key: model.set_app_mode(k))
+            group.addButton(b)
+            lay.addWidget(b)
+            self.buttons[key] = b
+        lay.addSpacing(6)
+        self.text = set_role(QLabel(''), 'dim')
+        self.text.setWordWrap(True)
+        lay.addWidget(self.text, 1)
+        model.mode_changed.connect(self.refresh)
+        self.refresh()
+
+    def refresh(self) -> None:
+        self.buttons[self.model.app_mode].setChecked(True)
+        self.text.setText(next(_(m[2]) for m in APP_MODES if m[0] == self.model.app_mode))
+
+
+class SciencePicker(QWidget):
+    """Science mode's question: what to measure. Any number of cards can be ticked."""
+
+    def __init__(self, model: FormModel, parent=None):
+        super().__init__(parent)
+        self.model = model
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 12, 0, 4)
+        lay.setSpacing(6)
+        head = QHBoxLayout()
+        head.addWidget(set_role(QLabel(_('WHAT DO YOU WANT TO MEASURE?')), 'section'))
+        head.addWidget(set_role(QLabel(_('Choose one or more.')), 'dim'))
+        head.addStretch(1)
+        lay.addLayout(head)
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        self.cards: Dict[str, Card] = {}
+        for i, (key, title, text, _sets, _fields) in enumerate(_SCIENCE_CARDS):
+            c = Card(_(title), _(text))
+            c.clicked.connect(lambda k=key: model.toggle_science(k))
+            grid.addWidget(c, i // 3, i % 3)
+            self.cards[key] = c
+        for col in range(3):
+            grid.setColumnStretch(col, 1)
+        lay.addLayout(grid)
+        self.picture = QCheckBox(_('Finish the picture too (post-processing, as in Stacking)'))
+        self.picture.toggled.connect(lambda on: model.set_app_mode(model.app_mode, on))
+        lay.addWidget(self.picture)
+        model.value_changed.connect(lambda _d: self.refresh())
+        model.mode_changed.connect(self.refresh)
+        self.refresh()
+
+    def refresh(self) -> None:
+        for key, card in self.cards.items():
+            card.set_state(self.model.science_on(key))
+        self.picture.setChecked(self.model.science_picture)
 
 
 class FieldView:
@@ -319,6 +392,9 @@ class SetupForm(QWidget):
         root.setContentsMargins(16, 14, 14, 16)
         root.setSpacing(0)
 
+        self.mode_switch = ModeSwitch(self.model)
+        root.addWidget(self.mode_switch)
+
         # ── common fields, with the cards after the temp folder ──
         common = QWidget()
         cgrid = QGridLayout(common)
@@ -360,6 +436,26 @@ class SetupForm(QWidget):
                 row += 1
         self.goal = GoalPicker(self.model)
         cgrid.addWidget(self.goal, goal_row, 0, 1, 5)
+        # Science's cards and their fields share that row: one of the two shows at a time.
+        self.science = QWidget()
+        slay = QVBoxLayout(self.science)
+        slay.setContentsMargins(0, 0, 0, 8)
+        slay.setSpacing(4)
+        self.science_picker = SciencePicker(self.model)
+        slay.addWidget(self.science_picker)
+        shost = QWidget()
+        sgrid = QGridLayout(shost)
+        sgrid.setContentsMargins(0, 0, 0, 0)
+        sgrid.setHorizontalSpacing(8)
+        sgrid.setVerticalSpacing(4)
+        sgrid.setColumnStretch(2, 1)
+        srow = 0
+        for dest in _SCIENCE_FIELDS:
+            fv = FieldView(self, shost, sgrid, srow, all_fields[dest], None)
+            self.fields[dest] = fv
+            srow += fv.rows_used
+        slay.addWidget(shost)
+        cgrid.addWidget(self.science, goal_row, 0, 1, 5)
         root.addWidget(common)
 
         # ── saved settings ──
@@ -419,6 +515,11 @@ class SetupForm(QWidget):
         pages_host = QVBoxLayout()
         self.no_match = set_role(QLabel(_('No settings match.')), 'dim')
         pages_host.addWidget(self.no_match)
+        # A search in Stacking that also matches measurements says where they are.
+        self.in_science = set_role(ClickableLabel(''), 'link')
+        self.in_science.clicked.connect(lambda: self.model.set_app_mode('science'))
+        self.in_science.hide()
+        pages_host.addWidget(self.in_science)
         self.pages: Dict[str, QWidget] = {}
         self._page_grids: Dict[str, QGridLayout] = {}
         # Hidden pages take no height (a QStackedWidget would size to the tallest one).
@@ -455,8 +556,8 @@ class SetupForm(QWidget):
         self._rescan_timer.timeout.connect(self.model.rescan_directory)
         self.model.value_changed.connect(self._on_value)
         self.model.scanned.connect(self._on_scanned)
-        self.refresh_toggle_text()
-        self.refresh_visibility()
+        self.model.mode_changed.connect(self.refresh_mode)
+        self.refresh_mode()
         self.refresh_camera_label()
 
     def apply_camera(self) -> None:
@@ -486,6 +587,24 @@ class SetupForm(QWidget):
             self.camera_label.setText('')
         self.camera_label.setVisible(bool(self.camera_label.text()))
 
+    def refresh_mode(self) -> None:
+        """Show what the current mode (Stacking or Science) uses, hide the rest."""
+        science = self.model.app_mode == 'science'
+        self.goal.setVisible(not science)
+        self.science.setVisible(science)
+        for dest in _COMMON_DESTS:
+            if dest in self.fields:
+                self.fields[dest].set_visible(self.model.in_use(dest))
+        self._refresh_science_fields()
+        self._refresh_gas_box()
+        self.refresh_visibility()
+        self.refresh_toggle_text()
+
+    def _refresh_science_fields(self) -> None:
+        shown = self.model.science_fields()
+        for dest in _SCIENCE_FIELDS:
+            self.fields[dest].set_visible(dest in shown)
+
     def schedule_rescan(self) -> None:
         """Scan the folder once typing pauses."""
         self._rescan_timer.start(RESCAN_DEBOUNCE_MS)
@@ -500,6 +619,8 @@ class SetupForm(QWidget):
             self._refresh_merge_box()
         if dest == 'gas_layers':
             self._refresh_gas_box()
+        if self.model.group_of.get(dest) == SCIENCE_GROUP:
+            self._refresh_science_fields()
         if self.changed_only.isChecked():
             self.refresh_visibility()
         self.refresh_toggle_text()
@@ -524,7 +645,7 @@ class SetupForm(QWidget):
         """Offered for a folder of several sessions (the scan cannot see which filter each had)."""
         self.gas_box.blockSignals(True)
         self.gas_box.setChecked(bool(self.model.get('gas_layers')))
-        self.gas_box.setVisible(self.model.several_sessions)
+        self.gas_box.setVisible(self.model.several_sessions and self.model.in_use('gas_layers'))
         self.gas_box.blockSignals(False)
 
     def _on_scanned(self) -> None:
@@ -546,6 +667,7 @@ class SetupForm(QWidget):
         from src import camera_choice
         origin_options = camera_choice.shows_origin_options(camera_choice.chosen())
         matches = {g: 0 for g in self.model.schema}
+        elsewhere = 0
         for dest, fv in self.fields.items():
             if fv.group is None:
                 continue
@@ -558,6 +680,9 @@ class SetupForm(QWidget):
                     visible = False         # only does something on an Origin session
             if only_changed:
                 visible = visible and self.model.is_changed(dest)
+            if visible and not self.model.in_use(dest):
+                visible = False
+                elsewhere += fv.group == SCIENCE_GROUP
             if visible:
                 matches[fv.group] += 1
             fv.set_visible(visible)
@@ -565,7 +690,8 @@ class SetupForm(QWidget):
         if filtering:
             groups = [g for g in self.model.schema if matches[g]]
         else:
-            groups = [g for g in self.model.schema if expert or not _is_expert_group(g)]
+            groups = [g for g in self.model.schema if (expert or not _is_expert_group(g))
+                      and (g != SCIENCE_GROUP or self.model.app_mode == 'science')]
         self.nav.blockSignals(True)
         self.nav.clear()
         for g in groups:
@@ -575,6 +701,8 @@ class SetupForm(QWidget):
             self.nav.addItem(item)
         self.nav.blockSignals(False)
         self.no_match.setVisible(not groups)
+        self.in_science.setText(_('{n} matching settings are in Science mode', n=elsewhere))
+        self.in_science.setVisible(filtering and elsewhere > 0)
         if not groups:
             self._current_group = None
             for page in self.pages.values():

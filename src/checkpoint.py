@@ -40,6 +40,8 @@ _P23_EXTRA = ('consensus_ref', 'drizzle_psf_wiener_k', 'esd_max_outliers', 'esd_
               'percentile_high', 'percentile_low', 'rejection_estimator',
               'skip_phase_correlation', 'wavelet_combine_levels', 'weight_fwhm',
               'weight_noise', 'weight_snr', 'weight_stars',
+              # Science flags that change how Phase 3 keeps and reads the aligned frames.
+              'moving_objects', 'moving_objects_stack',
               # Core flag, but --auto derives the stacking settings from it.
               'target_type')
 # In the Phases 2-3 group but only read by Phase 4 / the preview.

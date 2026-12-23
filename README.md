@@ -77,7 +77,8 @@ On Windows, the packaged build needs no Python install at all: download `OriginS
 The window has two columns:
 - **Left — Setup + Log**
   - Pick the light-frames folder; the app counts the frames and suggests the target from the session's `info.json`, FITS header or folder name.
-  - **What did you image?** Picture cards (Auto-detect, Galaxy, Nebula, Star cluster, Star field, Comet) and **How should it run?** (Full quality, or Quick look for a faster check).
+  - **Stacking / Science**, at the top. Stacking makes a finished picture. Science measures: tick one or more of star brightnesses, variable star, asteroids, what changed, double star, or give an earlier stack to compare with. It stops at the linear stack unless you tick **Finish the picture too**, and what you set in one mode does not run in the other.
+  - **What did you image?** (Stacking) Picture cards (Auto-detect, Galaxy, Nebula, Star cluster, Star field, Comet) and **How should it run?** (Full quality, or Quick look for a faster check).
   - The most-used settings, each with a one-line description. **Additional options** holds the rest of the CLI flags, grouped and searchable; the form is generated from the same argument parser the CLI uses, so it never drifts out of sync. A dot and a **reset** link mark anything changed from its default. Diagnostics and experimental options stay hidden until you tick **Expert options**.
   - Below, in a pane you can resize: Start, the pipeline phase bar and the live log — the same output you'd see on the command line.
 - **Right — Preview + frames**

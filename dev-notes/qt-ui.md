@@ -41,6 +41,16 @@ Gotchas met:
   thread is non-daemon so interpreter shutdown cannot abandon its cleanup.
 - `QPushButton` text `&&`: avoid ampersands in labels, write "and".
 
+## Stacking and Science
+
+One pipeline, two front ends (`FormModel.app_mode`, `ModeSwitch`, `SciencePicker`). Both make the
+same linear stack; Science submits `linear_only` unless `science_picture` is on. No setting is
+changed by switching: `FormModel.in_use(dest)` decides what is shown and submitted, from
+`SCIENCE_GROUP` (the argparse group), `_STACKING_ONLY_DESTS` and `_PICTURE_DESTS` in
+`desktop_common.py`. A new measuring flag goes in `cli.py`'s `g_science` group; one that Phase 1-3
+reads also goes in `checkpoint._P1_EXTRA`/`_P23_EXTRA`. A new option only Phase 4 reads and that
+sits on the main form goes in `_PICTURE_DESTS`. Opening a stacked image switches to Stacking.
+
 ## Stretch editor
 
 `UIEvents.live_stretch(params, stretch, color)` renders the remembered final image (`fs['rgb']`)

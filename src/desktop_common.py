@@ -19,7 +19,7 @@ from src.i18n import N_, _
 # the other ~110 flags are fine-tuning most runs never need.
 _COMMON_DESTS = ['directory', 'output', 'temp_dir', 'live', 'auto', 'stack_method',
                  'denoiser', 'deconvolve_mode', 'drizzle_scale', 'trail_reject',
-                 'use_gpu', 'parallel', 'imagemm', 'imagemm_scale', 'detail_check', 'field_check', 'animate']
+                 'use_gpu', 'parallel', 'imagemm', 'imagemm_scale', 'detail_check', 'animate']
 
 # Human field labels. Anything not listed falls back to the dest name with
 # underscores spaced and the first letter capitalised ("stack_method" ->
@@ -52,6 +52,11 @@ _FIELD_LABELS = {
     'imagemm_scale': N_('Restore at twice the resolution'),
     'detail_check': N_('Real-detail check'),
     'field_check': N_('Field check: what changed?'),
+    'transient_detect': N_('Compare with an earlier stack'),
+    'photometry_target': N_('Target star'),
+    'aavso_report': N_('AAVSO report'),
+    'aavso_star': N_('AAVSO star name'),
+    'aavso_obscode': N_('AAVSO observer code'),
     'gas_layers': N_('Gas layers'),
     'gas_strength': N_('Gas strength'),
     'gas_with': N_('Finished stacks for the gas layers'),
@@ -153,6 +158,51 @@ _RUN_MODES = (
     ('full', N_('Full quality'), N_('Recommended. Every step that measured as an improvement.'), ''),
     ('quick', N_('Quick look'), N_('Faster check: no outlier rejection, lighter processing.'), 'quick'),
 )
+
+# ── Stacking and Science ─────────────────────────────────────────────
+
+# The two front ends of the form. Both make the same linear stack; Stacking finishes it into a
+# picture, Science measures it. (key, title, description)
+APP_MODES = (
+    ('stack', N_('Stacking'), N_('Make a finished picture from your frames.')),
+    ('science', N_('Science'), N_('Measure stars, movers and changes in your frames.')),
+)
+SCIENCE_GROUP = 'Science'        # the argparse group: used in Science mode only
+
+# key, title, description, the settings a ticked card submits, the fields it brings up. Several
+# cards can be ticked at once: one run answers them all.
+_SCIENCE_CARDS = (
+    ('brightness', N_('Star brightnesses'),
+     N_('Every star on the stack, calibrated against Gaia (table).'),
+     {'photometry': True}, ()),
+    ('lightcurve', N_('Variable star'),
+     N_('Every star on every frame: light curves and a search for periods and dips.'),
+     {'photometry_timeseries': True, 'lightcurve_analysis': True},
+     ('photometry_target', 'aavso_report', 'aavso_star', 'aavso_obscode')),
+    ('movers', N_('Asteroids'),
+     N_('Finds what moves against the stars, and lists its track.'),
+     {'moving_objects': True}, ()),
+    ('changes', N_('What changed?'),
+     N_('Checks the field against catalogues for new or changed sources (needs internet).'),
+     {'field_check': True}, ('mpc_observer', 'mpc_code')),
+    ('double', N_('Double star'),
+     N_('Separation, angle and brightness difference, measured on every frame.'),
+     {'double_star': 'auto'}, ('double_star',)),
+)
+# What ticking cards sets; not counted as "changed" settings.
+_SCIENCE_CARD_DESTS = {d for c in _SCIENCE_CARDS for d in c[3]}
+# Fields under the cards, in this order; transient_detect is always there, the others come
+# with their card.
+_SCIENCE_FIELDS = ['photometry_target', 'aavso_report', 'aavso_star', 'aavso_obscode',
+                   'mpc_observer', 'mpc_code', 'double_star', 'transient_detect']
+
+# Not used in Science mode: the picture questions its form does not ask, and a stacked image
+# opened for post-processing alone.
+_STACKING_ONLY_DESTS = {'target_type', 'comet_mode', 'preset', 'from_stack', 'gas_layers', 'gas_with'}
+# Read only for the finished picture: used in Science mode when that is asked for too.
+_PICTURE_DESTS = {'denoiser', 'deconvolve_mode', 'imagemm', 'imagemm_scale', 'detail_check',
+                  'uncertainty_propagate', 'hdr_combine', 'remove_stars', 'nn_uncertainty'}
+
 # Fields the cards and run mode set; not counted as "changed" settings.
 _PICKER_DESTS = {'target_type', 'comet_mode', 'preset'}
 

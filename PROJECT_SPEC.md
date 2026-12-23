@@ -813,7 +813,6 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--banding-removal` | off | Row/column banding removal per calibrated Bayer frame (`banding_amount`, `banding_sigma` via `--config`) |
 | `--cfa-drizzle` | off | Recombine measured Bayer samples (uses `--drizzle-scale` / `--drizzle-pixfrac`; needs `--debayer-method malvar` or `rcd`) |
 | `--noise-validate` | off | Odd/even half-stacks: `<output>_noise.fits`, `<output>_consistency.fits` |
-| `--moving-objects` / `--moving-objects-stack` | off | Asteroid-like mover search -> `<output>_moving_objects.csv` (+ `_moving_N.fits`) |
 
 ### Post-processing (Phase 4)
 
@@ -824,7 +823,6 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--starless-process` | off | Run the denoisers, local contrast and deconvolution on a starless copy; add the stars back |
 | `--layered-stretch` | off | Preview black/white points from a starless copy (needs `--stretch ghs`) |
 | `--session-report` | off | Write `<output>_session.png` / `.csv` |
-| `--lightcurve-analysis` | off | Period + transit analysis of `--photometry-timeseries` output |
 | `--variance-stabilize` | off | Generalized Anscombe transform before wavelet/curvelet thresholding |
 | `--deconvolve {off,rl,rl-sv,tv,sparse,nn,survey}` | off (`nn` under `--auto`, see feature 14) | Richardson-Lucy (global or spatially-variant), TV, sparse-wavelet (FISTA), the learned deconvolver, or survey-assisted |
 | `--nn-deconv-blend FRAC` | auto | With `--deconvolve nn`: share of the deconvolver output kept |
@@ -853,8 +851,6 @@ with `--config` (keys listed per feature above and in `parse_args`
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--transient-detect REF.fits` | — | Compare with an earlier stack of the same field (feature 59; `--transient-threshold`, `--transient-triage`, `--transient-triage-model`) |
-| `--field-check` | off | What changed in the field, with no reference image (feature 60; `--mpc-observer`, `--mpc-code`, `--mpc-measurer`) |
 | `--detail-check` | off | Outline detail the two half-stacks do not confirm (feature 61) |
 | `--no-origin-compare` | — | Skip the comparison with the Origin's own stack |
 | `--animate` | off | Animation of a comet or asteroid |
@@ -873,14 +869,23 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--plate-solve` | off | Solve WCS (`--plate-solver {auto,local,astap,astrometry}`, `--astap-path`) |
 | `--no-wcs-refine` | — | Keep the session's own sky position without refining it against Gaia |
 | `--no-color-calibrate` | on | Turn off the colour calibration against Gaia (`--color-calibrate-method {solar,colorindex,spcc}`) |
-| `--photometry` | off | Calibrated star catalogue of the stack (feature 57; `--photometry-color-terms`, `--photometry-extinction-k`, `--photometry-gain`) |
-| `--photometry-timeseries` | off | Light curves from every sub (feature 57; `--photometry-target`, `--photometry-bayer`, `--lightcurve-detrend`) |
-| `--aavso-report` | off | AAVSO Extended Format report of the target (`--aavso-star`, `--aavso-obscode`, `--aavso-bin`, `--aavso-fov`, `--aavso-maglimit`) |
-| `--double-star auto\|RA,DEC` | — | Measure a double star (feature 58; `--double-star-max-sep`) |
 | `--annotate` | off | Label stars + named DSOs on a copy of the preview, needs a WCS (feature 20) |
 | `--annotate-mag-limit N` | — | Faintest star magnitude to annotate |
 | `--aberration-report` | off | Field aberration/tilt diagnostic PNG (feature 37) |
 | `--dither-report` | off | Dither-coverage uniformity diagnostic PNG (feature 38) |
+
+### Science
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--moving-objects` / `--moving-objects-stack` | off | Asteroid-like mover search -> `<output>_moving_objects.csv` (+ `_moving_N.fits`) |
+| `--lightcurve-analysis` | off | Period + transit analysis of `--photometry-timeseries` output |
+| `--transient-detect REF.fits` | — | Compare with an earlier stack of the same field (feature 59; `--transient-threshold`, `--transient-triage`, `--transient-triage-model`) |
+| `--field-check` | off | What changed in the field, with no reference image (feature 60; `--mpc-observer`, `--mpc-code`, `--mpc-measurer`) |
+| `--photometry` | off | Calibrated star catalogue of the stack (feature 57; `--photometry-color-terms`, `--photometry-extinction-k`, `--photometry-gain`) |
+| `--photometry-timeseries` | off | Light curves from every sub (feature 57; `--photometry-target`, `--photometry-bayer`, `--lightcurve-detrend`) |
+| `--aavso-report` | off | AAVSO Extended Format report of the target (`--aavso-star`, `--aavso-obscode`, `--aavso-bin`, `--aavso-fov`, `--aavso-maglimit`) |
+| `--double-star auto\|RA,DEC` | — | Measure a double star (feature 58; `--double-star-max-sep`) |
 
 ### Multi-session, merge & checkpoint
 
