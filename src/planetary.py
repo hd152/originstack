@@ -1384,7 +1384,8 @@ def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -
             title = ' '.join(os.path.splitext(os.path.basename(video_path))[0]
                              .replace('_', ' ').split())[:60] or None
             card = write_share_card(os.path.splitext(output)[0] + '.jpg', title,
-                                    [f'best {res.n_keep} of {res.n_frames} video frames', CREDIT])
+                                    [f'best {res.n_keep} of {res.n_frames} video frames', CREDIT],
+                                    getattr(args, 'share_text', None))
             if card:
                 from src.utils import safe_print
                 safe_print(f"  Share card: {os.path.basename(card)}")

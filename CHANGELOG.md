@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- Desktop app: *Caption for sharing*, a check box under the finished picture, saves the copy with
+  a caption strip (`<output>_share.jpg`) after the run, without `--share-card`. A line of your own
+  can be added, *Copy details* copies the same details as text for a forum post, and the
+  copy follows the picture when *Apply and save* or a post-processing step changes it.
+- `--share-text` adds a line of your own to the `--share-card` strip. The strip also says the
+  number and length of the exposures, focal length, ISO or gain and filter, names the
+  Celestron Origin instead of its header's `RASA6`, and gives the first and last date of a stack
+  of several nights. The observing site is never printed.
 - Gas layers (`--gas-layers`, `--gas-with`, `--gas-strength`, opt-in; in the app a tick box under the
   folder and a slider under the finished picture): sessions of a nebula or galaxy taken without and
   with a dual-band filter become one picture with natural star colours in which hydrogen and oxygen
@@ -52,6 +60,8 @@ match the `VERSION` file and `v*` git tags.
 - Double stars: which star is the primary is decided once, on the stack. With two equally bright
   stars it changed from frame to frame, which turned the angle by 180 degrees, spoiled its average and
   made the brightness difference too large.
+- `--share-card` with `--from-stack` captioned the picture with the credit alone; it now reads the
+  input stack's header.
 - The warning about a frame with trailed stars could never appear. A frame is now compared with the rest
   of its session (log and `--frame-report`); it is still stacked, which does no harm.
 - Website: the search box on the documentation page works again (a stray quote stopped its script).

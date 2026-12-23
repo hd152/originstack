@@ -389,6 +389,15 @@ def _noise_rel_map(args, stacked: np.ndarray) -> Optional[np.ndarray]:
     return rel
 
 
+def _no_vignette_map(args) -> bool:
+    """True when the stack is known to hold no vignette map correction. ``--from-stack`` runs no
+    Phase 1, so there the input's ``VIGNMAP`` card decides; a stack without the card is not known."""
+    if getattr(args, 'vignette_map', None) or getattr(args, '_learned_vignette_digest', None):
+        return False
+    header = getattr(args, '_stack_header', None)
+    return header is None or str(header.get('VIGNMAP', '')).strip().lower() == 'none'
+
+
 def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                       final: List[FrameInfo], skip_steps: set,
                       _diag_dir, _diag_counter: list):
@@ -641,7 +650,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
             safe_print(f"\n  Applying plane background extraction "
                        f"(patch={dbe_patch}px, one robust plane per channel, sigma={args.bg_clip_sigma})...")
-            if not (getattr(args, 'vignette_map', None) or getattr(args, '_learned_vignette_digest', None)):
+            if _no_vignette_map(args):
                 safe_print("    Note: no vignette map (--vignette-map or a learned one from --learned-vignette); "
                            "any curvature in the gradient stays in the image")
             _ha_model = (_halpha_reference_model(stacked, args)

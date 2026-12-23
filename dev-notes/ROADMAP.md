@@ -175,8 +175,9 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   better than DBE on Pleiades, Horsehead and Eagle, twice as bad on NGC 2244, worse on most small targets.
   Andromeda (9 nights, 36 pairs, 2026-12-22): the plane agrees twice as well as DBE and keeps the disc DBE
   takes, so `--auto` now uses it for a galaxy that runs off the frame (`background.galaxy_runs_off_frame`).
-  Open: the rule rests on one galaxy and one camera; check it on a Seestar or DWARF session of Andromeda,
-  Triangulum or NGC 253. **data**, S.
+  Checked 2026-12-23 on Origin nights of Triangulum (5) and Sculptor (5): it stays on DBE there, which
+  scores better than the plane on 7 of 8 pairs. Open: one galaxy on the "yes" side and one camera; check it
+  on a Seestar or DWARF session of Andromeda, Triangulum or NGC 253. **data**, S.
 - Multi-night merge against the median gradient (`merge._sky_offset_surface` maps every night onto the
   deepest one, keeping its gradient). Check the parallactic-angle spread between nights first.
   **code**, S.

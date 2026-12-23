@@ -1,5 +1,6 @@
 """--bg-method plane: one robust plane per channel on DBE's own sky patches."""
 import numpy as np
+import pytest
 
 import src.background as bg
 
@@ -61,3 +62,30 @@ def test_cli_accepts_bg_method_plane():
     from src.cli import build_parser
     args = build_parser().parse_args(['-d', 'lights', '--bg-method', 'plane'])
     assert args.bg_method == 'plane'
+
+
+def test_no_vignette_map_note_uses_the_stack_header():
+    """--from-stack runs no Phase 1: the note must not claim that a corrected stack has no map."""
+    from types import SimpleNamespace as NS
+
+    from src.postprocess import _no_vignette_map
+    assert _no_vignette_map(NS())                                          # full run, no map
+    assert not _no_vignette_map(NS(vignette_map='map.fits'))
+    assert not _no_vignette_map(NS(_learned_vignette_digest='abc'))
+    assert _no_vignette_map(NS(_stack_header={'VIGNMAP': 'none'}))
+    assert not _no_vignette_map(NS(_stack_header={'VIGNMAP': 'learned'}))
+    assert not _no_vignette_map(NS(_stack_header={'VIGNMAP': 'file'}))
+    assert not _no_vignette_map(NS(_stack_header={}))                      # older stack: not known
+
+
+@pytest.mark.parametrize('masters, expected', [
+    ({}, 'none'), ({'vignette_frac': H}, 'learned'), ({'vignette': H}, 'file')])
+def test_stack_header_records_the_vignette_map(masters, expected):
+    from src import fits_file as fits
+    from src.cli import build_parser
+    from src.io_fits import populate_fits_header
+    from src.models import ProcessingStats
+    args = build_parser().parse_args(['-d', 'lights'])
+    header = fits.Header()
+    populate_fits_header(header, [], ProcessingStats(), args, (H, W, 3), [], masters)
+    assert header['VIGNMAP'] == expected
