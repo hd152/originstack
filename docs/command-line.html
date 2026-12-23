@@ -43,6 +43,7 @@
       <a href="#opt-registration-stacking-phases-2-3">Registration &amp; stacking (Phases 2-3)</a>
       <a href="#opt-post-processing-phase-4">Post-processing (Phase 4)</a>
       <a href="#opt-output-preview-plate-solving">Output, preview &amp; plate solving</a>
+      <a href="#opt-science">Science</a>
       <a href="#opt-multi-session-merge-checkpoint">Multi-session, merge &amp; checkpoint</a>
       <a href="#opt-comet-mode">Comet mode</a>
       <a href="#opt-diagnostics-debugging">Diagnostics &amp; debugging</a>
@@ -209,10 +210,6 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
           <p class="meta">Default: <code>0.0</code></p></dd></div>
       <div id="opt-noise-validate"><dt><code>--noise-validate</code></dt>
         <dd><p>Stack the odd and even frames separately and use their difference as an empirical noise measurement: writes &lt;output&gt;_noise.fits (the full stack&#x27;s per-pixel noise sigma, per channel) and &lt;output&gt;_consistency.fits (local correlation between the halves: where structure is repeatable vs noise), and prints the measured noise against per-frame noise / sqrt(N). Needs a non-drizzle stack method with an aligned-frame array.</p></dd></div>
-      <div id="opt-moving-objects"><dt><code>--moving-objects</code></dt>
-        <dd><p>Search the aligned frames for asteroids and other slow movers: per-frame residuals against the stack are linked into straight tracks by voting in velocity space (a mover must appear in &gt;= 25% of frames and move more than ~2 FWHM over the session). Writes &lt;output&gt;_moving_objects.csv. Needs a non-drizzle stack method with an aligned-frame array.</p></dd></div>
-      <div id="opt-moving-objects-stack"><dt><code>--moving-objects-stack</code></dt>
-        <dd><p>Implies --moving-objects; also writes &lt;output&gt;_moving_N.fits, a median stack of a small window following each of the first three tracks, so a mover too faint for any one frame comes up out of the noise.</p></dd></div>
       <div id="opt-no-distortion-model"><dt><code>--no-distortion-model</code></dt>
         <dd><p>Turn off the session distortion model, on by default. Fit one radial optical distortion for the whole session (two coefficients, from every frame&#x27;s star matches) and apply it as a per-frame correction in the single resample pass. Reduces the registration residual a rigid fit leaves on rotated/shifted frames and gives every frame the same correction, even those with few stars. Only applied when it clearly helps on frames the fit did not see. Not run while --elastic-registration fits its own field per frame (turn that off with --no-elastic-registration to use this one).</p></dd></div>
       <div id="opt-no-registration"><dt><code>--no-registration</code></dt>
@@ -320,8 +317,6 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
           <p class="meta">Default: <code>5.0</code></p></dd></div>
       <div id="opt-skip-step"><dt><code>--skip-step</code> <var>STEP</var></dt>
         <dd><p>Skip a named post-processing step. Can be specified multiple times. Steps: hot_pixel, background, chroma_nr, sky_floor, sky_residual, sky_pedestal, bilateral, acdnr, wavelet (alias: curvelet), nn, deconvolve, star_reduce, local_contrast, sky_neutralize, edge_bands, remove_stars, starless_process</p></dd></div>
-      <div id="opt-lightcurve-analysis"><dt><code>--lightcurve-analysis</code></dt>
-        <dd><p>After --photometry-timeseries, search the target and the most variable stars for periods (Lomb-Scargle, with a false-alarm probability) and dips (box-least-squares search + a trapezoid transit fit with errors and a BIC test); writes &lt;output&gt;_lightcurve_analysis.csv. Needs --photometry-timeseries.</p></dd></div>
       <div id="opt-session-report"><dt><code>--session-report</code></dt>
         <dd><p>Write &lt;output&gt;_session.png (FWHM, transparency, SNR, background, drift, field rotation, ellipticity, residual and temperature against time) and &lt;output&gt;_session.csv, and print the drift rate, any periodic tracking error, the field-rotation rate and any FWHM-vs-temperature focus drift.</p></dd></div>
       <div id="opt-no-background-extraction"><dt><code>--no-background-extraction</code></dt>
@@ -329,29 +324,12 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
       <div id="opt-bg-method"><dt><code>--bg-method</code></dt>
         <dd><p>Background extraction method (default: dbe). mesh: legacy polynomial grid (fastest). dbe: Dynamic Background Extraction, robust local regression (native/Rust accelerated). wavelet: starlet (a-trous) low-pass fit on the same sky-patch samples as dbe -- a hard pixel-scale cutoff instead of a blur radius, better at leaving faint extended nebulosity alone while still flattening the sky (see --bg-wavelet-scales). plane: one robust plane per channel on the same samples -- keeps far more of a nebula that fills the frame, but leaves any curved gradient; use it with --vignette-map (opt-in).</p>
           <p class="meta">Choices: <code>mesh</code>, <code>dbe</code>, <code>wavelet</code>, <code>plane</code> &middot; Default: <code>dbe</code></p></dd></div>
-      <div id="opt-transient-detect"><dt><code>--transient-detect</code> <var>REF.fits</var></dt>
-        <dd><p>Compare this stack against an earlier epoch of the same field and report what changed -- novae, dwarf-nova outbursts, supernovae, asteroids crossing the field, variable stars. Uses ZOGY proper image subtraction (Zackay, Ofek &amp; Gal-Yam 2016), which cross-convolves each epoch with the other&#x27;s PSF so stellar residuals cancel even when the two nights had different seeing -- a plain subtraction leaves a bright dipole at every star and buries any real transient. The reference is registered onto this stack with the same blind rotation-agnostic star match --merge uses. Writes &lt;output&gt;_difference.fits, &lt;output&gt;_scorr.fits (significance in sigma) and &lt;output&gt;_transients.csv. Diagnostic only -- never alters the stack.</p></dd></div>
       <div id="opt-no-origin-compare"><dt><code>--no-origin-compare</code></dt>
         <dd><p>Do not compare the result with the Celestron Origin&#x27;s own stack. By default, when the session folder holds the telescope&#x27;s FinalStackedMaster.tiff, it is matched to this stack and compared: star width on the same stars and noise at star scale are printed, &lt;output&gt;_vs_origin.jpg shows the two side by side, and in the desktop app Compare can show the Origin&#x27;s stack auto-stretched, or both stacks given one identical stretch. Takes about half a minute; never alters the stack.</p></dd></div>
       <div id="opt-animate"><dt><code>--animate</code></dt>
         <dd><p>Write &lt;output&gt;_animation.webp and .gif: what moved during the session -- a comet (with --comet-mode) or an asteroid the moving-object search finds -- against the fixed stars, about 30 frames each averaging several subs, with the UTC time on each. Skipped with a note when nothing moves. Keeps a few hundred MB while the stack is made; never alters the stack.</p></dd></div>
       <div id="opt-detail-check"><dt><code>--detail-check</code></dt>
         <dd><p>Find detail in the finished picture that your data does not confirm. The odd and the even frames are also stacked on their own and each half goes through the same post-processing; where the finished picture shows detail the two processed halves disagree on, the processing probably shaped it out of noise (or it is too faint to confirm). Those areas are outlined in orange in &lt;output&gt;_detail_check.jpg and, in the desktop app, over the picture when &quot;Real detail&quot; is ticked (&quot;Confirmed too&quot; adds blue outlines for confirmed detail). Prints the confirmed share at 1-2, 2-4 and 4-8 px and writes &lt;output&gt;_detail_check.fits/.json. Costs two extra post-processing passes. Detail the processing makes the same way from any data (ringing, halos) counts as confirmed.</p></dd></div>
-      <div id="opt-field-check"><dt><code>--field-check</code></dt>
-        <dd><p>Look for anything that changed in the field, with no reference image: stars brighter or fainter than Gaia says (named from VSX when known), sources that are new or far brighter than a Pan-STARRS image of the field shows, on a galaxy too (a supernova; south of Dec -30, sources no catalogue lists), after dropping artifacts that are not in both odd/even half-stacks, and moving objects matched to known asteroids (SkyBoT), with a draft MPC ADES report of their positions. Writes &lt;output&gt;_field_check.html/.json/.jpg; in the desktop app, tick &quot;Findings&quot; above the picture to mark them on it. Needs a WCS and the network. Candidates are where to look, not confirmed discoveries.</p></dd></div>
-      <div id="opt-mpc-code"><dt><code>--mpc-code</code> <var>CODE</var></dt>
-        <dd><p>Your MPC observatory code for the --field-check ADES report (default: the XXX placeholder).</p></dd></div>
-      <div id="opt-mpc-observer"><dt><code>--mpc-observer</code> <var>NAME</var></dt>
-        <dd><p>Your name as the MPC wants it (initials + surname, e.g. &quot;J. Smith&quot;) for the --field-check ADES report; without it no report is written.</p></dd></div>
-      <div id="opt-mpc-measurer"><dt><code>--mpc-measurer</code> <var>NAME</var></dt>
-        <dd><p>Who measured the positions, if not the observer (initials + surname).</p></dd></div>
-      <div id="opt-transient-threshold"><dt><code>--transient-threshold</code> <var>SIGMA</var></dt>
-        <dd><p>Detection threshold for --transient-detect, in sigma of the corrected score image (default: 5.0). The score is calibrated (source + astrometric noise are propagated), so this is a real significance, not an arbitrary cut.</p>
-          <p class="meta">Default: <code>5.0</code></p></dd></div>
-      <div id="opt-transient-triage"><dt><code>--transient-triage</code></dt>
-        <dd><p>Score each --transient-detect candidate with a small CNN for a real_probability (real transient vs. cosmic ray / registration-slip dipole / hot pixel) -- the same role ZTF&#x27;s BTSbot / Rubin&#x27;s DIA triage play downstream of classical image differencing. Advisory only: never drops a candidate, just adds a column to &lt;output&gt;_transients.csv. Runs in numpy (or the native kernel in a &quot;triage&quot;-feature build); no extra dependency. The bundled model is trained on synthetic pairs plus real two-night pairs with injected sources (no labelled real transients exist yet). Requires --transient-detect.</p></dd></div>
-      <div id="opt-transient-triage-model"><dt><code>--transient-triage-model</code> <var>PATH</var></dt>
-        <dd><p>Override the bundled transient-triage model (src/data/transient_triage.onnx). Requires --transient-triage.</p></dd></div>
       <div id="opt-bg-wavelet-scales"><dt><code>--bg-wavelet-scales</code> <var>N</var></dt>
         <dd><p>wavelet bg-method only: starlet scale count -- background is the coarsest approximation after N dyadic scales, i.e. structure smaller than roughly 2**N sample-grid cells is treated as sky and removed, anything larger is left alone (default: 6). Lower = more aggressive/smaller-scale gradient removal, risks eating broad nebulosity; higher = leaves more large-scale gradient in.</p>
           <p class="meta">Default: <code>6</code></p></dd></div>
@@ -430,6 +408,44 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
       <div id="opt-color-calibrate-method"><dt><code>--color-calibrate-method</code></dt>
         <dd><p>Colour calibration algorithm (default: solar). solar: fit each star&#x27;s measured B/R and G/R against Gaia BP-RP and scale so a G2V star (BP-RP 0.82) is white. colorindex: fixed Gaia BP-RP -&gt; B-V colour-index formula. spcc: spectrophotometric-style -- integrates a blackbody spectrum at each star&#x27;s Gaia teff_gspphot against per-channel response curves (falls back to colorindex per-star when a star has no Teff estimate). Uses generic Gaussian R/G/B response curves, not a measured curve for your specific camera + filters -- more physically grounded than colorindex, not a claim of matching a specific sensor&#x27;s real QE curve.</p>
           <p class="meta">Choices: <code>solar</code>, <code>colorindex</code>, <code>spcc</code> &middot; Default: <code>solar</code></p></dd></div>
+      <div id="opt-matched-filter"><dt><code>--matched-filter</code></dt>
+        <dd><p>Write &lt;stem&gt;_matched_filter.fits: the stacked image correlated with its own estimated PSF -- the matched filter theorem&#x27;s provably SNR-optimal linear filter for detecting a known-shape (point) source in white noise. A per-pixel SNR map when a background noise estimate is available. Complementary to, not a replacement for, --stack-method ivw (that&#x27;s an optimal per-frame combine weight; this is a post-stack detection filter). Diagnostic/utility output, no effect on the main stack.</p></dd></div>
+      <div id="opt-nmf-separate"><dt><code>--nmf-separate</code></dt>
+        <dd><p>Non-negative matrix factorization: split the stacked image into a stellar component and a nebular component (2 sources, each with its own per-channel spectral signature and a spatially-varying activation map), written as &lt;stem&gt;_star_component.fits / &lt;stem&gt;_nebula_component.fits. An alternative to --remove-stars&#x27;s inpainting for use cases that want the star signal separated out, not discarded. Non-convex optimisation with no convergence guarantee -- inspect the output before trusting the split, especially if the log notes it as ambiguous.</p></dd></div>
+      <div id="opt-dither-report"><dt><code>--dither-report</code></dt>
+        <dd><p>Analyse how uniformly the session&#x27;s sub-pixel dither offsets sample the output grid, and warn if coverage is significantly non-uniform (drizzle output quality is bounded by this, and nothing else in the pipeline measures it). Writes &lt;stem&gt;_dither.png. Diagnostic only -- no effect on the stack.</p></dd></div>
+      <div id="opt-aberration-report"><dt><code>--aberration-report</code></dt>
+        <dd><p>Analyse star FWHM/elongation across the field and diagnose sensor tilt, field curvature, and backfocus (spacing) errors. Writes &lt;stem&gt;_aberration.png and FITS header keywords.</p></dd></div>
+    </dl>
+  </div>
+</section>
+<section id="opt-science" class="optgroup">
+  <div class="wrap">
+    <h2>Science</h2>
+    <dl class="opts">
+      <div id="opt-lightcurve-analysis"><dt><code>--lightcurve-analysis</code></dt>
+        <dd><p>After --photometry-timeseries, search the target and the most variable stars for periods (Lomb-Scargle, with a false-alarm probability) and dips (box-least-squares search + a trapezoid transit fit with errors and a BIC test); writes &lt;output&gt;_lightcurve_analysis.csv. Needs --photometry-timeseries.</p></dd></div>
+      <div id="opt-moving-objects"><dt><code>--moving-objects</code></dt>
+        <dd><p>Search the aligned frames for asteroids and other slow movers: per-frame residuals against the stack are linked into straight tracks by voting in velocity space (a mover must appear in &gt;= 25% of frames and move more than ~2 FWHM over the session). Writes &lt;output&gt;_moving_objects.csv. Needs a non-drizzle stack method with an aligned-frame array.</p></dd></div>
+      <div id="opt-moving-objects-stack"><dt><code>--moving-objects-stack</code></dt>
+        <dd><p>Implies --moving-objects; also writes &lt;output&gt;_moving_N.fits, a median stack of a small window following each of the first three tracks, so a mover too faint for any one frame comes up out of the noise.</p></dd></div>
+      <div id="opt-transient-detect"><dt><code>--transient-detect</code> <var>REF.fits</var></dt>
+        <dd><p>Compare this stack against an earlier epoch of the same field and report what changed -- novae, dwarf-nova outbursts, supernovae, asteroids crossing the field, variable stars. Uses ZOGY proper image subtraction (Zackay, Ofek &amp; Gal-Yam 2016), which cross-convolves each epoch with the other&#x27;s PSF so stellar residuals cancel even when the two nights had different seeing -- a plain subtraction leaves a bright dipole at every star and buries any real transient. The reference is registered onto this stack with the same blind rotation-agnostic star match --merge uses. Writes &lt;output&gt;_difference.fits, &lt;output&gt;_scorr.fits (significance in sigma) and &lt;output&gt;_transients.csv. Diagnostic only -- never alters the stack.</p></dd></div>
+      <div id="opt-field-check"><dt><code>--field-check</code></dt>
+        <dd><p>Look for anything that changed in the field, with no reference image: stars brighter or fainter than Gaia says (named from VSX when known), sources that are new or far brighter than a Pan-STARRS image of the field shows, on a galaxy too (a supernova; south of Dec -30, sources no catalogue lists), after dropping artifacts that are not in both odd/even half-stacks, and moving objects matched to known asteroids (SkyBoT), with a draft MPC ADES report of their positions. Writes &lt;output&gt;_field_check.html/.json/.jpg; in the desktop app, tick &quot;Findings&quot; above the picture to mark them on it. Needs a WCS and the network. Candidates are where to look, not confirmed discoveries.</p></dd></div>
+      <div id="opt-mpc-code"><dt><code>--mpc-code</code> <var>CODE</var></dt>
+        <dd><p>Your MPC observatory code for the --field-check ADES report (default: the XXX placeholder).</p></dd></div>
+      <div id="opt-mpc-observer"><dt><code>--mpc-observer</code> <var>NAME</var></dt>
+        <dd><p>Your name as the MPC wants it (initials + surname, e.g. &quot;J. Smith&quot;) for the --field-check ADES report; without it no report is written.</p></dd></div>
+      <div id="opt-mpc-measurer"><dt><code>--mpc-measurer</code> <var>NAME</var></dt>
+        <dd><p>Who measured the positions, if not the observer (initials + surname).</p></dd></div>
+      <div id="opt-transient-threshold"><dt><code>--transient-threshold</code> <var>SIGMA</var></dt>
+        <dd><p>Detection threshold for --transient-detect, in sigma of the corrected score image (default: 5.0). The score is calibrated (source + astrometric noise are propagated), so this is a real significance, not an arbitrary cut.</p>
+          <p class="meta">Default: <code>5.0</code></p></dd></div>
+      <div id="opt-transient-triage"><dt><code>--transient-triage</code></dt>
+        <dd><p>Score each --transient-detect candidate with a small CNN for a real_probability (real transient vs. cosmic ray / registration-slip dipole / hot pixel) -- the same role ZTF&#x27;s BTSbot / Rubin&#x27;s DIA triage play downstream of classical image differencing. Advisory only: never drops a candidate, just adds a column to &lt;output&gt;_transients.csv. Runs in numpy (or the native kernel in a &quot;triage&quot;-feature build); no extra dependency. The bundled model is trained on synthetic pairs plus real two-night pairs with injected sources (no labelled real transients exist yet). Requires --transient-detect.</p></dd></div>
+      <div id="opt-transient-triage-model"><dt><code>--transient-triage-model</code> <var>PATH</var></dt>
+        <dd><p>Override the bundled transient-triage model (src/data/transient_triage.onnx). Requires --transient-triage.</p></dd></div>
       <div id="opt-photometry"><dt><code>--photometry</code></dt>
         <dd><p>Aperture-photometer the linear stack against Gaia DR3 and write a calibrated stellar catalogue (&lt;output&gt;_photometry.csv) plus MAGZP_R/G/B zero-point header keywords. Needs a WCS (--plate-solve or a session info.json solve). Uses the site GPS + observation time from info.json for an airmass term; falls back to folding extinction into the zero point when those are absent. OSC channels are mapped coarsely to Gaia RP/G/BP -- absolute accuracy ~0.05 mag, differential better.</p></dd></div>
       <div id="opt-photometry-extinction-k"><dt><code>--photometry-extinction-k</code> <var>MAG/AIRMASS</var></dt>
@@ -466,14 +482,6 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
       <div id="opt-aavso-maglimit"><dt><code>--aavso-maglimit</code> <var>MAG</var></dt>
         <dd><p>--aavso-report: faintest VSP comparison star.</p>
           <p class="meta">Default: <code>15.0</code></p></dd></div>
-      <div id="opt-matched-filter"><dt><code>--matched-filter</code></dt>
-        <dd><p>Write &lt;stem&gt;_matched_filter.fits: the stacked image correlated with its own estimated PSF -- the matched filter theorem&#x27;s provably SNR-optimal linear filter for detecting a known-shape (point) source in white noise. A per-pixel SNR map when a background noise estimate is available. Complementary to, not a replacement for, --stack-method ivw (that&#x27;s an optimal per-frame combine weight; this is a post-stack detection filter). Diagnostic/utility output, no effect on the main stack.</p></dd></div>
-      <div id="opt-nmf-separate"><dt><code>--nmf-separate</code></dt>
-        <dd><p>Non-negative matrix factorization: split the stacked image into a stellar component and a nebular component (2 sources, each with its own per-channel spectral signature and a spatially-varying activation map), written as &lt;stem&gt;_star_component.fits / &lt;stem&gt;_nebula_component.fits. An alternative to --remove-stars&#x27;s inpainting for use cases that want the star signal separated out, not discarded. Non-convex optimisation with no convergence guarantee -- inspect the output before trusting the split, especially if the log notes it as ambiguous.</p></dd></div>
-      <div id="opt-dither-report"><dt><code>--dither-report</code></dt>
-        <dd><p>Analyse how uniformly the session&#x27;s sub-pixel dither offsets sample the output grid, and warn if coverage is significantly non-uniform (drizzle output quality is bounded by this, and nothing else in the pipeline measures it). Writes &lt;stem&gt;_dither.png. Diagnostic only -- no effect on the stack.</p></dd></div>
-      <div id="opt-aberration-report"><dt><code>--aberration-report</code></dt>
-        <dd><p>Analyse star FWHM/elongation across the field and diagnose sensor tilt, field curvature, and backfocus (spacing) errors. Writes &lt;stem&gt;_aberration.png and FITS header keywords.</p></dd></div>
     </dl>
   </div>
 </section>

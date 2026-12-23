@@ -62,6 +62,16 @@ def test_name_lists_refer_to_real_dests():
         assert not missing, f'{name} names unknown dests: {sorted(missing)}'
 
 
+def test_mode_tables_refer_to_real_dests():
+    from src import desktop_common as dc
+    schema = get_form_schema()
+    science = {f['dest'] for f in schema[dc.SCIENCE_GROUP]}
+    for _key, _title, _text, sets, fields in dc._SCIENCE_CARDS:
+        assert set(sets) <= science and set(fields) <= set(dc._SCIENCE_FIELDS)
+    assert set(dc._SCIENCE_FIELDS) <= science
+    assert (dc._STACKING_ONLY_DESTS | dc._PICTURE_DESTS) <= _all_dests()
+
+
 def test_example_images_exist():
     from src.desktop_common import _EXAMPLES_DIR, _TARGET_CARDS
     for card in _TARGET_CARDS:

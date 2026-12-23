@@ -225,6 +225,8 @@ QPushButton[role="accent"]:disabled {{ background: {RAISED}; color: {TEXT_FAINT}
 QPushButton[size="large"] {{ font-size: 10.5pt; padding: 8px 24px; min-height: 22px; }}
 QPushButton[role="flat"] {{ background: transparent; border: none; color: {TEXT_DIM}; padding: 4px 6px; }}
 QPushButton[role="flat"]:hover {{ color: {TEXT}; }}
+QPushButton[role="mode"] {{ font-weight: 600; padding: 6px 18px; }}
+QPushButton[role="mode"]:checked {{ background: {ACCENT_SOFT}; color: {ACCENT}; border: 1px solid {ACCENT}; }}
 QPushButton[role="disclosure"] {{ background: transparent; border: none; border-radius: 6px;
     color: {TEXT_DIM}; font-weight: 600; text-align: left; padding: 8px 4px; }}
 QPushButton[role="disclosure"]:hover {{ color: {TEXT}; background: {RAISED}; }}
