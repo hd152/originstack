@@ -67,6 +67,8 @@ match the `VERSION` file and `v*` git tags.
   pixel-to-pixel noise is 2-3% higher (the spline smoothed it a little; the noise at 8 px is the
   same) and star brightness agrees within 0.2%. Stacks where no field is used are unchanged
   (native module 0.73.0).
+- Finding the frames in a folder of camera RAW files is faster: a frame's pixels are decoded only for the
+  first file of each camera, not for every file (90 Canon CR2 files: 5.8 s to 1 s).
 
 ### Fixed
 - Light curves: a star near the edge of the picture is left out of the frames where it, or the sky
