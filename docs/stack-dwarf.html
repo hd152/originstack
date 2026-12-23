@@ -28,7 +28,7 @@
   "author": { "@type": "Person", "name": "Tom Davenport" },
   "about": { "@type": "SoftwareApplication", "name": "OriginStack", "url": "https://originstack.site/" },
   "datePublished": "2026-12-21",
-  "dateModified": "2026-12-21"
+  "dateModified": "2026-12-23"
 }
 </script>
 <link rel="icon" href="img/favicon.png">
@@ -138,7 +138,7 @@
 <section id="nights">
   <div class="wrap">
     <h2>Several nights on one target</h2>
-    <p class="intro measure">Put each night's session folder inside one parent folder and pick the parent. Each night is stacked, the nights are matched to each other in brightness and joined with a rotation-proof star match, and the result is finished once. A DWARF 3 Rosette Nebula from three sessions, 651 frames without darks, stacks this way. To add tonight's frames to a stack you already made, use <code>--merge</code>. Details are on the <a href="advanced.html#rotation">advanced page</a>.</p>
+    <p class="intro measure">Put each night's session folder inside one parent folder and pick the parent. A night copied as a <code>raw</code> folder beside its <code>calibration</code> folder, as in the screenshots above, works too. The frames of all the nights are aligned together, field rotation included, stacked as one, and finished once. A DWARF 3 Rosette Nebula from three sessions, 651 frames without darks, stacks this way. To stack each night on its own and then merge the nights, pass <code>--hierarchical</code>. To add tonight's frames to a stack you already made, use <code>--merge</code>. Details are on the <a href="advanced.html#rotation">advanced page</a>.</p>
   </div>
 </section>
 
@@ -165,7 +165,7 @@
     <h2>If something goes wrong</h2>
     <dl class="feat">
       <div><dt>It found no frames</dt>
-        <dd><p>Pick the <code>DWARF_RAW_TELE</code> folder itself, or a folder that holds it and the calibration library, not a folder above that.</p></dd></div>
+        <dd><p>Pick the <code>DWARF_RAW_TELE</code> folder itself, a folder that holds it and the calibration library, or the folder that holds several nights, not a folder further above.</p></dd></div>
       <div><dt>It picked the wrong kind of target</dt>
         <dd><p>Choose the card yourself instead of Auto-detect. On the command line, pass <code>--target-type</code>.</p></dd></div>
       <div><dt>You have no internet connection</dt>

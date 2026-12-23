@@ -38,6 +38,7 @@ from src.frame_discovery import (
     select_matching_bias,
     select_matching_darks,
     select_matching_flats,
+    session_name,
     unique_frames,
 )
 from src.frame_processor import apply_frame_exclusions
@@ -1248,7 +1249,7 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
                 if p:
                     patterns.add(p.upper())
             if patterns:
-                _session_bayers[os.path.basename(d)] = patterns
+                _session_bayers[session_name(d)] = patterns
 
     # Warn if different sessions use different bayer patterns
     all_patterns = set(p for ps in _session_bayers.values() for p in ps)
@@ -1301,7 +1302,7 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
                     if any(os.path.isfile(os.path.join(d, f)) for f in _INFO_FILENAMES)),
                    sorted(subdirs)[0])
         if not _stack_filter_groups(combined, filter_groups, _in, output, args):
-            _no_stack_made([os.path.basename(d) for d in sorted(subdirs)])
+            _no_stack_made([session_name(d) for d in sorted(subdirs)])
         safe_print(f"\n  Total elapsed: {format_time(time.time() - overall_start)}")
         return
 
@@ -1323,7 +1324,7 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
 
     all_frames = [f for ftype in combined.values() for f in (ftype if isinstance(ftype, list) else [])]
     if not stack_target(all_frames, output, args, masters, stats):
-        _no_stack_made([os.path.basename(d) for d in sorted(subdirs)])
+        _no_stack_made([session_name(d) for d in sorted(subdirs)])
     save_effective_config(args, output)
     safe_print(f"\n  Total elapsed: {format_time(time.time() - overall_start)}")
 
@@ -1512,10 +1513,19 @@ def _want_combine_sessions(args: argparse.Namespace,
             # Without this line a session missing its info.json GPS/WCS gets
             # the old pooled behaviour with no sign the rotation check ran --
             # indistinguishable from the check being broken.
-            safe_print("  Could not predict field rotation from session metadata "
-                       "(needs info.json GPS + WCS and light DATE-OBS): pooling "
-                       "into one stack. Pass --hierarchical to stack each "
-                       "session separately.")
+            from src.session_info import load_session_info
+            if any(load_session_info(d) is not None for d in subdirs):
+                safe_print("  Could not predict field rotation from session metadata "
+                           "(needs info.json GPS + WCS and light DATE-OBS): pooling "
+                           "into one stack. Pass --hierarchical to stack each "
+                           "session separately.")
+            else:
+                # Seestar, DWARF and most capture apps write no info.json and no solved
+                # angle: nothing is missing, there is just no prediction to make. The
+                # pooled frames are aligned together, field rotation included.
+                safe_print(f"  {len(subdirs)} sessions: pooling their frames into one stack "
+                           f"(registration aligns them, field rotation included). Pass "
+                           f"--hierarchical to stack each session separately and merge.")
         elif spread > _ROTATION_SPLIT_THRESHOLD_DEG:
             safe_print(f"  Sessions differ by {spread:.1f} deg of field rotation "
                        f"beyond what any one session spans "
@@ -1672,7 +1682,16 @@ def _split_off_calibration_dirs(subdirs, args, root_has_lights: bool):
         cancel_event=getattr(args, '_cancel_event', None), progress=_progress)
     args._auto_cal_dirs = cal
     if cal:
-        safe_print(f"  Calibration folder(s): {', '.join(os.path.basename(d) for d in cal)} "
+        # relative to the input folder: a session laid out in subfolders brings its own
+        # calibration/ (night1/calibration, night2/calibration)
+        root = os.path.dirname(os.path.normpath(subdirs[0])) if subdirs else ''
+
+        def _name(d):
+            try:
+                return os.path.relpath(d, root) if root else os.path.basename(d)
+            except ValueError:          # another drive on Windows
+                return os.path.basename(d)
+        safe_print(f"  Calibration folder(s): {', '.join(_name(d) for d in cal)} "
                    f"-- used for every target")
     if skipped:
         safe_print(f"  Not a session (no light frames): {', '.join(os.path.basename(d) for d in skipped)}")
@@ -1767,7 +1786,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
         from src.cleanup import session_stack_dir
         _stack_dir = session_stack_dir(directory)
         for d in [directory] if root_has_lights else sorted(subdirs):
-            outp = os.path.join(_stack_dir, f'{os.path.basename(os.path.abspath(d))}_stack.fits')
+            outp = os.path.join(_stack_dir, f'{session_name(d)}_stack.fits')
             targets.append((d, outp))
             tmp_stacks.append(outp)
             for _side in _stack_side_files(outp):
@@ -1781,7 +1800,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
     elif len(subdirs) == 1 and n_subdirs > 1:
         # one session beside a calibration library or a capture app's own folders
         targets = [(subdirs[0], output)]
-        safe_print(f"  Mode: Single folder ({os.path.basename(subdirs[0])})")
+        safe_print(f"  Mode: Single folder ({session_name(subdirs[0])})")
     elif subdirs and _want_combine_sessions(args, subdirs):
         # Combined-sessions mode: pool all lights from all subfolders into one stack
         safe_print(f"  Mode: Combined sessions ({len(subdirs)} subfolders -> single unified stack)")
@@ -1790,14 +1809,14 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
     elif len(subdirs) == 1:
         # --hierarchical over one session: nothing to combine, so its stack is the output
         targets = [(subdirs[0], output)]
-        safe_print(f"  Mode: Single folder ({os.path.basename(subdirs[0])})")
+        safe_print(f"  Mode: Single folder ({session_name(subdirs[0])})")
     elif subdirs:
         # hierarchical: produce per-subfolder stacks then combine
         from src.cleanup import session_stack_dir
         # never straight into the temp folder: --temp-dir may hold a <name>_stack.fits of the user's
         _stack_dir = session_stack_dir(directory)
         for d in sorted(subdirs):
-            name = os.path.basename(d)
+            name = session_name(d)
             outp = os.path.join(_stack_dir, f'{name}_stack.fits')
             targets.append((d, outp))
             tmp_stacks.append(outp)
@@ -1839,7 +1858,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
 
         if len(targets) > 1:
             safe_print(f'\n{"=" * 70}')
-            safe_print(f'TARGET {target_idx}/{len(targets)}: {os.path.basename(d)}')
+            safe_print(f'TARGET {target_idx}/{len(targets)}: {session_name(d)}')
             safe_print(f'{"=" * 70}')
         else:
             safe_print('')
@@ -1882,7 +1901,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
             if _parts:
                 n_made += 1
             else:
-                empty.append(os.path.basename(os.path.abspath(d)))
+                empty.append(session_name(d))
             continue
 
         if getattr(args, 'health_check', False):
@@ -2045,7 +2064,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
         finally:
             args._defer_phase4 = False   # before the snapshot below: it is not part of the target's settings
         if not res:
-            empty.append(os.path.basename(os.path.abspath(d)))
+            empty.append(session_name(d))
         else:
             n_made += 1
             produced.append(res)

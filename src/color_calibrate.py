@@ -640,7 +640,7 @@ def calibrate_linear_stack(img: np.ndarray, header, method: str = 'solar',
     return scales, info
 
 
-def _clipped_weight(img: np.ndarray, grow_px: float = 0.0):
+def _clipped_weight(img: np.ndarray, grow_px: float = 0.0, grey_cores: bool = False):
     """Per pixel, 0..1: how close it is to a clipped plateau, or None if the
     stack has none. A channel has a plateau when ``Config.CLIP_PLATEAU_MIN_STARS``
     separate regions sit within 2% of its maximum: saturated star cores stack to
@@ -651,7 +651,14 @@ def _clipped_weight(img: np.ndarray, grow_px: float = 0.0):
 
     ``grow_px``: also weight pixels within this distance of a plateau (1 at its
     edge, tapering to 0), for wings that were clipped in some of the frames or
-    stacks that went into ``img`` but not in all of them."""
+    stacks that went into ``img`` but not in all of them.
+
+    ``grey_cores``: cores that clipped below the stack's top count too (the colour
+    scales; the merges keep the top-only rule): Phase 1 makes every pixel a
+    raw clip reaches grey (``debayer.neutralise_clipped``), at whatever level the flat
+    left it, so grey patches are such cores
+    (``_neutral_core_weight``). On a flat-fielded DWARF mini stack only 10 of 114
+    clipped-core pixels sat near the top."""
     from scipy import ndimage as ndi
 
     from src.models import Config
@@ -666,15 +673,47 @@ def _clipped_weight(img: np.ndarray, grow_px: float = 0.0):
             continue
         f = ch / np.float32(top)
         frac = f if frac is None else np.maximum(frac, f)
-    if frac is None:
+    neutral = _neutral_core_weight(img) if grey_cores else None
+    if frac is None and neutral is None:
         return None
-    w = np.clip((frac - 0.8) / 0.2, 0.0, 1.0)
+    w = (np.clip((frac - 0.8) / 0.2, 0.0, 1.0) if frac is not None
+         else np.zeros(img.shape[:2], np.float32))
+    if neutral is not None:
+        w = np.maximum(w, neutral)
     if grow_px > 0:
         plateau = w >= 0.75         # within 5% of the top: stacked clipped cores spread 2-3%
         if plateau.any():
             d = ndi.distance_transform_edt(~plateau)
             w = np.maximum(w, np.clip(1.0 - d / float(grow_px), 0.0, 1.0))
     return w
+
+
+def _neutral_core_weight(img: np.ndarray):
+    """1 on grey patches (R = G = B to 0.5%, as Phase 1 leaves a clipped star core and
+    the stack keeps it within ~0.2%), else 0; None unless ``Config.CLIP_PLATEAU_MIN_STARS``
+    such patches exist. A patch is at least 3 connected pixels above 5% of the image's
+    brightest value: single pixels grey by chance (7% of the mid-bright pixels of a
+    DWARF mini stack) stay out, and on that stack every patch was a clipped core."""
+    from scipy import ndimage as ndi
+
+    from src.models import Config
+    if img.ndim != 3 or img.shape[2] != 3:
+        return None
+    mx = np.nanmax(img, axis=2)
+    top = float(np.nanmax(mx)) if mx.size else 0.0
+    if not np.isfinite(top) or top <= 0:
+        return None
+    mn = np.nanmin(img, axis=2)
+    grey = (mx > 0.05 * top) & ((mx - mn) <= 5e-3 * mx)
+    if not grey.any():
+        return None
+    labels, n = ndi.label(grey)
+    sizes = np.bincount(labels.ravel(), minlength=n + 1)
+    keep = sizes >= 3
+    keep[0] = False
+    if int(np.count_nonzero(keep)) < Config.CLIP_PLATEAU_MIN_STARS:
+        return None
+    return keep[labels].astype(np.float32)
 
 
 def apply_scales_inplace(img: np.ndarray, scales) -> np.ndarray:
@@ -686,7 +725,7 @@ def apply_scales_inplace(img: np.ndarray, scales) -> np.ndarray:
     Gaia fit of R x0.72, B x1.09 every bright star became a blue disc, and the
     colour-preserving stretch kept that blue. Pixels near a clipped plateau are
     blended towards their brightest scaled channel instead."""
-    weight = _clipped_weight(img)
+    weight = _clipped_weight(img, grey_cores=True)
     for c, s in enumerate(scales):
         img[:, :, c] *= np.float32(s)
     if weight is not None:

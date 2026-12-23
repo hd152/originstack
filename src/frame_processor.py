@@ -29,6 +29,8 @@ from src.debayer import (
     green_equalize,
     luminance,
     measure_chromatic_aberration,
+    neutralise_clipped,
+    raw_clip_mask,
     remove_hot_pixels_bayer,
     remove_hot_pixels_rgb_with_lum,
     remove_spikes_bayer,
@@ -353,6 +355,14 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
     _sat = raw_saturated_fraction(data, _be16)
     if _sat is not None and _sat > Config.OVEREXPOSED_FRACTION:
         return {'error': f'overexposed ({_sat * 100:.0f}% of pixels at the sensor maximum)'}
+    # Where the raw mosaic clipped, read before calibration spreads the channels' clip
+    # levels apart (debayer.raw_clip_mask); those pixels are made neutral after white balance
+    _clip_mask = None
+    if data.ndim == 2 and not _mono:
+        try:
+            _clip_mask = raw_clip_mask(data, _be16)
+        except Exception:
+            _log.debug("_process_single_frame: raw clip mask failed", exc_info=True)
     # True once hot pixels have been fixed on the mosaic itself (map + statistical
     # pass with the star-support rule); the luminance-based RGB pass after the
     # debayer is then skipped -- see the hot-pixel step below
@@ -637,6 +647,16 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
 
     gpu = get_gpu()
     rgb = gpu.to_host(rgb)
+    if _clip_mask is not None:
+        try:
+            if not (_rgb_owned and rgb.flags['WRITEABLE']):
+                rgb = np.array(rgb, dtype=np.float32)
+            if neutralise_clipped(rgb, _clip_mask, lum=wb_lum):
+                wb_validate = None      # its statistics were of the luminance before
+                if wb_lum is None:
+                    lum = None          # recomputed below
+        except Exception:
+            _log.debug("_process_single_frame: clipped-core neutralising failed", exc_info=True)
     timings['white_balance'], _t = time.perf_counter() - _t, time.perf_counter()
 
     if ca_correction:
