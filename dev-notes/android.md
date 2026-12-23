@@ -12,6 +12,8 @@ desktop, the Siril script and the browser version run, inside CPython through
 | `src/android_run.py` | What the service calls: `setup`, `summarize`, `run`, `cancel`, `snapshot` (polled), `live_stretch`/`save_stretch`, `share_card`. JSON text in and out, pictures through files |
 | `utils.processes_available` | False on Android (and with `ORIGINSTACK_NO_PROCESSES=1`, for tests): Phase 1 takes its thread path |
 | `tools/build_android_native.py` | The Rust kernels as one wheel per ABI into `android/app/wheels` (git-ignored), without wgpu |
+| `tools/build_android_wheels.sh` | SciPy and Pillow wheels for the same folder; Linux or WSL |
+| `android/app/src/main/python/psutil.py` | Stand-in for psutil (no Android wheels for this Python): memory and cores from `/proc` |
 | `android/app/build.gradle.kts` | `stageEngine` copies `src/` minus `qt_app/` and `locales/`; the version comes from `VERSION` |
 
 The engine runs in a process of its own (`:engine`), as a foreground service during a run: it goes
@@ -21,26 +23,34 @@ says why (`getHistoricalProcessExitReasons`). A run's folder holds `result.json`
 
 ## Building
 
-Needs JDK 17+, the Android SDK (platform 36) and NDK, rustup, and a **Python 3.10** on the build
+Needs JDK 17+, the Android SDK (platform 36) and NDK, rustup, and a **Python 3.14** on the build
 machine (Chaquopy wants the app's own minor version; `buildPython=` in `android/local.properties`
-when it is not on the PATH).
+when it is not on the PATH). SciPy and Pillow need Linux: WSL on Windows, about 10 minutes.
 
 ```bash
 rustup target add aarch64-linux-android x86_64-linux-android
 python tools/build_android_native.py
+tools/build_android_wheels.sh OUT_DIR             # in WSL; then copy OUT_DIR/*.whl to android/app/wheels
 cd android && ./gradlew :app:assembleDebug        # -Pabis=arm64-v8a for a phone-only APK
 ```
 
-## Python 3.10, NumPy 1.23.3, SciPy 1.8.1
+## Python 3.14 and our own SciPy
 
-SciPy publishes no Android wheels; the newest ready-made ones are Chaquopy's 1.8.1 for Python 3.10
-(NumPy publishes its own from 2.x on, for 3.14). The engine runs on this old set unchanged but for
-`tomllib` (`tomli` there), and the stack is bit-identical to the desktop's (below). New engine code
-must keep running on it: `tests/test_android_run.py` covers the app's calls, not the old versions.
+NumPy publishes Android wheels from 2.6.0rc1 on, for Python 3.14; SciPy and Pillow publish none,
+so `tools/build_android_wheels.sh` cross-builds them with cibuildwheel. The first version of the app
+used Chaquopy's ready-made NumPy 1.23 and SciPy 1.8 for Python 3.10: their libraries have 4 KB
+segments and do not load on phones with 16 KB pages, which the Play Store requires apps to support.
+Every library in the wheels is now aligned to 16 KB.
 
-**Before a Play Store release** SciPy has to be cross-built for a newer Python: the NumPy and SciPy
-libraries in Chaquopy's wheels have 4 KB segments, so they do not load on phones with 16 KB pages,
-which the store requires apps to support. The Rust wheel is already built for 16 KB.
+What SciPy 1.18.1 needed (each is a commented line in the script; drop one when upstream fixes it):
+
+- `-D_without-fortran=true` and OpenBLAS with its C LAPACK: there is no Fortran compiler for
+  Android. Only `scipy.odr` is missing.
+- `-lpython3.14` for every module: Android resolves no symbols from the program that loads a library.
+- ducc (`scipy.fft`) pins threads with `pthread_setaffinity_np`, which Android has from API 36 only.
+- Boost takes x86_64's `long double` for 80 bits; Android's has 128.
+- Meson 1.13.0 and 1.13.1 write an empty `-Wl,-rpath,` when cross-compiling, and the linker takes
+  the static library after it for the path ("undefined symbol" in 14 modules). Pinned to 1.12.0.
 
 ## Measurements
 
@@ -49,15 +59,19 @@ Black Eye Galaxy, 26 lights of 3056 x 2048 from a Celestron Origin, `--offline`:
 | Where | Time | Linear stack |
 |-------|------|--------------|
 | Desktop, Python 3.14, process pool | 1 min 22 s | reference |
-| Desktop, Python 3.10 set, 4 threads, frames on disk | 1 min 24 s | bit-identical |
-| Android 16 emulator, x86_64, 6 cores, 8 GB | 5 min 2 s | bit-identical |
-| The same with the arm64 build, through the emulator's ARM translation | 22 min (says nothing about a phone) | bit-identical |
+| Android 16 emulator with 16 KB pages, x86_64, 6 cores, 8 GB | 3 min 8 s | bit-identical |
+| The arm64 build on a 4 KB emulator, through its ARM translation | 13 min 46 s (says nothing about a phone) | bit-identical |
 
-In the emulator the engine's own (anonymous) memory peaked near 2 GB, in Phase 4; the frame arrays
-(2.7 GB) are mapped files, which count in its resident size but can be written back.
+The preview JPEG differs from the desktop's by 0.016 of 255 on average. Every 64-bit library in the
+APK was checked for 16 KB alignment. The arm64 build has not run on 16 KB pages.
+
+With the first version (Python 3.10, NumPy 1.23) the engine's own (anonymous) memory peaked near
+2 GB, in Phase 4; the frame arrays (2.7 GB) are mapped files, which count in its resident size but
+can be written back.
 
 ## Not done yet
 
+- NumPy is a release candidate (2.6.0rc1): move to 2.6.0 when it has Android wheels.
 - A real phone: speed, heat, and how much memory each vendor's Android allows. No NEON kernels.
 - Long sessions (only 26 frames were run).
 - RAW camera files (no rawpy wheel), and planetary, photometry and mosaic runs.

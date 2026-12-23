@@ -38,6 +38,8 @@ OUTPUT_KINDS = (('_share.jpg', 'share'), ('.jpg', 'jpeg'), ('.fits', 'fits'))
 _cancel = threading.Event()
 _work_dir = ''
 _seen_preview = -1
+# The window and the service's notification poll from threads of their own.
+_view_lock = threading.RLock()
 
 
 def install_shims() -> None:
@@ -185,9 +187,10 @@ def output_files(output_dir: str) -> List[Dict[str, Any]]:
 def _write_view(name: str, data: bytes) -> str:
     """Put a picture where the window reads it, whole or not at all."""
     path = os.path.join(_work_dir, 'view', name)
-    with open(path + '.part', 'wb') as f:
-        f.write(data)
-    os.replace(path + '.part', path)
+    with _view_lock:
+        with open(path + '.part', 'wb') as f:
+            f.write(data)
+        os.replace(path + '.part', path)
     return path
 
 
@@ -198,13 +201,14 @@ def snapshot() -> str:
     ui = get_ui_events()
     s = ui.snapshot()
     view = os.path.join(_work_dir, 'view', 'preview.jpg')
-    if s['named_version'] != _seen_preview:
-        data = ui.named_jpeg(s['latest_slug']) if s['latest_slug'] else None
-        if data:
-            _write_view('preview.jpg', data)
-        elif os.path.exists(view):
-            os.remove(view)
-        _seen_preview = s['named_version']
+    with _view_lock:
+        if s['named_version'] != _seen_preview:
+            data = ui.named_jpeg(s['latest_slug']) if s['latest_slug'] else None
+            if data:
+                _write_view('preview.jpg', data)
+            elif os.path.exists(view):
+                os.remove(view)
+            _seen_preview = s['named_version']
     progress = s['progress']
     return json.dumps({
         'status': s['run_status'], 'error': s['run_error'],

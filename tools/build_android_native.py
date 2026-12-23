@@ -28,8 +28,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CRATE = ROOT / 'ext' / 'astro_native'
-PYTHON_VERSION = '3.10'
-PYTHON_BUILD = '3.10.22-0'          # com.chaquo.python:target
+PYTHON_VERSION = '3.14'
+PYTHON_BUILD = '3.14.8-0'           # com.chaquo.python:target
 PYTHON_URL = ('https://repo.maven.apache.org/maven2/com/chaquo/python/target/'
               '{b}/target-{b}-{abi}.zip')
 MIN_API = 26                        # android/app/build.gradle.kts minSdk
@@ -76,8 +76,10 @@ def cargo_build(abi: str, ndk: Path, cache: Path) -> Path:
                CARGO_TARGET_DIR=str(target))
     env[f'CARGO_TARGET_{env_triple}_LINKER'] = str(clang)
     # -L, not PYO3_CROSS_LIB_DIR: PyO3 wants a _sysconfigdata file there, which the package lacks
+    # remap: panic messages name the crates' source files, under the builder's home folder
     env[f'CARGO_TARGET_{env_triple}_RUSTFLAGS'] = (
-        f'-L native={python_lib_dir(abi, cache).as_posix()} -C link-arg=-Wl,-z,max-page-size=16384')
+        f'-L native={python_lib_dir(abi, cache).as_posix()} -C link-arg=-Wl,-z,max-page-size=16384'
+        f' --remap-path-prefix={Path.home()}=~')
     subprocess.run(['cargo', 'build', '--release', '--lib', '--target', triple,
                     '--no-default-features'], cwd=CRATE, env=env, check=True)
     return target / triple / 'release' / 'libastro_native.so'
