@@ -14,6 +14,10 @@ match the `VERSION` file and `v*` git tags.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
 
 ### Changed
+- Andromeda keeps its outer disc. When a galaxy runs off the frame there is no sky on that side to measure,
+  and the usual background step took part of the galaxy away, on some nights all but the core. The auto
+  advisor now removes the background of such a picture as a plane (`--bg-method dbe` for the usual method).
+  Tested on nine Andromeda nights from one Origin; smaller galaxies are processed as before.
 - Elastic registration and the session distortion model are much faster. Frames corrected by a
   local field are now warped by the same native Lanczos-3 kernel as all others, instead of
   SciPy's cubic spline, and held as 16-bit floats before the combine like any other session. On a
@@ -25,6 +29,8 @@ match the `VERSION` file and `v*` git tags.
   (native module 0.73.0).
 
 ### Fixed
+- The warning about a frame with trailed stars could never appear. A frame is now compared with the rest
+  of its session (log and `--frame-report`); it is still stacked, which does no harm.
 - Website: the search box on the documentation page works again (a stray quote stopped its script).
 
 ## [2.33.0] - 2026-12-22

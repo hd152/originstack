@@ -720,8 +720,53 @@ pair of nights each, restacked without and with the map (the map built without t
   reason is that the score fits out a scaled copy of the raw stack's shape, which hides curvature both nights share.
   `kept` counts leftover gradient as light for the same reason. Read both with that in mind.
 
+**Andromeda, nine nights (2026-12-22).** Same score on all 36 pairs of nine nights (43-183 frames, learned
+map), each night's extraction done once. Median over the pairs, DBE / plane:
+
+| | DBE | Plane |
+|---|---|---|
+| `mismatch` (pixel sigma) | 0.83 | 0.41 |
+| `kept` | 0.73 | 1.00 |
+
+The plane is better on 32 of 36 pairs. The 7x of the first pair was a lucky one; twice is typical. In the
+finished pictures DBE cuts the outer disc, on 2025-11-04 down to the bulge; the plane shows the whole
+disc on the three nights rendered, with a little more corner glow on that night. Three pairs (2026-01-13
+with 2025-09-23, 2025-11-04 and 2025-12-01) score 2-27 with either method, for a reason not looked into.
+
+When does DBE have no sky? `background.galaxy_runs_off_frame`: share of the blocks along the border more
+than one pixel sigma above a plane through the darkest blocks, and the peak in the same units. Andromeda
+0.16-0.35 / 94-267 (11 stacks); M101, NGC 891, Pinwheel and Sunflower up to 0.15 / 24 (16 stacks). `--auto`
+takes the plane above 0.12 and 50, for galaxies only, unless a background method was chosen. Limits: one
+galaxy and one camera on the "yes" side.
+
 Sources: Siril background extraction docs (siril.readthedocs.io), Seti Astro Suite Pro `docs/srgc.html`
 and `docs/abe.html` (github.com/setiastro/setiastrosuitepro), NSNS HiPS record (dc.g-vo.org),
 StarTools Wipe docs, stdpipe `photometry_background` (GP, morphology, percentile backgrounds),
 pybaselines asymmetric least squares, ProFound (arXiv 1802.00937), Bernstein et al. 2017, Vaduvescu &
 McCall 2004, WISE 12 um and HI4PI pages at NASA LAMBDA.
+
+## 16. Where the blotch-scale noise comes from (2026-12-22)
+
+The question was why a short stack holds more noise at 8-16 px than white noise would. Block-mean std over
+the white expectation, sky only, large scales taken out. Baseline: white noise through RCD alone.
+
+| | 4 px | 8 px | 16 px |
+|---|---|---|---|
+| White noise through RCD, luminance | 1.40 | 1.46 | 1.48 |
+| White noise through RCD, R-G | 2.60 | 3.11 | 3.37 |
+| M51 stack (45 x 20 s), luminance / R-G | 1.40 / 2.35 | 1.51 / 2.86 | 1.63 / 3.23 |
+| M27 stack (40 frames), luminance / R-G | 1.60 / 2.46 | 1.99 / 3.22 | 2.41 / 3.76 |
+
+- **The sensor is white**: the difference of two raw frames reads 1.00-1.05 at every scale within one Bayer
+  plane (M27, M51).
+- **The proper coadd is not the cause**: `--no-proper-coadd` gives the same ratios within 0.07.
+- **Odd/even half stacks**: the difference of the halves (random noise only) reads 1.5-1.7 in luminance and
+  2.9-3.1 in R-G at 16 px on M51, M27 and M37, about the demosaic baseline. What both halves share is 6% of
+  the 16 px luminance variance on M51 but 64% on M27 and 68% on M37, both in the Milky Way.
+- **The shared part is faint stars**: its 8 px blocks are skewed to the bright side (0.70 on M27, 1.30 on M37;
+  0.03 on M51, and 0.06 or less in every half difference). A calibration pattern would show on M51 too.
+
+So there is no calibration or coadd fault to repair. Colour blotches are the demosaic's own correlation,
+three times white noise at 8-16 px; the place to act is chroma noise reduction before the network, or
+the network's pass-through. Not measured: Black Eye 2026-07-19, where the item began (luminance 1.99 at
+16 px at high galactic latitude, more than M51's 1.63).

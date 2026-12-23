@@ -978,6 +978,25 @@ def _apply_auto_nn_guard(stacked: np.ndarray, args: argparse.Namespace) -> None:
                    "back to the default denoising")
 
 
+def _apply_auto_plane_background(stacked: np.ndarray, args: argparse.Namespace) -> None:
+    """--auto found a galaxy (``auto_settings._offer_plane_background``): when it runs off the
+    frame there is no sky on that side for DBE, so take the plane instead. Runs once per run."""
+    if not getattr(args, '_auto_plane_background', False):
+        return
+    args._auto_plane_background = False
+    from src.background import galaxy_runs_off_frame
+    try:
+        off_frame, border, _peak = galaxy_runs_off_frame(stacked)
+    except Exception:
+        _log.debug("galaxy extent not measured, keeping DBE", exc_info=True)
+        return
+    if off_frame:
+        args.bg_method = 'plane'
+        safe_print(f"  --auto: the galaxy runs off the frame (its light covers {border:.0%} of the "
+                   "border): background removed as a plane, so its outer disc is kept "
+                   "(--bg-method dbe for the usual method)")
+
+
 def postprocess_stack(
     stacked: np.ndarray,
     args: argparse.Namespace,
@@ -1000,6 +1019,7 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
     args._starless_final = None          # set by --remove-stars below
     args._starless_linear_path = None
     _apply_auto_nn_guard(stacked, args)
+    _apply_auto_plane_background(stacked, args)
     skip_steps = set(getattr(args, 'skip_step', []) or [])
     if (getattr(args, 'deconvolve_nn', False) and getattr(args, 'deconvolve_survey', False)
             and not {'nn', 'deconvolve'} & skip_steps):

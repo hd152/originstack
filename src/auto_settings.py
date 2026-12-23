@@ -862,6 +862,7 @@ def apply_auto_settings(
     changes.extend(_apply_quality_settings(sig, args, target_type=target_type, weights=weights))
     changes.extend(_apply_nn_deconvolution(args, weights, agg.get('n_frames')))
     changes.extend(_apply_nn_denoiser(args, weights))
+    _offer_plane_background(args, weights)
     changes.extend(_apply_free_diagnostics(args))
     changes.extend(_apply_comet_mode(args))
     changes.extend(_apply_nebula_filter(final, args))
@@ -1057,6 +1058,17 @@ def _apply_nn_denoiser(args, weights: Dict[str, float]) -> List[str]:
     _set('denoise_curvelet', False)
     _set('nn_chroma_nr', True)
     return changes
+
+
+def _offer_plane_background(args, weights: Dict[str, float]) -> None:
+    """Let Phase 4 take ``--bg-method plane`` for a galaxy that runs off the frame
+    (``postprocess._apply_auto_plane_background``; the stack that decides does not exist yet).
+    A background method the user chose stays. Andromeda, 9 nights, 36 pairs: DBE kept a median
+    73% of the galaxy's large-scale light, the plane all of it, and two nights agreed twice as
+    well (dev-notes/research-2026-12.md #15)."""
+    if ((weights or {}).get('galaxy', 0.0) >= 0.5 and getattr(args, 'bg_method', 'dbe') == 'dbe'
+            and 'bg_method' not in user_set_dests(args)):
+        args._auto_plane_background = True
 
 
 def _apply_nebula_filter(final: list, args) -> List[str]:
