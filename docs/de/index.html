@@ -151,7 +151,7 @@
       </div>
       <div>
         <h3>2. Start drücken</h3>
-        <p>Es verbindet Hunderte kurzer, verrauschter Aufnahmen zu einem sauberen Bild und vollendet es dann für Sie. Eine Nacht voller Frames dauert auf einem normalen Laptop etwa eine Minute.</p>
+        <p>Es verbindet Hunderte kurzer, verrauschter Aufnahmen zu einem sauberen Bild und vollendet es dann für Sie. Eine Nacht voller Frames dauert auf einem normalen Laptop etwa zwei Minuten.</p>
       </div>
       <div>
         <h3>3. Ihr Bild erhalten</h3>
@@ -301,22 +301,26 @@ cd OriginStack-*-linux-x64
     <p class="intro measure">Alles oben Genannte reicht für ein gutes Bild. Dieser Abschnitt ist für Leute, die die Zahlen wollen: wie schnell es ist, wie es sich gegenüber anderer Software schlägt und wie man es aus dem Quellcode installiert. Öffnen Sie einen beliebigen Teil, um ihn zu lesen.</p>
 
     <details class="tech" id="time">
-      <summary>Geschwindigkeit und Speicher: eine Nacht voller Frames in etwa einer Minute</summary>
-    <p class="intro measure">Der Omeganebel, 114 Frames, auf einem Laptop mit 8 Kernen: <strong>62 Sekunden</strong> von den Rohdateien bis zum fertigen Bild, statt 89 Anfang Oktober. Der rote Block ist der Teil, der das Bild gut aussehen lässt; der Rest dient dazu, 114 Frames zur Deckung zu bringen.</p>
+      <summary>Geschwindigkeit und Speicher: eine Nacht voller Frames in etwa zwei Minuten</summary>
+    <p class="intro measure">Der Omeganebel, 114 Frames, auf einem Laptop mit 8 Kernen: <strong>114 Sekunden</strong> von den Rohdateien bis zum fertigen Bild. Der rote Block ist der Teil, der das Bild gut aussehen lässt. Der goldene Block bestimmt die Farben anhand von Sternen aus dem Gaia-Katalog und ist fast nur Warten auf dessen Archiv: Bei der Sonnenblumen-Session dauerte derselbe Schritt eine Sekunde.</p>
 
-    <div class="run" role="img" aria-label="Balken, der 62 Sekunden aufteilt in Laden und Bewerten 13.7, Registrierung 1.6, Ausrichten und Stacken 22.0, Fertigstellen 18.1 sowie Datenträger und Einrichtung 6.3 Sekunden">
-      <span style="width:22.2%; background:#1d7f86"></span>
-      <span style="width:2.6%; background:#4fa3a8"></span>
-      <span style="width:35.7%; background:#8cc5c8"></span>
-      <span style="width:29.3%; background:#b3312a"></span>
-      <span style="width:10.2%; background:#b9c3cf"></span>
+    <div class="run" role="img" aria-label="Balken, der 114 Sekunden aufteilt in Laden und Bewerten 12.4, Registrierung 2.1, Ausrichten und Stacken 26.9, Farben aus Gaia 26.9, Fertigstellen 24.1, Vergleich mit dem Stack des Teleskops 9.3 sowie Datenträger und Einrichtung 12.5 Sekunden">
+      <span style="width:10.9%; background:#1d7f86"></span>
+      <span style="width:1.8%; background:#4fa3a8"></span>
+      <span style="width:23.6%; background:#8cc5c8"></span>
+      <span style="width:23.6%; background:#d9a441"></span>
+      <span style="width:21.1%; background:#b3312a"></span>
+      <span style="width:8.1%; background:#7d8b9a"></span>
+      <span style="width:10.9%; background:#b9c3cf"></span>
     </div>
     <ul class="legend">
-      <li><i style="background:#1d7f86"></i>Laden, kalibrieren, bewerten<b>13.7 s</b></li>
-      <li><i style="background:#4fa3a8"></i>Registrieren<b>1.6 s</b></li>
-      <li><i style="background:#8cc5c8"></i>Ausrichten und stacken<b>22.0 s</b></li>
-      <li><i style="background:#b3312a"></i>Bild fertigstellen<b>18.1 s</b></li>
-      <li><i style="background:#b9c3cf"></i>Datenträger und Einrichtung<b>6.3 s</b></li>
+      <li><i style="background:#1d7f86"></i>Laden, kalibrieren, bewerten<b>12.4 s</b></li>
+      <li><i style="background:#4fa3a8"></i>Registrieren<b>2.1 s</b></li>
+      <li><i style="background:#8cc5c8"></i>Ausrichten und stacken<b>26.9 s</b></li>
+      <li><i style="background:#d9a441"></i>Farben aus Gaia<b>26.9 s</b></li>
+      <li><i style="background:#b3312a"></i>Bild fertigstellen<b>24.1 s</b></li>
+      <li><i style="background:#7d8b9a"></i>Vergleich mit dem Stack des Teleskops<b>9.3 s</b></li>
+      <li><i style="background:#b9c3cf"></i>Datenträger und Einrichtung<b>12.5 s</b></li>
     </ul>
 
     <div class="phases">
@@ -350,7 +354,7 @@ cd OriginStack-*-linux-x64
       <tbody>
         <tr><th>Von Rohbildern zum fertigen Bild in einem Lauf</th><td class="yes">Ja, mit einem Klick</td><td>Stacking per Skript, Bearbeitung Schritt für Schritt</td><td>Stack und einfache Tonwerte</td><td>Stacking automatisiert, Bearbeitung Schritt für Schritt</td><td class="yes">Ja, im Teleskop</td></tr>
         <tr><th>Gradienten, Gaia-Farbe, Rauschen, Sterne, Streckung</th><td class="yes">Alles automatisch, je nach Objekt abgestimmt</td><td>Separate Werkzeuge</td><td>Nicht enthalten</td><td>Separate Prozesse, teils kostenpflichtige Zusätze</td><td>Gradientenentfernung; der Rest nicht angegeben</td></tr>
-        <tr><th>Sterngröße bei denselben Frames (OriginStack = 1,00, kleiner ist schärfer)</th><td class="yes">1.00</td><td>1,01 bis 1,13</td><td>1.09</td><td>Nicht gemessen</td><td>1,04 bis 1,36</td></tr>
+        <tr><th>Sterngröße bei denselben Frames (OriginStack = 1,00, kleiner ist schärfer)</th><td class="yes">1.00</td><td>1,01 bis 1,12</td><td>1.09</td><td>Nicht gemessen</td><td>1,04 bis 1,36</td></tr>
         <tr><th>Preis</th><td class="yes">Kostenlos, Open Source</td><td>Kostenlos, Open Source</td><td>Kostenlos, Open Source</td><td>Kostenpflichtige Lizenz</td><td>Im Lieferumfang des Teleskops</td></tr>
       </tbody>
     </table>
@@ -359,12 +363,12 @@ cd OriginStack-*-linux-x64
     <p class="intro measure">Dieselben Frames, dieselben Bias-, Dark- und Flat-Frames, ein Rechner, jedes Programm mit standardnahen Einstellungen. Drei Sessions mit dem Celestron Origin: der Omeganebel (114 × 30 s), die Sonnenblumengalaxie (158 × 20 s) und die Sculptor-Galaxie (532 × 10 s).</p>
 
     <table class="wide">
-      <caption>OriginStack zuerst, Siril an zweiter Stelle. Nur Stack bedeutet ohne die Fertigstellungsschritte von OriginStack, die Siril nicht hat.</caption>
+      <caption>OriginStack zuerst, Siril an zweiter Stelle. Nur Stack bedeutet, dass beide Programme dieselben Schritte ausführen, gemessen von Anfang bis Ende. Die anderen Spalten sind der Standardlauf von OriginStack.</caption>
       <thead><tr><th>Session</th><th class="n">Nur Stack</th><th class="n">OriginStack, fertiges Bild</th><th class="n">Spitzenspeicher</th><th class="n">Sternbreite</th></tr></thead>
       <tbody>
-        <tr><th>Omega, 114 Frames</th><td class="n">44 s / 54 s</td><td class="n">62 s</td><td class="n">12.0 / 6.5 GB</td><td class="n">4.42 / 4.56 px</td></tr>
-        <tr><th>Sonnenblume, 158 Frames</th><td class="n">54 s / 67 s</td><td class="n">81 s</td><td class="n">14.3 / 8.9 GB</td><td class="n">3.51 / 3.60 px</td></tr>
-        <tr><th>Sculptor, 532 Frames</th><td class="n">128 s / 159 s</td><td class="n">144 s</td><td class="n">9.1 / 11.2 GB</td><td class="n">2.66 / 3.01 px</td></tr>
+        <tr><th>Omega, 114 Frames</th><td class="n">53 s / 52 s</td><td class="n">114 s</td><td class="n">6.0 / 8.1 GB</td><td class="n">4.46 / 4.56 px</td></tr>
+        <tr><th>Sonnenblume, 158 Frames</th><td class="n">65 s / 67 s</td><td class="n">102 s</td><td class="n">7.1 / 7.9 GB</td><td class="n">3.51 / 3.60 px</td></tr>
+        <tr><th>Sculptor, 532 Frames</th><td class="n">137 s / 140 s</td><td class="n">261 s</td><td class="n">8.3 / 11.2 GB</td><td class="n">2.68 / 3.00 px</td></tr>
       </tbody>
     </table>
 
@@ -372,31 +376,31 @@ cd OriginStack-*-linux-x64
       <div class="chart">
         <h3>Sternbreite an denselben Sternen (kleiner ist schärfer)</h3>
         <h3 class="sub">Omega</h3>
-        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:68.0%"></i><b>4.42 px</b></div></div>
+        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:68.6%"></i><b>4.46 px</b></div></div>
         <div class="row"><span>Siril</span><div class="track"><i style="width:70.2%"></i><b>4.56 px</b></div></div>
         <div class="row"><span>DeepSkyStacker</span><div class="track"><i style="width:74.3%"></i><b>4.83 px</b></div></div>
         <h3 class="sub">Sonnenblume</h3>
         <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:54.0%"></i><b>3.51 px</b></div></div>
         <div class="row"><span>Siril</span><div class="track"><i style="width:55.4%"></i><b>3.60 px</b></div></div>
         <h3 class="sub">Sculptor</h3>
-        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:40.9%"></i><b>2.66 px</b></div></div>
-        <div class="row"><span>Siril</span><div class="track"><i style="width:46.3%"></i><b>3.01 px</b></div></div>
+        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:41.2%"></i><b>2.68 px</b></div></div>
+        <div class="row"><span>Siril</span><div class="track"><i style="width:46.2%"></i><b>3.00 px</b></div></div>
         <small>Eine Gauß-Anpassung an jeden von bis zu 400 hellen, ungesättigten, isolierten Sternen, an denselben Positionen in beiden Stacks, jeder Stack auf seinem eigenen Pixelraster.</small>
       </div>
 
       <div class="verdict">
         <h3>Was die Zahlen sagen</h3>
-        <p><strong>Schärfe: schärfer als Siril bei allen drei.</strong> An denselben Sternen ist OriginStack beim Omeganebel 3% schmaler (4.42 gegenüber 4.56 px), bei der Sonnenblumengalaxie 2% und bei der Sculptor-Galaxie 10% schmaler. Zwei Änderungen haben dazu geführt: <em>Proper Image Coaddition</em>, standardmäßig an, gewichtet jede Detailskala danach, wie scharf, transparent und verrauscht jeder Frame war (Zackay &amp; Ofek, 2017); und eine Korrektur an einem Hotpixel-Schritt, der in jedem Frame die Spitze der meisten hellen Sterne abgeflacht hatte &mdash; bei unterabgetasteten Sternen sieht das Zentrum eines Sterns für einen Test, der ein Pixel nur mit seinen Nachbarn vergleicht, genau wie ein Hotpixel aus. Außerdem nutzte es mehr Frames: 114, 158 und 532, wo Siril 111, 157 und 525 verwendete.</p>
-        <p><strong>Rauschen: ruhiger als Siril bei gleicher Schärfe.</strong> Ein schärferer Stack rauscht pro Pixel stärker, daher wird für einen fairen Vergleich jeder Kanal von OriginStack so weit weichgezeichnet, bis seine Sterne genau so breit sind wie bei Siril. Dann beträgt sein Rauschen in Rot/Grün/Blau das 0.80-, 0.86- und 0.88-Fache von Siril beim Omeganebel, 0.84, 0.66 und 0.93 bei der Sonnenblumengalaxie (ihre roten Sterne waren bereits so breit wie bei Siril) und 0.82, 0.72 und 0.89 bei der Sculptor-Galaxie. Ohne Angleichung, pro Pixel, sind es 0.92, 1.02, 1.05; 0.84, 0.73, 0.97; und 0.98, 0.85, 1.28 &mdash; je schärfer die Sterne, desto höher dieser Wert.</p>
-        <p><strong>Tempo: schneller als Siril bei allen drei.</strong> Bis zum Stack, direkt nacheinander auf demselben Rechner ausgeführt: 44 s gegenüber 54 s bei Siril für den Omeganebel, 54 gegenüber 67 s für die Sonnenblumengalaxie und 128 gegenüber 159 s für die Sculptor-Galaxie. OriginStack erledigt weiterhin Arbeit pro Frame, die Siril nicht macht &mdash; Qualitätsbewertung, Weißabgleich und Sternerkennung bei jedem Frame &mdash; und holt das bei Registrierung und Stacking wieder auf. Die Zeiten beider Programme schwankten über den Tag zwischen identischen Läufen um bis zu ein Drittel (Siril allein brauchte beim Omeganebel 55 bis 86 s), vergleichen Sie also innerhalb einer Zeile. Das fertige Bild kostet weitere 16 bis 27 s.</p>
-        <p><strong>Arbeitsspeicher und Datenträger.</strong> OriginStack hält die ausgerichteten Frames im Arbeitsspeicher, wenn Platz ist, wie bei den beiden kürzeren Sessions: 12.0 und 14.3 GB gegenüber 6.5 und 8.9 bei Siril. Bei der Sculptor-Galaxie landen sie in temporären Dateien, und es nutzt 9.1 GB gegenüber 11.2 bei Siril. Der temporäre Speicherplatz ist bei den beiden kürzeren Sessions geringer (11 und 15 GB gegenüber 19 und 23 GB) und bei der Sculptor-Galaxie höher (63 gegenüber 57 GB).</p>
-        <p><strong>Astro Pixel Processor</strong> (2.0.0-beta48, Standardeinstellungen, nur die Omega-Frames): Die Sterne von OriginStack sind bei denselben Sternen 2% schmaler, aber im Rotkanal nicht schmaler. Bei gleicher Schärfe beträgt sein Rauschen 0.92, 0.71 und 0.69 des Rauschens von APP (Rot, Grün, Blau). APP brauchte 3 min 47 s, von Hand in seinem Fenster gestoppt, gegenüber 57 s bis zum Stack bei OriginStack im selben Durchlauf. Eine Session, ein Durchlauf.</p>
-        <p><strong>StackingWizard</strong> (Beta, Standardeinstellungen, nur die Omega-Frames): Die Sterne von OriginStack sind 5% schmaler (4.39 gegenüber 4.61 px), und bei gleicher Schärfe beträgt sein Rauschen 0.74, 0.62 und 0.54 des Rauschens von StackingWizard (Rot, Grün, Blau). StackingWizard behielt 80 der 114 Frames, was einen Teil des Rauschunterschieds erklärt. Es brauchte 3 min 2 s, von Hand gestoppt, gegenüber 55 s bis zum Stack bei OriginStack. Eine Session, ein Durchlauf.</p>
+        <p><strong>Schärfe: schärfer als Siril bei allen drei.</strong> An denselben Sternen ist OriginStack beim Omeganebel 3% schmaler (4.46 gegenüber 4.56 px), bei der Sonnenblumengalaxie 2% und bei der Sculptor-Galaxie 10% schmaler. Zwei Änderungen haben dazu geführt: <em>Proper Image Coaddition</em>, standardmäßig an, gewichtet jede Detailskala danach, wie scharf, transparent und verrauscht jeder Frame war (Zackay &amp; Ofek, 2017); und eine Korrektur an einem Hotpixel-Schritt, der in jedem Frame die Spitze der meisten hellen Sterne abgeflacht hatte &mdash; bei unterabgetasteten Sternen sieht das Zentrum eines Sterns für einen Test, der ein Pixel nur mit seinen Nachbarn vergleicht, genau wie ein Hotpixel aus. Außerdem nutzte es mehr Frames: 114, 158 und 532, wo Siril 111, 157 und 525 verwendete.</p>
+        <p><strong>Rauschen: bei gleicher Schärfe gleichauf mit Siril oder etwas darunter.</strong> Ein schärferer Stack rauscht pro Pixel stärker, daher wird für einen fairen Vergleich jeder Kanal von OriginStack so weit weichgezeichnet, bis seine Sterne genau so breit sind wie bei Siril. Dann beträgt sein Rauschen in Rot/Grün/Blau das 0.88-, 0.92- und 0.92-Fache von Siril beim Omeganebel, 0.98, 0.93 und 0.97 bei der Sonnenblumengalaxie und 0.98, 0.97 und 0.93 bei der Sculptor-Galaxie. Jeder Wert beruht darauf, die Helligkeit der beiden Stacks anzugleichen, und ist daher auf plus/minus 5 bis 10% genau zu lesen. Ohne Angleichung der Schärfe, pro Pixel, sind es 0.98, 1.09, 1.07; 0.99, 1.04, 1.02; und 1.14, 1.12, 1.29 &mdash; je schärfer die Sterne, desto höher dieser Wert.</p>
+        <p><strong>Tempo: so schnell wie Siril bei denselben Schritten.</strong> Nacheinander auf demselben Rechner ausgeführt, brauchte OriginStack 53 s gegenüber 52 s bei Siril für den Omeganebel, 65 gegenüber 67 s für die Sonnenblumengalaxie und 137 gegenüber 140 s für die Sculptor-Galaxie; identische Läufe unterscheiden sich stärker. Standardmäßig macht OriginStack mehr und braucht 1.6- bis 2.2-mal so lange: Es erweitert das Bild über den Bereich hinaus, den alle Frames gemeinsam haben (60 s bei der Sculptor-Galaxie, wo das Feld dadurch mehr als doppelt so groß wird, 2 bis 4 s bei den anderen), bestimmt die Farben anhand von Gaia-Sternen (1 bis 30 s, fast nur Warten auf das Archiv), vergleicht das Ergebnis mit dem Stack des Teleskops (9 s) und stellt das Bild fertig (21 bis 26 s).</p>
+        <p><strong>Arbeitsspeicher und Datenträger.</strong> OriginStack braucht bei allen drei weniger Arbeitsspeicher als Siril: höchstens 6.0, 7.1 und 8.3 GB gegenüber 8.1, 7.9 und 11.2 GB. Es hält die ausgerichteten Frames im Arbeitsspeicher, wenn Platz ist, wie bei den beiden kürzeren Sessions; bei der Sculptor-Galaxie landen sie in temporären Dateien. Gezählt wird, was jedes Programm für sich selbst reserviert. Windows hält außerdem die temporären Dateien von OriginStack in sonst freiem Arbeitsspeicher, daher kann der Task-Manager mehr anzeigen. Der temporäre Speicherplatz ist bei den beiden kürzeren Sessions geringer (11 und 15 GB gegenüber 17 und 23 GB) und bei der Sculptor-Galaxie etwa gleich (56 gegenüber 57 GB).</p>
+        <p><strong>Astro Pixel Processor</strong> (2.0.0-beta48, Standardeinstellungen, nur die Omega-Frames): Die Sterne von OriginStack sind bei denselben Sternen 2% schmaler, aber im Rotkanal nicht schmaler. APP brauchte 3 min 47 s, von Hand in seinem Fenster gestoppt, gegenüber 57 s bis zum Stack bei OriginStack im selben Durchlauf. Eine Session, ein Durchlauf.</p>
+        <p><strong>StackingWizard</strong> (Beta, Standardeinstellungen, nur die Omega-Frames): Die Sterne von OriginStack sind 5% schmaler (4.39 gegenüber 4.61 px). StackingWizard behielt 80 der 114 Frames. Es brauchte 3 min 2 s, von Hand gestoppt, gegenüber 55 s bis zum Stack bei OriginStack. Eine Session, ein Durchlauf.</p>
         <p><strong>DeepSkyStacker</strong> brauchte für den Omeganebel 14 min 8 s, lieferte weichere Sterne als die beiden anderen und hinterließ mit seinen Standardeinstellungen Hotpixel-Streifen und einige falsch registrierte Frames.</p>
       </div>
     </div>
 
-    <p class="caveat measure">Die Stärke von OriginStack liegt in dem, was nach dem Stack kommt: Es stellt das Bild im selben Lauf ohne Einrichtung fertig, erklärt die Nacht mit <a href="../advanced.html#diagnostics">Diagnosen</a>, bestimmt die Himmelsposition auf Ihrem eigenen Computer, läuft auf Wunsch <a href="../advanced.html#workflow">vollständig offline</a> und erledigt den <a href="../advanced.html">Rest</a>, den die anderen Programme Ihnen überlassen. Beim reinen Stack ist es jetzt bei allen drei Sessions schärfer als Siril, bei gleicher Schärfe rauschärmer und bei allen drei schneller. Alle drei Sessions wurden am 2026-10-20 mit dieser Version neu gemessen; der Wert für DeepSkyStacker stammt aus einem früheren Lauf und wurde nicht wiederholt. Diese Zahlen wurden schon einmal korrigiert: Eine frühere Version dieser Seite hat die Schärfe überbewertet, weil die Sterne für die Messung ungünstig ausgewählt wurden, und eine andere schrieb eine Rauschverbesserung der Erkennung kosmischer Strahlung zu, die in Wahrheit eine Glättung war. Drei Sessions mit einer Kamera sind eine kleine Stichprobe, und beide Programme liefen mit standardnahen Einstellungen. <a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> wiederholt all dies mit Ihren eigenen Frames.</p>
+    <p class="caveat measure">Die Stärke von OriginStack liegt in dem, was nach dem Stack kommt: Es stellt das Bild im selben Lauf ohne Einrichtung fertig, erklärt die Nacht mit <a href="../advanced.html#diagnostics">Diagnosen</a>, bestimmt die Himmelsposition auf Ihrem eigenen Computer, läuft auf Wunsch <a href="../advanced.html#workflow">vollständig offline</a> und erledigt den <a href="../advanced.html">Rest</a>, den die anderen Programme Ihnen überlassen. Beim reinen Stack ist es bei allen drei Sessions schärfer als Siril, ebenso schnell, braucht weniger Arbeitsspeicher und rauscht bei gleicher Schärfe etwa gleich stark. Alle drei Sessions wurden am 2026-12-23 mit der Entwicklungsversion nach 2.33.0 neu gemessen; die Werte für DeepSkyStacker, Astro Pixel Processor und StackingWizard stammen aus früheren Läufen und wurden nicht wiederholt. Diese Zahlen wurden schon früher korrigiert: Eine frühere Version dieser Seite hat die Schärfe überbewertet, weil die Sterne für die Messung ungünstig ausgewählt wurden, eine andere schrieb eine Rauschverbesserung der Erkennung kosmischer Strahlung zu, die in Wahrheit eine Glättung war, und bis Dezember 2026 wurde die Helligkeit der beiden Stacks an ihren hellsten Pixeln angeglichen, wodurch OriginStack bis zu 30% rauschärmer wirkte, als es ist. Die Rauschwerte gegenüber Astro Pixel Processor und StackingWizard waren so gemessen und sind entfallen: Deren Stacks wurden nicht aufbewahrt. Drei Sessions mit einer Kamera sind eine kleine Stichprobe, und beide Programme liefen mit standardnahen Einstellungen. <a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> wiederholt all dies mit Ihren eigenen Frames.</p>
 
     <h2 id="vs-origin" class="again">Und im Vergleich mit dem Stack des Teleskops selbst</h2>
     <p class="intro measure">Jeder Session-Ordner des Celestron Origin enthält auch das eigene Ergebnis des Teleskops, <code>FinalStackedMaster.tiff</code>. Vier Sessions, dieselben Lights für alle drei: die Black-Eye-Galaxie (81 &times; 20 s), die Sonnenblumengalaxie (158 &times; 20 s), der Krebsnebel (133 Frames) und der Herkuleshaufen (56 Frames). OriginStack mit Standardeinstellungen, Siril mit den oben genannten Einstellungen.</p>

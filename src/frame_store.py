@@ -684,6 +684,28 @@ def _windows_memory_mb() -> Tuple[Optional[float], Optional[float]]:
 _LIVE_STORES: 'weakref.WeakSet[FrameStore]' = weakref.WeakSet()
 
 
+def free_memory() -> Optional[int]:
+    """Bytes a step can allocate before anything has to go to the page file, or None when unknown.
+
+    The system's available memory, plus on Windows this process's resident pages of mapped temp
+    files: they are not counted as available there, although Windows takes them back as soon as
+    memory is asked for. In a long session they fill the RAM (532 frames: at times 0-2.5 of 64 GB
+    "available"). Frames in shared memory are mapped too but have no file to go back to, so they
+    stay counted as used. Linux counts both kinds this way by itself (and has no ``private``)."""
+    try:
+        import psutil
+        free = psutil.virtual_memory().available
+        info = psutil.Process().memory_info()
+    except Exception:
+        _log.debug("free_memory: ignored error", exc_info=True)
+        return None
+    private = getattr(info, 'private', None)
+    if private is not None:
+        shared = sum(shm.size for store in list(_LIVE_STORES) for shm in store._shms)
+        free += max(0, info.rss - private - shared)
+    return free
+
+
 def cleanup_all_stores() -> None:
     """Close and delete every frame store still open (end of a run, any outcome).
     A store whose owner raised before its own ``cleanup()`` -- the aligned stack on

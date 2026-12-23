@@ -4,6 +4,7 @@ import multiprocessing as mp
 import os
 import sys
 import tempfile
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -40,6 +41,46 @@ def test_available_memory_falls_back_to_windows_api_without_psutil(monkeypatch):
     monkeypatch.setattr(fs.sys, 'platform', 'win32')
     monkeypatch.setattr(fs, '_windows_memory_mb', lambda: (32_000.0, 64_000.0))
     assert fs._available_mb() == (32_000.0, 64_000.0)
+
+
+@pytest.fixture
+def process(monkeypatch):
+    """Pretend system memory (bytes available) and this process's ``memory_info``."""
+    psutil = pytest.importorskip('psutil')
+
+    def pretend(available, **info):
+        monkeypatch.setattr(psutil, 'virtual_memory', lambda: SimpleNamespace(available=available))
+        monkeypatch.setattr(psutil, 'Process', lambda: SimpleNamespace(
+            memory_info=lambda: SimpleNamespace(**info)))
+    return pretend
+
+
+def test_free_memory_adds_mapped_temp_files_on_windows(process):
+    process(1_000, rss=9_000, private=2_000)
+    assert fs.free_memory() == 8_000
+    process(1_000, rss=2_000, private=5_000)        # memory reserved but not used yet
+    assert fs.free_memory() == 1_000
+
+
+def test_free_memory_is_the_available_memory_elsewhere(process):
+    process(1_000, rss=9_000)                       # Linux, macOS: no ``private``
+    assert fs.free_memory() == 1_000
+
+
+def test_free_memory_leaves_out_frames_in_shared_memory(process, mem, disk):
+    """They are mapped like a temp file, but Windows could only write them to the page file."""
+    s = fs.FrameStore('ram')
+    s.create('shm_', 'float32', (3, 8, 8), shared=True)
+    size = s._shms[0].size
+    process(1_000, rss=size + 9_000, private=2_000)
+    assert fs.free_memory() == 8_000
+    s.cleanup()
+    assert fs.free_memory() == size + 8_000
+
+
+def test_free_memory_is_unknown_without_psutil(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'psutil', None)
+    assert fs.free_memory() is None
 
 
 def test_auto_aligned_prefers_ram_when_it_fits(mem, disk):
