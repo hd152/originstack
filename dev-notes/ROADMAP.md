@@ -134,11 +134,16 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - Re-bench the whole pipeline against current Siril and PixInsight WBPP on the same data once per
   release; keep `bench_vs_siril.py` results in the compare page. **code**, S per release.
 - GPU stays opt-in; revisit only if VRAM-bound workers go away. Low priority.
-- Nebula-filled frames: the survey H-alpha reference (`--config dbe_halpha_reference=true`) keeps the nebula
-  through DBE (two-night mismatch 0.35 -> 0.20 and 0.34 -> 0.22, light kept x2) but the finished picture
-  barely changes: the sky floor step and the stretch's black point take it out again. Open: let those two
-  read the same reference (a look change; needs the Horsehead / Lagoon / Flaming Star sessions, which are
-  not on the laptop, and a dust map for reflection nebulae). **code**, M.
+- ~~Nebula-filled frames: let the later sky steps and the stretch read the survey reference~~: **built
+  2026-12-23** for `dbe_halpha_reference` / `dbe_dust_reference` ([research-2026-12](research-2026-12.md) #14).
+  The scalar sky floor named here was innocent; the residual meshes, the final flatten, the edge-band
+  step and the stretch's sky level and noise took the light. Open: agreement between nights got worse on
+  NGC 2244 and Andromeda while more light is kept, so neither setting is ready for `--auto`; a deep
+  reference image of each field would settle which of the kept light is real. **data**, S.
+- Eagle Nebula, 2026-08-25 ('Nebula' filter, 34 frames): the default picture shows a green slab over the
+  bottom third, a sky gradient of the stack that background extraction keeps as if it were nebula. Seen with
+  both survey settings off; not investigated. **code**, S.
+- The colour-mask version of the first item (rejected):
   Measured 2026-12-04 on eight nebula stacks (Eagle, Horsehead, NGC 2244, Flaming Star, Rosette, Lagoon,
   Orion, Omega; `tools/bench_phase4.py`, each with its own settings and with `dbe_halpha_mask` on): a
   sky floor that leaves out the H-alpha excess mask, and a final neutralise that uses the same mask and

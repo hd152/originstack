@@ -12,6 +12,11 @@ match the `VERSION` file and `v*` git tags.
   `dbe_halpha_reference`. Between two nights the leftover background error fell from 1.00 to 0.72 sky
   sigma on the Pleiades, and from 0.54 to 0.21 on the Horsehead with both maps. Not for NGC 2244,
   where neither map lowered it. Downloads a 50 MB map once.
+- With `dbe_halpha_reference` or `dbe_dust_reference` on, the sky residual correction, the final sky
+  flatten, the edge-band correction and the preview stretch also leave the mapped nebula light alone.
+  They used to remove or blacken much of what background extraction had kept. The Rosette around
+  NGC 2244 now shows in the finished picture, and the glow around the Horsehead is wider; the Pleiades
+  gain a little. Nothing changes with both settings off.
 - Desktop app: *Caption for sharing*, a check box under the finished picture, saves the copy with
   a caption strip (`<output>_share.jpg`) after the run, without `--share-card`. A line of your own
   can be added, *Copy details* copies the same details as text for a forum post, and the

@@ -941,7 +941,7 @@ class UIEvents:
                 if sl.shape != small.shape:
                     sl = None
             lum = luminance(small)
-            med, sigma = se.sky_of(lum, kw.get('noise_scale', 1.0))
+            med, sigma = se.sky_of(lum, kw.get('noise_scale', 1.0), kw.get('sky_ref'))
             cache = {'rgb': rgb, 'small': small, 'starless': sl, 'lum': lum, 'med': med,
                      'sigma': sigma, 'hist': se.linear_histogram(small, lum, med, sigma),
                      'scale': (small.shape[0] * small.shape[1]) / (rgb.shape[0] * rgb.shape[1])}
