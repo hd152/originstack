@@ -66,17 +66,40 @@ def _rescale_intensity(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
     return np.clip((x.astype(np.float64) - lo) / (hi - lo), 0.0, 1.0)
 
 
-def _sky_stats(lum: np.ndarray, noise_scale: float = 1.0) -> Tuple[float, float]:
+def _sky_stats(lum: np.ndarray, noise_scale: float = 1.0,
+               sky_ref: Optional[Tuple[float, float]] = None) -> Tuple[float, float]:
     """Robust (median, sigma) of the sky background via 2.5-sigma /
     3-iteration clipping -- shared by the ghs and arcsinh preview stretch
     branches below. ``noise_scale`` multiplies the sigma: the stretch is chosen
     from the sky noise, and after ``--denoiser nn`` (which removes ~90% of it)
     the measured sigma would make it far stronger than the same data without
-    denoising -- the pipeline passes the noise the image had before the step."""
+    denoising -- the pipeline passes the noise the image had before the step.
+    ``sky_ref`` (``survey_sky_ref``) corrects both for survey-mapped nebula light that
+    fills the frame and would otherwise be counted as sky."""
     med, sigma = clipped_median_std(lum, sigma=2.5, maxiters=3)
     med = float(med)
     sigma = float(sigma) if np.isfinite(sigma) and sigma > 0 else 1.0
+    if sky_ref is not None:
+        med -= float(sky_ref[0])
+        sigma *= float(sky_ref[1])
     return med, sigma * float(noise_scale)
+
+
+def survey_sky_ref(rgb: np.ndarray, model: np.ndarray) -> Optional[Tuple[float, float]]:
+    """How far the survey light ``model`` (``dbe_halpha_reference`` / ``dbe_dust_reference``)
+    raises the sky the preview stretch measures in ``rgb``: (ADU to take off the level, factor
+    on the sigma), or None when it raises neither.
+
+    A nebula over the whole frame is most of the pixels, so its median became the black point
+    and its spread the noise, and the light kept by the sky steps rendered black (NGC 2244).
+    The sigma goes half way (geometric mean of with and without the model): all the way
+    over-stretched the Horsehead, the level alone left NGC 2244 nearly invisible."""
+    lum = luminance(rgb)
+    med, sigma = _sky_stats(lum)
+    med0, sigma0 = _sky_stats(lum - luminance(model))
+    offset = max(med - med0, 0.0)
+    factor = float(np.sqrt(min(sigma0 / sigma, 1.0)))
+    return None if offset == 0.0 and factor == 1.0 else (offset, factor)
 
 
 # Area of the image being stretched relative to the full frame it stands for (1 = the frame
@@ -1122,13 +1145,14 @@ def render_preview_uint8(rgb: np.ndarray, stretch: str = 'linear',
                          black_sigma: float = 0.0,
                          color: str = 'preserve',
                          noise_scale: float = 1.0,
+                         sky_ref: Optional[Tuple[float, float]] = None,
                          anchor: Optional[Tuple[float, float]] = None) -> Optional[np.ndarray]:
     """Stretch an HWC float32 image to display uint8 (the shared core of the
     preview JPEG file writer and the live web view). Returns None when the
     required stretch backend is unavailable."""
     out = render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                               noise_scale=noise_scale, anchor=anchor)
+                               noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor)
     if out is None:
         return None
     return to_uint8(out)
@@ -1140,6 +1164,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                          black_sigma: float = 0.0,
                          color: str = 'preserve',
                          noise_scale: float = 1.0,
+                         sky_ref: Optional[Tuple[float, float]] = None,
                          anchor: Optional[Tuple[float, float]] = None,
                          white_pct: float = 99.5,
                          nebula_auto: bool = True,
@@ -1177,7 +1202,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # per-channel sky statistics.
         out = np.zeros_like(rgb)
         lum = luminance(rgb)
-        _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _med, _bg_sigma = _sky_stats(lum, noise_scale, sky_ref)
         # Black point relative to the sky median in units of sky sigma -- the noise
         # actually left in the image: after --denoiser nn, black_sigma times the
         # pre-denoising sigma clipped the whole (now clean) sky to black.
@@ -1286,7 +1311,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # instead of the preset's b / SP / black point.
         out = np.zeros_like(rgb)
         lum = luminance(rgb)
-        _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _med, _bg_sigma = _sky_stats(lum, noise_scale, sky_ref)
         black = _med - Config.PREVIEW_NOISE_BLACK_SIGMA * _bg_sigma
         white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, black, noise_scale)
         nb = _noise_limited_b(_med, _bg_sigma, black, white, ghs_hp)
@@ -1301,7 +1326,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                 out[:, :, c] = noise_curve(rgb[:, :, c])
     elif stretch == 'seti':
         lum = luminance(rgb)
-        _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _med, _bg_sigma = _sky_stats(lum, noise_scale, sky_ref)
         black = max(float(np.min(lum)), _med - 2.7 * _bg_sigma)
         white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, black, noise_scale)
         span = max(white - black, 1e-12)
@@ -1328,7 +1353,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # Arcsinh stretch — unified luminance-based normalization to preserve color
         out = np.zeros_like(rgb)
         lum = luminance(rgb)
-        _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _med, _bg_sigma = _sky_stats(lum, noise_scale, sky_ref)
         unified_black = _med + black_sigma * _bg_sigma / noise_scale   # as in 'ghs'
         # See the 'ghs' branch above for why 99.5 rather than a higher
         # percentile: saturated-star pixels otherwise set a white point far
@@ -1403,7 +1428,8 @@ def render_preview_layered_float(rgb: np.ndarray, starless: np.ndarray,
                                  ghs_b: float = 8.0, ghs_sp: float = 0.15,
                                  ghs_hp: float = 0.95, black_sigma: float = 0.0,
                                  color: str = 'preserve',
-                                 noise_scale: float = 1.0) -> np.ndarray:
+                                 noise_scale: float = 1.0,
+                                 sky_ref: Optional[Tuple[float, float]] = None) -> np.ndarray:
     """GHS preview whose black and white points come from the starless layer.
 
     One stretch has to pick a single white point, and on a starry frame the
@@ -1425,7 +1451,7 @@ def render_preview_layered_float(rgb: np.ndarray, starless: np.ndarray,
     """
     from src.denoising import generalized_hyperbolic_stretch
     lum_s = luminance(starless)
-    med, sigma = _sky_stats(lum_s, noise_scale)
+    med, sigma = _sky_stats(lum_s, noise_scale, sky_ref)
     black = med + black_sigma * sigma / noise_scale       # the noise left (see 'ghs')
     # 99.9, not the 99.5 the plain stretch uses: with the stars gone the top of
     # the histogram is the galaxy's own bright body, and 99.5 lands inside the
@@ -1477,6 +1503,7 @@ def save_preview_rgb(rgb: np.ndarray, path: str, stretch: str = 'linear',
                      starless: Optional[np.ndarray] = None,
                      color: str = 'preserve',
                      noise_scale: float = 1.0,
+                     sky_ref: Optional[Tuple[float, float]] = None,
                      anchor: Optional[Tuple[float, float]] = None,
                      exports=()) -> None:
     """Write the preview JPEG (and the lossless ``exports``, see ``write_final_images``).
@@ -1486,7 +1513,7 @@ def save_preview_rgb(rgb: np.ndarray, path: str, stretch: str = 'linear',
         return
     out = render_preview_rgb_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                    ghs_hp=ghs_hp, black_sigma=black_sigma,
-                                   starless=starless, color=color, noise_scale=noise_scale,
+                                   starless=starless, color=color, noise_scale=noise_scale, sky_ref=sky_ref,
                                    anchor=anchor)
     if out is None:
         return
@@ -1499,18 +1526,19 @@ def render_preview_rgb_uint8(rgb: np.ndarray, stretch: str = 'linear',
                              starless: Optional[np.ndarray] = None,
                              color: str = 'preserve',
                              noise_scale: float = 1.0,
+                             sky_ref: Optional[Tuple[float, float]] = None,
                              anchor: Optional[Tuple[float, float]] = None) -> Optional[np.ndarray]:
     """The full-resolution uint8 image ``save_preview_rgb`` writes:
     ``render_preview_rgb_float`` rounded to 8 bits."""
     out = render_preview_rgb_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                    ghs_hp=ghs_hp, black_sigma=black_sigma, starless=starless,
-                                   color=color, noise_scale=noise_scale, anchor=anchor)
+                                   color=color, noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor)
     return None if out is None else to_uint8(out)
 
 
 def render_preview_float(rgb: np.ndarray, *args, pixel_scale: float = 1.0, **kwargs):
     """``_render_preview_float`` (arguments there: stretch, ghs_b, ghs_sp, ghs_hp,
-    black_sigma, color, noise_scale, anchor, white_pct, nebula_auto, info), with
+    black_sigma, color, noise_scale, sky_ref, anchor, white_pct, nebula_auto, info), with
     ``pixel_scale``: the area of ``rgb`` relative to the full frame it stands for, 1 unless it
     is a reduced copy (see ``_PIXEL_SCALE``)."""
     with _pixel_scale(pixel_scale):
@@ -1559,6 +1587,7 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
                              starless: Optional[np.ndarray] = None,
                              color: str = 'preserve',
                              noise_scale: float = 1.0,
+                             sky_ref: Optional[Tuple[float, float]] = None,
                              anchor: Optional[Tuple[float, float]] = None,
                              white_pct: float = 99.5,
                              nebula_auto: bool = True,
@@ -1577,10 +1606,10 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
         if starless is not None and stretch == 'ghs' and starless.shape == rgb.shape:
             return render_preview_layered_float(rgb, starless, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                                 ghs_hp=ghs_hp, black_sigma=black_sigma,
-                                                color=color, noise_scale=noise_scale)
+                                                color=color, noise_scale=noise_scale, sky_ref=sky_ref)
         out = _render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                     ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                                    noise_scale=noise_scale, anchor=anchor, white_pct=white_pct,
+                                    noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor, white_pct=white_pct,
                                     nebula_auto=nebula_auto, info=info)
     return None if out is None else np.clip(out, 0.0, 1.0).astype(np.float32)
 
@@ -1597,6 +1626,7 @@ def preview_stretch_kw(args) -> dict:
     """The preview stretch settings in ``args`` (defaults where unset, or for
     ``args=None``), as keyword arguments of ``save_preview_rgb``."""
     ns = getattr(args, '_preview_noise_scale', 1.0)    # set by Phase 4's --denoiser nn step
+    ref = getattr(args, '_preview_sky_ref', None)      # set by Phase 4's final sky flatten
     return dict(
         stretch=getattr(args, 'stretch', 'ghs'),
         ghs_b=float(getattr(args, 'ghs_b', 8.0)),
@@ -1605,6 +1635,7 @@ def preview_stretch_kw(args) -> dict:
         black_sigma=float(getattr(args, 'preview_black_sigma', 0.0) or 0.0),
         color=getattr(args, 'stretch_color', 'preserve'),
         noise_scale=float(ns) if isinstance(ns, (int, float)) and ns > 0 else 1.0,
+        sky_ref=ref if isinstance(ref, tuple) else None,
         anchor=object_anchor(args))
 
 
@@ -1726,6 +1757,7 @@ def preview_jpeg_bytes(rgb: np.ndarray, stretch: str = 'ghs',
                        max_dim: int = 1024, desaturate: float = 0.0,
                        color: str = 'preserve',
                        noise_scale: float = 1.0,
+                       sky_ref: Optional[Tuple[float, float]] = None,
                        anchor: Optional[Tuple[float, float]] = None) -> Optional[bytes]:
     """Stretched preview JPEG as bytes (for the live web view).
 
@@ -1736,7 +1768,7 @@ def preview_jpeg_bytes(rgb: np.ndarray, stretch: str = 'ghs',
         return None
     out = render_preview_uint8(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                               noise_scale=noise_scale, anchor=anchor)
+                               noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor)
     if out is None:
         return None
     return preview_jpeg_from_uint8(_desaturate_preview_uint8(out, desaturate), max_dim)

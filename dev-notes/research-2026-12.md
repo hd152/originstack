@@ -595,6 +595,33 @@ bottom left, not checked against a deeper image. One pair of nights per target.
 A trap in such comparisons: with `--from-stack`, a `--config` file replaces the stack's saved
 `_config.toml`, so the two pictures differ in every `--auto` choice. Add the setting to the saved file.
 
+**The steps after DBE (2026-12-23).** Tracing how much of the fitted map light survives each Phase 4 step:
+the scalar sky floor takes none; the sky residual meshes took nearly all of it on NGC 2244 (nebula presets
+skip them); the steps from local contrast to the final flatten took 23-53% on Pleiades, 42-168% on the
+Horsehead and 5-17% on Eagle. Now the residual meshes, the edge-band step and the final flatten work on the image
+minus the model. Without the edge-band part the Horsehead got a brown band along its top edge: the step took
+the nebula's rise toward the edge for a stacking strip. Finished image, learned denoiser off, mismatch (kept):
+
+| Target | No reference | Reference in DBE only | Reference in every sky fit |
+|---|---|---|---|
+| Horsehead (both maps) | 0.341 (0.64) | 0.282 (0.47) | 0.212 (0.87) |
+| Pleiades (dust) | 0.334 (0.73) | 0.243 (0.71) | 0.265 (0.87) |
+| NGC 2244 (both) | 0.199 (0.02) | 0.203 (0.02) | 0.273 (0.59) |
+| Andromeda (dust) | 1.500 (0.72) | 0.525 (0.72) | 0.837 (0.94) |
+| Pinwheel (dust) | 0.086 (0.77) | 0.086 (0.78) | 0.098 (0.78) |
+| Trifid (both) | 0.143 (0.02) | 0.279 (0.05) | 0.266 (0.09) |
+
+More light is kept on every target with a frame-filling glow, but only the Horsehead also agrees better between
+nights than with the reference in DBE alone. Both nights use the same map, so part of any agreement is built in,
+and there is one pair per target.
+
+The stretch hid the rest: a nebula over the whole frame is most of its pixels, so its median became the
+black point and its spread the noise. `io_fits.survey_sky_ref` measures both with the model taken out. Tried on the
+Horsehead, NGC 2244, Pleiades and Andromeda: the level alone leaves the Rosette nearly invisible, the full
+sigma over-stretches the Horsehead, the geometric mean of the two sigmas is used. By eye, one night each:
+the Rosette with its central hole appears where there were only stars (with dark specks in it, not explained), the
+Horsehead's glow is wider and greyer, the Pleiades gain a little; Trifid and M101, not used for the choice, look the same.
+
 **Multi-night merge against the median gradient -- not tested.** `merge._sky_offset_surface` maps
 every stack's sky onto the deepest one, so the merged image keeps that night's gradient in full;
 fitting each night's quadratic to the median of all gain-matched nights would let gradients from

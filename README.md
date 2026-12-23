@@ -852,7 +852,7 @@ desktop app's saved `<stem>_config.toml` carry them too.
 | Key | Default | Effect |
 |-----|---------|--------|
 | `halo_removal_method` | `gaussian` | With `--halo-removal`: `psf` = Gaia-anchored extended-PSF subtraction |
-| `dbe_halpha_reference` | `false` | Background extraction keeps the nebula's large-scale light as the all-sky H-alpha survey map (Finkbeiner 2003) shows it: the map, scaled to the image, is taken out before DBE and put back after. Used only on fields with H-alpha structure the image follows; needs a stack position. Downloads the 12.6 MB map once |
+| `dbe_halpha_reference` | `false` | Background extraction keeps the nebula's large-scale light as the all-sky H-alpha survey map (Finkbeiner 2003) shows it: the map, scaled to the image, is taken out before DBE and put back after. The later sky steps and the preview stretch leave that light alone too. Used only on fields with H-alpha structure the image follows; needs a stack position. Downloads the 12.6 MB map once |
 | `dbe_dust_reference` | `false` | The same with the IRIS 100 µm all-sky dust map, for reflection nebulae (Pleiades) and dusty fields. With both settings on, the two maps are fitted together (Horsehead). Used only where the image follows the map; needs a stack position. Downloads the 50 MB map once. With `--from-stack`, add the line to the stack's `<stem>_config.toml`: a `--config` file replaces those saved settings |
 | `nn_tilt_equalise` | `false` | With `--deconvolve nn`: second network pass per strip along a star-width gradient |
 | `deconvolve_target_ratio` | unset | With `--deconvolve rl`: deconvolve to this fraction of the measured PSF width (e.g. `0.8`) instead of to a point |
