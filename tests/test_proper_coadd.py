@@ -307,12 +307,10 @@ def test_fewer_lanes_at_once_give_the_same_bits(field, monkeypatch, capsys, path
 
 
 @pytest.mark.parametrize('fit, threads', [(0, 1), (1, 1), (2, 2), (3, 3), (4, 3), (5, 3), (6, 6), (50, 6)])
-def test_combine_threads_by_available_memory(monkeypatch, fit, threads):
-    """Half the available memory holds ``fit`` lanes of six; four or five at once would take as
-    long as three."""
-    psutil = pytest.importorskip('psutil')
-    from types import SimpleNamespace
-    monkeypatch.setattr(psutil, 'virtual_memory', lambda: SimpleNamespace(available=fit * 2 * 1000 + 500))
+def test_combine_threads_by_free_memory(monkeypatch, fit, threads):
+    """Half the free memory holds ``fit`` lanes of six; four or five at once would take as long
+    as three."""
+    monkeypatch.setattr('src.frame_store.free_memory', lambda: fit * 2 * 1000 + 500)
     assert pc._combine_threads(6, 1000) == threads
 
 
