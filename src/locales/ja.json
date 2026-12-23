@@ -879,5 +879,14 @@
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once…": "このオプションでスタックした各セッションから、このカメラ固有の背景の形を学習し、同じカメラの過去セッションが…",
  "Learned vignette": "学習した周辺減光",
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once 5 earlier sessions of the same camera are stored -- --vignette-map without building one by hand. Pairs with --bg-method plane. On by default with the auto advisor.": "このオプションでスタックした各セッションから、このカメラ固有の背景の形を学習し、同じカメラの過去セッションが5つ保存されると各フレームから差し引きます -- 手作業でマップを作らずに使える --vignette-map です。--bg-method plane と組み合わせて使います。自動アドバイザーが有効なときは既定でオンです。",
- "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "自動アドバイザーが有効でも、学習した周辺減光マップを学習も適用もしません。"
+ "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "自動アドバイザーが有効でも、学習した周辺減光マップを学習も適用もしません。",
+ "Gas layers": "ガスレイヤー",
+ "Gas strength": "ガスの強さ",
+ "Finished stacks for the gas layers": "ガスレイヤー用の完成済みスタック",
+ "Finished linear stacks to use as the other half of the gas layers.": "ガスレイヤーのもう一方として使う、完成済みのリニアスタック。",
+ "One session was shot with a dual-band filter: make hydrogen and oxygen stand out": "デュアルバンドフィルターで撮影したセッションがある：水素と酸素を際立たせる",
+ "For a nebula or galaxy with at least one session taken without a dual-band filter and one taken with it. The app tells them apart by their stars. Stars keep their natural colours, and a slider sets the strength of the gas afterwards.": "デュアルバンドフィルターなしのセッションとありのセッションが少なくとも1つずつある星雲や銀河向けです。アプリが星から両者を見分けます。星は自然な色のままで、ガスの強さはあとからスライダーで調整できます。",
+ "How much hydrogen and oxygen light is added to the picture, times its own brightness.": "画像に加える水素と酸素の光の量（元の明るさに対する倍率）。",
+ "Put a session taken without a dual-band filter and one taken with it in one folder: the picture keeps natural star colours, and hydrogen and oxygen stand out.": "デュアルバンドフィルターなしのセッションとありのセッションを1つのフォルダーに入れてください。星の自然な色を保ったまま、水素と酸素が際立ちます。",
+ "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "ガスレイヤー使用時：加える水素と酸素の光の量。完成画像の下のスライダーでも変更できます。"
 }

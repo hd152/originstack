@@ -68,6 +68,7 @@ class FormModel(QObject):
         # (name, type, source) the session/header/folder suggest -- local lookups only.
         self.inferred: Tuple[Optional[str], Optional[str], Optional[str]] = (None, None, None)
         self.camera_note = ''
+        self.several_sessions = False         # or one through several filters: gas layers are offered
         self.previous_stacks: List[Dict[str, Any]] = []   # earlier stacks of this target
         self.count_text = ''          # shown under the folder field
         self.suggested: Optional[str] = None       # the target card the folder suggests
@@ -170,6 +171,7 @@ class FormModel(QObject):
         self.frame_counts = {}
         self.inferred = (None, None, None)
         self.camera_note = ''
+        self.several_sessions = False
         self.previous_stacks = []
         self.count_text = ''
         self.suggested = None
@@ -185,12 +187,14 @@ class FormModel(QObject):
         from src.frame_discovery import (
             discover_calibration_tree,
             discover_frames,
+            group_lights_by_filter,
             lights_subfolder,
             scan_session_tree,
         )
         found = discover_frames(directory)
         counts = {k: len(v) for k, v in found.items()}
         lights = list(found.get('light', []))
+        self.several_sessions = len(group_lights_by_filter(lights)) > 1
         lookup_dir = directory
         cache: dict = {}
 
@@ -218,6 +222,8 @@ class FormModel(QObject):
             for d in cal_dirs:
                 for k, v in discover_calibration_tree(d).items():
                     counts[k] = counts.get(k, 0) + len(v)
+            self.several_sessions = len(session_lights) > 1 or (
+                len(session_lights) == 1 and len(group_lights_by_filter(session_lights[0])) > 1)
             if len(session_lights) == 1:
                 # one session: the run stacks it as a single folder; look it up the same
                 # way (its info.json, its folder name)

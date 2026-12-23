@@ -879,5 +879,14 @@
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once…": "Lernt die feste Hintergrundform dieser Kamera aus jeder Session, die mit dieser Option gestackt wird, und zieht sie pro Frame ab, sobald…",
  "Learned vignette": "Gelernte Vignettierung",
  "Learn this camera's fixed background shape from every session stacked with this option, and subtract it per frame once 5 earlier sessions of the same camera are stored -- --vignette-map without building one by hand. Pairs with --bg-method plane. On by default with the auto advisor.": "Lernt die feste Hintergrundform dieser Kamera aus jeder Session, die mit dieser Option gestackt wird, und zieht sie pro Frame ab, sobald 5 frühere Sessions derselben Kamera gespeichert sind -- --vignette-map, ohne eine Karte von Hand zu erstellen. Passt zu --bg-method plane. Mit dem Auto-Berater standardmäßig aktiv.",
- "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "Die gelernte Vignettierungskarte weder lernen noch anwenden, auch wenn der Auto-Berater aktiv ist."
+ "Neither learn nor apply the learned vignette map, even with the auto advisor on.": "Die gelernte Vignettierungskarte weder lernen noch anwenden, auch wenn der Auto-Berater aktiv ist.",
+ "Gas layers": "Gasebenen",
+ "Gas strength": "Gasstärke",
+ "Finished stacks for the gas layers": "Fertige Stacks für die Gasebenen",
+ "Finished linear stacks to use as the other half of the gas layers.": "Fertige lineare Stacks als zweite Hälfte der Gasebenen.",
+ "One session was shot with a dual-band filter: make hydrogen and oxygen stand out": "Eine Sitzung wurde mit einem Dualband-Filter aufgenommen: Wasserstoff und Sauerstoff hervorheben",
+ "For a nebula or galaxy with at least one session taken without a dual-band filter and one taken with it. The app tells them apart by their stars. Stars keep their natural colours, and a slider sets the strength of the gas afterwards.": "Für einen Nebel oder eine Galaxie mit mindestens einer Sitzung ohne und einer mit Dualband-Filter. Die App unterscheidet sie anhand der Sterne. Die Sterne behalten ihre natürlichen Farben, und ein Regler stellt danach die Stärke des Gases ein.",
+ "How much hydrogen and oxygen light is added to the picture, times its own brightness.": "Wie viel Wasserstoff- und Sauerstofflicht dem Bild hinzugefügt wird, als Vielfaches der eigenen Helligkeit.",
+ "Put a session taken without a dual-band filter and one taken with it in one folder: the picture keeps natural star colours, and hydrogen and oxygen stand out.": "Legen Sie eine Sitzung ohne und eine mit Dualband-Filter in einen Ordner: Das Bild behält natürliche Sternfarben, Wasserstoff und Sauerstoff treten hervor.",
+ "With gas layers: how much hydrogen and oxygen light is added. A slider under the finished picture changes it too.": "Mit Gasebenen: wie viel Wasserstoff- und Sauerstofflicht hinzugefügt wird. Ein Regler unter dem fertigen Bild ändert es ebenfalls."
 }

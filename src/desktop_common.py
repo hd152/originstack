@@ -52,6 +52,9 @@ _FIELD_LABELS = {
     'imagemm_scale': N_('Restore at twice the resolution'),
     'detail_check': N_('Real-detail check'),
     'field_check': N_('Field check: what changed?'),
+    'gas_layers': N_('Gas layers'),
+    'gas_strength': N_('Gas strength'),
+    'gas_with': N_('Finished stacks for the gas layers'),
     'mpc_code': N_('MPC observatory code'),
     'mpc_observer': N_('MPC observer name'),
     'mpc_measurer': N_('MPC measurer name'),
@@ -182,6 +185,7 @@ def _frame_count(kind: str, n: int) -> str:
 # Labels of the Phase 4 steps the Post-processing panel can switch (postprocess.PHASE4_TOGGLES),
 # marked here so the catalogs pick them up; the panel translates them where it shows them.
 _PP_STEP_LABELS = {
+    'gas': N_('Gas layers'),
     'hot_pixel': N_('Hot pixels'),
     'background': N_('Background extraction'),
     'chroma_nr': N_('Chroma noise reduction'),
