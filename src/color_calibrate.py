@@ -692,8 +692,10 @@ def _neutral_core_weight(img: np.ndarray):
     """1 on grey patches (R = G = B to 0.5%, as Phase 1 leaves a clipped star core and
     the stack keeps it within ~0.2%), else 0; None unless ``Config.CLIP_PLATEAU_MIN_STARS``
     such patches exist. A patch is at least 3 connected pixels above 5% of the image's
-    brightest value: single pixels grey by chance (7% of the mid-bright pixels of a
-    DWARF mini stack) stay out, and on that stack every patch was a clipped core."""
+    brightest value, peaking above 30% of it: single pixels grey by chance (7% of the
+    mid-bright pixels of a DWARF mini stack) and a fainter grey star (a simulated field,
+    ``tests/test_bench_vs_siril.py``) stay out; on that DWARF stack every patch was a
+    clipped core, and all 36 peaked above 30% of the top (the flat left them 0.4-1.0x)."""
     from scipy import ndimage as ndi
 
     from src.models import Config
@@ -709,7 +711,9 @@ def _neutral_core_weight(img: np.ndarray):
         return None
     labels, n = ndi.label(grey)
     sizes = np.bincount(labels.ravel(), minlength=n + 1)
-    keep = sizes >= 3
+    peaks = np.zeros(n + 1, np.float64)
+    np.maximum.at(peaks, labels.ravel(), mx.ravel().astype(np.float64))
+    keep = (sizes >= 3) & (peaks >= 0.3 * top)
     keep[0] = False
     if int(np.count_nonzero(keep)) < Config.CLIP_PLATEAU_MIN_STARS:
         return None
