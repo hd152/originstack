@@ -87,8 +87,8 @@ def _combine_in_bands(stack: np.ndarray, combine, args, label: str) -> np.ndarra
     position-dependent weights), so the result is identical to one call.
     """
     half = getattr(stack, 'decodes', False)     # frame_store.HalfFloatStack: always in bands,
-    if not half and not isinstance(stack, np.memmap):    # each decoded to float32 first
-        return combine(stack, 0)
+    if not half and not isinstance(stack, np.memmap) and not getattr(stack, 'on_disk', False):
+        return combine(stack, 0)                         # (half: each decoded to float32 first)
     N, H, W, C = stack.shape
     rows = int(max(1, min(H, _BAND_BYTES // max(N * W * C * 4, 1))))
     out = np.empty((H, W, C), dtype=np.float32)
@@ -2054,7 +2054,8 @@ def run_stacking_phase(
         _aligned_store = FrameStore(getattr(args, 'frame_store', 'auto'))
         _half = _half_stack_wanted(args, quality_maps, n_final, displacement_fields)
         mem_aligned, _ = _aligned_store.create('stack_aligned_', 'float16' if _half else 'float32',
-                                               (n_final, crop_h, crop_w, C), reserve_mb=2000.0)
+                                               (n_final, crop_h, crop_w, C), reserve_mb=2000.0,
+                                               frames_ok=_half)
         if _half:
             from src.frame_store import HalfFloatStack
             mem_aligned = HalfFloatStack(mem_aligned)

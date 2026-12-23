@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Stack in your browser** (originstack.site/stack-in-browser.html): choose a session folder and
+  OriginStack's own stacker runs in the browser tab, with nothing to install and nothing uploaded.
+  The frames are read from your disk as they are needed; during the run working copies sit in the
+  browser's private storage for the site and are deleted at the end. It runs offline (no Gaia
+  colour, no SIMBAD) on one core: a simulated 200-frame Seestar session took about 5 minutes in
+  headless Chromium. The engine is built by `tools/build_web_engine.py`, with the Rust kernels
+  compiled for WebAssembly (`tools/build_wasm_native.sh`; crate 0.74.0: rayon on one thread under
+  Emscripten, a WebAssembly SIMD kernel for the learned sharpening, 3x faster there, same bits).
 - `--config dbe_dust_reference=true` (opt-in): background extraction keeps the light of reflection
   nebulae and dusty fields as the all-sky IRIS dust map shows it, and can be combined with
   `dbe_halpha_reference`. Between two nights the leftover background error fell from 1.00 to 0.72 sky
@@ -64,6 +72,8 @@ match the `VERSION` file and `v*` git tags.
   (native module 0.73.0).
 
 ### Fixed
+- A FITS frame on a file system that refuses memory mapping (a browser's folder of your files;
+  errno ENODEV) is read instead of failing with "No such device".
 - Light curves: a star near the edge of the picture is left out of the frames where it, or the sky
   ring around it, was off the sensor. Such frames gave it a wrong brightness (by up to 5 mag on one
   session), and it was then reported as variable.

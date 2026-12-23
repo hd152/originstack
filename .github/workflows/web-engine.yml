@@ -1,0 +1,63 @@
+name: browser version
+
+# Builds what originstack.site/stack-in-browser.html runs: the Rust kernels compiled for
+# Pyodide (WebAssembly) and the engine zip (tools/build_wasm_native.sh,
+# tools/build_web_engine.py), then stacks a small synthetic session in headless Chrome
+# through the page itself (tools/browser_smoke.mjs), with Pyodide from the jsDelivr CDN as
+# visitors get it. Nothing is committed or published: the wheel, the engine and the run's
+# results are kept as workflow artifacts. The engine on the site is committed on release
+# branches (see dev-notes/browser.md).
+
+on:
+  pull_request:
+    paths:
+      - 'ext/astro_native/**'
+      - 'docs/browser/**'
+      - 'docs/stack-in-browser.html'
+      - 'src/browser_run.py'
+      - 'src/frame_store.py'
+      - 'tools/build_web_engine.py'
+      - 'tools/build_wasm_native.sh'
+      - 'tools/browser_smoke.mjs'
+      - '.github/workflows/web-engine.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Build the Rust kernels for WebAssembly
+        run: bash tools/build_wasm_native.sh dist-wasm
+
+      - name: Build the engine
+        run: |
+          python -m pip install numpy
+          python tools/build_web_engine.py --wheel dist-wasm/astro_native-*.whl
+          cp docs/browser/engine/originstack-web.zip docs/browser/engine/engine.json dist-wasm/
+
+      - name: Stack a synthetic session in headless Chrome
+        run: |
+          python -m pip install -r requirements.txt
+          python tools/create_synthetic.py
+          mkdir -p smoke && cd smoke && npm init -y >/dev/null && npm install --silent puppeteer
+          cd ..
+          cp tools/browser_smoke.mjs smoke/
+          node smoke/browser_smoke.mjs --root . --frames synthetic_data --out smoke-out --chrome default
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: browser-version
+          path: |
+            dist-wasm
+            smoke-out

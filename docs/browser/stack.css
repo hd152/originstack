@@ -1,0 +1,50 @@
+/* Stack in your browser (stack-in-browser.html) */
+.bs-section { padding-block: clamp(28px, 4vw, 56px); }
+.bs-section [hidden] { display: none !important; }
+.bs-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
+@media (max-width: 860px) { .bs-grid { grid-template-columns: 1fr; } }
+.bs-h { font-size: 1.2rem; margin: 0 0 10px; }
+.bs-drop { border: 2px dashed rgba(20, 33, 58, .35); border-radius: 6px; padding: 26px 22px; text-align: center; background: rgba(255, 255, 255, .55); }
+.bs-drop.over { border-color: var(--oiii); background: rgba(29, 127, 134, .08); }
+.bs-drop-title { font-family: var(--display); font-weight: 700; font-size: 1.25rem; margin: 0 0 4px; }
+.bs-drop-text { color: var(--slate); font-size: 1rem; margin: 0 0 16px; }
+.bs-pick { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.bs-pick .btn { cursor: pointer; }
+.bs-link { font-family: var(--display); font-size: .95rem; color: var(--ha-dark); text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
+.bs-session, .bs-options { margin-top: 26px; }
+.bs-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margin: 0; font-family: var(--display); font-size: 1rem; }
+.bs-facts dt { color: var(--slate); }
+.bs-facts dd { margin: 0; }
+.bs-warn { margin-top: 14px; padding-left: 14px; border-left: 3px solid var(--ha); color: #33435c; font-size: 1rem; }
+.bs-field { display: flex; flex-direction: column; gap: 6px; font-family: var(--display); font-size: 1rem; }
+.bs-field select { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); max-width: 22rem; }
+.bs-check { display: flex; gap: 10px; align-items: baseline; margin-top: 12px; font-family: var(--display); font-size: 1rem; }
+.bs-buttons { display: flex; gap: 12px; margin-top: 20px; }
+.bs-buttons .btn { cursor: pointer; }
+.bs-buttons .btn[disabled] { opacity: .5; cursor: default; }
+.bs-quiet { background: transparent; border-color: rgba(20, 33, 58, .4); color: var(--ink); }
+.bs-quiet:hover { border-color: var(--ink); }
+.bs-status { margin-top: 18px; font-family: var(--display); font-size: 1rem; color: var(--slate); min-height: 1.5em; }
+.bs-preview { position: relative; background: #05080f; border-radius: 6px; min-height: 280px; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+.bs-preview img { width: 100%; height: auto; }
+.bs-preview-empty { color: #8496ad; text-align: center; font-family: var(--display); font-size: 1rem; margin: 0; padding: 24px; }
+.bs-caption { color: #bfcadb; font-family: var(--display); font-size: .9rem; margin: 0; padding: 8px 12px; }
+.bs-caption:empty { display: none; }
+.bs-progress { margin-top: 18px; }
+.bs-phases { list-style: none; margin: 0 0 10px; padding: 0; font-family: var(--display); font-size: 1rem; }
+.bs-phases li { padding: 2px 0 2px 26px; position: relative; color: var(--slate); }
+.bs-phases li::before { content: "○"; position: absolute; left: 4px; }
+.bs-phases li.done { color: var(--ink); }
+.bs-phases li.done::before { content: "✓"; color: var(--oiii); }
+.bs-phases li.now { color: var(--ink); font-weight: 600; }
+.bs-phases li.now::before { content: "●"; color: var(--ha); }
+.bs-bar { height: 6px; background: var(--plate-2); border-radius: 3px; overflow: hidden; }
+.bs-bar > div { height: 100%; width: 0; background: var(--oiii); }
+.bs-step { margin: 6px 0 0; font-family: var(--display); font-size: .95rem; color: var(--slate); min-height: 1.4em; }
+.bs-results { margin-top: 22px; }
+.bs-done { font-size: 1rem; color: #2b3b55; }
+.bs-downloads { display: flex; flex-wrap: wrap; gap: 10px; }
+.bs-dl { background: var(--oiii); color: #fff; font-size: .98rem; padding: 10px 18px; }
+.bs-dl:hover { background: #166368; color: #fff; }
+.bs-log { margin-top: 22px; font-family: var(--display); font-size: .95rem; }
+.bs-log pre { max-height: 320px; overflow: auto; background: #fff; border: 1px solid var(--line); padding: 10px; font-size: .78rem; line-height: 1.4; white-space: pre-wrap; }

@@ -1242,8 +1242,10 @@ def _parallel_frame_worker(
         # measured, so its initializer could not carry them)
         set_session_cfa(args_tuple[15])
     global _worker_masters
-    from src.frame_store import COMPRESSED_PREFIX, open_frame_array
-    compressed_store = mm_rgb_path.startswith(COMPRESSED_PREFIX)
+    from src.frame_store import COMPRESSED_PREFIX, FILES_PREFIX, open_frame_array
+    # a frame-indexed store (compressed, or one file per frame): reads are copies, so the
+    # finished frame is written back as a whole
+    compressed_store = mm_rgb_path.startswith((COMPRESSED_PREFIX, FILES_PREFIX))
     mem_rgb = open_frame_array(mm_rgb_path, 'float32', rgb_shape)
     slot = (np.empty(rgb_shape[1:], dtype=np.float32) if compressed_store
             else mem_rgb[frame_idx])

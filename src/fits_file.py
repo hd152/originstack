@@ -531,7 +531,12 @@ class _Source:
         if self.content is not None:
             return np.frombuffer(self.content, dtype, count, offset).copy()
         if memmap and count:
-            return np.memmap(self.path, dtype, 'c', offset, (count,))
+            try:
+                return np.memmap(self.path, dtype, 'c', offset, (count,))
+            except OSError:
+                # a file system that cannot map files (a browser's folder of the person's
+                # files, errno ENODEV; some network shares): read the bytes instead
+                pass
         return np.fromfile(self.path, dtype, count, offset=offset)
 
 

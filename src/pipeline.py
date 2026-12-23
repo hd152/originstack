@@ -1310,11 +1310,11 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         mem_rgb, mm_rgb_path = mm_mgr.store.create('stack_rgb_', 'float32', rgb_shape,
                                                    shared=True, reserve_mb=_p1_reserve_mb,
                                                    prefer='disk',
-                                                   compressed=_compress_phase1)
+                                                   compressed=_compress_phase1, frames_ok=True)
         mem_lum, mm_lum_path = mm_mgr.store.create('stack_lum_', 'float32', lum_shape,
                                                    shared=True, reserve_mb=_p1_reserve_mb,
                                                    prefer='disk',
-                                                   compressed=_compress_phase1)
+                                                   compressed=_compress_phase1, frames_ok=True)
         from src.frame_store import announce as _announce_store
         _announce_store(mm_mgr.store)
         cached_lums: list = [None] * n
