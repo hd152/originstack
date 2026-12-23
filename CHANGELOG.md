@@ -51,6 +51,13 @@ match the `VERSION` file and `v*` git tags.
 - Website: the desktop app guide covers the Stacking and Science modes and how to read the measurements.
 
 ### Changed
+- Pictures of faint nebulae that fill the frame: far fewer stars turn into flat white dots, and
+  more of them show their colour. The white point is now set automatically, at up to the
+  99.97th brightness percentile there instead of the 99.5th, and the nebula itself keeps its brightness (its
+  brightest part is slightly darker). On a DWARF mini Rosette the star centres shown pure white fell
+  from 57% to 8%, on a California Nebula field from 35% to 10%. Nebulae with a bright core (Orion, the
+  Pleiades), galaxies, clusters and star fields render as before. In the desktop app the *White
+  point* slider shows the value in use, and one you set yourself is used as given.
 - The app's Setup form is much shorter. A line above the target cards names the detected target, and the
   cards can be folded to that line; output folder, temp folder and PNG files are under **Output**; stack method, denoiser, deconvolution, drizzle and the other settings that
   were on the form are now in their groups under **Additional options** (the search finds them). *This run*

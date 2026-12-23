@@ -309,3 +309,60 @@ def test_diffuse_nebula_below_white_gets_the_wing_lift(monkeypatch):
     monkeypatch.setattr(Config, 'PREVIEW_DIFFUSE_NEBULA_FRAC', 9.0)
     dark_off = iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11, black_sigma=2.5)
     assert not info2.get('lifted') and np.array_equal(dark, dark_off)
+
+
+def _white_share(img, **kw):
+    out = iof.to_uint8(iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11, **kw))
+    return float((out.min(axis=2) >= 250).mean())
+
+
+def test_automatic_white_point_goes_up_on_a_diffuse_nebula_and_the_nebula_keeps_its_level():
+    from src.models import Config
+    img, neb = _diffuse_nebula_with_stars()
+    info = {}
+    auto = iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11, info=info)
+    given = iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11, white_pct=99.5)
+    # these stars are so bright that the curve cannot follow white to 99.97: the next one it can
+    assert info['white_pct'] == 99.9 and info['lifted'] and info['ghs_b'] < Config.PREVIEW_NEBULA_MAX_B
+    assert _white_share(img) < 0.5 * _white_share(img, white_pct=99.5)
+    W = np.array([0.299, 0.587, 0.114])
+    for lo, hi in ((30, 60), (60, 100)):
+        m = (neb > lo) & (neb < hi)
+        assert np.median((auto @ W)[m]) > 0.8 * np.median((given @ W)[m])
+
+
+@pytest.mark.parametrize('kw', [
+    {'black_sigma': 2.5},                    # a dark-sky (galaxy / cluster) preset
+    {'nebula_auto': False},                  # the lift switched off
+    {'stretch': 'masked'}, {'stretch': 'multiscale'}, {'stretch': 'arcsinh'}])
+def test_automatic_white_point_stays_at_the_usual_percentile_elsewhere(kw):
+    from src.models import Config
+    img, _ = _diffuse_nebula_with_stars()
+    kw = {'stretch': 'ghs', 'ghs_b': 5.6, 'ghs_sp': 0.11, **kw}
+    info = {}
+    auto = iof.render_preview_float(img, info=info, **kw)
+    assert info['white_pct'] == Config.PREVIEW_WHITE_PCT
+    np.testing.assert_array_equal(auto, iof.render_preview_float(img, white_pct=99.5, **kw))
+
+
+def test_automatic_white_point_leaves_a_nebula_with_a_bright_core_to_the_roll_off():
+    """The case is decided at the usual percentile. At the higher one the core is no longer an
+    extended region above white, so a flat 99.97 lost the roll-off and rendered such fields dark."""
+    img, _ = _diffuse_nebula_with_stars()
+    yy, xx = np.mgrid[:400, :600]
+    img += (9e4 * np.exp(-(((yy - 200) ** 2 + (xx - 300) ** 2) / 24.0 ** 2)))[..., None].astype(np.float32)
+    info = {}
+    auto = iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11, info=info)
+    assert info['white_pct'] == 99.5 and 'diffuse_frac' not in info
+    np.testing.assert_array_equal(
+        auto, iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11, white_pct=99.5))
+
+
+def test_white_point_goes_only_as_far_as_the_curve_can_hold_the_faint_light(monkeypatch):
+    from src.models import Config
+    img, _ = _diffuse_nebula_with_stars()
+    for max_b, pct in ((1000.0, 99.97), (30.0, 99.5)):
+        monkeypatch.setattr(Config, 'PREVIEW_NEBULA_MAX_B', max_b)
+        info = {}
+        iof.render_preview_float(img, 'ghs', ghs_b=5.6, ghs_sp=0.11, info=info)
+        assert info['white_pct'] == pct
