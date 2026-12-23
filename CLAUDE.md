@@ -205,7 +205,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Spawned pool workers don't inherit monkeypatches: load hooks via `sitecustomize.py` on `PYTHONPATH`.
 - `--from-stack` and `tools/bench_phase4.py` reuse `<stem>_phase4cache.npz` while settings match: delete it between runs that patch an early-step `Config` constant.
 - Profile with nothing else running (timings move up to ~40%).
-- Compare with Siril by shared-star widths, per channel, at matched resolution (`tools/bench_vs_siril.py`, `--os-args=...`); never single-frame FWHM against stack FWHM.
+- Compare with Siril by shared-star widths, per channel, at matched resolution (`tools/bench_vs_siril.py`, `--os-args=...`); never single-frame FWHM against stack FWHM. Noise needs a gain from star flux (`origin_compare.channel_gains`), never from smoothed pixels; time to the stack needs `--same-work`.
 
 **Packaged app / network**
 - `src/` never imports astropy (`tests/test_no_astropy.py`; the packaged app does not hold it). It is a test tool (`requirements-dev.txt`): new FITS, WCS or time code is checked against it in `tests/`.
