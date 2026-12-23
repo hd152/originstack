@@ -93,6 +93,15 @@ _STAMP_R = 14            # stamp half-size for the aperture flux and background 
 _FIT_R = 8               # core half-size the shape is fitted on (17x17)
 _FIT_STARS = 15          # brightest stars used for the shape fit
 _MAX_STARS = 30
+# PSF stars peak (sky included) below _PEAK_FRAC of the stack's 99.99th percentile. A bright sky
+# nears that limit or passes it: no star was left (the coadd was skipped), or only stars a few
+# noise sigmas high. Where the sky takes more than half of it, stars may reach _PEAK_FRAC_SKY of
+# the brightest stars' height above the sky instead. The stars' own top, not the percentile: that
+# is far too low in a field with few stars (Whirlpool 2026-09-15: 20000, brightest stars
+# 54000-85000). Not higher: on a 42000-ADU sky (Pinwheel 2026-02-07) taller stars clip in the
+# sharpest frames, which bends their transparency. dev-notes/pipeline-notes.md.
+_PEAK_FRAC = 0.5
+_PEAK_FRAC_SKY = 0.2
 _PSF_R = 24              # half-size of the PSF kernel rendered for the FFT
 _REJECT_K = 5.0
 _SIGNAL_FRAC = 0.15
@@ -176,9 +185,13 @@ def select_psf_stars(ref_lum: np.ndarray, fwhm: float) -> np.ndarray:
     amp = np.where(np.isfinite(amp), amp, 0.0)
     m = _STAMP_R + 2
     inside = (ys > m) & (ys < H - m - 1) & (xs > m) & (xs < W - m - 1)
-    # unsaturated: well below the frame's own top end
-    sat = np.nanpercentile(ref_lum, 99.99)
-    ok = inside & (raw_peak < 0.5 * sat) & (amp > 0)
+    # unsaturated: well below the frame's own top end (_PEAK_FRAC, _PEAK_FRAC_SKY)
+    limit = _PEAK_FRAC * float(np.nanpercentile(ref_lum, 99.99))
+    sky = _sky(ref_lum)
+    if sky > 0.5 * limit and inside.any():
+        top = float(np.sort(raw_peak[inside])[-3:][0])      # third brightest: not one bad pixel
+        limit = max(limit, sky + min(limit, _PEAK_FRAC_SKY * (top - sky)))
+    ok = inside & (raw_peak < limit) & (amp > 0)
     idx = np.flatnonzero(ok)
     idx = idx[np.argsort(-amp[idx], kind='stable')]
     keep = []

@@ -99,6 +99,11 @@ match the `VERSION` file and `v*` git tags.
   stacks' brightness on clipped star cores. And OriginStack now needs less memory than Siril on all three
   sessions. The noise figures against Astro Pixel Processor and StackingWizard, measured the old way, are
   gone. `tools/bench_vs_siril.py` takes the brightness from the same stars and has `--same-work`.
+- Stacks under a bright sky get the proper coadd's sharpness again. The stars it measures had to stay
+  below half of the picture's brightest level, and a bright sky alone can reach that: no star was left and the
+  run kept the normal stack ("PSF could not be measured"), or only very faint stars were used. The limit is now
+  set above the sky, from the brightest stars. On three nights that lost the coadd, stars are 4 to 11% narrower
+  at the same signal-to-noise. Stacks with a dark sky are unchanged.
 - Long sessions on an alt-az mount keep their frames. The field turns through the night, and a frame turned
   more than 20 degrees from the reference was taken for a bad match and dropped. A large turn now counts when
   many stars agree with it, also in `--live` and `--stream`. On a DWARF mini's Rosette Nebula that turned 70
