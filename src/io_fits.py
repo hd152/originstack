@@ -1785,6 +1785,9 @@ def populate_fits_header(header: fits.Header, frames: List[FrameInfo],
     header['BIASCAL'] = (masters.get('bias') is not None, 'Bias calibration applied')
     header['DARKCAL'] = (masters.get('dark') is not None, 'Dark calibration applied')
     header['FLATCAL'] = (masters.get('flat') is not None, 'Flat calibration applied')
+    header['VIGNMAP'] = ('file' if masters.get('vignette') is not None else
+                         'learned' if masters.get('vignette_frac') is not None else 'none',
+                         'Vignette map applied (file/learned/none)')
 
     # Registration info
     if not args.no_registration and len(shifts) > 0:
