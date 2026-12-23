@@ -354,9 +354,9 @@ def _tiled_ok(aligned) -> bool:
 
 def _combine_tiled(aligned, frames, meas, ref_sig, PH: int, PW: int, tick=None):
     """One combine thread's share of the proper coadd: ``frames`` (in order) accumulated
-    into its own float32 sums. Returns (num complex64 (C, PH, NF), den float32, s_w,
-    s_w2f, s_sky, n_bad, n_rep) -- the per-frame path in ``proper_coadd`` to float32
-    rounding: every accumulator element takes the same f64-add-then-round updates in the
+    into its own float32 sums. Returns (num complex64, den float32, s_w, s_w2f, s_sky, n_bad,
+    n_rep), the sums still column-tiled (``_untile``) -- the per-frame path in ``proper_coadd``
+    to float32 rounding: every accumulator element takes the same f64-add-then-round updates in the
     same frame order, and with pocketfft (scipy < 1.18) every FFT was the same bits too.
     ducc0 picks its algorithm by the shape of the batch, so a row in a band can differ in
     the last bit from the same row in a 2-D transform.
@@ -370,21 +370,24 @@ def _combine_tiled(aligned, frames, meas, ref_sig, PH: int, PW: int, tick=None):
     * the row spectra are stored column-tiled, (tile, row, ``_COL_TILE`` columns), so
       the column FFT reads contiguous 144 KB blocks, not one 128-byte piece per row;
     * the column FFT of a tile goes to a small buffer and is accumulated from there, B
-      frames per pass over the accumulators (also tiled, converted back at the end);
+      frames per pass over the accumulators (also tiled);
     * all FFT output goes into preallocated buffers (the binding's ``out``);
-    * a frame in RAM is read in place; a memmapped one is still copied once (the
-      sequential read is what made a disk-backed stack fast) into a reused buffer.
+    * a float32 frame in RAM is read in place; a memmapped one is still copied once (the
+      sequential read is what made a disk-backed stack fast) and a float16 one decoded, into
+      a buffer the thread keeps for all its frames.
     """
     N, H, W, C = aligned.shape
     B, RB, CB, R = _BATCH, _ROW_BAND, _COL_TILE, _PSF_R
     NF = PW // 2 + 1
     NT = -(-NF // CB)
     copy_in = isinstance(aligned, np.memmap)
-    psf = np.zeros((PH, PW), np.float32)
-    psf_spec = np.empty((2, R + 1, NF), np.complex64)
-    tiles = np.zeros((B * (C + 1), NT, PH, CB), np.complex64)   # rows never written stay zero
+    read_into = getattr(aligned, 'read_rows_into', None)
+    psf = np.zeros((2 * R + 1, PW), np.float32)     # the PSF plane's only rows that are not zero
+    psf_spec = np.empty((2 * R + 1, NF), np.complex64)
+    psf_tiles = np.zeros((B, NT, 2 * R + 1, CB), np.complex64)  # and their spectra, tiled
+    tiles = np.zeros((B * C, NT, PH, CB), np.complex64)         # rows never written stay zero
     tiles_f = tiles.view(np.float32)
-    tiles5 = tiles.reshape(B, C + 1, NT, PH, CB)
+    tiles5 = tiles.reshape(B, C, NT, PH, CB)
     a_num = np.zeros((C, NT, PH, CB), np.complex64)
     a_den = np.zeros((C, NT, PH, CB), np.float32)
     s_w = np.zeros(C); s_w2f = np.zeros(C); s_sky = np.zeros(C)
@@ -401,7 +404,7 @@ def _combine_tiled(aligned, frames, meas, ref_sig, PH: int, PW: int, tick=None):
         s2l = [float(np.float32(v ** 2)) for b in batch for v in b[3]]
         wn = [b[1] / b[3][c] ** 2 for b in batch for c in range(C)]
         wf = [b[1] * b[1] / b[3][c] ** 2 for b in batch for c in range(C)]
-        dplanes = [bi * (C + 1) + c for bi in range(nbat) for c in range(C)]
+        dplanes = list(range(nbat * C))
         for y0 in range(0, H, RB):
             nb = min(RB, H - y0)
             key = ('row', nbat, nb)
@@ -416,10 +419,18 @@ def _combine_tiled(aligned, frames, meas, ref_sig, PH: int, PW: int, tick=None):
         for t in range(NT):
             nb = min(CB, NF - t * CB)
             key = ('col', nbat, nb)
-            if key not in bufs:
-                bufs[key] = np.empty((nbat, C + 1, PH, nb), np.complex64)
-            cspec = bufs[key]
-            _pfft.c2c(tiles5[:nbat, :, t, :, :nb], (2,), True, 0, cspec, 1)
+            if key not in bufs:         # spectra out; the PSF's columns in, all planes' in a narrow tile
+                bufs[key] = (np.empty((nbat, C + 1, PH, nb), np.complex64),
+                             np.zeros((nbat, 1 if nb == CB else C + 1, PH, nb), np.complex64))
+            cspec, cin = bufs[key]
+            cin[:, -1, :R + 1] = psf_tiles[:nbat, t, :R + 1, :nb]
+            cin[:, -1, PH - R:] = psf_tiles[:nbat, t, R + 1:, :nb]
+            if nb == CB:
+                _pfft.c2c(tiles5[:nbat, :, t], (2,), True, 0, cspec[:, :C], 1)
+                _pfft.c2c(cin, (2,), True, 0, cspec[:, C:], 1)
+            else:       # one call: ducc0 transforms columns left over from its SIMD groups differently
+                cin[:, :C] = tiles5[:nbat, :, t, :, :nb]
+                _pfft.c2c(cin, (2,), True, 0, cspec, 1)
             _native.proper_coadd_accum32_tile(a_num.view(np.float32), a_den, cspec.view(np.float32), t, wn, wf)
 
     batch = []
@@ -427,12 +438,15 @@ def _combine_tiled(aligned, frames, meas, ref_sig, PH: int, PW: int, tick=None):
         if tick is not None:
             tick()
         p, F = meas[j]
-        fr = aligned[j]
-        if copy_in or not fr.flags.c_contiguous:
-            slot = len(batch)
+        slot = len(batch)
+        fr = aligned[j] if read_into is None else None
+        if fr is None or copy_in or not fr.flags.c_contiguous:
             if frbuf[slot] is None:
                 frbuf[slot] = np.empty((H, W, C), np.float32)
-            np.copyto(frbuf[slot], fr)
+            if fr is None:
+                read_into(j, frbuf[slot], 0, H)
+            else:
+                np.copyto(frbuf[slot], fr)
             fr = frbuf[slot]
         sky, sig = _sky_noise(fr)
         if not (np.all(np.isfinite(sig)) and np.all(sig > 0)):
@@ -440,11 +454,10 @@ def _combine_tiled(aligned, frames, meas, ref_sig, PH: int, PW: int, tick=None):
             continue
         # this frame's PSF spectrum rows: only the first R+1 and last R rows are non-zero
         render_psf_into(p, psf)
-        q = len(batch) * (C + 1) + C
-        _pfft.r2c(psf[:R + 1], (1,), True, 0, psf_spec[0], 1)
-        _pfft.r2c(psf[PH - R:], (1,), True, 0, psf_spec[1, :R], 1)
-        _native.proper_coadd_scatter_tiles(psf_spec[0:1].view(np.float32), tiles_f, [q], 0)
-        _native.proper_coadd_scatter_tiles(psf_spec[1:2, :R].view(np.float32), tiles_f, [q], PH - R)
+        _pfft.r2c(psf[:R + 1], (1,), True, 0, psf_spec[:R + 1], 1)
+        _pfft.r2c(psf[R + 1:], (1,), True, 0, psf_spec[R + 1:], 1)
+        _native.proper_coadd_scatter_tiles(psf_spec[None].view(np.float32), psf_tiles.view(np.float32),
+                                           [slot], 0)
         for c in range(C):
             wf = F * F / sig[c] ** 2
             s_w[c] += wf
@@ -456,9 +469,28 @@ def _combine_tiled(aligned, frames, meas, ref_sig, PH: int, PW: int, tick=None):
             batch = []
     if batch:
         flush(batch)
-    num = a_num.transpose(0, 2, 1, 3).reshape(C, PH, NT * CB)[:, :, :NF]
-    den = a_den.transpose(0, 2, 1, 3).reshape(C, PH, NT * CB)[:, :, :NF]
-    return num, den, s_w, s_w2f, s_sky, nbad, nrep
+    return a_num, a_den, s_w, s_w2f, s_sky, nbad, nrep
+
+
+def _untile(plane: np.ndarray, NF: int) -> np.ndarray:
+    """(PH, NF) from one channel of ``_combine_tiled``'s sums, (NT, PH, CB)."""
+    NT, PH, CB = plane.shape
+    return plane.transpose(1, 0, 2).reshape(PH, NT * CB)[:, :NF]
+
+
+def _combine_threads(lanes: int, lane_bytes: float) -> int:
+    """How many of the combine's ``lanes`` run at once: all, or fewer when they would take more
+    than half the available memory. The frames stay split into ``lanes`` partial sums, so the
+    result does not depend on it. Fewer means as many as keep all threads busy to the end (6
+    lanes: 3, 2 or 1; with 5, four would wait for the last lane)."""
+    try:
+        import psutil
+        fit = int(psutil.virtual_memory().available * 0.5 / max(lane_bytes, 1))
+    except Exception:
+        _log.debug("proper coadd: available memory unknown", exc_info=True)
+        return lanes
+    rounds = -(-lanes // min(max(fit, 1), lanes))
+    return -(-lanes // rounds)
 
 
 def _sky_noise(fr: np.ndarray):
@@ -894,12 +926,13 @@ def proper_coadd(aligned, reference: np.ndarray, fwhm: float = 5.0,
     ref_sig = np.ascontiguousarray(np.stack([(ref[..., c] - np.float32(ref_sky[c]))
                                             * np.float32(ref_to_frame) for c in range(C)]))
     native = _native_ok(aligned)
-    # Each thread takes every k-th frame (in order) and does the whole job for it --
-    # sky/noise, reject + sky-subtract into zero-padded planes (0..C-1 the channels,
-    # C the PSF with its centre on the FFT origin), one FFT per plane -- and adds it into
-    # its own float32 accumulators; the per-thread sums are added in a fixed order at
-    # the end, so the result does not depend on scheduling. One shared float64
-    # accumulator on the main thread used to serialise ~18 ms of every frame.
+    # The frames are split into ``n_thr`` lanes; lane k takes every n_thr-th frame from the
+    # k-th (in order) and does the whole job for it -- sky/noise, reject + sky-subtract into
+    # zero-padded planes (0..C-1 the channels, C the PSF with its centre on the FFT origin),
+    # one FFT per plane -- and adds it into its own float32 accumulators; the lanes' sums are
+    # added in a fixed order at the end, so the result depends neither on scheduling nor on how
+    # many lanes run at once. One shared float64 accumulator on the main thread used to
+    # serialise ~18 ms of every frame.
     import threading
     n_thr = max(2, min(6, (os.cpu_count() or 8) // 2, len(use)))
     lock = threading.Lock()
@@ -990,31 +1023,45 @@ def proper_coadd(aligned, reference: np.ndarray, fwhm: float = 5.0,
         sky_acc += g_sky
         n_rep = None                        # the device does not count replaced samples
     else:
-        num = np.zeros((C,) + fshape, np.complex128)
-        den = np.zeros((C,) + fshape, np.float64)
         if verbose and acc32 and _pfft is None:
             safe_print("    proper coadd: this scipy's FFT is not one OriginStack knows; "
                        "using a slower combine")
-        with ThreadPoolExecutor(max_workers=n_thr) as ex:
-            parts = list(ex.map(worker_tiled if acc32 and _tiled_ok(aligned) else worker, range(n_thr)))
+        tiled = acc32 and _tiled_ok(aligned)
+        spec = PH * (PW // 2 + 1)
+        # a lane holds its sums and the spectra and pixels of the frame(s) it works on; without
+        # tiles also the padded planes, and the PSF as one more of them
+        lane = C * spec * (12 if acc32 else 24) + (
+            _BATCH * (C * spec * 8 + H * W * C * 4) if tiled
+            else (C + 1) * (spec * 8 + PH * PW * 4) + H * W * C * 4)
+        n_run = _combine_threads(n_thr, lane)
+        if verbose and n_run < n_thr:
+            safe_print(f"    proper coadd: {n_run} thread(s) instead of {n_thr}, memory is short")
+        num = den = None
         n_bad_noise = 0
-        for a_num, a_den, s_w, s_w2f, s_sky, nbad in parts:          # fixed order: deterministic
-            num += a_num
-            den += a_den
-            wsum += s_w
-            w2_over_f += s_w2f
-            sky_acc += s_sky
-            n_bad_noise += nbad
-        del parts
+        with ThreadPoolExecutor(max_workers=n_run) as ex:
+            # in lane order: deterministic. Each lane's sums are freed as soon as they are added
+            for a_num, a_den, s_w, s_w2f, s_sky, nbad in ex.map(worker_tiled if tiled else worker,
+                                                                range(n_thr)):
+                if num is None:
+                    num, den = np.zeros(a_num.shape, np.complex128), np.zeros(a_den.shape, np.float64)
+                num += a_num
+                den += a_den
+                wsum += s_w
+                w2_over_f += s_w2f
+                sky_acc += s_sky
+                n_bad_noise += nbad
+                del a_num, a_den
         n_rep = n_rep_box[0]
     out = np.empty((H, W, C), np.float32)
     for c in range(C):
         if gpu_res is not None:
             img = gpu_img[c]
         else:
-            R = num[c] / np.sqrt(np.maximum(den[c], 1e-300))
+            nc, dc = (_untile(num[c], fshape[1]), _untile(den[c], fshape[1])) if tiled else (num[c], den[c])
+            R = nc / np.sqrt(np.maximum(dc, 1e-300))
             img = sfft.irfft2(R, s=(PH, PW), workers=-1)[_PAD:_PAD + H, _PAD:_PAD + W]
         out[..., c] = (img / np.sqrt(wsum[c]) + sky_acc[c] / wsum[c]).astype(np.float32)
+    num = den = nc = dc = R = img = None                # ~0.4 GB the ringing check does not need
     if verbose:
         if n_rep is None:
             safe_print(f"    proper coadd: combined on the GPU in {time.time() - t1:.1f}s")

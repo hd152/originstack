@@ -79,6 +79,34 @@ def test_read_paths_agree():
         st.cleanup()
 
 
+@pytest.mark.parametrize('native', [True, False])
+@pytest.mark.parametrize('corrected', [False, True])
+def test_reading_rows_into_a_buffer(monkeypatch, native, corrected):
+    """``read_rows_into`` (the proper coadd's reads, through one buffer per thread) gives a plain
+    read's bits, with and without the per-frame correction and the native decoder."""
+    from src import frame_store
+    from src.local_normalize import SmoothBackground
+    if native and frame_store._HALF_READ is None:
+        pytest.skip('native module not built')
+    frames = _frames(n=3, H=300, seed=6)                # more rows than one chunk of the correction
+    st, hs = _store('ram', frames)
+    try:
+        if corrected:
+            devs = np.random.default_rng(7).normal(0, 40, (3, 5, 6, 3)).astype(np.float32)
+            hs.background = SmoothBackground(devs, 300, 64)
+        want = hs[1]
+        if not native:
+            monkeypatch.setattr(frame_store, '_HALF_READ', None)
+        out = np.full((300, 64, 3), np.nan, np.float32)
+        hs.read_rows_into(1, out, 0, 300)
+        np.testing.assert_array_equal(out, want)
+        hs.read_rows_into(1, out[:143], 17, 160)
+        np.testing.assert_array_equal(out[:143], want[17:160])
+        hs.read_rows_into(1, out[:0], 9, 9)             # no rows: nothing to do
+    finally:
+        st.cleanup()
+
+
 def test_nan_inf_and_extreme_ranges_survive():
     f = _frames(n=1)[0]
     f[0, 0, 0] = np.nan
