@@ -83,7 +83,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `quality.py` / `star_detect.py` / `matched_filter.py` / `quality_sweep.py` | Quality metrics, FWHM, `estimate_bortle`; `detect_stars_matched_filter`; `--matched-filter`; `--quality-sweep` |
 | `frame_processor.py` | Phase 1 workers, `quality_gate`, `phase1_uses_gpu`, `phase1_layout`, pre-gradient removal |
 | `worker_pool.py` | `pool_results` (use it for a process pool over frames: survives a dying worker), `exit_with_parent` (call it in every pool initializer) |
-| `frame_store.py` | Frame arrays in shared RAM or temp memmap (`--frame-store`), `HalfFloatStack` |
+| `frame_store.py` | Frame arrays in shared RAM or temp memmap (`--frame-store`), `HalfFloatStack`; `free_memory` (psutil's `available` counts this process's mapped temp files as used on Windows) |
 | `registration.py` / `affine_fit.py` / `phase_correlate.py` / `blind_match.py` | Phase 2: shifts, affine/RANSAC, residual gate, `--elastic-registration` |
 | `transparency.py` / `distortion.py` | `--transparency-min` (`to_aligned_yx` inverts `apply_transform`); `--distortion-model` (null result on Origin) |
 | `stacking.py` | Combines, drizzle, lacosmic, `run_stacking_phase`; numpy combines share `_tile_grid`/`_combine_tiles` |
