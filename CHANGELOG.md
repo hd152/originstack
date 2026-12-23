@@ -25,6 +25,10 @@ match the `VERSION` file and `v*` git tags.
   linear stack, and can finish the picture too. Each choice is a card with a small drawing. Settings made in one mode wait, unused, while
   the other is on; *Field check* moved from the main form to Science. Saved settings that hold a
   measurement open in Science with the picture finished, so they run as they did.
+- Desktop app: a **Measurements** tab under the picture after a Science run. A sortable table of
+  each measurement; choosing a star rings it on the picture and plots its light curve (red, green
+  or blue, detrended when asked for). Double stars are plotted frame by frame. *Open the CSV*
+  opens the file itself.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
 
 ### Changed
@@ -54,6 +58,12 @@ match the `VERSION` file and `v*` git tags.
   (native module 0.73.0).
 
 ### Fixed
+- Light curves: a star near the edge of the picture is left out of the frames where it, or the sky
+  ring around it, was off the sensor. Such frames gave it a wrong brightness (by up to 5 mag on one
+  session), and it was then reported as variable.
+- Double stars: which star is the primary is decided once, on the stack. With two equally bright
+  stars it changed from frame to frame, which turned the angle by 180 degrees, spoiled its average and
+  made the brightness difference too large.
 - `--share-card` with `--from-stack` captioned the picture with the credit alone; it now reads the
   input stack's header.
 - The app's disk space check looked at the drive with the light frames. It now looks at the drive the
