@@ -745,7 +745,17 @@ stacked with the learned map (built without the target's own sessions), scored a
 - Plane mismatch over DBE's, geometric mean: Andromeda 0.38, Triangulum 1.18, Sculptor 3.9.
 - Consecutive pairs share a night, so these are not independent tests: 9, 5 and 5 nights.
 - The galaxy preset stays on DBE. A switch for Andromeda alone is open in the roadmap.
-- Not checked: why Andromeda 5 keeps so little with either method, and how finished pictures compare by eye.
+- Finished pictures of 2025-12-27 and 2026-01-13 agree with the scores. With the black point lifted
+  (`--preview-black-sigma=-3`) DBE cuts the disk off in steps, with dark patches and red blotches around it, and
+  the two nights differ in shape; the plane lets the disk fade out and leaves a slightly less even sky.
+- Cause: `find_extended_source_ellipse` measures down to 10% of the peak, and Andromeda's core is so bright that
+  the ellipse covers 6-7% of the frame on all nine nights. DBE then samples the disk as sky. A mask over the whole
+  disk (`--galaxy-mask-radius 1450`) removes most of the damage but showed its own oval edge on 2026-01-13.
+- **No measured size separates Andromeda from the others**, so `--auto` has no rule. Connected area above a border
+  plane: over 1 sigma 0.22-0.67 of the frame against 0.24-0.62 for Triangulum; over 5% of the sky 0.014-0.138
+  against 0.005-0.024. It moves with sky brightness and depth. The peak in sky sigmas does separate them (78-225
+  against 25 or less, 25 stacks) but grows with exposure and measures brightness, not size.
+- Not checked: why Andromeda 5 keeps so little with either method.
 
 Sources: Siril background extraction docs (siril.readthedocs.io), Seti Astro Suite Pro `docs/srgc.html`
 and `docs/abe.html` (github.com/setiastro/setiastrosuitepro), NSNS HiPS record (dc.g-vo.org),
