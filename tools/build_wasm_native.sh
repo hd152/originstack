@@ -5,7 +5,8 @@
 #
 #   tools/build_wasm_native.sh [OUT_DIR]     (default: ext/astro_native/target/wheels-wasm)
 #
-# Needs Python >= 3.12, rustup, and a network that reaches GitHub and crates.io. It installs
+# Needs the Python minor version Pyodide is built with (3.14 for 314.x; pyodide-build refuses
+# another, unless XBUILDENV_URL is given), rustup, and a network that reaches GitHub and crates.io. It installs
 # pyodide-build and maturin with pip, the cross-build environment and Emscripten that this
 # Pyodide version was built with, and the Rust toolchain that environment names, with the
 # wasm32-unknown-emscripten target. Then it builds with:
