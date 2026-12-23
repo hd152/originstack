@@ -5,7 +5,7 @@ Working list of what could make OriginStack better. Not a promise. Each item say
 **code** = can start now) and a rough size (S: a day or less, M: a few days, L: a week or more).
 "Tried and reverted" in CLAUDE.md lists what not to retry blind.
 
-Last reviewed 2026-12-15 (docs pass 2026-12-16; background items 2026-12-19). Done items are listed at the bottom so they are not proposed again.
+Last reviewed 2026-12-15 (docs pass 2026-12-16; background, trailing and mottle items 2026-12-22). Done items are listed at the bottom so they are not proposed again.
 
 An outside feature review with a competitor parity table (2026-12-15): [feature-roadmap-2026-12](feature-roadmap-2026-12.md).
 
@@ -29,7 +29,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 | ~~DSLR darks at another ISO~~: dropped since 2026-12-15 (PR #424). Open: darks at the wrong exposure leave dark streaks: the 40D set's darks are 45 s ISO 1600, scaled to 75 s lights and used for the ISO 640 stack too (PR #397). Check the scaled dark against the lights | code | S |
 | ~~ZWO colour camera~~: done 2026-12-04 on 15 x 180 s of M8/M20 from an ASI2600MC Pro (26 MP, 2.0"/px, no calibration frames; not redistributable). Default run 4.5 min: solved from the header pointing, Gaia colour calibration (374 stars), `--deconvolve nn` ran (stack PSF 2.7 px). The residual gate dropped the last 2 frames (1.61 / 1.68 px against a 1.5 px floor, residuals rising steadily from 1.1 px through the night); stacking all 15 widened stars 2-4.6% (most at the bottom of the field), so the gate was right. `--elastic-registration` made the 13-frame stack 0.5% narrower (2.7% in the bottom corner). Since 2026-12-10, with `--elastic-registration` a frame failing the gate is re-scored after its displacement field on held-out stars (`registration.elastic_residual`): both frames are kept, stars 0.9-1.0% wider than the 13-frame elastic stack (uniform across the field; the two frames' own FWHM is the session median) and sky noise 4.9% lower | code | S |
 | Star removal on other cameras (same rescale idea; in progress) | code | M |
-| Ellipticity guard (0.35) against a real trailed-star session: Dumbbell 2026-09-01, Light0034 and Light0039 have every star trailed (found 2026-12-14; on the sample drive) | code | S |
+| Ellipticity guard (0.35) against a real trailed-star *stack*: needs a session trailed throughout (Stephan's Quintet 2025-09-15; the drive with it was unreadable on 2026-12-22). Single trailed frames are settled (2026-12-22, Dumbbell 2026-09-01, also the public M27 sample): Light0034, 0035, 0039, 0040 and 0041 have jumped or streaked stars; the gates drop 0035 and 0040, and stacking the other three changes nothing (star width 0.04% apart, equal noise, no ghost above 0.6 noise sigma in 5x5 means), so no rejection rule was added. The per-frame warning could never fire (threshold 0.5, the detector's own cut); it now uses twice the session's median | data | S |
 | Faint-source flux vs Pan-STARRS truth on S50 data (only Origin has it) | code | S |
 | ~~Narrowband workflow end to end~~: done 2026-12-05 on Soul Nebula Ha / OIII / SII (3 x 120 x 300 s, ZWO ASI294MM Pro, 416 mm, 1.15"/px; Siril stacks, not redistributable): `--from-stack FILTER --export tiff` per filter (solved, learned deconvolver ran, ~3 min Phase 4 each at 44 MP), then `combine --mode sho --scnr 1` / `--mode hoo`. Both follow-ups done: `combine --mode sho` applies SCNR by default (a4f3b74, 2026-12-05); the stretch lifts a frame-filling diffuse nebula under a nebula preset (b0e2592, 2026-12-06: Soul faint L* 7.3 -> 10.6) | data | M |
 | Camera profiles for S50 / S30 / common DSLRs (gain per ISO, colour slopes) like Origin178 (`src/data/camera_profiles/`). ~~DWARF mini~~: done (GAIN 0 9.6 e-/ADU, GAIN 60 1.15 e-/ADU; PR #383/#384). DWARF layout leftovers (unnamed `flats/` beside sessions, a calibration-only root, unmapped `ir_N` flats): [camera-profile](camera-profile.md). ~~S50 gain~~: done 2026-12-16 (GAIN 80, 0.0813 e-/ADU for G; firmware 7.75+ scales R/B; camera-profile section 8). Open: S50 colour slopes (two IRCUT nights disagree), S50 Pro (needs a twilight series), S30, DSLRs (darktable noise profiles as a start, checked on the Canon 40D set) | data | M |
@@ -107,6 +107,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   8 px against the denoiser's 1.6). A sky-adaptive deconvolver blend (denoiser only where the denoised
   image shows no light above the sky) cut blend 0.75's 8 px sky noise a further 22% in simulation, but
   took ~10% from a 0.2-sigma disc: not built. Re-check both on the real Black Eye session. **code**, M.
+  **(a) answered 2026-12-22** ([research-2026-12](research-2026-12.md) #16): the random part of the blotch
+  noise is demosaic correlation, the rest is faint stars; not calibration pattern, not the proper coadd.
+  **(b) done 2026-12-23** (`nn_sky_smooth`, [research-2026-12](research-2026-12.md) #17). Left: the Black
+  Eye re-check (its session is on the drive that failed 2026-12-22).
   **Real data 2026-12-18** (Black Eye unreadable on the USB drive; two 30-frame M45 mosaic tiles, 01 and
   16, 2026-12-13, `--auto` = reflection nebula, deconvolver blend 0.75; `bench_phase4` gate on vs
   `@nn_restore_gate=false`, plus an 8 px band-pass (8-32 px) mottle on the preview sky): mottle
@@ -169,8 +173,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   targets with a map learned from 123 real sessions ([research-2026-12](research-2026-12.md) #15). The learned
   vignette map works (every night checked is flatter) and stays on by default. `--bg-method plane` stays opt-in:
   better than DBE on Pleiades, Horsehead and Eagle, twice as bad on NGC 2244, worse on most small targets.
-  Open: Andromeda, where the plane agrees 7x better between two nights than DBE; repeat on more pairs of
-  frame-filling galaxies before changing the galaxy preset. **data**, S.
+  Andromeda (9 nights, 36 pairs, 2026-12-22): the plane agrees twice as well as DBE and keeps the disc DBE
+  takes, so `--auto` now uses it for a galaxy that runs off the frame (`background.galaxy_runs_off_frame`).
+  Open: the rule rests on one galaxy and one camera; check it on a Seestar or DWARF session of Andromeda,
+  Triangulum or NGC 253. **data**, S.
 - Multi-night merge against the median gradient (`merge._sky_offset_surface` maps every night onto the
   deepest one, keeping its gradient). Check the parallactic-angle spread between nights first.
   **code**, S.
@@ -249,7 +255,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 
 ## Done (do not propose again)
 
-- Release 2.20 and later (VERSION is 2.32.0); the changelog entry is kept per release.
+- Release 2.20 and later (VERSION is 2.33.0); the changelog entry is kept per release.
 - `samples.yml` run by hand (2026-12-13) and re-baselined (PR #394); the weekly run passes.
 - Other cameras (merged 2026-12-11 to 12-14): DSLR RAW in camera units with EXIF exposure/ISO and Siril-style
   `lights/` folders (PR #397); bright sensor-edge rows kept out of the master blur, plate-scale search

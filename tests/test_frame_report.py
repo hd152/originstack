@@ -58,7 +58,7 @@ def test_rows_verdicts_and_reasons():
     assert 'residual 4.00 px' in rows['light_10.fits']['reason']
     n3 = rows['light_03.fits']
     assert n3['verdict'] == 'kept' and 'FWHM 7.1 px > 1.5x median' in n3['notes']
-    assert 'ellipticity 0.80 > 0.5' in rows['light_09.fits']['notes']
+    assert 'ellipticity 0.80 > 0.20 (trailed stars)' in rows['light_09.fits']['notes']
     assert rows['light_00.fits']['notes'] == ''
 
 
@@ -105,3 +105,21 @@ def test_flag_registered_and_off_by_default():
         assert parse_args().frame_report is True
     finally:
         sys.argv = old
+
+
+def test_ellipticity_limit_follows_the_session():
+    from src.quality import ellipticity_limit
+    good = [0.08] * 20
+    assert ellipticity_limit(good + [0.36], 0.5) == 0.18          # floor: round sessions
+    assert ellipticity_limit([0.15] * 20, 0.5) == 0.30            # twice the median
+    assert ellipticity_limit([0.4] * 20, 0.5) == 0.5              # never above the setting
+    assert ellipticity_limit([0.08, None, 0.0], 0.5) == 0.5       # too few to judge
+
+
+def test_trailed_frame_is_warned_about_but_kept(capsys):
+    lights = [_frame(i) for i in range(12)]
+    lights[4] = _frame(4, ellipticity=0.25)
+    _, final = _run(lights, _args())
+    out = capsys.readouterr().out
+    assert lights[4] in final
+    assert out.count('high star ellipticity') == 1 and 'light_04.fits' in out
