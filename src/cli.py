@@ -12,10 +12,14 @@ import sys
 import tempfile
 import threading
 import time
-import tomllib
 from typing import List, Optional, Tuple
 
 import numpy as np
+
+try:
+    import tomllib
+except ImportError:             # Python 3.10, which the Android app carries
+    import tomli as tomllib
 
 from src import fits_file as fits
 from src.background import _gaussian_blur

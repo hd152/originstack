@@ -56,6 +56,7 @@ from src.utils import (
     header_get_first,
     mp_context,
     print_quality_table,
+    processes_available,
     progress_bar,
     progress_disabled,
     safe_print,
@@ -1354,6 +1355,7 @@ def execute_frame_processing(
     if hasattr(args, '_phase1_gpu'):
         del args._phase1_gpu            # a new Phase 1 re-decides GPU vs CPU pool
     use_process_pool = (getattr(args, 'parallel', 1) != 1
+                        and processes_available()
                         and not phase1_uses_gpu(args)
                         and n >= 4)
 
@@ -1852,6 +1854,7 @@ def reload_accepted_frames(
         return n_workers
 
     use_process_pool = (getattr(args, 'parallel', 1) != 1
+                        and processes_available()
                         and not phase1_uses_gpu(args)
                         and n >= 4
                         and bool(mm_rgb_path and mm_lum_path and rgb_shape and lum_shape))
