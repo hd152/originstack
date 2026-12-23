@@ -69,8 +69,13 @@ match the `VERSION` file and `v*` git tags.
   (native module 0.73.0).
 - Finding the frames in a folder of camera RAW files is faster: a frame's pixels are decoded only for the
   first file of each camera, not for every file (90 Canon CR2 files: 5.8 s to 1 s).
+- Needs less memory on Windows. Every process of a run reserved memory it never used, 1 GB each on a PC
+  with 16 CPU threads. On such a PC the most a 55-frame session reserves fell from 9.0 to 5.0 GB; the
+  picture and the run time are the same. Computers with little memory are less likely to run out.
 
 ### Fixed
+- A strong brightness gradient across the whole frame (thin cloud, a lamp, twilight) is no longer kept as
+  if it were a nebula. It showed as a coloured slab with a sharp edge over part of the picture.
 - Light curves: a star near the edge of the picture is left out of the frames where it, or the sky
   ring around it, was off the sensor. Such frames gave it a wrong brightness (by up to 5 mag on one
   session), and it was then reported as variable.
