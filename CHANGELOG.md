@@ -30,6 +30,7 @@ match the `VERSION` file and `v*` git tags.
   or blue, detrended when asked for). Double stars are plotted frame by frame. *Open the CSV*
   opens the file itself.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
+- Website: the desktop app guide covers the Stacking and Science modes and how to read the measurements.
 
 ### Changed
 - The app's Setup form is much shorter. A line above the target cards names the detected target, and the
