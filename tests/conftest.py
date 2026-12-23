@@ -42,6 +42,17 @@ def _no_network():
     mp.undo()
 
 
+@pytest.fixture(autouse=True, scope='module')
+def _back_online():
+    """``--offline`` is a process-wide switch: a command-line run in one test file
+    left it on and failed the mocked HTTP tests of the next one, depending on how
+    xdist shares the files out. Module-scoped, so that it also undoes a run in a
+    module-scoped fixture."""
+    yield
+    from src import net_query
+    net_query.set_offline(False)
+
+
 @pytest.fixture(autouse=True)
 def _no_reachability_probe(monkeypatch):
     """net_query checks a server answers a TCP handshake before the first request;
