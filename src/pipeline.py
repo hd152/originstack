@@ -249,8 +249,18 @@ def save_final_preview(rgb: np.ndarray, preview_path: str, args,
         except Exception as e:
             safe_print(f"  WARNING: starless picture not written: {e}")
             starless_img = None
-    get_ui_events().remember_final_preview(rgb, preview_path, args, starless=starless,
-                                           starless_img=starless_img)
+    ui = get_ui_events()
+    share = None
+    if ui.active:                # the window can write the share card later (UIEvents.set_share)
+        try:
+            from src.share_card import details_for_stack
+            title, fields = details_for_stack(preview_path, args)
+            share = {'title': title, 'fields': fields, 'text': getattr(args, 'share_text', None),
+                     'on': bool(getattr(args, 'share_card', False))}
+        except Exception:
+            _log.debug("share card: no details for the window", exc_info=True)
+    ui.remember_final_preview(rgb, preview_path, args, starless=starless,
+                              starless_img=starless_img, share=share)
     if getattr(args, 'share_card', False):
         try:
             from src.share_card import share_card_for_stack
