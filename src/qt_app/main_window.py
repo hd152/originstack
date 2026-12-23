@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -94,21 +95,34 @@ def _age_text(seconds: float) -> str:
     return _('{n} days', n=round(seconds / 86400))
 
 
-def _live_readiness(folder: str) -> str:
-    """What Start does with *Live stacking* on, for this folder as it is now (Start looks
-    again): watch it, or stack it as usual straight away and why."""
+# A folder whose newest frame is older than this is an old session: whether live stacking would
+# watch it is not a question anyone has, so Setup does not raise it.
+_LIVE_OFFER_S = 12 * 3600
+
+
+def _live_state(folder: str) -> Tuple[str, float]:
+    """``(kind, age)`` of ``live_folder_state``; a folder that cannot be read counts as watched."""
     from src.live_stack import live_folder_state
     try:
         kind, _f, age, _n = live_folder_state(folder)
     except OSError:
-        kind, age = 'watch', 0.0
+        return 'watch', 0.0
+    return kind, age
+
+
+def _live_offered(kind: str, age: float) -> bool:
+    return kind in ('watch', 'empty') or (kind == 'finished' and age < _LIVE_OFFER_S)
+
+
+def _live_readiness(kind: str, age: float) -> str:
+    """What Start does with *Live stacking* on, for this folder as it is now (Start looks
+    again): watch it, or stack it as usual straight away and why. Nothing for an old session."""
+    if not _live_offered(kind, age):
+        return ''
     if kind == 'finished':
         return _('Live stacking is off for this folder: no new frame for {age}, so the '
                  'session looks finished. Start stacks it as usual. Live stacking watches a '
                  'folder the scope is still saving frames to.', age=_age_text(age))
-    if kind == 'sessions':
-        return _('Live stacking is off for this folder: it holds several sessions. Start '
-                 'stacks them as usual.')
     return _('Live stacking: while frames are still arriving, Start shows the stack '
              'growing; Stop and finish then stacks them all as usual. A folder with no '
              'new frame for 10 minutes is stacked straight away.')
@@ -380,8 +394,7 @@ class MainWindow(QMainWindow):
         return host
 
     def _build_run_bar(self) -> QFrame:
-        """What Start will do (the readiness line and the preflight checks), the run options,
-        then Start, Cancel and the run's status; after a run, what to do with the result."""
+        """What Start will do (the readiness line and the preflight checks), then Start, Cancel and the run's status; after a run, what to do with the result."""
         from src.desktop_control import load_app_setting
         bar = QFrame()
         bar.setObjectName('runBar')
@@ -395,11 +408,10 @@ class MainWindow(QMainWindow):
         self.preflight_group = QWidget()
         pg = QGridLayout(self.preflight_group)
         pg.setContentsMargins(0, 0, 0, 0)
-        pg.setHorizontalSpacing(16)
         pg.setVerticalSpacing(2)
         self.preflight_ok = set_role(QLabel(''), 'check', state='ok')
         self.preflight_ok.setWordWrap(True)
-        pg.addWidget(self.preflight_ok, 0, 0, 1, 2)
+        pg.addWidget(self.preflight_ok, 0, 0)
         self.preflight_labels: Dict[str, QLabel] = {}
         self._preflight_titles = {
             'frames': _('Light frames'), 'calibration': _('Calibration frames'),
@@ -408,13 +420,13 @@ class MainWindow(QMainWindow):
         for i, (key, text) in enumerate(self._preflight_titles.items()):
             lbl = set_role(QLabel(f'○ {text}'), 'check', state='')
             lbl.setWordWrap(True)        # a long message must not widen the whole left pane
-            pg.addWidget(lbl, 1 + i // 2, i % 2)
+            pg.addWidget(lbl, 1 + i, 0)      # one column: only those needing attention show
             self.preflight_labels[key] = lbl
-        pg.setColumnStretch(0, 1)
-        pg.setColumnStretch(1, 1)
         lay.addWidget(self.preflight_group)
 
-        opts = QGridLayout()
+        # Not command-line flags, so not among the form's fields; the form gives them a place.
+        extra = QWidget()
+        opts = QGridLayout(extra)
         opts.setContentsMargins(0, 2, 0, 2)
         opts.setHorizontalSpacing(16)
         opts.setVerticalSpacing(4)
@@ -428,17 +440,19 @@ class MainWindow(QMainWindow):
             cb = QCheckBox(text)
             cb.setToolTip(tip)
             cb.setChecked(bool(load_app_setting(f'export_{fmt}', False)))
+            cb.toggled.connect(lambda _on: self._refresh_output_note())
             opts.addWidget(cb, 0, col)
             self.export_boxes[fmt] = cb
         self.review_box = QCheckBox(_('Review frames before stacking'))
         self.review_box.setToolTip(_('Pause after the quality analysis so you can look at every frame on a '
                                      'graph, leave out the bad ones, and then continue.'))
         self.review_box.setChecked(bool(load_app_setting('review_frames', False)))
-        opts.addWidget(self.review_box, 1, 1)
+        self.form.add_run_option(self.review_box)
         self.open_when_done = QCheckBox(_('Open folder when done'))
-        opts.addWidget(self.open_when_done, 1, 2)
+        opts.addWidget(self.open_when_done, 1, 1, 1, 2)
         opts.setColumnStretch(3, 1)
-        lay.addLayout(opts)
+        self.form.add_output_option(extra)
+        self._refresh_output_note()
 
         row = QHBoxLayout()
         row.setSpacing(8)
@@ -488,6 +502,10 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.result_actions)
         self.result_actions.hide()
         return bar
+
+    def _refresh_output_note(self) -> None:
+        self.form.set_output_note(', '.join(b.text() for b in self.export_boxes.values()
+                                            if b.isChecked()))
 
     def _set_status_state(self, state: str) -> None:
         """Colour of the status beside Start: '' (neutral), 'done' or 'failed'."""
@@ -879,9 +897,10 @@ class MainWindow(QMainWindow):
                 'tab': self.tools.tabText(self.tools.currentIndex()) if self.tools.count() else '',
                 'tools_collapsed': self._tools_collapsed,
                 'advanced_open': self.form._advanced_shown,
-                'goals_open': self.form.goal.cards_open,
                 'app_mode': self.model.app_mode,
                 'science_picture': self.model.science_picture,
+                'goals_open': self.form.goal.cards_open,
+                'output_open': self.form.output_open,
             })
         except Exception as exc:                 # never block closing on a settings file
             import logging
@@ -903,6 +922,7 @@ class MainWindow(QMainWindow):
             if st.get('advanced_open') and not self.form._advanced_shown:
                 self.form.toggle_advanced()
             self.form.goal.set_cards_open(st.get('goals_open', True))
+            self.form.set_output_open(bool(st.get('output_open')))
             self.model.set_app_mode(st.get('app_mode', 'stack'), bool(st.get('science_picture')))
             self._wanted_tab = st.get('tab', '')
         except Exception as exc:
@@ -1199,41 +1219,54 @@ class MainWindow(QMainWindow):
         if not directory or not os.path.isdir(directory):
             for key, lbl in lab.items():
                 lbl.setText(self._check_icon(None, t[key]))
+            self.form.set_space_low(False)
             self._show_preflight_summary()
             return
         counts = self.model.frame_counts
         lights = counts.get('light', 0)
         has_cal = any(counts.get(k, 0) for k in ('dark', 'flat', 'bias', 'darkflat'))
-        free = shutil.disk_usage(directory).free
+        free = self._temp_free()
         estimated = max(1, lights) * 170 * 1024 * 1024
+        self.form.set_space_low(free < estimated)
         lab['frames'].setText(self._check_icon(lights > 0, t['frames'], _('No light frames found')))
         lab['calibration'].setText(self._check_icon(has_cal, t['calibration'],
                                                     _('No calibration frames found')))
-        lab['target'].setText(self._check_icon(bool(self.model.inferred[1]), t['target'],
-                                               _('Target will be selected manually')))
+        # an unrecognised target is no problem: the form shows its cards, and Auto looks at the frames
+        known = bool(self.model.inferred[1]) or self.model.selected_target() != 'auto'
+        lab['target'].setText(self._check_icon(known or None, t['target']))
         lab['space'].setText(self._check_icon(
             free >= estimated, t['space'],
             _('Low disk space — about {gb:.1f} GB needed').format(gb=estimated / 1024 ** 3)))
         lab['output'].setText(self._check_icon(bool(directory), t['output']))
         self._show_preflight_summary()
 
+    def _temp_free(self) -> float:
+        """Free bytes where the run's temporary files will go: the temp folder, or the system's
+        when none is chosen. A folder still to be made counts as its nearest parent."""
+        path = os.path.abspath(os.path.expanduser(str(self.model.get('temp_dir')).strip()
+                                                  or tempfile.gettempdir()))
+        while not os.path.isdir(path) and os.path.dirname(path) != path:
+            path = os.path.dirname(path)
+        try:
+            return shutil.disk_usage(path).free
+        except OSError:
+            return float('inf')          # cannot tell: the run's own check reports it
+
     def _show_preflight_summary(self) -> None:
-        """One line once every check passes; the full grid as soon as one needs attention;
+        """One line once every check passes; only the checks that need attention otherwise;
         nothing before there is a folder to check (the readiness line asks for one)."""
         texts = [lbl.text() for lbl in self.preflight_labels.values()]
-        ok = all(t.startswith('✓') for t in texts)
-        unchecked = all(t.startswith('○') for t in texts)
+        ok = any(t.startswith('✓') for t in texts) and not any(t.startswith('⚠') for t in texts)
         for lbl in self.preflight_labels.values():
             state = 'ok' if lbl.text().startswith('✓') else 'warn' if lbl.text().startswith('⚠') else ''
             if lbl.property('state') != state:
                 lbl.setProperty('state', state)
                 repolish(lbl)
-            lbl.setVisible(not ok and not unchecked)
-        self.preflight_ok.setVisible(ok)
+            lbl.setVisible(state == 'warn')
+        # the frame counts are under the folder; with something to say above, that is the line
+        self.preflight_ok.setVisible(ok and self.readiness.isHidden())
         if ok:
-            summary = self.model.data_summary
-            self.preflight_ok.setText('✓ ' + (_('Ready to start · {summary}', summary=summary)
-                                              if summary else _('All checks passed')))
+            self.preflight_ok.setText('✓ ' + _('Ready to start'))
 
     def _set_plan_visible(self, on: bool) -> None:
         for i in range(self.plan_grid.count()):
@@ -1249,6 +1282,10 @@ class MainWindow(QMainWindow):
         folder = str(self.model.get('directory')).strip()
         stack = (str(self.model.get('from_stack') or '').strip()
                  if self.model.in_use('from_stack') else '')
+        kind, age = (_live_state(folder) if folder and not stack and os.path.isdir(folder)
+                     else ('missing', 0.0))
+        self.form.set_live_offered(_live_offered(kind, age))
+        live_msg = _live_readiness(kind, age) if self.model.get('live') else ''
         if stack:
             msg = (_('Stacked image: {name}. Start runs the post-processing only.',
                      name=os.path.basename(stack)) if os.path.isfile(stack)
@@ -1257,8 +1294,10 @@ class MainWindow(QMainWindow):
             msg = _('Choose a light-frame folder to begin.')
         elif not os.path.isdir(folder):
             msg = _('Folder not found — choose an existing light-frame folder.')
-        elif self.model.get('live'):
-            msg = _live_readiness(folder)
+        elif self.model.app_mode == 'science' and not self.model.measurements():
+            msg = _('Nothing yet: choose what to measure')
+        elif live_msg:
+            msg = live_msg
         elif not self.model.data_summary:
             msg = _('No frames found — choose a folder containing light frames.')
         else:
@@ -1278,6 +1317,7 @@ class MainWindow(QMainWindow):
         for i, (head, text) in enumerate(self.model.describe_run()):
             self.plan_grid.addWidget(set_role(QLabel(head), 'dim'), i, 0, Qt.AlignmentFlag.AlignTop)
             self.plan_grid.addWidget(label(text, wrap=True), i, 1)
+        self._sync_tabs()
         if self.preview.current_slug in ('', 'example'):
             path, caption = self.model.example()
             if path is not None:
@@ -1411,7 +1451,8 @@ class MainWindow(QMainWindow):
                  'steps': not self.post.pp_group.isHidden() and self.editor.available,
                  'frames': self._frames_visible or self._reviewing,
                  'results': self.results.available,
-                 'summary': True}
+                 # before a run the form says it all, and the picture gets the room
+                 'summary': not self._show_plan or not self.activity.isHidden()}
         for key, idx in self._tab_index.items():
             self.tools.setTabVisible(idx, shown[key])
         any_tab = any(shown.values())

@@ -22,7 +22,7 @@ match the `VERSION` file and `v*` git tags.
 - Desktop app: a **Stacking / Science** switch at the top of the form. Stacking makes the finished
   picture, as before. Science asks what to measure (star brightnesses, a variable star, asteroids,
   what changed in the field, a double star, or a comparison with an earlier stack), stops at the
-  linear stack, and can finish the picture too. Settings made in one mode wait, unused, while
+  linear stack, and can finish the picture too. Each choice is a card with a small drawing. Settings made in one mode wait, unused, while
   the other is on; *Field check* moved from the main form to Science. Saved settings that hold a
   measurement open in Science with the picture finished, so they run as they did.
 - Desktop app: a **Measurements** tab under the picture after a Science run. A sortable table of
@@ -32,6 +32,10 @@ match the `VERSION` file and `v*` git tags.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
 
 ### Changed
+- The app's Setup form is much shorter. A line above the target cards names the detected target, and the
+  cards can be folded to that line; output folder, temp folder and PNG files are under **Output**; stack method, denoiser, deconvolution, drizzle and the other settings that
+  were on the form are now in their groups under **Additional options** (the search finds them). *This run*
+  appears when a run starts. No setting was removed and saved settings still load.
 - Command line: the measuring options (photometry, light curves, AAVSO, double stars, transients,
   moving objects, field check) are listed in a `Science` group of `--help`. No flag was renamed.
 - Smoother sky on short stacks. The learned denoiser and deconvolver left the sky mottled with soft
@@ -62,6 +66,8 @@ match the `VERSION` file and `v*` git tags.
   made the brightness difference too large.
 - `--share-card` with `--from-stack` captioned the picture with the credit alone; it now reads the
   input stack's header.
+- The app's disk space check looked at the drive with the light frames. It now looks at the drive the
+  temporary files go to.
 - The warning about a frame with trailed stars could never appear. A frame is now compared with the rest
   of its session (log and `--frame-report`); it is still stacked, which does no harm.
 - Website: the search box on the documentation page works again (a stray quote stopped its script).

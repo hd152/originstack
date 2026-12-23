@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Optional
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QComboBox, QFrame, QLabel, QSlider, QSpinBox, QWidget
 
 
@@ -66,6 +66,25 @@ class NoWheelSpinBox(QSpinBox):
             event.ignore()
 
 
+class ElidedLabel(QLabel):
+    """One line cut with an ellipsis where the space ends (the whole text is the tooltip), so a
+    long path does not set the width of the Setup column."""
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setToolTip(text)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+    def paintEvent(self, _event):
+        p = QPainter(self)
+        r = self.contentsRect()
+        p.drawText(r, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                   self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, r.width()))
+        p.end()
+
+
 class ClickableLabel(QLabel):
     """A label that emits ``clicked`` (header links, the reset link)."""
     clicked = Signal()
@@ -111,18 +130,19 @@ class PixmapLabel(QWidget):
         self.setMinimumSize(48, 30)
 
     def sizeHint(self) -> QSize:
-        return self._pm.size()
+        return self._pm.deviceIndependentSize().toSize()
 
     def hasHeightForWidth(self) -> bool:
         return True
 
     def heightForWidth(self, w: int) -> int:
-        return int(min(w, self._pm.width()) * self._pm.height() / max(1, self._pm.width()))
+        size = self.sizeHint()
+        return int(min(w, size.width()) * size.height() / max(1, size.width()))
 
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        w = min(self.width(), self._pm.width())
+        w = min(self.width(), self.sizeHint().width())
         h = int(w * self._pm.height() / max(1, self._pm.width()))
         if h > self.height():
             h = self.height()
@@ -182,5 +202,91 @@ def card_pixmap(example_path, key: str, size=(132, 84)) -> QPixmap:
     else:
         p.setPen(QColor(232, 230, 223))
         p.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, 'AUTO')
+    p.end()
+    return pm
+
+
+def science_pixmap(key: str, size=(132, 60)) -> QPixmap:
+    """A small drawing of what a Science card measures. Drawn at twice the size, so the thin
+    lines stay sharp on a scaled display. Lower than a target card's picture: Science has more
+    to show below its cards."""
+    import math
+    import random
+    w, h = size
+    pm = QPixmap(w * 2, h * 2)
+    pm.setDevicePixelRatio(2.0)
+    pm.fill(QColor(6, 7, 10))
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    accent, cool, dim = QColor(255, 107, 61), QColor(80, 210, 215), QColor(110, 116, 130)
+    white = QColor(240, 238, 230)
+
+    def dot(x, y, r, color=white):
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(color)
+        p.drawEllipse(QRectF(x - r, y - r, 2 * r, 2 * r))
+
+    def star(x, y, r):
+        dot(x, y, r * 2.2, QColor(190, 205, 255, 45))
+        dot(x, y, r)
+
+    def ring(x, y, r, color, style=Qt.PenStyle.SolidLine):
+        p.setPen(QPen(color, 1.2, style))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QRectF(x - r, y - r, 2 * r, 2 * r))
+
+    def field(n, x0, x1, seed=3):
+        rnd = random.Random(seed)
+        for _i in range(n):
+            v = rnd.randrange(70, 170)
+            dot(rnd.uniform(x0, x1), rnd.uniform(3, h - 3), rnd.uniform(0.4, 0.9), QColor(v, v, v))
+
+    font = p.font()
+    font.setPixelSize(9)
+    p.setFont(font)
+    if key == 'brightness':                  # stars in their apertures, with magnitudes
+        field(30, 2, w - 2)
+        for x, y, r, mag in ((24, 21, 3.4, '8.2'), (66, 39, 2.4, '10.6'), (104, 19, 1.6, '12.9')):
+            star(x, y, r)
+            ring(x, y, 8, accent)
+            p.setPen(white)
+            p.drawText(QRectF(x - 16, y + 9, 32, 11), Qt.AlignmentFlag.AlignCenter, mag)
+    elif key == 'lightcurve':                # brightness against time, with a dip
+        p.setPen(QPen(dim, 1))
+        p.drawLine(12, 6, 12, h - 8)
+        p.drawLine(12, h - 8, w - 8, h - 8)
+        rnd = random.Random(5)
+        for i in range(34):
+            t = i / 33
+            y = 17 + 22 * math.exp(-((t - 0.55) / 0.13) ** 4)
+            dot(18 + t * (w - 32), y + rnd.gauss(0, 1.1), 1.4, accent)
+    elif key == 'movers':                    # one object at even steps against fixed stars
+        field(34, 2, w - 2, seed=11)
+        star(30, 14, 1.8)
+        star(98, 47, 2.2)
+        for i in range(6):
+            dot(26 + i * 16, 46 - i * 6, 1.8, QColor(255, 107, 61, 90 + 33 * i))
+        ring(106, 16, 7, accent)
+    elif key == 'changes':                   # the same stars before and after, one of them new
+        half = w / 2
+        for x0 in (0, half):
+            for x, y, r in ((14, 15, 1.8), (50, 44, 2.2), (22, 47, 1.3), (54, 12, 1.1)):
+                star(x0 + x, y, r)
+        ring(36, 29, 7, dim, Qt.PenStyle.DotLine)
+        star(half + 36, 29, 2.6)
+        ring(half + 36, 29, 7, accent)
+        p.setPen(QPen(dim, 1))
+        p.drawLine(int(half), 6, int(half), h - 6)
+    elif key == 'double':                    # a pair, its separation and its angle from north
+        field(24, 2, w - 2, seed=7)
+        ax, ay, bx, by = 54.0, 41.0, 84.0, 23.0
+        p.setPen(QPen(dim, 1, Qt.PenStyle.DashLine))
+        p.drawLine(int(ax), int(ay), int(ax), 8)
+        p.setPen(QPen(cool, 1.2))
+        p.drawArc(QRectF(ax - 15, ay - 15, 30, 30), 31 * 16, 59 * 16)
+        p.setPen(QPen(accent, 1.2))
+        p.drawLine(int(ax), int(ay), int(bx), int(by))
+        star(ax, ay, 4.2)
+        star(bx, by, 2.6)
     p.end()
     return pm

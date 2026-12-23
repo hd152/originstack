@@ -201,6 +201,24 @@ What each state of the window shows, and why:
   Inline `setStyleSheet` calls became roles (`cardTitle`, `cardText`, `pill`, `status`, `check`,
   `link[alert]`).
 
+### Setup form cut to essentials (2026-12-23)
+
+The form was 1264 px tall in a 536 px viewport at 1280x720; it is now about 430 px with
+the target cards folded. Supersedes the
+points above on the run options and on *This run* before a run.
+
+- **Rule**: `_COMMON_DESTS` is `directory`, `live`, `output`, `temp_dir` and a test holds it there. A
+  new setting goes in its group under Additional options.
+- **Target**: a line names it (`FormModel.target_text`) above the cards. The cards show by default and
+  fold to that line (`goals_open`). Folding them by default was tried and undone on user request.
+- **Output** folds `output`, `temp_dir` and the window's own export boxes (`add_output_option`). The
+  temp folder shows by itself when its drive is short (`_temp_free`, `set_space_low`).
+- **Live stacking** shows for a folder still filling, empty, or with a frame in the last 12 h
+  (`_LIVE_OFFER_S`: a session paused by cloud), and always when switched off.
+- **Help**: a "?" per field in Additional options toggles its line; checkbox text stays beside the
+  box, where it takes no extra row.
+- ***This run*** shows from a run's start until *Start another run*.
+
 ### Not done
 
 - Per-step parameters for Phase 4 (denoise strength, star-reduction amount) with live feedback:

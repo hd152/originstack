@@ -230,8 +230,23 @@ class TestScienceMode:
         f.science_picker.cards['lightcurve'].clicked.emit()
         assert f.fields['photometry_target'].label.isVisibleTo(f)
         assert f.science_picker.cards['lightcurve'].property('selected') == 'true'
+        assert f.advanced.isVisibleTo(f)                 # the search opened it
+        f.show_group(f.fields['denoiser'].group)
+        assert not f.fields['denoiser'].label.isVisibleTo(f)
         f.science_picker.picture.setChecked(True)
         assert f.fields['denoiser'].label.isVisibleTo(f) and 'linear_only' not in f.model.read_form()
+
+    def test_every_science_card_has_its_own_picture(self, qapp):
+        from src.desktop_common import _SCIENCE_CARDS
+        from src.qt_app.setup_form import SetupForm
+        from src.qt_app.widgets import PixmapLabel, science_pixmap
+        blank = science_pixmap('no such card').toImage()
+        seen = [science_pixmap(c[0]).toImage() for c in _SCIENCE_CARDS]
+        assert all(img != blank for img in seen)
+        assert all(a != b for i, a in enumerate(seen) for b in seen[:i])
+        for card in SetupForm().science_picker.cards.values():
+            pic = card.findChild(PixmapLabel)
+            assert (pic.sizeHint().width(), pic.sizeHint().height()) == (132, 60)    # not the 2x size
 
     def test_opening_a_stack_leaves_science(self, win, tmp_path):
         stack = tmp_path / 'a.fits'
@@ -1105,10 +1120,19 @@ class TestRedesignedLayout:
         assert win.view_bar.isVisibleTo(win)
         win._fill_combo(win.view_combo, [])
 
-    def test_this_run_is_a_tab_before_any_run(self, win):
+    def test_this_run_waits_for_a_run(self, win):
+        """Before one it only repeated the form, and took the room from the picture."""
+        win._reset_run_view()
+        assert not win.tools.isVisibleTo(win)
+        win.activity.show()                              # a run started
+        win._show_plan = False
         win._sync_tabs()
         assert win.tools.isVisibleTo(win)
         assert win.tools.currentIndex() == win._tab_index['summary']
+        win._form_changed()                              # an edit after the run keeps the tab
+        assert win.tools.isVisibleTo(win)
+        win._reset_run_view()
+        assert not win.tools.isVisibleTo(win)
 
     def test_header_sits_in_the_menu_bar_and_holds_every_status(self, win):
         import sys
@@ -1275,15 +1299,20 @@ class TestMenusAndLayout:
         from src.qt_app import window_state as ws
         win.set_tools_collapsed(True)
         win.form.goal.set_cards_open(False)
+        win.form.set_output_open(True)
         win._save_state()
         saved = ws.load()
-        assert saved['tools_collapsed'] is True and saved['goals_open'] is False and saved['geometry']
+        assert saved['tools_collapsed'] is True and saved['output_open'] is True and saved['geometry']
+        assert saved['goals_open'] is False
         win.set_tools_collapsed(False)
+        win.form.set_output_open(False)
         win.form.goal.set_cards_open(True)
         win._restore_state()
-        assert win._tools_collapsed is True and win.form.goal.cards_open is False
-        win.set_tools_collapsed(False)
+        assert win._tools_collapsed is True and win.form.output_open is True
+        assert win.form.goal.cards_open is False
         win.form.goal.set_cards_open(True)
+        win.set_tools_collapsed(False)
+        win.form.set_output_open(False)
 
     def test_a_collapsed_pane_and_an_off_screen_window_are_repaired(self, win):
         from PySide6.QtGui import QGuiApplication
@@ -1324,13 +1353,104 @@ class TestMenusAndLayout:
 
     def test_cards_fold_to_one_line(self, win):
         g = win.form.goal
+        win.model.set('directory', '')
         win.model.pick_target('nebula')
         g.set_cards_open(False)
-        assert not g.cards_box.isVisibleTo(win.form) and g.cards_summary.text() == 'Nebula'
-        assert g.cards_toggle.text().startswith('▸')
+        assert not g.cards_box.isVisibleTo(win.form)
+        assert g.cards_summary.text() == 'Nebula (your choice)' and g.cards_toggle.text() == 'Change'
         g.set_cards_open(True)
-        assert g.cards_box.isVisibleTo(win.form) and g.cards_summary.text() == ''
+        assert g.cards_box.isVisibleTo(win.form) and g.cards_toggle.text() == 'Close'
         win.model.pick_target('auto')
+        assert g.cards_summary.text() == 'Auto-detect'
+
+    def test_the_target_line_names_what_was_detected(self, win, monkeypatch):
+        g, m = win.form.goal, win.model
+
+        def scan(_directory):
+            m.frame_counts, m.data_summary = {'light': 5}, '5 lights'
+            m.inferred = ("Bode's Galaxy", 'galaxy', 'session')
+        monkeypatch.setattr(m, '_scan', scan)
+        m.set('directory', os.path.dirname(__file__))
+        assert g.cards_summary.text() == "Galaxy (Bode's Galaxy, detected)"
+        assert win.form.fields['directory'].hint.text() == '5 lights'
+        m.set('directory', '')
+
+    def test_output_options_fold_and_the_temp_folder_shows_when_space_is_short(self, win, monkeypatch,
+                                                                              tmp_path):
+        form = win.form
+        out, tmp = form.fields['output'].edit, form.fields['temp_dir'].edit
+        form.set_output_open(False)
+        assert not out.isVisibleTo(form) and not win.open_when_done.isVisibleTo(form)
+        win.export_boxes['png'].setChecked(True)
+        assert 'Lossless PNG' in form.output_summary.text()
+        win.export_boxes['png'].setChecked(False)
+        monkeypatch.setattr(win, '_temp_free', lambda: 1.0)
+        win.model.set('directory', str(tmp_path))
+        assert tmp.isVisibleTo(form) and not out.isVisibleTo(form)
+        monkeypatch.setattr(win, '_temp_free', lambda: 1e15)
+        win._form_changed()
+        assert not tmp.isVisibleTo(form)
+        form.set_output_open(True)
+        assert out.isVisibleTo(form) and tmp.isVisibleTo(form)
+        assert win.open_when_done.isVisibleTo(form) and form.output_summary.text() == ''
+        form.set_output_open(False)
+        win.model.set('directory', '')
+
+    def test_free_space_is_measured_on_the_temp_drive(self, win, monkeypatch, tmp_path):
+        import tempfile
+
+        import src.qt_app.main_window as mw
+        asked = []
+
+        class Usage:
+            free = 5
+        monkeypatch.setattr(mw.shutil, 'disk_usage', lambda p: asked.append(str(p)) or Usage)
+        assert win._temp_free() == 5 and asked[-1] == os.path.abspath(tempfile.gettempdir())
+        monkeypatch.setitem(win.model.values, 'temp_dir', str(tmp_path / 'not' / 'made'))
+        win._temp_free()
+        assert asked[-1] == str(tmp_path)
+
+    def test_the_form_fits_a_small_window(self, win, monkeypatch):
+        """Every setting on the main form costs all users room: a new one goes in its group."""
+        from src.desktop_common import _COMMON_DESTS
+        assert set(_COMMON_DESTS) == {'directory', 'live', 'output', 'temp_dir'}
+        live = win.form.fields['live'].edit
+        win.form.set_live_offered(False)
+        assert not live.isVisibleTo(win.form)
+        win.model.set('live', False)
+        win.form.set_live_offered(False)                 # switched off: it must stay in sight
+        assert live.isVisibleTo(win.form)
+        win.model.set('live', True)
+
+    def test_science_keeps_the_form_folded_and_asks_what_to_measure(self, win, tmp_path):
+        form = win.form
+        form.set_output_open(False)
+        win.model.set('directory', str(tmp_path))
+        win.model.set_app_mode('science')
+        assert not form.fields['output'].edit.isVisibleTo(form)
+        assert 'choose what to measure' in win.readiness.text()
+        win.model.toggle_science('brightness')
+        assert 'choose what to measure' not in win.readiness.text()
+        win.model.toggle_science('brightness')
+        win.model.set_app_mode('stack')
+        assert not form.fields['output'].edit.isVisibleTo(form)
+        win.model.set('directory', '')
+
+    def test_group_help_opens_with_its_button(self, win):
+        fv = win.form.fields['stack_method']
+        if not win.form._advanced_shown:
+            win.form.toggle_advanced()
+        win.form.show_group(fv.group)
+        assert fv.help_btn.isVisibleTo(win.form) and not fv.hint.isVisibleTo(win.form)
+        fv.help_btn.setChecked(True)
+        assert fv.hint.isVisibleTo(win.form)
+        win.form.search.setText('zzzz')
+        assert not fv.hint.isVisibleTo(win.form)
+        win.form.search.setText('')
+        win.form.show_group(fv.group)
+        assert fv.hint.isVisibleTo(win.form)
+        fv.help_btn.setChecked(False)
+        win.form.toggle_advanced()
 
     def test_phase_times_text(self, win):
         snap = {'phases': {1: {'title': 'Quality', 'elapsed': 12.4}, 2: {'title': 'Stacking', 'elapsed': 31.0},
@@ -2561,11 +2681,16 @@ class TestOpenStackedImage:
         folder = tmp_path / 'old_session'
         folder.mkdir()
         (folder / 'Light0001.fits').write_bytes(b'x')
-        old = time.time() - 3 * 86400
+        old = time.time() - 3 * 3600
         os.utime(folder / 'Light0001.fits', (old, old))
         win.model.set('live', True, rescan=False)
         win.set_lights_folder(str(folder))
-        assert 'no new frame for 3 days' in win.readiness.text()
+        assert 'no new frame for 3 hours' in win.readiness.text()
+        assert win.form.fields['live'].edit.isVisibleTo(win.form)
+        os.utime(folder / 'Light0001.fits', (old - 3 * 86400,) * 2)     # an old session: not a question
+        win._form_changed()
+        assert 'Live' not in win.readiness.text()
+        assert not win.form.fields['live'].edit.isVisibleTo(win.form)
         os.utime(folder / 'Light0001.fits', None)          # a frame just landed
         win._form_changed()
         assert 'Start shows the stack growing' in win.readiness.text()
