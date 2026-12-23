@@ -75,6 +75,8 @@ match the `VERSION` file and `v*` git tags.
   pixel-to-pixel noise is 2-3% higher (the spline smoothed it a little; the noise at 8 px is the
   same) and star brightness agrees within 0.2%. Stacks where no field is used are unchanged
   (native module 0.73.0).
+- Finding the frames in a folder of camera RAW files is faster: a frame's pixels are decoded only for the
+  first file of each camera, not for every file (90 Canon CR2 files: 5.8 s to 1 s).
 - Needs less memory on Windows. Every process of a run reserved memory it never used, 1 GB each on a PC
   with 16 CPU threads. On such a PC the most a 55-frame session reserves fell from 9.0 to 5.0 GB; the
   picture and the run time are the same. Computers with little memory are less likely to run out.
