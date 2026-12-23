@@ -674,6 +674,52 @@ round in most of a camera's sessions could still leak in through the median. On 
 the auto advisor (2026-12-20, `--no-learned-vignette` to turn off): it learns from every Bayer session
 with a dark or bias, and stays silent for sessions that cannot take part.
 
+**Real sessions (2026-12-22): the learned map works, the plane stays opt-in.** One Origin178, 123 past
+sessions put through `tools/learn_vignette.py` (at most three per target, 20 or more lights): 22 stored for the GBRG
+read-out, 60 (the cap) for RGGB, two refused as nebula-filled (Eagle 38%, Lagoon 29%), one without a dark.
+Each stored session against the median of the *other targets'* sessions, rms beyond a plane, median:
+
+| Read-out | rms, % of sky, R/G/B | Left after the map, galaxies and clusters | Left after the map, nebulae |
+|---|---|---|---|
+| GBRG | 0.31 / 0.17 / 0.31 | 0.39 / 0.72 / 0.38 | 0.58 / 0.92 / 0.57 |
+| RGGB | 0.33 / 0.16 / 0.15 | 0.66 / 0.59 / 0.76 | 0.69 / 0.74 / 0.76 |
+
+69-100% of sessions get flatter. The gain is smaller than simulated (0.2 left). Maps from nebula and from
+other sessions agree (r 0.92-0.97; GBRG green 0.50, where the shape is weakest), and leaving nebulae out
+moves the result by a few points: the refusal rule stays as it is.
+
+Then `tools/eval_background_nights.py --method dbe plane` on the eight weak targets and six controls, one
+pair of nights each, restacked without and with the map (the map built without the target's own sessions).
+`mismatch` (pixel sigma) / `kept`:
+
+| Target | DBE | DBE + map | Plane | Plane + map |
+|---|---|---|---|---|
+| Pleiades | 1.00 / 0.99 | 1.00 / 0.99 | 0.75 / 1.00 | 0.47 / 1.00 |
+| Eagle | 1.16 / 0.91 | 1.08 / 0.89 | 1.09 / 0.93 | 1.04 / 0.92 |
+| Lagoon | 1.91 / 0.92 | 1.96 / 0.93 | 1.93 / 0.98 | 1.93 / 0.98 |
+| Horsehead | 0.57 / 0.82 | 0.54 / 0.86 | 0.61 / 0.89 | 0.48 / 0.86 |
+| Flaming Star | 2.23 / 0.36 | 2.29 / 0.24 | 2.34 / 0.59 | 2.44 / 0.36 |
+| NGC 2244 | 0.34 / 0.38 | 0.33 / 0.41 | 0.67 / 0.71 | 0.72 / 0.68 |
+| Hercules | 0.20 / 0.07 | 0.13 / 0.01 | 0.33 / 0.22 | 0.21 / 0.10 |
+| NGC 891 | 0.11 / 0.00 | 0.11 / 0.00 | 0.35 / 0.18 | 0.27 / 0.07 |
+| Andromeda | 1.38 / 0.72 | 1.81 / 0.77 | 0.19 / 1.00 | 0.18 / 1.00 |
+| Crab | 0.09 / 0.13 | 0.10 / 0.17 | 0.33 / 0.99 | 0.47 / 0.98 |
+| M101 | 0.14 / 0.00 | 0.14 / 0.02 | 0.34 / 0.44 | 0.63 / 0.27 |
+| Pinwheel | 0.17 / 0.68 | 0.09 / 0.83 | 0.26 / 0.92 | 0.28 / 0.90 |
+| Sunflower | 0.11 / 0.06 | 0.07 / 0.00 | 0.35 / 0.31 | 0.52 / 0.15 |
+| Trifid | 0.28 / 0.16 | 0.23 / 0.03 | 0.31 / 0.26 | 0.22 / 0.07 |
+
+- With DBE the map lowers the mismatch by 10% (geometric mean); Andromeda gets worse.
+- Plane + map against plain DBE on the six nebulae: better on Pleiades, Horsehead and Eagle, level on
+  Lagoon, worse on Flaming Star and twice as bad on NGC 2244. On the controls it is 1.6x worse
+  overall. Not a nebula default.
+- On Andromeda the plane is 7x better: the disk fills the frame and DBE takes different amounts of it
+  each night. One pair.
+- `mismatch` rises with the map on M101, Sunflower and Crab although each night is flatter: the curvature of
+  the plane-subtracted stack fell on all 16 nights checked (eight targets; median 0.43 -> 0.31 sigma). The likely
+  reason is that the score fits out a scaled copy of the raw stack's shape, which hides curvature both nights share.
+  `kept` counts leftover gradient as light for the same reason. Read both with that in mind.
+
 Sources: Siril background extraction docs (siril.readthedocs.io), Seti Astro Suite Pro `docs/srgc.html`
 and `docs/abe.html` (github.com/setiastro/setiastrosuitepro), NSNS HiPS record (dc.g-vo.org),
 StarTools Wipe docs, stdpipe `photometry_background` (GP, morphology, percentile backgrounds),
