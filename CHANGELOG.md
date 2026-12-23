@@ -86,6 +86,13 @@ match the `VERSION` file and `v*` git tags.
   works on fewer frames at a time, which takes longer but gives the same picture.
 
 ### Fixed
+- Long sessions on an alt-az mount keep their frames. The field turns through the night, and a frame turned
+  more than 20 degrees from the reference was taken for a bad match and dropped. A large turn now counts when
+  many stars agree with it, also in `--live` and `--stream`. On a DWARF mini's Rosette Nebula that turned 70
+  degrees in 3 h 44 min, 715 of 757 frames are stacked instead of 446. The picture is the largest
+  rectangle that at least half the frames cover (`--full-field 0.3` keeps more). Sessions that turn less are stacked as before.
+- Good frames of a 12-bit camera under a dark sky, above all through a dual-band filter, are no longer
+  rejected for "extremely low dynamic range" when they show stars.
 - A FITS frame on a file system that refuses memory mapping (a browser's folder of your files;
   errno ENODEV) is read instead of failing with "No such device".
 - A strong brightness gradient across the whole frame (thin cloud, a lamp, twilight) is no longer kept as

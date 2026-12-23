@@ -89,6 +89,24 @@ the same saved settings: Veil and M33 clearly better (faint gas, natural star an
 A first comparison against plain default finishing looked far better for the combination and was unfair: the defaults
 subtract nebulosity that `--auto` keeps.
 
+## A real raw pair: DWARF mini, Rosette (2026-12-23)
+
+NGC 2237, one evening, 15 s at gain 60, alt-az: 757 `Astro` subs (3 h 9 min, thin cloud after 00:20) and 230 `HO` subs
+(57 min), with the scope's own `CALI_FRAME` library. Folder run, flats per filter, `stack_kind` right on both. Correlation with
+NSNS DR0.2 as above, maps smoothed by 2 px, on the sky all four `Astro` stacks share:
+
+| `Astro` stack | Hydrogen | Oxygen |
+|---|---|---|
+| 446 subs: the field turned 70 deg and frames beyond 20 deg were dropped | 0.98 | 0.61 |
+| 715 subs, large turns accepted (`registration.credible_fit`), 1681x889 px | 0.97 | 0.70 |
+| the same 715 subs, cropped to 1049x961 px | 0.97 | 0.86 |
+| 743 subs in four blocks of 47 min, merged (cropped to 833x809) | 0.97 | 0.90 |
+| 688 subs with the limits only raised, no covered crop: false bands in the corners | 0.93 | 0.70 |
+
+The oxygen score follows the crop more than the depth (0.70 or 0.86 from the same subs). The map ends in hard-edged
+patches where the glow falls under the detection floor; most likely the sky measured on each crop moves that edge. Not
+looked into yet.
+
 ## Does it need the SV240?
 
 No, as far as this can be tested without frames through another filter. The Veil and Dumbbell pairs were solved again with the
@@ -121,7 +139,7 @@ one strength per picture. This says nothing yet about faint gas in a galaxy (M33
 - The sharper stack is blurred to the softer one: a star shape that covers both in every direction. Matching mean widths only
   left a double dot at every bright star when the two were stretched in different directions (Trifid).
 - Line colours, scales and throughput are for the IMX178 and the SV240. With another camera or dual-band filter the gas map should
-  keep its pattern and only its strength be off (see above); no other filter or camera has been tried on real frames yet.
+  keep its pattern and only its strength be off (see above); the DWARF mini's Duo-Band filter bears this out (below), others are untried.
 - A filter for one line only is recognised by the colours in which the stars are missing (`CLOSED`), and the other gas comes from
   the remaining stacks, so it is only as good as they are. Tried on imitations made from the Veil's SV240 stack, not on real
   frames, against the dual-band result: [OIII] only, hydrogen 0.88 and oxygen 0.98; H-alpha only, hydrogen 0.95 but oxygen
