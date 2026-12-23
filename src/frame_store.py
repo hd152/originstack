@@ -526,6 +526,22 @@ class HalfFloatStack:
         raise TypeError("HalfFloatStack is indexed by frame (an integer or a slice) first; "
                         "use to_float32() for anything else")
 
+    def read_rows_into(self, j: int, out: np.ndarray, r0: int, r1: int) -> None:
+        """Rows ``r0:r1`` of frame j, decoded, into ``out`` (r1 - r0, W, C) float32: for a caller
+        that reads many frames through one buffer."""
+        if _HALF_READ is not None:
+            if out.size:
+                self._native_into(j, out, r0, r1, 0, self.shape[2])
+            return
+        np.copyto(out, self.raw[j, r0:r1], casting='same_kind')
+        if self.scale[j] != 1.0:
+            np.multiply(out, self.scale[j], out=out)
+        np.add(out, self.offset[j], out=out)
+        if self.background is not None:
+            for a in range(r0, r1, 128):        # in row chunks: no frame-size temporary
+                part = out[a - r0:min(a + 128, r1) - r0]
+                np.subtract(part, self.background.rows(j, a, a + len(part)), out=part)
+
     def read_band(self, r0: int, r1: int, workers: int = 8) -> np.ndarray:
         """Rows ``r0:r1`` of every frame, decoded: (N, r1 - r0, W, C) float32. The frames
         are read and converted in threads (numpy releases the GIL for both)."""
@@ -533,16 +549,7 @@ class HalfFloatStack:
         out = np.empty((N, r1 - r0, W, C), np.float32)
 
         def one(j):
-            if _HALF_READ is not None:
-                if out[j].size:
-                    self._native_into(j, out[j], r0, r1, 0, W)
-                return
-            np.copyto(out[j], self.raw[j, r0:r1], casting='same_kind')
-            if self.scale[j] != 1.0:
-                np.multiply(out[j], self.scale[j], out=out[j])
-            np.add(out[j], self.offset[j], out=out[j])
-            if self.background is not None:
-                np.subtract(out[j], self.background.rows(j, r0, r1), out=out[j])
+            self.read_rows_into(j, out[j], r0, r1)
 
         n = max(1, min(int(workers), N, os.cpu_count() or 4))
         if n == 1:

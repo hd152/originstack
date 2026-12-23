@@ -64,6 +64,7 @@ STAR_LEFTOVER = 0.06                          # share of a star's light a line m
 GAS_SHARE = 0.15                              # more line light than this: a compact nebula, not a star
 FILLED = 5.0                                  # sky blocks this much rougher than their neighbours: a nebula fills the frame
 SKY_LEFT = 0.010                              # smooth glow below this share of the sky is not claimed
+UNEVEN = 3.0                                  # nor, where the sky is flatter than that, below this many sigma of its unevenness
 STARLIGHT_LEFT = 0.04                         # nor below this share of the starlight in the same place
 
 
@@ -735,7 +736,9 @@ def clean_layer(r: Dict, m: np.ndarray, vec: np.ndarray, c: int, compact: bool) 
     if not compact:
         S = ndi.zoom(ndi.gaussian_filter(np.maximum(_fill(r['S'], bad), 0)[::8, ::8], 6), (H / len(range(0, H, 8)), W / len(range(0, W, 8))),
                      order=1)[:H, :W]
-        floor = np.hypot(SKY_LEFT * r['sky0'][c] / vec[c], STARLIGHT_LEFT * S / vec[:3].max()) / n0
+        dark, quarter = np.percentile(d[~r['edge']][::7], (2, 25))        # 1.38 sigma apart in an uneven sky
+        level = min(SKY_LEFT * r['sky0'][c] / vec[c] / n0, UNEVEN * (quarter - dark) / 1.38)
+        floor = np.hypot(level, STARLIGHT_LEFT * S / vec[:3].max() / n0)
         d = d * np.clip(np.abs(d) / np.maximum(floor, 1e-9) - 1, 0, 1)
     sky = keep & ~bad
     for w, k in zip(planes, (4.0, 3.5, 3.2, 3.0, 3.0, 3.0)):

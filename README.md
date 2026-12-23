@@ -210,7 +210,7 @@ SUMMARY
 - **Affine registration** via star matching + RANSAC — corrects rotation, scale, and translation
 - Crops to the region every frame covers, then adds back the area around it that at least half the frames cover (`--full-field FRAC`, default 0.5; `--full-field 0` keeps the common region only)
 - Sampled post-registration residual verification, escalating to all frames on failure; frames whose measured alignment error still exceeds threshold are dropped by default (`--no-reg-residual-reject` to keep them)
-- The affine fit itself is sanity-checked (shift/rotation bounds) before use, falling back to translation-only registration on a bad RANSAC match instead of applying it uncorrected
+- Every star match is checked before use: a large rotation or shift needs many stars agreeing with it, so hours on an alt-az mount are kept at any field rotation while a chance match falls back to translation-only registration
 - **Frames a rotating field breaks are rescued, not dropped**: on an alt-az mount the pyramid shift (translation only) returns garbage for a rotated frame; flagged frames are now registered by a blind rigid star match (a real session had 34 of 148 frames stacked at the wrong position before this)
 - **The residual gate cannot reject a whole session**: if the absolute threshold would fail most frames, frames are judged against the session's own residual spread instead
 - **Per-frame transparency** — the median flux of a fixed star ensemble relative to the session median, measured after registration; `--transparency-min 0.8` drops frames thinned by cloud/haze that the FWHM/SNR gates miss

@@ -478,7 +478,7 @@ class _FakeUI:
 
     # the stretch editor
     state = {'stretch': 'ghs', 'color': 'preserve', 'ghs_b': 8.0, 'ghs_sp': 0.15, 'ghs_hp': 0.95,
-             'black_sigma': 0.0, 'white_pct': 99.5, 'nebula_auto': True}
+             'black_sigma': 0.0, 'white_pct': None, 'nebula_auto': True}
 
     def stretch_state(self):
         return dict(self.state)
@@ -494,8 +494,10 @@ class _FakeUI:
         lifted = bool((params or {}).get('nebula_auto', True))
         return {'jpeg': _jpeg((9, 9, 9)), 'hist': {'edges': edges, 'counts': counts},
                 'curve': (np.linspace(-1, 5, 20), np.linspace(0, 1, 20)),
-                'markers': {'black': 0.0, 'white': 4.0}, 'kw': {},
-                'effective': {'ghs_b': 14.0, 'ghs_sp': 0.0, 'lifted': lifted},
+                'markers': {'black': 0.0, 'white': 4.0},
+                'kw': {'white_pct': (params or {}).get('white_pct')},
+                'effective': {'ghs_b': 14.0, 'ghs_sp': 0.0, 'lifted': lifted, 'white_pct': 99.97
+                              if (params or {}).get('white_pct') is None else params['white_pct']},
                 'lum': lum, 'med': 0.0, 'sigma': 0.1}
 
 
@@ -790,6 +792,24 @@ class TestStretchEditor:
         editor.auto_box.setChecked(False)
         assert editor.rows['ghs_b'].value() == 14.0 and editor.rows['ghs_sp'].value() == 0.0
         assert _wait(qapp, lambda: editor.ui.lives[-1][0].get('nebula_auto') is False)
+
+    def test_the_automatic_white_point_is_shown_and_yields_to_the_user(self, qapp, editor):
+        editor.sync(_snap())
+        row = editor.rows['white_pct']
+        assert _wait(qapp, lambda: row.value() == pytest.approx(99.97))     # what the render used
+        assert editor.levels.labels['white'] == '99.97%' and not row.mark.isVisibleTo(row)
+        assert editor.params()['white_pct'] is None                         # still automatic
+        row.spin.setValue(99.0)
+        assert editor.params()['white_pct'] == 99.0
+        assert _wait(qapp, lambda: editor.ui.lives[-1][0]['white_pct'] == 99.0)
+        assert row.value() == 99.0 and row.mark.isVisibleTo(row)
+        editor._commit()
+        editor.undo()
+        assert editor.params()['white_pct'] is None and row.value() == pytest.approx(99.97)
+        editor.redo()
+        assert editor.params()['white_pct'] == 99.0
+        editor.reset_btn.click()
+        assert editor.params()['white_pct'] is None and row.value() == pytest.approx(99.97)
 
     def test_apply_saves_with_the_settings(self, qapp, editor):
         editor.sync(_snap())

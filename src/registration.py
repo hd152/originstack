@@ -156,6 +156,68 @@ def _blind_match_transform(ref_stars: Optional[Any], img_stars: Optional[Any]) -
         return None
 
 
+def centre_shift(shift, transform, H: int, W: int) -> Tuple[float, float]:
+    """``(dy, dx)`` of the frame's centre. A transform's own translation is where the
+    corner (0, 0) lands, which moves by hundreds of pixels when the field only turns."""
+    if transform is None:
+        return float(shift[0]), float(shift[1])
+    c = np.array([(W - 1) / 2.0, (H - 1) / 2.0])
+    d = transform.params[:2, :2] @ c + transform.params[:2, 2] - c
+    return float(d[1]), float(d[0])
+
+
+def fit_support(transform, ref_stars, img_stars, tol: float = 3.0) -> Tuple[int, float]:
+    """``(n, share)``: reference stars that ``transform`` puts an image star on, and
+    their share of the shorter of the two lists. All stars count: the lists run down the
+    frame, so the first few of each are different sky once the field has turned."""
+    from scipy.spatial import cKDTree
+    ref, img = (np.column_stack([np.asarray(s['xcentroid'], np.float64),
+                                 np.asarray(s['ycentroid'], np.float64)])
+                for s in (ref_stars, img_stars))
+    if not len(ref) or not len(img):
+        return 0, 0.0
+    d, i = cKDTree(ref).query(img @ transform.params[:2, :2].T + transform.params[:2, 2], k=1)
+    n = len(np.unique(i[d < tol]))
+    return n, n / min(len(ref), len(img))
+
+
+def _supported(transform, ref_stars, img_stars, H: int, W: int, frac: float) -> bool:
+    """The frame's centre stayed near and many stars agree, whatever the angle."""
+    dy, dx = centre_shift((0.0, 0.0), transform, H, W)
+    if abs(dx) > frac * W or abs(dy) > frac * H:
+        return False
+    n, share = fit_support(transform, ref_stars, img_stars)
+    return n >= Config.AFFINE_SUPPORT_MIN_STARS and share >= Config.AFFINE_SUPPORT_MIN_FRAC
+
+
+def credible_fit(transform, ref_stars, img_stars, H: int, W: int,
+                 shift_frac: Optional[float] = None):
+    """The rigid fit to use for a frame, or None: ``transform`` (a star match seeded with a
+    shift; may be None) when many stars agree with it, else the rotation-blind match when
+    they agree with that, else whichever there is if it moves the frame only a little.
+
+    On an alt-az mount the field turns through a session (70 deg in 3 h 44 min on a DWARF
+    mini's Rosette; at every angle 75-80% of the stars matched to 0.4 px and the centre stayed
+    within 80 px). Judging by the angle and the corner's shift alone dropped 265 of that
+    session's 711 frames, and a seeded match, which assumes little rotation, can settle on
+    three or four stars that line up by chance."""
+    if ref_stars is None or img_stars is None:
+        return None
+    frac = Config.MAX_REALISTIC_SHIFT_FRAC if shift_frac is None else shift_frac
+    if transform is not None and _supported(transform, ref_stars, img_stars, H, W, frac):
+        return transform
+    blind = _blind_match_transform(ref_stars, img_stars)
+    if blind is not None and _supported(blind, ref_stars, img_stars, H, W, frac):
+        return blind
+    fit = transform if transform is not None else blind
+    if fit is None:
+        return None
+    P = fit.params
+    small = (abs(P[0, 2]) <= frac * W and abs(P[1, 2]) <= frac * H
+             and abs(np.degrees(np.arctan2(P[1, 0], P[0, 0]))) <= Config.AFFINE_MAX_ROTATION_DEG)
+    return fit if small else None
+
+
 def native_field_warp() -> bool:
     """Can the native kernel warp a frame with a local displacement field? If not, such a
     frame takes scipy (or the GPU) over full-frame coordinate grids, several times slower."""
@@ -863,6 +925,31 @@ def calculate_shift_pyramid(ref: np.ndarray, img: np.ndarray,
     return total_sy, total_sx
 
 
+def _covered_rectangle(shifts, transforms, H: int, W: int,
+                       margin: float) -> Optional[Tuple[int, int, int, int]]:
+    """Largest rectangle inside every frame's footprint, or None. The footprints are
+    convex, so their overlap is too: a rectangle is covered when its corners are."""
+    from src.full_field import EDGE_MARGIN_PX, GRID_STEP, coverage_count
+    rows = np.unique(np.append(np.arange(0, H, GRID_STEP), H - 1))
+    cols = np.unique(np.append(np.arange(0, W, GRID_STEP), W - 1))
+    n = len(shifts)
+    ok = coverage_count(shifts, transforms, rows, cols, H, W,
+                        margin=EDGE_MARGIN_PX + margin) == n
+    used = np.flatnonzero(ok.any(axis=1))
+    if not len(used):
+        return None
+    first = cols[ok[used].argmax(axis=1)]
+    last = cols[len(cols) - 1 - ok[used][:, ::-1].argmax(axis=1)]
+    y = rows[used]
+    h = y[None, :] - y[:, None]
+    w = np.minimum(last[None, :], last[:, None]) - np.maximum(first[None, :], first[:, None])
+    area = np.where((h > 0) & (w > 0), h * w, 0)
+    i, j = np.unravel_index(int(area.argmax()), area.shape)
+    if area[i, j] == 0:
+        return None
+    return int(y[i]), int(y[j]) + 1, int(max(first[i], first[j])), int(min(last[i], last[j])) + 1
+
+
 def calc_common_crop(shifts: List[Tuple[float, float]], shape: Tuple[int, int],
                      transforms: Optional[List[Optional[Any]]] = None,
                      extra_margin_px: float = 0.0) -> Tuple[int, int, int, int]:
@@ -873,6 +960,11 @@ def calc_common_crop(shifts: List[Tuple[float, float]], shape: Tuple[int, int],
     safely inside the region every frame's local displacement field could
     have pulled pixels from — the corner-based rectangle otherwise has no way
     to know about a spatially-varying (non-rigid) warp.
+
+    The box between the frames' corners shrinks to nothing as the field turns (alt-az,
+    hours); past ``AFFINE_MAX_ROTATION_DEG``, or when it is empty, the largest rectangle
+    inside every footprint is used. The whole frame is only returned when the frames have
+    no area in common: where a frame does not reach, the stack would average zeros in.
     """
     H, W = shape
     transforms = transforms or [None] * len(shifts)
@@ -905,8 +997,13 @@ def calc_common_crop(shifts: List[Tuple[float, float]], shape: Tuple[int, int],
     left = int(np.ceil(max(left_vals))) + margin
     right = int(np.floor(min(right_vals))) - margin
 
-    if top >= bottom or left >= right:
-        return 0, H, 0, W
+    from src.full_field import _turned
+    if _turned(transforms) or top >= bottom or left >= right:
+        rect = _covered_rectangle(shifts, transforms, H, W, margin)
+        if rect is None:
+            _log.warning("the frames have no area in common; stacking the whole frame")
+            return 0, H, 0, W
+        return rect
     return top, bottom, left, right
 
 
@@ -2001,16 +2098,10 @@ def run_registration_phase(
                    else np.array(mem_lum[orig_idx]))
             img_stars = registration_stars(
                 lum, float(f.metrics.get('noise', 1.0)), f.metrics.get('_star_sources'))
-            tf = _blind_match_transform(ref_stars, img_stars)
+            tf = credible_fit(None, ref_stars, img_stars, H, W)
             if tf is None:
                 return None
-            tx, ty = tf.params[0, 2], tf.params[1, 2]
-            rot = abs(np.degrees(np.arctan2(tf.params[1, 0], tf.params[0, 0])))
-            if (abs(tx) > Config.MAX_REALISTIC_SHIFT_FRAC * W
-                    or abs(ty) > Config.MAX_REALISTIC_SHIFT_FRAC * H
-                    or rot > Config.AFFINE_MAX_ROTATION_DEG):
-                return None
-            return (ty, tx), tf
+            return (tf.params[1, 2], tf.params[0, 2]), tf
         except Exception as exc:
             _log.debug("Outlier rescue failed for %s: %s", f.path, exc)
             return None
@@ -2054,29 +2145,19 @@ def run_registration_phase(
                 affine_tf = None
                 if seed is not None:
                     affine_tf = match_stars_affine(ref_stars, img_stars, initial_shift=seed)
-                if affine_tf is None:
-                    affine_tf = _blind_match_transform(ref_stars, img_stars)
+                affine_tf = credible_fit(affine_tf, ref_stars, img_stars, H, W)
                 if affine_tf is None:
                     sy, sx = calculate_shift(ref_lum, lum, verbose=False,
                                              skip_phase_cc=args.skip_phase_correlation,
                                              seed_shift=seed,
                                              masked_correlation=_masked_corr,
                                              corr_downsample=2)
-                    affine_tf = match_stars_affine(ref_stars, img_stars,
-                                                   initial_shift=(sy, sx))
+                    affine_tf = credible_fit(
+                        match_stars_affine(ref_stars, img_stars, initial_shift=(sy, sx)),
+                        ref_stars, img_stars, H, W)
                 if affine_tf is not None:
-                    tf_tx, tf_ty = affine_tf.params[0, 2], affine_tf.params[1, 2]
-                    tf_rot_deg = abs(np.degrees(np.arctan2(
-                        affine_tf.params[1, 0], affine_tf.params[0, 0])))
-                    if (abs(tf_tx) > Config.MAX_REALISTIC_SHIFT_FRAC * W
-                            or abs(tf_ty) > Config.MAX_REALISTIC_SHIFT_FRAC * H
-                            or tf_rot_deg > Config.AFFINE_MAX_ROTATION_DEG):
-                        safe_print(
-                            f'Unrealistic affine fit shift=({tf_tx:.1f},{tf_ty:.1f})px '
-                            f'rotation={tf_rot_deg:.1f}deg for {f.path}, '
-                            f'falling back to translation-only')
-                    else:
-                        return j, (tf_ty, tf_tx), affine_tf
+                    return j, (affine_tf.params[1, 2], affine_tf.params[0, 2]), affine_tf
+                safe_print(f'No credible star match for {f.path}, falling back to translation-only')
             sy, sx = calculate_shift(
                 ref_lum, lum, verbose=args.verbose,
                 debug=args.debug_registration,
@@ -2130,10 +2211,11 @@ def run_registration_phase(
                    f"matching (field rotation the pyramid shift cannot represent)")
     _reg_timings['shift_calculation'], _t = time.time() - _t, time.time()
 
-    # Shift statistics
-    shift_x = [s[1] for s in shifts]
-    shift_y = [s[0] for s in shifts]
-    shift_mags = [np.sqrt(sx**2 + sy**2) for sx, sy in shifts]
+    # Shift statistics, of each frame's centre
+    _centres = [centre_shift(s, t, H, W) for s, t in zip(shifts, transforms)]
+    shift_x = [s[1] for s in _centres]
+    shift_y = [s[0] for s in _centres]
+    shift_mags = [np.sqrt(sx**2 + sy**2) for sy, sx in _centres]
     if not args.no_registration:
         print("  Shift statistics:")
         print(f"    X: mean={np.mean(shift_x):+.1f}px, std={np.std(shift_x):.1f}px, "

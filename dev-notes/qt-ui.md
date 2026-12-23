@@ -88,6 +88,11 @@ A 3033 x 2017 stack renders at 1400 px in 0.36 s. To make that preview equal wha
    the sliders so nothing jumps.
 4. **White floor.** White is never closer than `PREVIEW_WHITE_MIN_SIGMA` (50) sky sigmas to the
    sky: on an empty field `white_pct` does nothing (the marker simply does not move).
+5. **Automatic white point.** `white_pct` None is automatic: 99.5, or up to 99.97 on a diffuse nebula
+   (`Config.PREVIEW_NEBULA_WHITE_PCT`). `fs['kw']` keeps the None, never the resolved number, because
+   99.97 carried into another stretch or with *Auto-lift* off renders dark. The slider shows the
+   percentile the last render reported (`effective['white_pct']`) until the user moves it; from then
+   on their value is sent, 99.5 included. Stretches saved before this hold a number and look as saved.
 
 Local stretches (`masked`, `multiscale`, `clahe`) work on pixel neighbourhoods, so the live
 preview approximates them; *Apply and save* is exact.

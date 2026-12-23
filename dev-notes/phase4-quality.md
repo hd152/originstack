@@ -35,3 +35,27 @@ Fix: the mask is faded where the smoothed flux above `_LC_TOWER` (4) x cap excee
 signal (off at 20%); a frame with no such core is bit-identical (Orion unchanged; Omega 0.12% of
 pixels, M31 1.2%, IC 1396A 0.5%, all within ~50 px of a core). Synthetic saturated star: ring ratio
 out/in 0.89-0.95 -> 1.00 at 12-30 px. `tests/test_local_contrast_moat.py`.
+
+## White point on diffuse nebulae (2026-12-23)
+
+A DWARF mini Rosette showed its stars as flat white dots: star peaks ~1000 ADU above the sky against a
+white point ~30 ADU above it. Orion or the Pleiades do not have this, since the highlight roll-off holds
+star cores back too. Star reduction was tried first and was worse (hard discs, dark rings at 0.5 and 1.0).
+
+Thirteen finished pictures were rendered at 99.5 / 99.9 / 99.97. A flat higher percentile is wrong: the
+nebula case (roll-off or `_diffuse_extent`) was then judged at the new white too, three fields of the
+California, the Eastern Veil and the Pleiades mosaics fell out of it and went nearly black (brightest
+0.5% of blocks 32 -> 1.6, 41 -> 2.4, 69 -> 1.5 L*). So the case is decided at 99.5 and white is raised
+only in the diffuse case, where the strength is solved again
+(99.97, or the next step down that needs less than `PREVIEW_NEBULA_MAX_B`: a synthetic nebula under
+very bright stars stops at 99.9, pure white 0.63% -> 0.19% of the frame):
+
+| 99.5 -> 99.97 | star centres pure white | star colour (max - min) / max | L* of the sky and nebula by brightness: percentiles 50-80, 80-95, 95-99.5, above |
+|---|---|---|---|
+| Rosette (DWARF mini) | 57% -> 8% | 0.00 -> 0.17 | 5.3, 18.8, 33.5, 47.1 -> 7.1, 21.1, 32.2, 40.1 |
+| California (one field of the mosaic) | 35% -> 10% | 0.06 -> 0.14 | 2.9, 10.3, 21.1, 35.3 -> 3.5, 12.0, 22.5, 34.4 |
+
+An Eastern Veil field with almost no nebula changed by at most
+0.3 L*. The other ten pictures (M42 twice, Pleiades twice, a second field each of the California and
+the Veil, M31, Whirlpool, Hercules, Helix) are bit-identical. Left out: `masked` and `multiscale`
+(their second curve is not solved again), `object` (its own white point).

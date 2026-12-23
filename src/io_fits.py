@@ -1166,19 +1166,21 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                          noise_scale: float = 1.0,
                          sky_ref: Optional[Tuple[float, float]] = None,
                          anchor: Optional[Tuple[float, float]] = None,
-                         white_pct: float = 99.5,
+                         white_pct: Optional[float] = None,
                          nebula_auto: bool = True,
                          info: Optional[dict] = None) -> Optional[np.ndarray]:
     """The display stretch of ``render_preview_uint8`` before quantisation:
     HWC float in [0, 1]. ``tools/bench_phase4.py`` scores this.
 
     ``white_pct``: the luminance percentile that becomes white in the ghs family, 'arcsinh',
-    'noisefloor' and 'seti' (the interactive stretch editor moves it; 99.5 is the default
-    for the reason given in the 'ghs' branch). ``nebula_auto=False`` keeps ``ghs_b`` and
+    'noisefloor' and 'seti' (the interactive stretch editor moves it). None is automatic:
+    99.5, for the reason given in the 'ghs' branch, raised to at most 99.97
+    (``Config.PREVIEW_NEBULA_WHITE_PCT``) on a diffuse frame-filling nebula with 'ghs', 'oklab'
+    and 'clahe'. ``nebula_auto=False`` turns that off too, and keeps ``ghs_b`` and
     ``ghs_sp`` as given on a frame-filling bright nebula, where otherwise they are raised
     to at least what lifts its faint wings (``_extended_nebula_ghs``); ``info``, when given,
-    is filled with the strength and symmetry point used (``ghs_b``, ``ghs_sp``) and whether
-    the nebula lift changed them (``lifted``).
+    is filled with the strength and symmetry point used (``ghs_b``, ``ghs_sp``), whether
+    the nebula lift changed them (``lifted``) and the percentile used (``white_pct``).
 
     ``color`` ('ghs', 'arcsinh', and 'seti'): 'preserve' (default) applies the
     curve to luminance and keeps each pixel's RGB ratios
@@ -1195,6 +1197,11 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
     'ghs' when there is no separate object."""
     from src.denoising import arcsinh_stretch, generalized_hyperbolic_stretch
     from src.models import Config
+    auto_white = white_pct is None
+    if white_pct is None:
+        white_pct = Config.PREVIEW_WHITE_PCT
+    if info is not None:
+        info['white_pct'] = float(white_pct)
     if stretch in ('ghs', 'masked', 'multiscale', 'oklab', 'clahe', 'object'):
         # Generalized Hyperbolic Stretch — uses unified luminance-based normalization
         # so all three channels share the same black/white reference, preserving
@@ -1224,6 +1231,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # signal several times more of the normalized range to live in.
         unified_white, _sp_scale = _preview_white(lum, _med, _bg_sigma, white_pct, unified_black,
                                                   noise_scale)
+        _sp_given = ghs_sp
         ghs_sp = ghs_sp * _sp_scale
         if stretch == 'object':
             unified_white, ghs_sp = _object_stretch_points(
@@ -1248,7 +1256,6 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
             elif _top is None and black_sigma <= 0 and nebula_auto:
                 # a diffuse nebula that fills the frame below the white point (the stars are
                 # the brightest pixels, so no roll-off case): the same faint-wing lift
-                from src.models import Config
                 _frac = _diffuse_extent(lum, _med)
                 if info is not None:
                     info['diffuse_frac'] = _frac
@@ -1257,6 +1264,22 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                     ghs_b, ghs_sp = _extended_nebula_ghs(lum, _med, _bg_sigma, unified_black,
                                                          unified_white, ghs_b, ghs_sp, ghs_hp,
                                                          knee=1.0)
+                    # Nothing holds the star cores back here, so move white up to them, as far as
+                    # the curve can go and still keep the faint light where it was. Not for
+                    # 'masked' / 'multiscale' (their second curve is not solved again for the new
+                    # white) or 'object' (its own white point).
+                    if auto_white and stretch in ('ghs', 'oklab', 'clahe'):
+                        for _pct in Config.PREVIEW_NEBULA_WHITE_PCT:
+                            _white, _scale = _preview_white(lum, _med, _bg_sigma, _pct,
+                                                            unified_black, noise_scale)
+                            _b, _sp = _extended_nebula_ghs(lum, _med, _bg_sigma, unified_black,
+                                                           _white, _b0, _sp_given * _scale, ghs_hp,
+                                                           knee=1.0)
+                            if _b < Config.PREVIEW_NEBULA_MAX_B:
+                                unified_white, ghs_b, ghs_sp = _white, _b, _sp
+                                if info is not None:
+                                    info['white_pct'] = _pct
+                                break
                     if info is not None:
                         info['lifted'] = (ghs_b, ghs_sp) != (_b0, _sp0)
         if info is not None:
@@ -1589,7 +1612,7 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
                              noise_scale: float = 1.0,
                              sky_ref: Optional[Tuple[float, float]] = None,
                              anchor: Optional[Tuple[float, float]] = None,
-                             white_pct: float = 99.5,
+                             white_pct: Optional[float] = None,
                              nebula_auto: bool = True,
                              info: Optional[dict] = None,
                              pixel_scale: float = 1.0,

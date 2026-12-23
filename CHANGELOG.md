@@ -36,7 +36,7 @@ match the `VERSION` file and `v*` git tags.
 - Gas layers (`--gas-layers`, `--gas-with`, `--gas-strength`, opt-in; in the app a tick box under the
   folder and a slider under the finished picture): sessions of a nebula or galaxy taken without and
   with a dual-band filter become one picture with natural star colours in which hydrogen and oxygen
-  stand out. Tested on Origin sessions with an SV240 filter.
+  stand out. Tested on Origin sessions with an SV240 filter and on a DWARF mini pair (Astro and Duo-Band).
 - Desktop app: a **Stacking / Science** switch at the top of the form. Stacking makes the finished
   picture, as before. Science asks what to measure (star brightnesses, a variable star, asteroids,
   what changed in the field, a double star, or a comparison with an earlier stack), stops at the
@@ -51,6 +51,13 @@ match the `VERSION` file and `v*` git tags.
 - Website: the desktop app guide covers the Stacking and Science modes and how to read the measurements.
 
 ### Changed
+- Pictures of faint nebulae that fill the frame: far fewer stars turn into flat white dots, and
+  more of them show their colour. The white point is now set automatically, at up to the
+  99.97th brightness percentile there instead of the 99.5th, and the nebula itself keeps its brightness (its
+  brightest part is slightly darker). On a DWARF mini Rosette the star centres shown pure white fell
+  from 57% to 8%, on a California Nebula field from 35% to 10%. Nebulae with a bright core (Orion, the
+  Pleiades), galaxies, clusters and star fields render as before. In the desktop app the *White
+  point* slider shows the value in use, and one you set yourself is used as given.
 - The app's Setup form is much shorter. A line above the target cards names the detected target, and the
   cards can be folded to that line; output folder, temp folder and PNG files are under **Output**; stack method, denoiser, deconvolution, drizzle and the other settings that
   were on the form are now in their groups under **Additional options** (the search finds them). *This run*
@@ -80,8 +87,19 @@ match the `VERSION` file and `v*` git tags.
 - Needs less memory on Windows. Every process of a run reserved memory it never used, 1 GB each on a PC
   with 16 CPU threads. On such a PC the most a 55-frame session reserves fell from 9.0 to 5.0 GB; the
   picture and the run time are the same. Computers with little memory are less likely to run out.
+- The step that sharpens the stack from its single frames (proper coadd) needs less memory. The most the
+  same session reserves fell further, from 5.1 to 4.3 GB, or from 3.0 to 2.5 GB when the aligned frames
+  are kept on disk. The picture and the run time are the same. When little memory is free, the step now
+  works on fewer frames at a time, which takes longer but gives the same picture.
 
 ### Fixed
+- Long sessions on an alt-az mount keep their frames. The field turns through the night, and a frame turned
+  more than 20 degrees from the reference was taken for a bad match and dropped. A large turn now counts when
+  many stars agree with it, also in `--live` and `--stream`. On a DWARF mini's Rosette Nebula that turned 70
+  degrees in 3 h 44 min, 715 of 757 frames are stacked instead of 446. The picture is the largest
+  rectangle that at least half the frames cover (`--full-field 0.3` keeps more). Sessions that turn less are stacked as before.
+- Good frames of a 12-bit camera under a dark sky, above all through a dual-band filter, are no longer
+  rejected for "extremely low dynamic range" when they show stars.
 - A FITS frame on a file system that refuses memory mapping (a browser's folder of your files;
   errno ENODEV) is read instead of failing with "No such device".
 - A strong brightness gradient across the whole frame (thin cloud, a lamp, twilight) is no longer kept as

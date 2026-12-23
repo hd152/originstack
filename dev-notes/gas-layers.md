@@ -89,6 +89,34 @@ the same saved settings: Veil and M33 clearly better (faint gas, natural star an
 A first comparison against plain default finishing looked far better for the combination and was unfair: the defaults
 subtract nebulosity that `--auto` keeps.
 
+## A real raw pair: DWARF mini, Rosette (2026-12-23)
+
+NGC 2237, one evening, 15 s at gain 60, alt-az: 757 `Astro` subs (3 h 9 min, thin cloud after 00:20) and 230 `HO` subs
+(57 min), with the scope's own `CALI_FRAME` library. Folder run, flats per filter, `stack_kind` right on both. Correlation with
+NSNS DR0.2 as above, maps smoothed by 2 px, on the sky all four `Astro` stacks share:
+
+| `Astro` stack | Hydrogen | Oxygen |
+|---|---|---|
+| 446 subs: the field turned 70 deg and frames beyond 20 deg were dropped | 0.98 | 0.61 |
+| 715 subs, large turns accepted (`registration.credible_fit`), 1681x889 px | 0.97 | 0.70 |
+| the same 715 subs, cropped to 1049x961 px | 0.97 | 0.86 |
+| 743 subs in four blocks of 47 min, merged (cropped to 833x809) | 0.97 | 0.90 |
+| 688 subs with the limits only raised, no covered crop: false bands in the corners | 0.93 | 0.70 |
+
+The oxygen score followed the crop more than the depth (0.70 or 0.86 from the same subs), and the map was cut into
+hard-edged patches. The separation was right, the cleaning was not: `clean_layer` dropped smooth glow under 1% of the sky
+(`SKY_LEFT`, set on Origin stacks), and this nebula's oxygen is about that bright. The limit is now 3 sigma of the
+unevenness measured in the map itself (`UNEVEN`), never above the 1%. Correlation with the survey's [OIII], star-free,
+both smoothed by 8 px (not the scale of the table above):
+
+| Oxygen map | as separated | 1% limit | 3 sigma | 2 sigma | 1 sigma |
+|---|---|---|---|---|---|
+| Rosette, 1681x889 px | 0.93 | 0.65 | 0.95 | 0.94 | 0.93 |
+| Rosette, cropped to 1100x889 px | 0.91 | 0.75 | 0.90 | 0.90 | 0.90 |
+
+At 1 and 2 sigma the crop fills with false glow. The Veil, California and Dumbbell skies are uneven enough that the 1%
+still decides. The green light still follows hydrogen a little more than [OIII] alone would: H-beta is in the band.
+
 ## Does it need the SV240?
 
 No, as far as this can be tested without frames through another filter. The Veil and Dumbbell pairs were solved again with the
@@ -116,12 +144,12 @@ one strength per picture. This says nothing yet about faint gas in a galaxy (M33
   filter: around such a star the SV240 stack has about 60% more light than the other one.
 - Clusters, reflection nebulae and gas-poor galaxies gain nothing. In a galaxy only compact gas is kept: blended starlight is
   not quite the mix of the foreground stars and leaves a few per cent of itself as false diffuse gas.
-- Smooth glow under 1% of the sky or 4% of the local starlight is not claimed, so the faintest gas ends
-  in hard-edged holes. An over-exposed nebula core is filled smoothly from its surroundings.
+- Smooth glow under 1% of the sky (less over a flat sky, `UNEVEN`) or 4% of the local starlight is not claimed, so the
+  faintest gas can end in hard-edged holes. An over-exposed nebula core is filled smoothly from its surroundings.
 - The sharper stack is blurred to the softer one: a star shape that covers both in every direction. Matching mean widths only
   left a double dot at every bright star when the two were stretched in different directions (Trifid).
 - Line colours, scales and throughput are for the IMX178 and the SV240. With another camera or dual-band filter the gas map should
-  keep its pattern and only its strength be off (see above); no other filter or camera has been tried on real frames yet.
+  keep its pattern and only its strength be off (see above); the DWARF mini's Duo-Band filter bears this out (below), others are untried.
 - A filter for one line only is recognised by the colours in which the stars are missing (`CLOSED`), and the other gas comes from
   the remaining stacks, so it is only as good as they are. Tried on imitations made from the Veil's SV240 stack, not on real
   frames, against the dual-band result: [OIII] only, hydrogen 0.88 and oxygen 0.98; H-alpha only, hydrogen 0.95 but oxygen
