@@ -80,10 +80,11 @@ def from_axis(u):
     return np.sinh(np.asarray(u, dtype=np.float64)) * AXIS_SCALE
 
 
-def sky_of(lum: np.ndarray, noise_scale: float = 1.0) -> Tuple[float, float]:
+def sky_of(lum: np.ndarray, noise_scale: float = 1.0,
+           sky_ref: Optional[Tuple[float, float]] = None) -> Tuple[float, float]:
     """(median, raw sigma) of the sky in ``lum``: what the stretch measures."""
     from src.io_fits import _sky_stats
-    med, scaled = _sky_stats(lum, noise_scale)
+    med, scaled = _sky_stats(lum, noise_scale, sky_ref)
     return med, scaled / float(noise_scale)
 
 

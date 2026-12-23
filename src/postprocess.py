@@ -68,9 +68,10 @@ except Exception:
     _HAS_NATIVE_MEDIAN = False
 
 
-def _halpha_reference_model(stacked: np.ndarray, args):
-    """The survey light DBE must not remove (``dbe_halpha_reference``, ``dbe_dust_reference``, or
-    both fitted together), or None with a note in the log; never fails the run."""
+def _halpha_reference_model(stacked: np.ndarray, args, step: str = "background fit"):
+    """The survey light the sky fits must not remove (``dbe_halpha_reference``,
+    ``dbe_dust_reference``, or both fitted together), or None with a note in the log; never fails
+    the run. ``step`` names the fit in the log."""
     halpha = getattr(args, 'dbe_halpha_reference', False)
     label = 'H-alpha'
     try:
@@ -86,9 +87,9 @@ def _halpha_reference_model(stacked: np.ndarray, args):
         _log.debug("background reference failed", exc_info=True)
         model, note = None, f"failed ({e})"
     if model is None:
-        safe_print(f"    {label} reference not used: {note}")
+        safe_print(f"    {label} reference not used in the {step}: {note}")
     else:
-        safe_print(f"    {label} reference kept out of the background fit: {note}")
+        safe_print(f"    {label} reference kept out of the {step}: {note}")
     return model
 
 
@@ -535,6 +536,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
     # function -- reuses the same comet/galaxy exclusion instead of silently
     # re-flattening the object it was built to protect.
     _bg_excl_mask = None
+    _ha_model = None                  # survey light the sky fits below must not remove
     _check_cancel()
     if getattr(args, 'keep_intermediates', False) and args.background_extraction:
         _pre_bg = stacked.copy()
@@ -652,7 +654,6 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                               if getattr(args, 'dbe_halpha_mask', False) else 0.0))
             if _ha_model is not None:
                 stacked += _ha_model
-                del _ha_model
             safe_print(f"  ✓ Dynamic Background Extraction ({format_time(time.time() - bg_start)})")
         elif bg_method == 'plane':
             dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
@@ -676,7 +677,6 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                               if getattr(args, 'dbe_halpha_mask', False) else 0.0))
             if _ha_model is not None:
                 stacked += _ha_model
-                del _ha_model
             safe_print(f"  ✓ Plane background extraction ({format_time(time.time() - bg_start)})")
         elif bg_method == 'wavelet':
             dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
@@ -800,6 +800,10 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
         _sr_broad_mesh = max(args.bg_mesh_size, min(_H_pp, _W_pp) // 6)
         print(f"\n  Correcting sky residuals (broad={_sr_broad_mesh}px, fine={_sr_mesh}px)...")
         _sr_start = time.time()
+        if _ha_model is not None:
+            # these meshes take a frame-filling nebula for sky as DBE does: all of the light the
+            # reference had kept on NGC 2244 went here
+            stacked = stacked - _ha_model
         stacked = remove_sky_residual(stacked, mesh_size=_sr_broad_mesh, filter_size=1,
                                       clip_sigma=args.bg_clip_sigma,
                                       star_mask=pp_star_mask, verbose=args.verbose,
@@ -811,6 +815,9 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                                           exclusion_mask=_bg_excl_mask)
         safe_print(f"  ✓ Sky residual correction ({format_time(time.time() - _sr_start)})")
         stacked = sky_floor_normalize(stacked, star_mask=pp_star_mask, verbose=args.verbose)
+        if _ha_model is not None:
+            stacked += _ha_model
+    del _ha_model
 
     # Sky pedestal — lift the background off zero before the downstream
     # non-negativity clips (Richardson-Lucy, star reduction) crush every
@@ -1050,6 +1057,9 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
     snaps: Optional[StepSnapshots] = getattr(args, '_pp_snaps', None)
     # a step toggled in the desktop app: the starless sidecar is not redone for it
     _replay = snaps is not None and snaps.resume is not None
+    # The preview's sky correction for survey light: set by the final sky flatten, which every
+    # run and resumed re-run passes, so no snapshot carries it.
+    args._preview_sky_ref = None
     # --remove-stars-method nn works on the linear stack (what its network was trained on),
     # so keep Phase 4's input; the later steps may change the array in place
     _rs_linear = (stacked.copy() if getattr(args, 'remove_stars', False)
@@ -1647,20 +1657,33 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
         # mask (already fixed for exactly this failure mode) keeps this
         # step consistent with it instead of re-introducing the same bug
         # through an independent, cruder mask.
+        # With a survey reference (dbe_halpha_reference / dbe_dust_reference) the sky is modelled
+        # with that light taken out, or this step removes what background extraction kept (up to
+        # all of it on the Horsehead). Fitted anew on this image: the steps between scale the
+        # channels, and a resumed or cached run needs no model carried along.
+        _sn_ref = (_halpha_reference_model(stacked, args, "final sky flatten")
+                   if (getattr(args, 'dbe_halpha_reference', False)
+                       or getattr(args, 'dbe_dust_reference', False)) else None)
         _skym, _, _, _ = _dbe_prepare_emission_mask(
-            stacked, pp_star_mask, _bg_excl_mask, False, "Sky neutralize")
+            stacked if _sn_ref is None else stacked - _sn_ref,
+            pp_star_mask, _bg_excl_mask, False, "Sky neutralize")
         _skym = 1.0 - _skym
         if 'edge_bands' not in skip_steps:
             # Localised edge strips are far narrower than the smoothing below.
-            stacked = remove_edge_bands(stacked, _skym, verbose=args.verbose)
+            if _sn_ref is None:
+                stacked = remove_edge_bands(stacked, _skym, verbose=args.verbose)
+            else:
+                stacked = remove_edge_bands(stacked - _sn_ref, _skym,
+                                            verbose=args.verbose) + _sn_ref
         _sig_sn = max(64.0, float(min(stacked.shape[:2])) / 8.0)
         _den = gaussian_filter_ds(_skym, sigma=_sig_sn)
         _gm = []
         for c in range(3):
             _ch = stacked[:, :, c]
-            _num = gaussian_filter_ds(_ch * _skym, sigma=_sig_sn)
+            _sky = _ch if _sn_ref is None else _ch - _sn_ref[:, :, c]
+            _num = gaussian_filter_ds(_sky * _skym, sigma=_sig_sn)
             _model = _num / (_den + 1e-6)          # smooth sky level per pixel
-            _cmed = float(np.median(_ch))
+            _cmed = float(np.median(_sky))
             stacked[:, :, c] = _ch - (_model - _cmed)   # subtract deviation only
             _gm.append(_cmed)
         # Equalise floors to a common neutral target (add-only).
@@ -1670,6 +1693,10 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
             if _add > 0:
                 stacked[:, :, c] += np.float32(_add)
         np.clip(stacked, 0.0, None, out=stacked)
+        if _sn_ref is not None:
+            from src.io_fits import survey_sky_ref
+            args._preview_sky_ref = survey_sky_ref(stacked, _sn_ref)
+            del _sn_ref
         safe_print(f"  ✓ Sky flattened + neutralised to grey (floor={_target:.1f}, "
                    f"was R{_gm[0]:.1f} G{_gm[1]:.1f} B{_gm[2]:.1f})")
 

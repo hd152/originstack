@@ -31,7 +31,8 @@ python tools/check_samples.py SAMPLES_DIR [--only 01,11] [--update]   # Zenodo s
   **OS003** (warn) no bare `print()` in library code, use `safe_print`; **OS004** (warn) every native `#[pyfunction]`
   has a test reference; **OS005** (warn, `--git`) bump `ext/astro_native/Cargo.toml` when the crate changes;
   **OS006** no `except Exception: pass` (log at debug); **OS007** no pickle in `src/` (`utils.save_arrays`/`load_arrays`).
-- The pipeline's "Peak memory" counts the main process only; use `perf_budget.py` for the process tree.
+- The pipeline's "Peak memory" counts the main process only; use `perf_budget.py` for the process tree: RSS (also
+  counts mapped temp files) and private bytes (on Windows the commit charge, which RSS does not show).
 - Sample sessions, `samples.yml` (weekly, never on PRs), Zenodo uploads (`--publish` is irreversible), releases:
   [maintenance](dev-notes/maintenance.md).
 
@@ -75,7 +76,7 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 | `vignette_calib.py` | `--vignette-map` (built by `tools/build_vignette_map.py`) |
 | `vignette_learn.py` | `--learned-vignette` (on with auto; `--no-learned-vignette`): per-camera store of session background shapes (fraction of sky), median applied per frame; `tools/learn_vignette.py` fills it from past sessions |
 | `debayer.py` | Calibration, hot pixels, RCD (default) / Malvar / Menon, white balance, session CFA equalisation, `--spike-reject`, `luminance()` (use it, don't write 0.299/0.587/0.114 out) |
-| `halpha_reference.py` | Survey H-alpha and IRIS dust references for DBE (`--config dbe_halpha_reference=true`, `dbe_dust_reference=true`; opt-in, fitted together with both on) |
+| `halpha_reference.py` | Survey H-alpha and IRIS dust references for DBE (`--config dbe_halpha_reference=true`, `dbe_dust_reference=true`; opt-in, fitted together with both on). Every later sky fit in Phase 4 works on `stacked - model`; the final flatten refits the model and sets `args._preview_sky_ref`, the stretch's `sky_ref` (`io_fits.survey_sky_ref`) |
 | `banding.py` / `trail_reject.py` / `local_normalize.py` | `--banding-removal`; `--trail-reject` (Phase 1); `--local-normalize` |
 | `effective_exposure.py` | DES-style per-frame `t_eff` (`TEFFTIME`/`TEFFRATIO`); diagnostic only |
 | `quality.py` / `star_detect.py` / `matched_filter.py` / `quality_sweep.py` | Quality metrics, FWHM, `estimate_bortle`; `detect_stars_matched_filter`; `--matched-filter`; `--quality-sweep` |
@@ -179,6 +180,8 @@ pre-compaction module table), [pipeline-notes](dev-notes/pipeline-notes.md), [na
 - Preview JPEGs take their settings from `io_fits.preview_stretch_kw(args)`; never hand-build the kwargs.
 
 **Memory and streaming**
+- `src/__init__.py` sets `OPENBLAS_NUM_THREADS=1` before numpy loads, or every process reserves 1 GB on a 16-thread
+  CPU: no numpy import there, nor in an entry point above its first `src` import (`tests/test_memory_use.py`).
 - Never hold all frames in memory unless `frame_store` decided they fit (available RAM minus 20% of total minus the worker reserve); Phase 1's threaded loader keeps only a bounded window of raw frames ahead of its workers (`_FramePrefetcher`). Output is bit-identical across RAM/disk placement (`tests/test_frame_store.py`).
 - The aligned stack is float16 by default (`HalfFloatStack`, `--aligned-stack full` off); every read decodes into a fresh float32 array. A new consumer of `mem_aligned` reads by frame/band or joins the exclusions in `stacking._half_stack_wanted` (`tests/test_half_aligned_stack.py`).
 - Where temp files cannot be memory-mapped (`frame_store.CAN_MAP_FILES`, false in a browser, where a mapped file is copied into the 4 GB WebAssembly heap), an array created with `frames_ok=True` (Phase 1's RGB/luminance, the float16 aligned stack) is a `_FrameFileArray` (one file per frame, or regions of `frame_store.SCRATCH`, the tab's private-disk file) and every other array goes to RAM. A new frame-indexed consumer reads and writes whole frames or row ranges (`a[j]`, `a[j, r0:r1]`), never relies on writing through a view. `fits_file` falls back from `np.memmap` to reading on `OSError`.

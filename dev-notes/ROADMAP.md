@@ -2,10 +2,10 @@
 
 Working list of what could make OriginStack better. Not a promise. Each item says what it needs
 (**data** = a stack or session we do not have; **train** = needs torch and hours of GPU/CPU;
-**code** = can start now) and a rough size (S: a day or less, M: a few days, L: a week or more).
+**code** = can start now; **users** = needs outreach to users or other sites) and a rough size (S: a day or less, M: a few days, L: a week or more).
 "Tried and reverted" in CLAUDE.md lists what not to retry blind.
 
-Last reviewed 2026-12-15 (docs pass 2026-12-16; background, trailing and mottle items 2026-12-22). Done items are listed at the bottom so they are not proposed again.
+Last reviewed 2026-12-15 (docs pass 2026-12-16; background, trailing and mottle items 2026-12-22; gaps against other stackers, section 8, 2026-12-23). Done items are listed at the bottom so they are not proposed again.
 
 An outside feature review with a competitor parity table (2026-12-15): [feature-roadmap-2026-12](feature-roadmap-2026-12.md).
 
@@ -134,11 +134,21 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - Re-bench the whole pipeline against current Siril and PixInsight WBPP on the same data once per
   release; keep `bench_vs_siril.py` results in the compare page. **code**, S per release.
 - GPU stays opt-in; revisit only if VRAM-bound workers go away. Low priority.
-- Nebula-filled frames: the survey H-alpha reference (`--config dbe_halpha_reference=true`) keeps the nebula
-  through DBE (two-night mismatch 0.35 -> 0.20 and 0.34 -> 0.22, light kept x2) but the finished picture
-  barely changes: the sky floor step and the stretch's black point take it out again. Open: let those two
-  read the same reference (a look change; needs the Horsehead / Lagoon / Flaming Star sessions, which are
-  not on the laptop, and a dust map for reflection nebulae). **code**, M.
+- ~~Nebula-filled frames: let the later sky steps and the stretch read the survey reference~~: **built
+  2026-12-23** for `dbe_halpha_reference` / `dbe_dust_reference` ([research-2026-12](research-2026-12.md) #14).
+  The scalar sky floor named here was innocent; the residual meshes, the final flatten, the edge-band
+  step and the stretch's sky level and noise took the light. Open: agreement between nights got worse on
+  NGC 2244 and Andromeda while more light is kept, so neither setting is ready for `--auto`; a deep
+  reference image of each field would settle which of the kept light is real. **data**, S.
+- ~~Eagle Nebula, 2026-08-25 ('Nebula' filter): green slab over the bottom third of the default picture~~: fixed
+  2026-12-23. The sky climbs ~25% down the frame (the frames' gradients differ by 2300 ADU, so it is
+  sky), and DBE's diffuse-emission mask kept the bright half as nebula. `background._steep_sky_ramp`
+  switches that mask off when a plane explains the frame and spans over 15% of the sky level. Of 68 linear
+  stacks on disk (some are the same field) it acts on that one and on M24, whose picture hardly changes. Limits:
+  a nebula about as bright as the sky hides the ramp, and faint light filling such a frame is protected only
+  by its red colour (`dbe_halpha_mask`). That colour mask leaves a faint dark patch at the Eagle's right edge:
+  the 'Nebula' filter passes OIII only, so its red channel says nothing there. **code**, S.
+- The colour-mask version of the first item (rejected):
   Measured 2026-12-04 on eight nebula stacks (Eagle, Horsehead, NGC 2244, Flaming Star, Rosette, Lagoon,
   Orion, Omega; `tools/bench_phase4.py`, each with its own settings and with `dbe_halpha_mask` on): a
   sky floor that leaves out the H-alpha excess mask, and a final neutralise that uses the same mask and
@@ -251,6 +261,26 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - Code-signing for the Windows installer to remove the SmartScreen warning: not pursued. SignPath was
   dropped on 2026-12-16 and its steps removed from `release.yml`; releases ship unsigned
   (`CODE_SIGNING_POLICY.md`).
+
+## 8. Gaps against other stackers
+
+From a survey of about 120 stacking programs on 2026-12-23 (deep-sky, planetary, smart-scope apps,
+phone and browser tools, GitHub projects). Only PhotonForge (GitHub `pietini69/photonforge`, 5 stars)
+also claims Celestron Origin raw sessions ("Origin RASA"); Astro Pixel Processor reads only the
+Origin's `FinalStackedMaster.tiff`. The gaps below are where other tools are ahead. Competitor facts
+come from each project's own page that day and were not re-tested here.
+
+| Item | Needs | Size |
+|---|---|---|
+| **MP4 / MOV input for the lucky-imaging stacker.** Seestar planetary video and most phone and DSLR video come as MP4/MOV; the stacker reads SER and uncompressed AVI only. Eise.app, PlanetarySystemStacker and Lynkeos read MP4/MOV; AutoStakkert! does through FFmpeg. Keep the decoder an optional dependency (like `rawpy` for RAW), so the core install stays NumPy/SciPy/Pillow | code | M |
+| **Test the planetary stacker on real video.** Multi-point alignment, derotation and `--planetary-surface` are tested on simulated video only. Needs a real SER/AVI of Jupiter or Saturn, a Moon or Sun surface capture, and a Seestar RAW AVI (`--video-bayer`) | data | S each |
+| **Wavelet sharpening for planetary, lunar and solar stacks**, with sliders and a live preview in the desktop app (a tab like Stretch and levels). RegiStax is still used mainly for this; AstroSurface, Eise.app, PlanetFlow, LuckyStack and Planet Stacker X have it built in | code | M |
+| **Drizzle in the lucky-imaging stacker** (AutoStakkert! and Eise.app offer 1.5x/2x for undersampled planetary video). Measure on real video first: it helps only when the image scale is undersampled | code | M |
+| **Vaonis Vespera and Unistellar raw frames.** Stellina is tested (PR #396); Vespera I/II/Pro FITS and Unistellar Enhanced Vision FITS are not. StackingWizard reads both. Get one raw session of each, check pointing, scale and Bayer keywords, and add a camera note | data | S each |
+| **Celestron Origin as the headline.** No other stacker found treats Origin raw sessions as a first-class input (PhotonForge's claim is untested). Say so plainly on the home and compare pages, and keep `docs/compare.html` current against StackingWizard, COSMO and Seti Astro Suite Pro, the closest rivals in Dec 2026 | code | S |
+| **Be where smart-scope owners are pointed.** Forums and vendor help pages send Seestar owners to Siril's Seestar script or StackingWizard, and DWARFLAB recommends PixInsight or Siril; OriginStack has 3 GitHub stars against 131 for Seti Astro Suite Pro and 1,152 for DeepSkyStacker. Ask for listings (AlternativeTo, Siril's smart-telescope tutorial list, vendor help pages) and reuse section 7's sample-session funnel | users | S |
+| **Phone or browser version.** PixAstro (Android), AstroStacker (iOS) and the browser stackers Eise.app and Star Trail Stacker run without a desktop install. A browser build would need the pipeline in WebAssembly/WebGPU; a phone app, a rewrite. Revisit only if users ask; the desktop app plus the Microsoft Store covers most smart-scope owners | code | L |
+| **Camera and mount control.** Live stacking works on a folder another program fills (PR #401); SharpCap, KStars/Ekos, N.I.N.A., OpenLiveStacker and ASIAIR drive the camera. Out of scope unless users ask: an INDI/ASCOM/Alpaca client is its own project. A cheaper step is a documented N.I.N.A./SharpCap/Ekos output-folder setup for live stacking | code | S (docs) / L (control) |
 
 ## Done (do not propose again)
 

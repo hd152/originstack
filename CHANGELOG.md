@@ -20,6 +20,11 @@ match the `VERSION` file and `v*` git tags.
   `dbe_halpha_reference`. Between two nights the leftover background error fell from 1.00 to 0.72 sky
   sigma on the Pleiades, and from 0.54 to 0.21 on the Horsehead with both maps. Not for NGC 2244,
   where neither map lowered it. Downloads a 50 MB map once.
+- With `dbe_halpha_reference` or `dbe_dust_reference` on, the sky residual correction, the final sky
+  flatten, the edge-band correction and the preview stretch also leave the mapped nebula light alone.
+  They used to remove or blacken much of what background extraction had kept. The Rosette around
+  NGC 2244 now shows in the finished picture, and the glow around the Horsehead is wider; the Pleiades
+  gain a little. Nothing changes with both settings off.
 - Desktop app: *Caption for sharing*, a check box under the finished picture, saves the copy with
   a caption strip (`<output>_share.jpg`) after the run, without `--share-card`. A line of your own
   can be added, *Copy details* copies the same details as text for a forum post, and the
@@ -70,10 +75,15 @@ match the `VERSION` file and `v*` git tags.
   pixel-to-pixel noise is 2-3% higher (the spline smoothed it a little; the noise at 8 px is the
   same) and star brightness agrees within 0.2%. Stacks where no field is used are unchanged
   (native module 0.73.0).
+- Needs less memory on Windows. Every process of a run reserved memory it never used, 1 GB each on a PC
+  with 16 CPU threads. On such a PC the most a 55-frame session reserves fell from 9.0 to 5.0 GB; the
+  picture and the run time are the same. Computers with little memory are less likely to run out.
 
 ### Fixed
 - A FITS frame on a file system that refuses memory mapping (a browser's folder of your files;
   errno ENODEV) is read instead of failing with "No such device".
+- A strong brightness gradient across the whole frame (thin cloud, a lamp, twilight) is no longer kept as
+  if it were a nebula. It showed as a coloured slab with a sharp edge over part of the picture.
 - Light curves: a star near the edge of the picture is left out of the frames where it, or the sky
   ring around it, was off the sensor. Such frames gave it a wrong brightness (by up to 5 mag on one
   session), and it was then reported as variable.
