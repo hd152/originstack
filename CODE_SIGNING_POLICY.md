@@ -33,7 +33,7 @@ update check at launch is turned off with `ORIGINSTACK_NO_UPDATE_CHECK`):
 | Gaia (DR3 and DR4) / VizieR / SIMBAD catalogues | Colour calibration and correcting the stack's sky position on a normal run; `--plate-solve` (built-in solver), `--photometry`, `--photometry-timeseries`, `--annotate`, `--remove-stars-method nn` | Sky coordinates of the field only |
 | IMCCE SkyBoT, CDS hips2fits, Pan-STARRS (STScI) | `--field-check`, `--transient-detect`, `--deconvolve survey` | Sky coordinates of the field or of a candidate; to SkyBoT also the session's mid-time |
 | AAVSO VSP | `--aavso-report` | The variable star's name or the target's sky coordinates |
-| NASA LAMBDA | `dbe_halpha_reference=true`, first time only | Nothing: a plain download of one map |
+| NASA LAMBDA | `dbe_halpha_reference=true` or `dbe_dust_reference=true`, first time only | Nothing: a plain download of one map each |
 | JPL Horizons | Comet targets, `--comet-designation` | The comet designation, three observation times and the session's GPS position rounded to 0.1° (about 10 km), or the `--observer-site` you give, as typed |
 | GitHub releases API | Once per CLI run or desktop-app launch (self-update check) | Nothing — anonymous GET, no parameters, no identifying data |
 

@@ -112,6 +112,7 @@ _QUIET_OFF = (
     'photometric_calibration',  # Gaia/VizieR network queries, per-channel scalar
     'halo_removal',            # halo_removal_method=psf queries Gaia (cached)
     'dbe_halpha_reference',    # downloads the H-alpha map on first use
+    'dbe_dust_reference',      # downloads the dust map on first use
     'deconvolve_survey',       # downloads Pan-STARRS images (realizations run the plain nn deconvolver)
     'annotate',
     'verbose',

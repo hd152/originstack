@@ -3947,6 +3947,9 @@ def build_parser() -> argparse.ArgumentParser:
         # Off: measured on one two-night target only (NGC 2244: mismatch 0.35 -> 0.21, light
         # kept 0.21 -> 0.42). Downloads a 12.6 MB map once. `--config dbe_halpha_reference=true`.
         dbe_halpha_reference=False,
+        # The same with the IRIS 100 um dust map, for reflection nebulae and cirrus; with both on,
+        # the two maps are fitted together. Downloads a 50 MB map once.
+        dbe_dust_reference=False,
         # Background sampling masks bright stars out to where their wing sinks below
         # Config.WING_MASK_K pixel sigmas (background.wing_aware_star_mask), not just the
         # 4 px core. Off: on Pleiades, Orion and Omega it changed the preview by ~0.1/255

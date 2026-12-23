@@ -163,9 +163,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   H-alpha map is too smooth to help; Pleiades R +0.11), too noisy and unflattened to decide.
   **Gate passed 2026-12-23** ([research-2026-12](research-2026-12.md) #14): red +0.54 / +0.29 on two
   Pleiades nights and +0.61 on Flaming Star, all with a positive scale; the two Pleiades nights give the
-  same dust scale within ~25% once their ISO is taken out. Next: build the term in `halpha_reference.py`
-  (opt-in, beside `dbe_halpha_reference`) and score it with `tools/eval_background_nights.py`. Decline it
-  for the OIII-only 'Nebula' filter in red. **code**, M.
+  same dust scale within ~25% once their ISO is taken out. **Built 2026-12-23** as the opt-in
+  `dbe_dust_reference`: two-night mismatch 1.00 -> 0.72 (Pleiades), 0.54 -> 0.21 (Horsehead, both maps),
+  no gain on NGC 2244. Open: a second broadband Flaming Star night, and whether the faint brown
+  patches it leaves in the Horsehead picture are real, before `--auto` uses it. **data**, S.
 - ~~Plane plus a per-instrument template instead of DBE on nebula targets~~: measured 2026-12-22 on 14 two-night
   targets with a map learned from 123 real sessions ([research-2026-12](research-2026-12.md) #15). The learned
   vignette map works (every night checked is flatter) and stays on by default. `--bg-method plane` stays opt-in:

@@ -132,9 +132,123 @@ def test_setting_is_off_by_default_and_quiet_in_monte_carlo():
     args = cli.parse_args(['-d', 'x', '-o', 'y.fits'])
     assert args.dbe_halpha_reference is False
     assert 'dbe_halpha_reference' in _QUIET_OFF
+    assert args.dbe_dust_reference is False
+    assert 'dbe_dust_reference' in _QUIET_OFF
 
 
 @pytest.mark.parametrize('shape', [(64, 64, 3)])
 def test_small_frame_declines(shape):
     s, note = hr.fit_scales(np.zeros(shape, np.float32), np.zeros(shape[:2], np.float32))
     assert s is None
+
+
+# ------------------------------------------------------------------ the dust map
+def _ring_centres(nside):
+    """(theta, phi) of every RING pixel's centre, from the ring formulas (Gorski et al. 2005,
+    eqs. 4-9), independent of ``ang2pix_ring``."""
+    th, ph = [], []
+    for i in range(1, 4 * nside):
+        if i < nside:
+            z, n, s = 1 - i * i / (3.0 * nside ** 2), 4 * i, 0.5
+        elif i <= 3 * nside:
+            z, n, s = 4.0 / 3 - 2.0 * i / (3 * nside), 4 * nside, 0.5 * ((i - nside + 1) % 2)
+        else:
+            k = 4 * nside - i
+            z, n, s = -(1 - k * k / (3.0 * nside ** 2)), 4 * k, 0.5
+        th.append(np.full(n, np.arccos(z)))
+        ph.append((np.arange(n) + s) * 2 * np.pi / n)
+    return np.concatenate(th), np.concatenate(ph)
+
+
+@pytest.mark.parametrize('nside', [1, 2, 8, 64])
+def test_ang2pix_ring_finds_every_pixel_centre(nside):
+    theta, phi = _ring_centres(nside)
+    assert np.array_equal(hr.ang2pix_ring(nside, theta, phi), np.arange(12 * nside * nside))
+
+
+def _write_ring_map(path, value_of_lb):
+    theta, phi = _ring_centres(NSIDE)
+    m = value_of_lb(phi, np.pi / 2 - theta).astype(np.float32)
+    # rows of 1024 values in an unnamed column, as the IRIS file has them
+    hdu = fits.BinTableHDU.from_columns([fits.Column(name='T', format='1024E', array=m.reshape(-1, 1024))])
+    del hdu.header['TTYPE1']
+    hdu.header['ORDERING'] = 'RING'
+    fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(path)
+
+
+def test_dust_map_is_read_and_looked_up(tmp_path, monkeypatch):
+    p = str(tmp_path / 'dust.fits')
+    _write_ring_map(p, lambda lon, lat: 100.0 * np.cos(lat) * (1.5 + np.cos(lon)))
+    monkeypatch.setenv('ORIGINSTACK_DUST_MAP', p)
+    hr._map_cache.clear()
+    m = hr.load_dust_map(download=False)
+    assert m is not None and m.size == 12 * NSIDE * NSIDE
+    ra, dec = np.array([10.0, 83.8, 250.0]), np.array([41.0, -5.4, -30.0])
+    lon, lat = hr.icrs_to_galactic(ra, dec)
+    assert np.allclose(hr.dust_at(m, ra, dec), 100.0 * np.cos(lat) * (1.5 + np.cos(lon)), atol=4.0)
+
+
+def _two_maps():
+    neb, grad = _scene()
+    H, W = neb.shape
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    dust = 80.0 * np.exp(-(((xx - 0.6 * W) / 250.0) ** 2 + ((yy - 0.7 * H) / 170.0) ** 2))
+    return neb, dust.astype(np.float32), grad
+
+
+def _image(neb, dust, grad, a, d, seed=6):
+    noise = np.random.default_rng(seed).normal(0, 20.0, neb.shape + (3,)).astype(np.float32)
+    return (neb[:, :, None] * np.array(a, np.float32) + dust[:, :, None] * np.array(d, np.float32)
+            + grad[:, :, None] + noise)
+
+
+def test_fit_maps_separates_two_maps():
+    neb, dust, grad = _two_maps()
+    a, d = [0.8, 0.5, 0.5], [1.5, 2.0, 2.5]
+    scales, note = hr.fit_maps(_image(neb, dust, grad, a, d), {'dust': (dust, 3.0), 'H-alpha': (neb, 20.0)})
+    assert set(scales) == {'dust', 'H-alpha'}, note
+    assert np.allclose(scales['dust'], d, rtol=0.1)
+    assert np.allclose(scales['H-alpha'], a, rtol=0.1)
+
+
+def test_fit_maps_leaves_out_what_the_image_does_not_follow():
+    neb, dust, grad = _two_maps()
+    rgb = _image(neb, dust, grad, [0, 0, 0], [1.5, 2.0, 2.5])
+    scales, note = hr.fit_maps(rgb, {'dust': (dust, 3.0), 'H-alpha': (neb, 20.0)})
+    assert set(scales) == {'dust'} and 'H-alpha: ' in note
+    assert np.allclose(scales['dust'], [1.5, 2.0, 2.5], rtol=0.1)
+    # a plain sky, a faint map, a map that is itself a gradient
+    sky = _image(neb, dust, grad, [0, 0, 0], [0, 0, 0])
+    assert hr.fit_maps(sky, {'dust': (dust, 3.0)})[0] == {}
+    assert 'no structure' in hr.fit_maps(rgb, {'dust': (dust * 0.01, 3.0)})[1]
+    assert 'smooth gradient' in hr.fit_maps(rgb, {'dust': (grad, 3.0)})[1]
+    # no signal in red (an OIII-only filter): declined
+    assert hr.fit_maps(_image(neb, dust, grad, [0, 0, 0], [0, 2.0, 2.0]), {'dust': (dust, 3.0)})[0] == {}
+
+
+def test_missing_dust_map_declines(tmp_path, monkeypatch):
+    monkeypatch.setenv('ORIGINSTACK_DUST_MAP', str(tmp_path / 'absent.fits'))
+    hr._map_cache.clear()
+    model, note = hr.dust_reference_model(np.zeros((512, 640, 3), np.float32), fits.Header())
+    assert model is None and 'map' in note
+
+
+@pytest.mark.parametrize('halpha, dust, want', [
+    (True, False, 'reference_model'), (False, True, 'dust'), (True, True, 'dust+H-alpha')])
+def test_phase4_hook_picks_the_maps_asked_for(monkeypatch, capsys, halpha, dust, want):
+    from src import pipeline
+    from src.postprocess import _halpha_reference_model
+    monkeypatch.setattr(pipeline, 'stack_header_for_phase4', lambda args: fits.Header())
+    called = []
+    model = np.ones((4, 4, 3), np.float32)
+    monkeypatch.setattr(hr, 'reference_model', lambda rgb, h: called.append('reference_model') or (model, 'x'))
+    monkeypatch.setattr(hr, 'dust_reference_model', lambda rgb, h, halpha: called.append(
+        'dust+H-alpha' if halpha else 'dust') or (model, 'x'))
+    args = argparse.Namespace(dbe_halpha_reference=halpha, dbe_dust_reference=dust)
+    assert _halpha_reference_model(np.zeros((4, 4, 3), np.float32), args) is model
+    assert called == [want]
+
+
+def test_dust_setting_is_in_the_phase4_cache_key():
+    from src.postprocess import _early_args_read
+    assert 'dbe_dust_reference' in _early_args_read()

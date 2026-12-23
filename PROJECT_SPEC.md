@@ -48,7 +48,7 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 | `src/survey_fusion.py` | Survey-assisted deconvolution (`--deconvolve survey`) |
 | `src/psf_field.py` | Star width across the field; `nn_tilt_equalise` |
 | `src/halo_model.py` | Gaia-anchored halo subtraction (`--halo-removal` with `halo_removal_method=psf`) |
-| `src/halpha_reference.py` | Survey H-alpha reference for background extraction (`dbe_halpha_reference`) |
+| `src/halpha_reference.py` | Survey H-alpha and dust references for background extraction (`dbe_halpha_reference`, `dbe_dust_reference`) |
 | `src/uncertainty.py` | Uncertainty through Phase 4 (`--uncertainty-propagate`, `--error-aware-stretch`) |
 | `src/wavelet.py` | `wavedec2`/`waverec2` — native 2D wavelet transform (bior1.3 + db4) |
 | `src/registration.py` | `calculate_shift`, affine/RANSAC, `calc_common_crop`, `run_registration_phase`, `fit_displacement_field` (`--elastic-registration`) |
