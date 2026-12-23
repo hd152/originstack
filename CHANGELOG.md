@@ -72,6 +72,8 @@ match the `VERSION` file and `v*` git tags.
   picture and the run time are the same. Computers with little memory are less likely to run out.
 
 ### Fixed
+- A strong brightness gradient across the whole frame (thin cloud, a lamp, twilight) is no longer kept as
+  if it were a nebula. It showed as a coloured slab with a sharp edge over part of the picture.
 - Light curves: a star near the edge of the picture is left out of the frames where it, or the sky
   ring around it, was off the sensor. Such frames gave it a wrong brightness (by up to 5 mag on one
   session), and it was then reported as variable.
