@@ -145,7 +145,9 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   sky), and DBE's diffuse-emission mask kept the bright half as nebula. `background._steep_sky_ramp`
   switches that mask off when a plane explains the frame and spans over 15% of the sky level. Of 68 linear
   stacks on disk (some are the same field) it acts on that one and on M24, whose picture hardly changes. Limits:
-  a nebula about as bright as the sky hides the ramp, and faint light filling such a frame is not protected.
+  a nebula about as bright as the sky hides the ramp, and faint light filling such a frame is protected only
+  by its red colour (`dbe_halpha_mask`). That colour mask leaves a faint dark patch at the Eagle's right edge:
+  the 'Nebula' filter passes OIII only, so its red channel says nothing there. **code**, S.
 - The colour-mask version of the first item (rejected):
   Measured 2026-12-04 on eight nebula stacks (Eagle, Horsehead, NGC 2244, Flaming Star, Rosette, Lagoon,
   Orion, Omega; `tools/bench_phase4.py`, each with its own settings and with `dbe_halpha_mask` on): a

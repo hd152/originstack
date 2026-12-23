@@ -42,7 +42,7 @@ def test_a_background_subtracted_stack_is_left_alone():
 
 def test_the_bright_half_is_not_masked_but_a_nebula_is():
     mask = bg._dbe_prepare_emission_mask(_sky(nebula=1000, real=True), None, None, False, 'DBE',
-                                         diffuse_threshold_sigma=0.25, halpha_sigma=3.0)[0]
+                                         diffuse_threshold_sigma=0.25)[0]
     assert mask[-60:].mean() < 0.02
     assert mask[200:240, 360:400].mean() > 0.95
     # galaxy mode has its own handling of edge glow and is not touched

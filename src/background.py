@@ -935,7 +935,8 @@ def _dbe_prepare_emission_mask(rgb: np.ndarray, star_mask: Optional[np.ndarray],
         lum_smooth = _flatten_edge_glow(lum_smooth, sky_med, sky_std)
     # A steep ramp across the frame passes every test for diffuse nebulosity below: its bright
     # half was kept as nebula and showed as a coloured slab with a sharp edge. Such a sky is
-    # not searched for diffuse light, and brighter objects are found with the ramp taken out.
+    # not searched for diffuse light by brightness, and brighter objects are found with the ramp
+    # taken out. The colour mask below stays: it protects red nebulosity on such a sky.
     ramp, surface = (_steep_sky_ramp(lum_smooth, _pixel_noise_sigma(lum))
                      if exclusion_mask is None else (0.0, None))
     sky_level = (sky_med, sky_std)          # what the caller samples against
@@ -947,7 +948,6 @@ def _dbe_prepare_emission_mask(rgb: np.ndarray, star_mask: Optional[np.ndarray],
         # The surface follows the ramp to a few percent. The object test masks down to 2.5
         # sigma, so this keeps what is under a tenth of the ramp out of the mask.
         sky_std = max(sky_std, 0.04 * float(np.ptp(surface)))
-        halpha_sigma = 0.0
     # With a caller-supplied exclusion (galaxy/comet mode) the target is already
     # protected, so the diffuse-emission rule -- built to save faint nebulosity --
     # only protects residual sky gradient: on a real galaxy field (Sunflower, 158
