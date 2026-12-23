@@ -59,8 +59,8 @@ Left for the author:
   the submission.
 - The AAVSO comparison-star sentence is plain and factual: aavso.org refuses automated reading, so
   AAVSO's requested wording for VSP sequences, if it has one, could not be checked.
-- The 2.32.0 benchmark run for Figure 3 took 182.6 s to the linear stack against Siril's 163.5 s, while
-  Table 2 (v2.30.0) has OriginStack faster on the same session (83.6 s against 106.3 s). The two runs
-  differ in machine load and version; rerun the timing before relying on the "faster than Siril" claim.
+- Timing against Siril was repeated on 2026-12-23 and the "faster than Siril" claim is gone: doing only
+  the steps Siril's script does, OriginStack takes the same time (53/52, 65/67 and 137/140 s). Table 2
+  still holds the v2.30.0 series; its lead was within the scatter between identical runs.
 - Limitations said bright stars keep a reduced chi-squared "near 2"; Figure 2 shows 4 to 10 for stars
   brighter than G = 12, so the sentence now cites the figure.

@@ -151,7 +151,7 @@
       </div>
       <div>
         <h3>2. Druk op Start</h3>
-        <p>Het combineert honderden korte, ruisige opnames tot één schoon beeld en maakt het daarna voor je af. Een nacht aan frames duurt op een gewone laptop ongeveer een minuut.</p>
+        <p>Het combineert honderden korte, ruisige opnames tot één schoon beeld en maakt het daarna voor je af. Een nacht aan frames duurt op een gewone laptop ongeveer twee minuten.</p>
       </div>
       <div>
         <h3>3. Ontvang je beeld</h3>
@@ -301,22 +301,26 @@ cd OriginStack-*-linux-x64
     <p class="intro measure">Alles hierboven is genoeg voor een goed beeld. Dit gedeelte is voor mensen die de cijfers willen: hoe snel het is, hoe het zich verhoudt tot andere software en hoe je het vanuit de broncode installeert. Open een onderdeel om het te lezen.</p>
 
     <details class="tech" id="time">
-      <summary>Snelheid en geheugen: een nacht aan frames in ongeveer een minuut</summary>
-    <p class="intro measure">De Omeganevel, 114 frames, op een laptop met 8 kernen: <strong>62 seconden</strong> van de ruwe bestanden tot een afgewerkt beeld, tegen 89 begin oktober. Het rode blok is het deel dat het beeld er goed uit laat zien; de rest is 114 frames precies op elkaar krijgen.</p>
+      <summary>Snelheid en geheugen: een nacht aan frames in ongeveer twee minuten</summary>
+    <p class="intro measure">De Omeganevel, 114 frames, op een laptop met 8 kernen: <strong>114 seconden</strong> van de ruwe bestanden tot een afgewerkt beeld. Het rode blok is het deel dat het beeld er goed uit laat zien. Het gouden blok bepaalt de kleuren aan de hand van sterren uit de Gaia-catalogus en is bijna alleen wachten op het archief: bij de Zonnebloem-sessie duurde dezelfde stap één seconde.</p>
 
-    <div class="run" role="img" aria-label="Balk die 62 seconden opdeelt in laden en beoordelen 13.7, registreren 1.6, uitlijnen en stapelen 22.0, afwerken 18.1 en schijf en voorbereiding 6.3 seconden">
-      <span style="width:22.2%; background:#1d7f86"></span>
-      <span style="width:2.6%; background:#4fa3a8"></span>
-      <span style="width:35.7%; background:#8cc5c8"></span>
-      <span style="width:29.3%; background:#b3312a"></span>
-      <span style="width:10.2%; background:#b9c3cf"></span>
+    <div class="run" role="img" aria-label="Balk die 114 seconden opdeelt in laden en beoordelen 12.4, registreren 2.1, uitlijnen en stapelen 26.9, kleuren uit Gaia 26.9, afwerken 24.1, vergelijken met de stack van de telescoop 9.3 en schijf en voorbereiding 12.5 seconden">
+      <span style="width:10.9%; background:#1d7f86"></span>
+      <span style="width:1.8%; background:#4fa3a8"></span>
+      <span style="width:23.6%; background:#8cc5c8"></span>
+      <span style="width:23.6%; background:#d9a441"></span>
+      <span style="width:21.1%; background:#b3312a"></span>
+      <span style="width:8.1%; background:#7d8b9a"></span>
+      <span style="width:10.9%; background:#b9c3cf"></span>
     </div>
     <ul class="legend">
-      <li><i style="background:#1d7f86"></i>Laden, kalibreren, beoordelen<b>13.7 s</b></li>
-      <li><i style="background:#4fa3a8"></i>Registreren<b>1.6 s</b></li>
-      <li><i style="background:#8cc5c8"></i>Uitlijnen en stapelen<b>22.0 s</b></li>
-      <li><i style="background:#b3312a"></i>Het beeld afwerken<b>18.1 s</b></li>
-      <li><i style="background:#b9c3cf"></i>Schijf en voorbereiding<b>6.3 s</b></li>
+      <li><i style="background:#1d7f86"></i>Laden, kalibreren, beoordelen<b>12.4 s</b></li>
+      <li><i style="background:#4fa3a8"></i>Registreren<b>2.1 s</b></li>
+      <li><i style="background:#8cc5c8"></i>Uitlijnen en stapelen<b>26.9 s</b></li>
+      <li><i style="background:#d9a441"></i>Kleuren uit Gaia<b>26.9 s</b></li>
+      <li><i style="background:#b3312a"></i>Het beeld afwerken<b>24.1 s</b></li>
+      <li><i style="background:#7d8b9a"></i>Vergelijken met de stack van de telescoop<b>9.3 s</b></li>
+      <li><i style="background:#b9c3cf"></i>Schijf en voorbereiding<b>12.5 s</b></li>
     </ul>
 
     <div class="phases">
@@ -350,7 +354,7 @@ cd OriginStack-*-linux-x64
       <tbody>
         <tr><th>Van ruwe frames naar een afgewerkt beeld in één run</th><td class="yes">Ja, met één klik</td><td>Stapelen via script, afwerken stap voor stap</td><td>Stack en eenvoudige niveaus</td><td>Stapelen geautomatiseerd, afwerken stap voor stap</td><td class="yes">Ja, in de telescoop</td></tr>
         <tr><th>Gradiënten, Gaia-kleur, ruis, sterren, rekking</th><td class="yes">Alles automatisch, afgestemd per object</td><td>Losse gereedschappen</td><td>Niet inbegrepen</td><td>Losse processen, deels betaalde uitbreidingen</td><td>Gradiënten verwijderd; de rest niet vermeld</td></tr>
-        <tr><th>Stergrootte op dezelfde frames (OriginStack = 1,00, kleiner is scherper)</th><td class="yes">1.00</td><td>1,01 tot 1,13</td><td>1.09</td><td>Niet gemeten</td><td>1,04 tot 1,36</td></tr>
+        <tr><th>Stergrootte op dezelfde frames (OriginStack = 1,00, kleiner is scherper)</th><td class="yes">1.00</td><td>1,01 tot 1,12</td><td>1.09</td><td>Niet gemeten</td><td>1,04 tot 1,36</td></tr>
         <tr><th>Prijs</th><td class="yes">Gratis, open source</td><td>Gratis, open source</td><td>Gratis, open source</td><td>Betaalde licentie</td><td>Bij de telescoop inbegrepen</td></tr>
       </tbody>
     </table>
@@ -359,12 +363,12 @@ cd OriginStack-*-linux-x64
     <p class="intro measure">Dezelfde frames, dezelfde bias, dark en flat, één machine, elk programma met instellingen in de stijl van de standaard. Drie sessies met de Celestron Origin: de Omeganevel (114 × 30 s), het Zonnebloemstelsel (158 × 20 s) en het Beeldhouwerstelsel (532 × 10 s).</p>
 
     <table class="wide">
-      <caption>OriginStack eerst, Siril daarna. Alleen stack betekent zonder de afwerkingsstappen van OriginStack, die Siril niet heeft.</caption>
+      <caption>OriginStack eerst, Siril daarna. Alleen stack betekent dat beide programma's dezelfde stappen doen, gemeten van begin tot eind. De andere kolommen zijn de standaardrun van OriginStack.</caption>
       <thead><tr><th>Sessie</th><th class="n">Alleen stack</th><th class="n">OriginStack, afgewerkt beeld</th><th class="n">Piekgeheugen</th><th class="n">Sterbreedte</th></tr></thead>
       <tbody>
-        <tr><th>Omega, 114 frames</th><td class="n">44 s / 54 s</td><td class="n">62 s</td><td class="n">12.0 / 6.5 GB</td><td class="n">4.42 / 4.56 px</td></tr>
-        <tr><th>Zonnebloem, 158 frames</th><td class="n">54 s / 67 s</td><td class="n">81 s</td><td class="n">14.3 / 8.9 GB</td><td class="n">3.51 / 3.60 px</td></tr>
-        <tr><th>Beeldhouwer, 532 frames</th><td class="n">128 s / 159 s</td><td class="n">144 s</td><td class="n">9.1 / 11.2 GB</td><td class="n">2.66 / 3.01 px</td></tr>
+        <tr><th>Omega, 114 frames</th><td class="n">53 s / 52 s</td><td class="n">114 s</td><td class="n">6.0 / 8.1 GB</td><td class="n">4.46 / 4.56 px</td></tr>
+        <tr><th>Zonnebloem, 158 frames</th><td class="n">65 s / 67 s</td><td class="n">102 s</td><td class="n">7.1 / 7.9 GB</td><td class="n">3.51 / 3.60 px</td></tr>
+        <tr><th>Beeldhouwer, 532 frames</th><td class="n">137 s / 140 s</td><td class="n">261 s</td><td class="n">8.3 / 11.2 GB</td><td class="n">2.68 / 3.00 px</td></tr>
       </tbody>
     </table>
 
@@ -372,31 +376,31 @@ cd OriginStack-*-linux-x64
       <div class="chart">
         <h3>Sterbreedte op dezelfde sterren (kleiner is scherper)</h3>
         <h3 class="sub">Omega</h3>
-        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:68.0%"></i><b>4.42 px</b></div></div>
+        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:68.6%"></i><b>4.46 px</b></div></div>
         <div class="row"><span>Siril</span><div class="track"><i style="width:70.2%"></i><b>4.56 px</b></div></div>
         <div class="row"><span>DeepSkyStacker</span><div class="track"><i style="width:74.3%"></i><b>4.83 px</b></div></div>
         <h3 class="sub">Zonnebloem</h3>
         <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:54.0%"></i><b>3.51 px</b></div></div>
         <div class="row"><span>Siril</span><div class="track"><i style="width:55.4%"></i><b>3.60 px</b></div></div>
         <h3 class="sub">Beeldhouwer</h3>
-        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:40.9%"></i><b>2.66 px</b></div></div>
-        <div class="row"><span>Siril</span><div class="track"><i style="width:46.3%"></i><b>3.01 px</b></div></div>
+        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:41.2%"></i><b>2.68 px</b></div></div>
+        <div class="row"><span>Siril</span><div class="track"><i style="width:46.2%"></i><b>3.00 px</b></div></div>
         <small>Een Gaussische fit op elk van maximaal 400 heldere, onverzadigde, vrijstaande sterren, op dezelfde posities in beide stacks, elk op zijn eigen pixelraster.</small>
       </div>
 
       <div class="verdict">
         <h3>Wat de cijfers zeggen</h3>
-        <p><strong>Scherpte: scherper dan Siril bij alle drie.</strong> Op dezelfde sterren is OriginStack 3% smaller bij Omega (4.42 tegen 4.56 px), 2% smaller bij Zonnebloem en 10% smaller bij Beeldhouwer. Twee veranderingen zorgden daarvoor: <em>proper image coaddition</em>, standaard aan, weegt elke detailschaal naar hoe scherp, transparant en ruisig elk frame was (Zackay &amp; Ofek, 2017); en een correctie van een stap voor hete pixels die de top van de meeste heldere sterren in elk frame had afgevlakt &mdash; bij ondergesamplede sterren lijkt het midden van een ster precies op een hete pixel voor een toets die een pixel alleen met zijn buren vergelijkt. Het gebruikte ook meer frames: 114, 158 en 532, waar Siril er 111, 157 en 525 gebruikte.</p>
-        <p><strong>Ruis: minder ruis dan Siril zodra de scherpte gelijk is.</strong> Een scherpere stack heeft per pixel meer ruis, dus de eerlijke vergelijking vervaagt elk kanaal van OriginStack tot de sterren precies zo breed zijn als die van Siril. Dan is de ruis, rood/groen/blauw, 0.80, 0.86, 0.88 keer die van Siril bij Omega, 0.84, 0.66, 0.93 bij Zonnebloem (de rode sterren waren al even breed als die van Siril) en 0.82, 0.72, 0.89 bij Beeldhouwer. Zonder die gelijkstelling, per pixel, is het 0.92, 1.02, 1.05; 0.84, 0.73, 0.97; en 0.98, 0.85, 1.28 &mdash; hoe scherper de sterren, hoe hoger dat getal.</p>
-        <p><strong>Snelheid: sneller dan Siril bij alle drie.</strong> Tot aan de stack, direct na elkaar op dezelfde machine: 44 s tegen 54 s voor Siril bij Omega, 54 tegen 67 s bij Zonnebloem en 128 tegen 159 s bij Beeldhouwer. OriginStack doet nog steeds werk per frame dat Siril niet doet &mdash; kwaliteitsbeoordeling, witbalans en sterdetectie op elk frame &mdash; en wint dat terug bij registreren en stapelen. De tijden van beide programma's verschilden in de loop van de dag tot een derde tussen identieke runs (Siril alleen al deed 55 tot 86 s over Omega), dus vergelijk binnen een rij. Het afgewerkte beeld kost nog eens 16 tot 27 s.</p>
-        <p><strong>Geheugen en schijf.</strong> OriginStack houdt de uitgelijnde frames in het geheugen als daar ruimte voor is, zoals bij de twee kortere sessies: 12.0 en 14.3 GB, tegen 6.5 en 8.9 voor Siril. Bij Beeldhouwer gaan ze naar tijdelijke bestanden en gebruikt het 9.1 GB tegen 11.2 voor Siril. Het tijdelijke schijfgebruik is lager bij de twee kortere sessies (11 en 15 GB tegen 19 en 23 GB) en hoger bij Beeldhouwer (63 tegen 57 GB).</p>
-        <p><strong>Astro Pixel Processor</strong> (2.0.0-beta48, standaardinstellingen, alleen de Omega-frames): op dezelfde sterren zijn die van OriginStack 2% smaller, maar in rood niet smaller. Bij gelijke scherpte is de ruis 0.92, 0.71 en 0.69 keer die van APP (rood, groen, blauw). APP deed er 3 min 47 s over, met de hand getimed in zijn venster, tegenover 57 s tot de stack voor OriginStack in dezelfde run. Eén sessie, één run.</p>
-        <p><strong>StackingWizard</strong> (bèta, standaardinstellingen, alleen de Omega-frames): de sterren van OriginStack zijn 5% smaller (4.39 tegenover 4.61 px), en bij gelijke scherpte is de ruis 0.74, 0.62 en 0.54 keer die van StackingWizard (rood, groen, blauw). StackingWizard hield 80 van de 114 frames, wat een deel van het ruisverschil verklaart. Het deed er 3 min 2 s over, met de hand getimed, tegenover 55 s tot de stack voor OriginStack. Eén sessie, één run.</p>
+        <p><strong>Scherpte: scherper dan Siril bij alle drie.</strong> Op dezelfde sterren is OriginStack 3% smaller bij Omega (4.46 tegen 4.56 px), 2% smaller bij Zonnebloem en 10% smaller bij Beeldhouwer. Twee veranderingen zorgden daarvoor: <em>proper image coaddition</em>, standaard aan, weegt elke detailschaal naar hoe scherp, transparant en ruisig elk frame was (Zackay &amp; Ofek, 2017); en een correctie van een stap voor hete pixels die de top van de meeste heldere sterren in elk frame had afgevlakt &mdash; bij ondergesamplede sterren lijkt het midden van een ster precies op een hete pixel voor een toets die een pixel alleen met zijn buren vergelijkt. Het gebruikte ook meer frames: 114, 158 en 532, waar Siril er 111, 157 en 525 gebruikte.</p>
+        <p><strong>Ruis: gelijk aan Siril, of iets lager, zodra de scherpte gelijk is.</strong> Een scherpere stack heeft per pixel meer ruis, dus de eerlijke vergelijking vervaagt elk kanaal van OriginStack tot de sterren precies zo breed zijn als die van Siril. Dan is de ruis, rood/groen/blauw, 0.88, 0.92, 0.92 keer die van Siril bij Omega, 0.98, 0.93, 0.97 bij Zonnebloem en 0.98, 0.97, 0.93 bij Beeldhouwer. Elk cijfer berust op het gelijkstellen van de helderheid van de twee stacks, dus lees het als plus of min 5 tot 10%. Zonder gelijke scherpte, per pixel, is het 0.98, 1.09, 1.07; 0.99, 1.04, 1.02; en 1.14, 1.12, 1.29 &mdash; hoe scherper de sterren, hoe hoger dat getal.</p>
+        <p><strong>Snelheid: even snel als Siril voor dezelfde stappen.</strong> Na elkaar op dezelfde machine deed OriginStack 53 s tegen 52 s voor Siril over Omega, 65 tegen 67 s over Zonnebloem en 137 tegen 140 s over Beeldhouwer; identieke runs verschillen meer dan dat. Standaard doet OriginStack meer en duurt het 1.6 tot 2.2 keer zo lang: het breidt het beeld uit buiten het gebied dat alle frames delen (60 s bij Beeldhouwer, waar het veld daardoor meer dan verdubbelt, 2 tot 4 s bij de andere), bepaalt de kleuren aan de hand van Gaia-sterren (1 tot 30 s, bijna alleen wachten op het archief), vergelijkt het resultaat met de stack van de telescoop zelf (9 s) en werkt het beeld af (21 tot 26 s).</p>
+        <p><strong>Geheugen en schijf.</strong> OriginStack heeft bij alle drie minder geheugen nodig dan Siril: hoogstens 6.0, 7.1 en 8.3 GB, tegen 8.1, 7.9 en 11.2 GB. Het houdt de uitgelijnde frames in het geheugen als daar ruimte voor is, zoals bij de twee kortere sessies; bij Beeldhouwer gaan ze naar tijdelijke bestanden. Dit telt wat elk programma voor zichzelf reserveert. Windows houdt ook de tijdelijke bestanden van OriginStack in geheugen dat anders vrij zou zijn, dus Taakbeheer kan meer laten zien. Het tijdelijke schijfgebruik is lager bij de twee kortere sessies (11 en 15 GB tegen 17 en 23 GB) en ongeveer gelijk bij Beeldhouwer (56 tegen 57 GB).</p>
+        <p><strong>Astro Pixel Processor</strong> (2.0.0-beta48, standaardinstellingen, alleen de Omega-frames): op dezelfde sterren zijn die van OriginStack 2% smaller, maar in rood niet smaller. APP deed er 3 min 47 s over, met de hand getimed in zijn venster, tegenover 57 s tot de stack voor OriginStack in dezelfde run. Eén sessie, één run.</p>
+        <p><strong>StackingWizard</strong> (bèta, standaardinstellingen, alleen de Omega-frames): de sterren van OriginStack zijn 5% smaller (4.39 tegenover 4.61 px). StackingWizard hield 80 van de 114 frames. Het deed er 3 min 2 s over, met de hand getimed, tegenover 55 s tot de stack voor OriginStack. Eén sessie, één run.</p>
         <p><strong>DeepSkyStacker</strong> deed 14 min 8 s over Omega, gaf zachtere sterren dan de andere twee, en liet met de standaardinstellingen strepen van hete pixels en een paar verkeerd uitgelijnde frames achter.</p>
       </div>
     </div>
 
-    <p class="caveat measure">Waar OriginStack zich onderscheidt, is wat er na de stack komt: het werkt het beeld in dezelfde run af zonder voorbereiding, verklaart de nacht met <a href="../advanced.html#diagnostics">diagnoses</a>, bepaalt de positie aan de hemel op je eigen computer, draait <a href="../advanced.html#workflow">volledig offline</a> als je dat wilt, en doet <a href="../advanced.html">de rest</a> die de andere programma's aan jou overlaten. Bij een gewone stack is het nu scherper dan Siril op alle drie de sessies, heeft het minder ruis zodra de scherpte gelijk is, en is het sneller op alle drie. Alle drie de sessies zijn op 2026-10-20 opnieuw gemeten met deze versie; het cijfer van DeepSkyStacker komt uit een eerdere run en is niet herhaald. Deze cijfers zijn al eerder gecorrigeerd: een eerdere versie van deze pagina overdreef de scherpte door de manier waarop sterren voor de meting werden gekozen, en een andere schreef een ruisverbetering toe aan de detectie van kosmische straling die in werkelijkheid gladstrijken was. Drie sessies met één camera is een kleine steekproef, en beide programma's stonden op instellingen in de stijl van de standaard. <a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> herhaalt dit allemaal op je eigen frames.</p>
+    <p class="caveat measure">Waar OriginStack zich onderscheidt, is wat er na de stack komt: het werkt het beeld in dezelfde run af zonder voorbereiding, verklaart de nacht met <a href="../advanced.html#diagnostics">diagnoses</a>, bepaalt de positie aan de hemel op je eigen computer, draait <a href="../advanced.html#workflow">volledig offline</a> als je dat wilt, en doet <a href="../advanced.html">de rest</a> die de andere programma's aan jou overlaten. Bij een gewone stack is het scherper dan Siril op alle drie de sessies, even snel, heeft het minder geheugen nodig en ongeveer evenveel ruis zodra de scherpte gelijk is. Alle drie de sessies zijn op 2026-12-23 opnieuw gemeten met de ontwikkelversie na 2.33.0; de cijfers van DeepSkyStacker, Astro Pixel Processor en StackingWizard komen uit eerdere runs en zijn niet herhaald. Deze cijfers zijn al eerder gecorrigeerd: een eerdere versie van deze pagina overdreef de scherpte door de manier waarop sterren voor de meting werden gekozen, een andere schreef een ruisverbetering toe aan de detectie van kosmische straling die in werkelijkheid gladstrijken was, en tot december 2026 werd de helderheid van de twee stacks gelijkgesteld op hun helderste pixels, waardoor OriginStack tot 30% minder ruis leek te hebben dan het heeft. De ruiscijfers tegenover Astro Pixel Processor en StackingWizard waren zo gemeten en zijn vervallen: hun stacks zijn niet bewaard. Drie sessies met één camera is een kleine steekproef, en beide programma's stonden op instellingen in de stijl van de standaard. <a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> herhaalt dit allemaal op je eigen frames.</p>
 
     <h2 id="vs-origin" class="again">En met de eigen stack van de telescoop</h2>
     <p class="intro measure">Elke sessiemap van de Celestron Origin bevat ook het eigen resultaat van de telescoop, <code>FinalStackedMaster.tiff</code>. Vier sessies, dezelfde lichtframes voor alle drie: het Zwarte-Oogstelsel (81 &times; 20 s), het Zonnebloemstelsel (158 &times; 20 s), de Krabnevel (133 frames) en de Herculeshoop (56 frames). OriginStack met de standaardinstellingen, Siril met de instellingen hierboven.</p>
