@@ -978,6 +978,25 @@ def _apply_auto_nn_guard(stacked: np.ndarray, args: argparse.Namespace) -> None:
                    "back to the default denoising")
 
 
+def _apply_auto_plane_background(stacked: np.ndarray, args: argparse.Namespace) -> None:
+    """--auto found a galaxy (``auto_settings._offer_plane_background``): when it runs off the
+    frame there is no sky on that side for DBE, so take the plane instead. Runs once per run."""
+    if not getattr(args, '_auto_plane_background', False):
+        return
+    args._auto_plane_background = False
+    from src.background import galaxy_runs_off_frame
+    try:
+        off_frame, border, _peak = galaxy_runs_off_frame(stacked)
+    except Exception:
+        _log.debug("galaxy extent not measured, keeping DBE", exc_info=True)
+        return
+    if off_frame:
+        args.bg_method = 'plane'
+        safe_print(f"  --auto: the galaxy runs off the frame (its light covers {border:.0%} of the "
+                   "border): background removed as a plane, so its outer disc is kept "
+                   "(--bg-method dbe for the usual method)")
+
+
 def postprocess_stack(
     stacked: np.ndarray,
     args: argparse.Namespace,
@@ -1000,6 +1019,7 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
     args._starless_final = None          # set by --remove-stars below
     args._starless_linear_path = None
     _apply_auto_nn_guard(stacked, args)
+    _apply_auto_plane_background(stacked, args)
     skip_steps = set(getattr(args, 'skip_step', []) or [])
     if (getattr(args, 'deconvolve_nn', False) and getattr(args, 'deconvolve_survey', False)
             and not {'nn', 'deconvolve'} & skip_steps):
@@ -1224,6 +1244,23 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
                                "not the survey fusion -- skipped")
                 else:
                     _write_nn_uncertainty(args, _pre_nn, stacked, _blend, _rel)
+            # what the network leaves of the noise is mostly 4-32 px blotches (src/sky_mottle.py).
+            # Not under --nn-uncertainty (its map is calibrated on the network's own output) or
+            # the survey fusion (not measured there).
+            if (getattr(args, 'nn_sky_smooth', True) and nn_strength > 0 and not _fused
+                    and not (_nn_deconv and getattr(args, 'nn_uncertainty', False))):
+                from src.sky_mottle import smooth_sky
+                _sm_start = time.time()
+                stacked, _sm = smooth_sky(_pre_nn, stacked)
+                if _sm is None:
+                    safe_print("    Sky smoothing: too little empty sky to measure -- skipped")
+                else:
+                    safe_print("    Sky smoothing: kept "
+                               + "/".join(f"{100 * g:.0f}" for g in _sm['luminance'])
+                               + "% of the brightness and "
+                               + "/".join(f"{50 * (r + b):.0f}" for r, b in zip(_sm['red'], _sm['blue']))
+                               + "% of the colour fluctuations at 1/2/4/8/16 px and up "
+                               f"({format_time(time.time() - _sm_start)})")
             del _pre_nn
             if _nn_deconv and getattr(args, 'nn_tilt_equalise', False) and _fused:
                 safe_print("    --nn-local-optics: not applied over the survey fusion")

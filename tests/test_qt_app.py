@@ -143,6 +143,105 @@ class TestFormModel:
         assert m2.get('output') == str(tmp_path)     # a .fits path is remembered as its folder
 
 
+class TestScienceMode:
+    def _model(self):
+        from src.qt_app.form_model import FormModel
+        return FormModel()
+
+    def test_science_submits_a_linear_stack_and_the_ticked_cards(self, qapp):
+        from src.cli import parse_args
+        from src.desktop_control import build_argv_from_form
+        m = self._model()
+        m.set('directory', 'lights')
+        m.set_app_mode('science')
+        m.toggle_science('brightness')
+        m.toggle_science('lightcurve')
+        args = parse_args(build_argv_from_form(m.read_form()))
+        assert args.linear_only and args.photometry
+        assert args.photometry_timeseries and args.lightcurve_analysis
+        m.toggle_science('lightcurve')
+        assert 'photometry_timeseries' not in m.read_form()
+
+    def test_a_mode_does_not_run_what_the_other_one_set(self, qapp):
+        m = self._model()
+        m.pick_target('comet')
+        m.pick_mode('quick')
+        m.set('denoiser', 'nn')
+        stacking = m.read_form()
+        m.set_app_mode('science')
+        assert m.read_form() == {'live': True, 'linear_only': True}
+        m.toggle_science('changes')
+        m.set('mpc_observer', 'J. Smith')
+        m.set_app_mode('stack')
+        assert m.read_form() == stacking and m.changed_settings() == ['Denoiser']
+        m.set_app_mode('science')                       # and nothing was lost
+        assert m.read_form()['mpc_observer'] == 'J. Smith' and m.science_on('changes')
+
+    def test_finishing_the_picture_brings_post_processing_back(self, qapp):
+        m = self._model()
+        m.set('detail_check', True)
+        m.set_app_mode('science')
+        assert 'detail_check' not in m.read_form()
+        m.set_app_mode('science', True)
+        assert m.read_form() == {'live': True, 'detail_check': True}
+
+    def test_a_card_field_waits_for_its_card(self, qapp):
+        m = self._model()
+        m.set_app_mode('science')
+        m.set('aavso_report', True)
+        assert 'aavso_report' not in m.read_form()
+        m.toggle_science('lightcurve')
+        assert m.read_form()['aavso_report'] is True
+
+    def test_presets_remember_the_mode(self, qapp):
+        m = self._model()
+        m.set_app_mode('science')
+        m.toggle_science('double')
+        state = m.preset_state()
+        m2 = self._model()
+        m2.apply_preset(state)
+        assert (m2.app_mode, m2.science_picture, m2.get('double_star')) == ('science', False, 'auto')
+        m2.apply_preset({'stack_method': 'median'})
+        assert m2.app_mode == 'stack' and not m2.science_on('double')
+        m2.apply_preset({'photometry': True})           # saved before there were modes
+        assert m2.app_mode == 'science' and 'linear_only' not in m2.read_form()
+
+    def test_describe_run(self, qapp):
+        m = self._model()
+        m.set_app_mode('science')
+        assert 'choose what to measure' in dict(m.describe_run())['Measure']
+        m.toggle_science('movers')
+        assert dict(m.describe_run())['Measure'] == 'Asteroids'
+        assert m.changed_settings() == [] and m.changed_in_groups() == 0    # a card is not a tweak
+
+    def test_form_shows_one_mode(self, qapp):
+        from src.qt_app.setup_form import SetupForm
+        f = SetupForm()
+        def groups():
+            return [f.nav.item(i).text() for i in range(f.nav.count())]
+        assert f.goal.isVisibleTo(f) and not f.science.isVisibleTo(f) and 'Science' not in groups()
+        f.search.setText('photometry')
+        assert f.in_science.isVisibleTo(f)
+        f.search.setText('')
+        f.mode_switch.buttons['science'].click()
+        assert f.science.isVisibleTo(f) and not f.goal.isVisibleTo(f) and 'Science' in groups()
+        assert not f.fields['denoiser'].label.isVisibleTo(f)
+        assert not f.fields['photometry_target'].label.isVisibleTo(f)
+        f.science_picker.cards['lightcurve'].clicked.emit()
+        assert f.fields['photometry_target'].label.isVisibleTo(f)
+        assert f.science_picker.cards['lightcurve'].property('selected') == 'true'
+        f.science_picker.picture.setChecked(True)
+        assert f.fields['denoiser'].label.isVisibleTo(f) and 'linear_only' not in f.model.read_form()
+
+    def test_opening_a_stack_leaves_science(self, win, tmp_path):
+        stack = tmp_path / 'a.fits'
+        stack.write_bytes(b'')
+        win.model.set_app_mode('science')
+        win.open_stack(str(stack))
+        assert win.model.app_mode == 'stack' and win.model.read_form()['from_stack'] == str(stack)
+        win.model.set('from_stack', '')
+
+
 # ── Setup form widgets ────────────────────────────────────────────────
 
 

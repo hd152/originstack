@@ -538,6 +538,21 @@ def compute_brenner_sharpness(img: np.ndarray) -> float:
     return float(np.mean(diff))
 
 
+ELLIPTICITY_FLAG_MIN = 0.18
+
+
+def ellipticity_limit(values, max_ellipticity: float) -> float:
+    """Star ellipticity (1 - b/a) above which a frame of this session is called trailed:
+    ``max_ellipticity``, or twice the session's median (at least ``ELLIPTICITY_FLAG_MIN``) when
+    that is lower. The detector itself drops sources with 1 - b/a >= 0.5, so a fixed 0.5 was never
+    exceeded. Dumbbell 2026-09-01: good frames 0.07-0.10, frames with jumped stars
+    0.21-0.36."""
+    vals = [float(v) for v in values if v]
+    if len(vals) < 5:
+        return float(max_ellipticity)
+    return min(float(max_ellipticity), max(ELLIPTICITY_FLAG_MIN, 2.0 * float(np.median(vals))))
+
+
 def measure_psf_anisotropy(sources) -> Tuple[float, float, str]:
     """Compute PSF ellipticity and position-angle scatter from a source catalog.
 

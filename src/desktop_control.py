@@ -71,13 +71,16 @@ _WIDGET_HINTS: Dict[str, str] = {
     'astap_path': 'file-open',
     'hdr_combine': 'file-open',
     'from_stack': 'file-open',
+    'transient_detect': 'file-open',
 }
 
 # Flags the desktop app doesn't drive a run through (they either loop with no
 # cancel support yet, or exit without stacking). 'live' is driven: Stop finishes it. 'gpu_coadd' needs an
 # astro_native built with the gpu feature, which the packaged app is not (dev-notes/gpu-coadd.md).
-# 'linear_only' is for handing the stack to another program; the window shows the finished picture.
-_UNSUPPORTED_DESTS = {'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd', 'linear_only'}
+_UNSUPPORTED_DESTS = {'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd'}
+# Accepted from the window but not shown as a field: Science mode sends 'linear_only' itself
+# (FormModel.read_form).
+_NO_FIELD_DESTS = _UNSUPPORTED_DESTS | {'linear_only'}
 
 # Integer options the form shows as a tick box: ticked submits this value, unticked leaves the
 # flag out (the command line's default). The number itself stays a command-line setting.
@@ -135,6 +138,17 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'photometry_timeseries': 'Measure every star on every frame and save light curves (CSV), to '
                              'find and follow variable stars. Works on Origin, Seestar and DWARF '
                              'sessions alike.',
+    'transient_detect': 'An earlier stack of the same field (its linear FITS): reports what appeared, '
+                        'faded or moved since.',
+    'photometry_target': 'Your star: RA,DEC in degrees, or px:X,Y on the stack. Its light curve is '
+                         'marked in the results.',
+    'aavso_report': 'Also write the light curve of your star as a file to upload to the AAVSO '
+                    '(needs internet).',
+    'aavso_star': 'The name the AAVSO uses, e.g. SS Cyg. Its position and comparison stars come '
+                  'from there.',
+    'aavso_obscode': 'Your AAVSO observer code, written into the report.',
+    'double_star': 'auto takes the brightest star with a neighbour; or give the main star as '
+                   'RA,DEC.',
     'origin_compare': ("When the folder holds the telescope's own stack (FinalStackedMaster.tiff), "
                        'match it to this one and compare: star width and noise, and Compare can '
                        'show it beside your picture.'),
@@ -214,7 +228,7 @@ def summarize_help(help_text: str, kind: str, limit: int = 120) -> str:
 
 
 def _field_for_action(action: argparse.Action) -> Optional[Dict[str, Any]]:
-    if action.dest in ('help', argparse.SUPPRESS) or action.dest in _UNSUPPORTED_DESTS:
+    if action.dest in ('help', argparse.SUPPRESS) or action.dest in _NO_FIELD_DESTS:
         return None
     if action.help is argparse.SUPPRESS:  # hidden/deprecated flags stay out of the form
         return None

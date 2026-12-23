@@ -720,19 +720,30 @@ pair of nights each, restacked without and with the map (the map built without t
   reason is that the score fits out a scaled copy of the raw stack's shape, which hides curvature both nights share.
   `kept` counts leftover gradient as light for the same reason. Read both with that in mind.
 
-**Large galaxies (2026-12-23): the plane wins on Andromeda only.** Consecutive nights of three galaxies, all
-stacked with the learned map (built without the target's own sessions), scored as above. `mismatch` / `kept`:
+**Andromeda, nine nights (2026-12-22).** Same score on all 36 pairs of nine nights (43-183 frames, learned
+map), each night's extraction done once. Median over the pairs, DBE / plane:
+
+| | DBE | Plane |
+|---|---|---|
+| `mismatch` (pixel sigma) | 0.83 | 0.41 |
+| `kept` | 0.73 | 1.00 |
+
+The plane is better on 32 of 36 pairs. The 7x of the first pair was a lucky one; twice is typical. In the
+finished pictures DBE cuts the outer disc, on 2025-11-04 down to the bulge; the plane shows the whole
+disc on the three nights rendered, with a little more corner glow on that night. Three pairs (2026-01-13
+with 2025-09-23, 2025-11-04 and 2025-12-01) score 2-27 with either method, for a reason not looked into.
+
+When does DBE have no sky? `background.galaxy_runs_off_frame`: share of the blocks along the border more
+than one pixel sigma above a plane through the darkest blocks, and the peak in the same units. Andromeda
+0.16-0.35 / 94-267 (11 stacks); M101, NGC 891, Pinwheel and Sunflower up to 0.15 / 24 (16 stacks). `--auto`
+takes the plane above 0.12 and 50, for galaxies only, unless a background method was chosen. Limits: one
+galaxy and one camera on the "yes" side.
+
+**Triangulum and Sculptor (2026-12-23): DBE is right there.** Consecutive nights, five of each, stacked and
+scored as above. `mismatch` / `kept`:
 
 | Pair | DBE | Plane |
 |---|---|---|
-| Andromeda 1 | 0.16 / 0.33 | 0.07 / 0.99 |
-| Andromeda 2 | 1.53 / 0.51 | 0.30 / 1.00 |
-| Andromeda 3 | 1.83 / 0.92 | 0.55 / 1.00 |
-| Andromeda 4 | 1.17 / 0.74 | 0.88 / 1.00 |
-| Andromeda 5 | 0.70 / 0.00 | 0.37 / 0.19 |
-| Andromeda 6 | 0.57 / 0.71 | 0.32 / 1.00 |
-| Andromeda 7 | 0.18 / 0.72 | 0.14 / 1.00 |
-| Andromeda 8 | 1.78 / 0.77 | 0.18 / 1.00 |
 | Triangulum 1 | 0.11 / 0.82 | 0.15 / 0.90 |
 | Triangulum 2 | 0.12 / 0.67 | 0.09 / 0.96 |
 | Triangulum 3 | 0.10 / 0.76 | 0.17 / 0.96 |
@@ -742,23 +753,92 @@ stacked with the learned map (built without the target's own sessions), scored a
 | Sculptor 3 | 0.10 / 0.00 | 0.57 / 0.07 |
 | Sculptor 4 | 0.04 / 0.00 | 0.29 / 0.10 |
 
-- Plane mismatch over DBE's, geometric mean: Andromeda 0.38, Triangulum 1.18, Sculptor 3.9.
-- Consecutive pairs share a night, so these are not independent tests: 9, 5 and 5 nights.
-- The galaxy preset stays on DBE. A switch for Andromeda alone is open in the roadmap.
-- Finished pictures of 2025-12-27 and 2026-01-13 agree with the scores. With the black point lifted
-  (`--preview-black-sigma=-3`) DBE cuts the disk off in steps, with dark patches and red blotches around it, and
-  the two nights differ in shape; the plane lets the disk fade out and leaves a slightly less even sky.
-- Cause: `find_extended_source_ellipse` measures down to 10% of the peak, and Andromeda's core is so bright that
-  the ellipse covers 6-7% of the frame on all nine nights. DBE then samples the disk as sky. A mask over the whole
-  disk (`--galaxy-mask-radius 1450`) removes most of the damage but showed its own oval edge on 2026-01-13.
-- **No measured size separates Andromeda from the others**, so `--auto` has no rule. Connected area above a border
-  plane: over 1 sigma 0.22-0.67 of the frame against 0.24-0.62 for Triangulum; over 5% of the sky 0.014-0.138
-  against 0.005-0.024. It moves with sky brightness and depth. The peak in sky sigmas does separate them (78-225
-  against 25 or less, 25 stacks) but grows with exposure and measures brightness, not size.
-- Not checked: why Andromeda 5 keeps so little with either method.
+- Plane mismatch over DBE's, geometric mean: Triangulum 1.18, Sculptor 3.9 (Andromeda's eight consecutive pairs
+  0.38). Consecutive pairs share a night, so these are not independent tests.
+- `galaxy_runs_off_frame` decides all 19 nights as the scores do: plane on nine of nine Andromeda nights, DBE on
+  the ten others (border up to 0.13, peak up to 23). Two Sculptor nights pass the border limit (0.13 against 0.12);
+  the peak limit keeps them on DBE. The peak is in sky sigmas, so it grows with exposure: a much deeper stack of a
+  smaller galaxy could pass it, and then only the border limit is left. Not seen in these stacks.
+- Why DBE takes Andromeda's disc: `find_extended_source_ellipse` measures down to 10% of the peak, and the core is
+  so bright that the ellipse covers 6-7% of the frame on all nine nights, so the disc is sampled as sky. A mask over
+  the whole disc (`--galaxy-mask-radius 1450`) removes most of the damage but showed its own oval edge on
+  2026-01-13.
+- In finished pictures of 2025-12-27 and 2026-01-13 with the black point lifted (`--preview-black-sigma=-3`) the
+  plane leaves a slightly less even sky than DBE.
 
 Sources: Siril background extraction docs (siril.readthedocs.io), Seti Astro Suite Pro `docs/srgc.html`
 and `docs/abe.html` (github.com/setiastro/setiastrosuitepro), NSNS HiPS record (dc.g-vo.org),
 StarTools Wipe docs, stdpipe `photometry_background` (GP, morphology, percentile backgrounds),
 pybaselines asymmetric least squares, ProFound (arXiv 1802.00937), Bernstein et al. 2017, Vaduvescu &
 McCall 2004, WISE 12 um and HI4PI pages at NASA LAMBDA.
+
+## 16. Where the blotch-scale noise comes from (2026-12-22)
+
+The question was why a short stack holds more noise at 8-16 px than white noise would. Block-mean std over
+the white expectation, sky only, large scales taken out. Baseline: white noise through RCD alone.
+
+| | 4 px | 8 px | 16 px |
+|---|---|---|---|
+| White noise through RCD, luminance | 1.40 | 1.46 | 1.48 |
+| White noise through RCD, R-G | 2.60 | 3.11 | 3.37 |
+| M51 stack (45 x 20 s), luminance / R-G | 1.40 / 2.35 | 1.51 / 2.86 | 1.63 / 3.23 |
+| M27 stack (40 frames), luminance / R-G | 1.60 / 2.46 | 1.99 / 3.22 | 2.41 / 3.76 |
+
+- **The sensor is white**: the difference of two raw frames reads 1.00-1.05 at every scale within one Bayer
+  plane (M27, M51).
+- **The proper coadd is not the cause**: `--no-proper-coadd` gives the same ratios within 0.07.
+- **Odd/even half stacks**: the difference of the halves (random noise only) reads 1.5-1.7 in luminance and
+  2.9-3.1 in R-G at 16 px on M51, M27 and M37, about the demosaic baseline. What both halves share is 6% of
+  the 16 px luminance variance on M51 but 64% on M27 and 68% on M37, both in the Milky Way.
+- **The shared part is faint stars**: its 8 px blocks are skewed to the bright side (0.70 on M27, 1.30 on M37;
+  0.03 on M51, and 0.06 or less in every half difference). A calibration pattern would show on M51 too.
+
+So there is no calibration or coadd fault to repair. Colour blotches are the demosaic's own correlation,
+three times white noise at 8-16 px; the place to act is chroma noise reduction before the network, or
+the network's pass-through. Not measured: Black Eye 2026-07-19, where the item began (luminance 1.99 at
+16 px at high galactic latitude, more than M51's 1.63).
+
+## 17. Sky blotches after the networks: `nn_sky_smooth` (2026-12-23)
+
+`src/sky_mottle.py`, after the network and its blend. Difference-of-Gaussian bands (under 2, 2-4, 4-8,
+8-16, 16-32 px) of the luminance and of R-L and B-L; each is multiplied by the share of its variance that is
+light, measured on the network's input. What stands out by itself (2.5-4.5 sigma ramp, any width) is kept.
+
+**How the noise is known.** The 2-4 px band of the linear stack is noise (0-2% shared with another night on
+all five fields), and white noise through RCD gives the wider bands in proportion (width x sigma, 2-4 px = 1):
+
+| | 4-8 | 8-16 | 16-32 |
+|---|---|---|---|
+| White noise through RCD, luminance (white-balance gains) | 1.03 | 1.04 | 1.05 |
+| M101 2026-04-27 (34 frames), luminance | 1.01 | 1.02 | 1.23 |
+| White noise through RCD, R-L | 1.18 | 1.26 | 1.26 |
+| M101 2026-04-27, R-L | 1.18 | 1.25 | 1.31 |
+
+Taking the 2-4 px level itself as the noise, the excess predicts the light the other night confirms at
+16-32 px: M101 27% (28% seen), Hercules 53 (62), Horsehead 76 (92), NGC 891 97 (96), Sunflower 58 (36).
+
+**Checked against a second night** (sky pixels; rms difference between the network's output and the other
+night's linear stack, before -> after, ADU; "light" = share of what was removed that the other night shows):
+
+| | luminance 8-16 px | light | R-G 8-16 px | light |
+|---|---|---|---|---|
+| M101 (34 frames) | 2.50 -> 1.53 | 7% | 6.03 -> 3.69 | 0% |
+| Hercules (45) | 2.33 -> 1.74 | 21% | 5.79 -> 4.01 | 1% |
+| Horsehead (44) | 3.06 -> 2.56 | 47% | 6.95 -> 5.01 | 4% |
+| Sunflower (39) | 10.60 -> 10.25 | 12% | 27.95 -> 27.41 | 12% |
+| NGC 891 (50) | 8.47 -> 8.34 | 98% (little removed) | 19.75 -> 17.54 | 17% |
+
+Of 40 band/stack pairs 39 moved closer; NGC 891's 16-32 px luminance did not change (13.40 -> 13.41).
+
+**Finished picture** (`bench_phase4`, off -> on): sky noise M101 0.192 -> 0.045, Horsehead 0.299 -> 0.124,
+Trifid (198 frames) 0.499 -> 0.266, Pleiades 0.507 -> 0.293; faint contrast x4.1 / x2.5 / x1.9 / x1.8.
+Andromeda and Hercules show no sky noise either way (black point above it). On all six: star width within 1%,
+Gaia colour agreement within 2%, linear star colour slope 0 to -3%, hue error equal or lower. `ring` rises because it is
+divided by the sky noise; in 8-bit units it goes 0.77 -> 0.60 (M101), 0.50 -> 0.41 (Horsehead), 0.19 -> 0.33
+(Trifid). `blotch` and `flatness` measure wider scales and barely move.
+
+**Cost.** Stars at 5-7 sigma on the other night keep 96-100% of their light, brighter ones 99-100%. Injected
+Gaussian smudges (sigma 4 / 10 / 20 px, luminance kept, M101): peak 1.0 pixel sigma 0.86 -> 0.82, 0.95 -> 0.93,
+0.98 -> 0.98; 0.5 sigma 0.62 -> 0.31, 0.88 -> 0.81, 0.93 -> 0.91; 0.2 sigma 0.56 -> 0.16, 0.84 -> 0.55,
+0.90 -> 0.76. The ones that fade most are below ~2.5 sigma as a detection. Blotches inside a galaxy's disc stay:
+the ramp treats the whole disc as light. Origin data only; the growth factors are RCD's.

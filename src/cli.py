@@ -2630,6 +2630,9 @@ def build_parser() -> argparse.ArgumentParser:
     g_stack = p.add_argument_group('Registration & stacking (Phases 2-3)')
     g_post = p.add_argument_group('Post-processing (Phase 4)')
     g_out = p.add_argument_group('Output, preview & plate solving')
+    # What to measure (the desktop app's Science mode shows this group, Stacking hides it).
+    # --moving-objects* are read in Phase 3: see checkpoint._P23_EXTRA.
+    g_science = p.add_argument_group('Science')
     g_sessions = p.add_argument_group('Multi-session, merge & checkpoint')
     g_comet = p.add_argument_group('Comet mode')
     g_debug = p.add_argument_group('Diagnostics & debugging')
@@ -2910,7 +2913,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'falls below this. Catches thin cloud and haze that dim the stars '
                         'without changing FWHM or SNR much. 0 (default) only reports it; '
                         '0.8 is a sensible starting point.')
-    g_post.add_argument('--lightcurve-analysis', dest='lightcurve_analysis',
+    g_science.add_argument('--lightcurve-analysis', dest='lightcurve_analysis',
                    action='store_true',
                    help='After --photometry-timeseries, search the target and the most '
                         'variable stars for periods (Lomb-Scargle, with a false-alarm '
@@ -2931,14 +2934,14 @@ def build_parser() -> argparse.ArgumentParser:
                         'where structure is repeatable vs noise), and prints the measured '
                         'noise against per-frame noise / sqrt(N). Needs a non-drizzle '
                         'stack method with an aligned-frame array.')
-    g_stack.add_argument('--moving-objects', dest='moving_objects', action='store_true',
+    g_science.add_argument('--moving-objects', dest='moving_objects', action='store_true',
                    help='Search the aligned frames for asteroids and other slow movers: '
                         'per-frame residuals against the stack are linked into straight '
                         'tracks by voting in velocity space (a mover must appear in >= '
                         '25%% of frames and move more than ~2 FWHM over the session). '
                         'Writes <output>_moving_objects.csv. Needs a non-drizzle stack '
                         'method with an aligned-frame array.')
-    g_stack.add_argument('--moving-objects-stack', dest='moving_objects_stack',
+    g_science.add_argument('--moving-objects-stack', dest='moving_objects_stack',
                    action='store_true',
                    help='Implies --moving-objects; also writes <output>_moving_N.fits, a '
                         'median stack of a small window following each of the first '
@@ -3325,7 +3328,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'plane: one robust plane per channel on the same samples -- keeps '
                         'far more of a nebula that fills the frame, but leaves any curved '
                         'gradient; use it with --vignette-map (opt-in).')
-    g_post.add_argument('--transient-detect', metavar='REF.fits', default=None,
+    g_science.add_argument('--transient-detect', metavar='REF.fits', default=None,
                    help='Compare this stack against an earlier epoch of the same field '
                         'and report what changed -- novae, dwarf-nova outbursts, '
                         'supernovae, asteroids crossing the field, variable stars. Uses '
@@ -3366,7 +3369,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'share at 1-2, 2-4 and 4-8 px and writes <output>_detail_check.fits/.json. '
                         'Costs two extra post-processing passes. Detail the processing makes '
                         'the same way from any data (ringing, halos) counts as confirmed.')
-    g_post.add_argument('--field-check', dest='field_check', action='store_true',
+    g_science.add_argument('--field-check', dest='field_check', action='store_true',
                    help='Look for anything that changed in the field, with no reference image: '
                         'stars brighter or fainter than Gaia says (named from VSX when known), '
                         'sources that are new or far brighter than a Pan-STARRS image of the field '
@@ -3377,20 +3380,20 @@ def build_parser() -> argparse.ArgumentParser:
                         '<output>_field_check.html/.json/.jpg; in the desktop app, tick '
                         '"Findings" above the picture to mark them on it. Needs a WCS and the network. '
                         'Candidates are where to look, not confirmed discoveries.')
-    g_post.add_argument('--mpc-code', dest='mpc_code', default=None, metavar='CODE',
+    g_science.add_argument('--mpc-code', dest='mpc_code', default=None, metavar='CODE',
                    help='Your MPC observatory code for the --field-check ADES report '
                         '(default: the XXX placeholder).')
-    g_post.add_argument('--mpc-observer', dest='mpc_observer', default=None, metavar='NAME',
+    g_science.add_argument('--mpc-observer', dest='mpc_observer', default=None, metavar='NAME',
                    help='Your name as the MPC wants it (initials + surname, e.g. "J. Smith") for the '
                         '--field-check ADES report; without it no report is written.')
-    g_post.add_argument('--mpc-measurer', dest='mpc_measurer', default=None, metavar='NAME',
+    g_science.add_argument('--mpc-measurer', dest='mpc_measurer', default=None, metavar='NAME',
                    help='Who measured the positions, if not the observer (initials + surname).')
-    g_post.add_argument('--transient-threshold', type=_positive_float, default=5.0, metavar='SIGMA',
+    g_science.add_argument('--transient-threshold', type=_positive_float, default=5.0, metavar='SIGMA',
                    help='Detection threshold for --transient-detect, in sigma of the '
                         'corrected score image (default: 5.0). The score is calibrated '
                         '(source + astrometric noise are propagated), so this is a real '
                         'significance, not an arbitrary cut.')
-    g_post.add_argument('--transient-triage', action='store_true',
+    g_science.add_argument('--transient-triage', action='store_true',
                    help='Score each --transient-detect candidate with a small CNN for a '
                         'real_probability (real transient vs. cosmic ray / registration-slip '
                         'dipole / hot pixel) -- the same role ZTF\'s BTSbot / Rubin\'s DIA '
@@ -3401,7 +3404,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'trained on synthetic pairs plus real two-night pairs with injected '
                         'sources (no labelled real transients exist yet). '
                         'Requires --transient-detect.')
-    g_post.add_argument('--transient-triage-model', default=None, metavar='PATH',
+    g_science.add_argument('--transient-triage-model', default=None, metavar='PATH',
                    help='Override the bundled transient-triage model '
                         '(src/data/transient_triage.onnx). Requires --transient-triage.')
     g_post.add_argument('--bg-wavelet-scales', type=int, default=6, metavar='N',
@@ -3662,7 +3665,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'response curves, not a measured curve for your specific camera '
                         '+ filters -- more physically grounded than colorindex, not a '
                         'claim of matching a specific sensor\'s real QE curve.')
-    g_out.add_argument('--photometry', action='store_true',
+    g_science.add_argument('--photometry', action='store_true',
                    help='Aperture-photometer the linear stack against Gaia DR3 and '
                         'write a calibrated stellar catalogue (<output>_photometry.csv) '
                         'plus MAGZP_R/G/B zero-point header keywords. Needs a WCS '
@@ -3671,24 +3674,24 @@ def build_parser() -> argparse.ArgumentParser:
                         'falls back to folding extinction into the zero point when '
                         'those are absent. OSC channels are mapped coarsely to Gaia '
                         'RP/G/BP -- absolute accuracy ~0.05 mag, differential better.')
-    g_out.add_argument('--photometry-extinction-k', type=float, default=None,
+    g_science.add_argument('--photometry-extinction-k', type=float, default=None,
                    metavar='MAG/AIRMASS',
                    help='Override the per-band atmospheric extinction coefficient used '
                         'by --photometry (applied to all of R/G/B). Default: nominal '
                         'R=0.09 G=0.15 B=0.23. Only matters when an airmass could be '
                         'derived.')
-    g_out.add_argument('--photometry-color-terms', action='store_true',
+    g_science.add_argument('--photometry-color-terms', action='store_true',
                    help='--photometry: also fit a per-channel colour term (slope of '
                         'the zero-point residual vs Gaia BP-RP) instead of a plain '
                         'robust median. Written as MAGCT_R/G/B and applied to the '
                         'catalogue magnitudes. Improves the OSC->passband match for '
                         'stars far from the reference colour.')
-    g_out.add_argument('--photometry-gain', type=float, default=None, metavar='E/ADU',
+    g_science.add_argument('--photometry-gain', type=float, default=None, metavar='E/ADU',
                    help='Sensor gain (electrons per ADU) for the Poisson term in the '
                         'per-star photometric errors. Overrides both the '
                         'photon-transfer estimate (auto, from raw bias+flat pairs when '
                         'present) and the FITS GAIN/EGAIN header.')
-    g_out.add_argument('--photometry-timeseries', action='store_true',
+    g_science.add_argument('--photometry-timeseries', action='store_true',
                    help='Per-frame differential photometry: aperture-photometer a '
                         'fixed Gaia star list on every registered sub and '
                         'ensemble-calibrate, writing <output>_lightcurves.csv (one '
@@ -3698,11 +3701,11 @@ def build_parser() -> argparse.ArgumentParser:
                         'Origin), or the first sub solved from its header pointing '
                         '(Seestar, DWARF, other cameras); --plate-solve runs too late '
                         'for this. Differential only -- no absolute zero point.')
-    g_out.add_argument('--photometry-target', default=None, metavar='RA,DEC',
+    g_science.add_argument('--photometry-target', default=None, metavar='RA,DEC',
                    help='--photometry-timeseries: mark one star as the target. '
                         '"RA,DEC" in degrees, or "px:X,Y" in stacked-image pixels. '
                         'Its light-curve stats are printed and flagged in the CSVs.')
-    g_out.add_argument('--photometry-bayer', dest='photometry_bayer', action='store_true',
+    g_science.add_argument('--photometry-bayer', dest='photometry_bayer', action='store_true',
                    default=False,
                    help='With --photometry-timeseries: also measure every star on the raw '
                         'Bayer samples of each unregistered sub, one plane per Bayer position '
@@ -3710,7 +3713,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'no warp, as AutoWISP does for colour-camera time series. Writes '
                         '<output>_lightcurves_bayer.csv. Needs a colour camera session with '
                         '--debayer-method rcd or malvar.')
-    g_out.add_argument('--lightcurve-detrend', dest='lightcurve_detrend', action='store_true',
+    g_science.add_argument('--lightcurve-detrend', dest='lightcurve_detrend', action='store_true',
                    default=False,
                    help='With --photometry-timeseries: detrend every light curve after the '
                         'ensemble calibration, first against airmass, seeing, sky level and the '
@@ -3719,7 +3722,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'Algorithm). Adds mag_<channel>_tfa columns next to the original '
                         'magnitudes, never in their place: a fit can also flatten a real slow '
                         'change that spans the whole session.')
-    g_out.add_argument('--double-star', dest='double_star', default=None, metavar='auto|RA,DEC',
+    g_science.add_argument('--double-star', dest='double_star', default=None, metavar='auto|RA,DEC',
                    help='Measure one double star on every registered sub: fit both stars '
                         'together, then report the position angle (degrees east of north), the '
                         'separation (arcsec) and the magnitude difference, as a clipped mean '
@@ -3727,27 +3730,27 @@ def build_parser() -> argparse.ArgumentParser:
                         'star with a neighbour; "RA,DEC" (degrees, or "05:35:17 -05:23:28") '
                         'names the primary. Writes <output>_double_star.csv. Needs a WCS on '
                         'the stack (session pointing or the local Gaia solver).')
-    g_out.add_argument('--double-star-max-sep', dest='double_star_max_sep', type=float,
+    g_science.add_argument('--double-star-max-sep', dest='double_star_max_sep', type=float,
                    default=30.0, metavar='ARCSEC',
                    help='--double-star: largest separation to look for a companion '
                         '(default 30 arcsec).')
-    g_out.add_argument('--aavso-report', action='store_true',
+    g_science.add_argument('--aavso-report', action='store_true',
                    help='With --photometry-timeseries: write <output>_aavso.txt: the light curve of the target '
                         'in the AAVSO Extended Format, for WebObs upload. Comparison '
                         'stars come from the AAVSO VSP chart (network), ensemble-calibrated per '
                         'frame on the green channel (TG band), with a check star. Target: '
                         '--aavso-star NAME or --photometry-target RA,DEC.')
-    g_out.add_argument('--aavso-star', default=None, metavar='NAME',
+    g_science.add_argument('--aavso-star', default=None, metavar='NAME',
                    help='--aavso-report: AAVSO name of the variable star (e.g. "SS Cyg"); its '
                         'chart and position come from AAVSO VSP.')
-    g_out.add_argument('--aavso-obscode', default=None, metavar='CODE',
+    g_science.add_argument('--aavso-obscode', default=None, metavar='CODE',
                    help='--aavso-report: your AAVSO observer code (written as CHANGEME if not given).')
-    g_out.add_argument('--aavso-bin', type=float, default=0.0, metavar='MINUTES',
+    g_science.add_argument('--aavso-bin', type=float, default=0.0, metavar='MINUTES',
                    help='--aavso-report: average the frames in time bins of this many minutes '
                         '(0 = one point per frame).')
-    g_out.add_argument('--aavso-fov', type=float, default=60.0, metavar='ARCMIN',
+    g_science.add_argument('--aavso-fov', type=float, default=60.0, metavar='ARCMIN',
                    help='--aavso-report: VSP chart field of view for the comparison stars.')
-    g_out.add_argument('--aavso-maglimit', type=float, default=15.0, metavar='MAG',
+    g_science.add_argument('--aavso-maglimit', type=float, default=15.0, metavar='MAG',
                    help='--aavso-report: faintest VSP comparison star.')
     g_out.add_argument('--matched-filter', action='store_true',
                        help='Write <stem>_matched_filter.fits: the stacked image correlated '
@@ -4062,6 +4065,7 @@ def build_parser() -> argparse.ArgumentParser:
         # keep the nn restore only where it stands out of the noise (nn_denoise.restore_gate): the
         # plain restore puts the sky's 8-16 px noise back as blotches on short stacks
         nn_restore_gate=True,
+        nn_sky_smooth=True,      # damp the 4-32 px sky blotches the networks leave (src/sky_mottle.py)
         deconvolve_nn=False,     # --deconvolve nn (src/data/nn_deconv.npz at the nn step)
         deconvolve_survey=False,  # --deconvolve survey: nn + the Pan-STARRS fusion (src/survey_fusion.py)
         nn_deconv_restore_sigma=4.0,
