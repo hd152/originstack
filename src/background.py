@@ -847,6 +847,55 @@ def _flatten_edge_glow(lum_smooth: np.ndarray, sky_med: float, sky_std: float) -
     return out
 
 
+# A sky that ramps across the frame by more than this share of its own level is a gradient
+# (a cloud edge, a lamp, twilight), not a nebula. Measured on 28 stacks of 14 targets: 0.005-0.065
+# on 27 of them, nebulae included; 0.31 on the Eagle of 2026-08-25, where it changed from frame to
+# frame. M24's star cloud (0.38) passes it too; its picture hardly changes.
+_SKY_RAMP_MIN_FRAC = 0.15
+
+
+def _robust_surface(b: np.ndarray, degree: int) -> np.ndarray:
+    """Polynomial surface of ``degree`` 1 or 2 fitted to ``b`` with Huber weights, on ``b``'s grid."""
+    y, x = np.mgrid[-1:1:b.shape[0] * 1j, -1:1:b.shape[1] * 1j]
+    terms = [np.ones_like(x), x, y] + ([x * x, x * y, y * y] if degree == 2 else [])
+    A = np.stack([t.ravel() for t in terms], axis=1)
+    v = b.ravel()
+    w = np.ones(v.size)
+    for _ in range(20):
+        coef = np.linalg.lstsq(A * w[:, None], v * w, rcond=None)[0]
+        r = v - A @ coef
+        s = 1.4826 * float(np.median(np.abs(r))) + 1e-9
+        w = np.sqrt(1.0 / np.maximum(1.0, np.abs(r) / (1.5 * s)))
+    return (A @ coef).reshape(b.shape)
+
+
+def _steep_sky_ramp(lum_smooth: np.ndarray, noise: float) -> Tuple[float, Optional[np.ndarray]]:
+    """(the sky's ramp across the frame as a share of its level, its smooth surface) when the
+    ramp is steep enough to be a gradient (``_SKY_RAMP_MIN_FRAC``), else (0, None).
+
+    A robustly fitted plane must leave less than half of the smoothed luminance's spread: a
+    bright nebula in part of the frame does not follow one. Declined when the level is not
+    well above the pixel ``noise``: the sky of a background-subtracted stack is near zero,
+    and a share of it says nothing. A nebula about as bright as the sky also hides the ramp
+    from the fit, and then the usual masking applies."""
+    b = np.asarray(lum_smooth[::32, ::32], dtype=np.float64)
+    level = float(np.median(b))
+    if b.size < 100 or not level > 5.0 * noise:
+        return 0.0, None
+    plane = _robust_surface(b, 1)
+
+    def spread(a):
+        return float(np.subtract(*np.percentile(a, [84, 16])))
+
+    ramp = float(np.ptp(plane)) / level
+    if ramp < _SKY_RAMP_MIN_FRAC or spread(b - plane) > 0.5 * spread(b):
+        return 0.0, None
+    H, W = lum_smooth.shape
+    grid = np.meshgrid(np.arange(H) / 32.0, np.arange(W) / 32.0, indexing='ij')
+    surface = ndimage.map_coordinates(_robust_surface(b, 2) - level, grid, order=1, mode='nearest')
+    return ramp, surface
+
+
 def _channel_sky(channel: np.ndarray) -> float:
     """Sky level of one channel, measured as ``_dbe_prepare_emission_mask``
     measures the luminance sky (sigma-clipped border of a broad blur).
@@ -884,13 +933,28 @@ def _dbe_prepare_emission_mask(rgb: np.ndarray, star_mask: Optional[np.ndarray],
         # the target -- let DBE model it as background instead of preserving
         # it as "emission".
         lum_smooth = _flatten_edge_glow(lum_smooth, sky_med, sky_std)
+    # A steep ramp across the frame passes every test for diffuse nebulosity below: its bright
+    # half was kept as nebula and showed as a coloured slab with a sharp edge. Such a sky is
+    # not searched for diffuse light, and brighter objects are found with the ramp taken out.
+    ramp, surface = (_steep_sky_ramp(lum_smooth, _pixel_noise_sigma(lum))
+                     if exclusion_mask is None else (0.0, None))
+    sky_level = (sky_med, sky_std)          # what the caller samples against
+    if ramp:
+        safe_print(f"    {label}: the sky ramps by {ramp:.0%} across the frame, a gradient and not "
+                   "nebula: all of it is modelled (faint nebulosity filling the frame may go with it)")
+        lum_smooth = lum_smooth - surface
+        sky_med, sky_std = _sigma_sky(_border_pixels(lum_smooth))
+        # The surface follows the ramp to a few percent. The object test masks down to 2.5
+        # sigma, so this keeps what is under a tenth of the ramp out of the mask.
+        sky_std = max(sky_std, 0.04 * float(np.ptp(surface)))
+        halpha_sigma = 0.0
     # With a caller-supplied exclusion (galaxy/comet mode) the target is already
     # protected, so the diffuse-emission rule -- built to save faint nebulosity --
     # only protects residual sky gradient: on a real galaxy field (Sunflower, 158
     # frames) it masked 59% of the frame, DBE sampled only the darker remainder,
     # and the unmodelled gradient came out of the stretch as large coloured blobs.
     emission_mask = _build_emission_mask(lum, star_mask, lum_smooth, sky_med, sky_std,
-                                         diffuse=exclusion_mask is None,
+                                         diffuse=exclusion_mask is None and not ramp,
                                          diffuse_threshold_sigma=diffuse_threshold_sigma)
     if halpha_sigma > 0 and exclusion_mask is None and rgb.ndim == 3 and rgb.shape[2] == 3:
         halpha = _halpha_excess_mask(rgb, smooth_sigma, halpha_sigma)
@@ -915,7 +979,7 @@ def _dbe_prepare_emission_mask(rgb: np.ndarray, star_mask: Optional[np.ndarray],
     elif dense_field:
         safe_print(f"    {label}: dense star field detected ({masked_pct * 100.0:.0f}% masked) "
                    f"— using sigma-clip mesh without emission mask")
-    return emission_mask, sky_med, sky_std, dense_field
+    return emission_mask, *sky_level, dense_field
 
 
 def _halpha_excess_mask(rgb: np.ndarray, smooth_sigma: float,

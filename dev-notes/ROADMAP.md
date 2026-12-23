@@ -140,9 +140,12 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   step and the stretch's sky level and noise took the light. Open: agreement between nights got worse on
   NGC 2244 and Andromeda while more light is kept, so neither setting is ready for `--auto`; a deep
   reference image of each field would settle which of the kept light is real. **data**, S.
-- Eagle Nebula, 2026-08-25 ('Nebula' filter, 34 frames): the default picture shows a green slab over the
-  bottom third, a sky gradient of the stack that background extraction keeps as if it were nebula. Seen with
-  both survey settings off; not investigated. **code**, S.
+- ~~Eagle Nebula, 2026-08-25 ('Nebula' filter): green slab over the bottom third of the default picture~~: fixed
+  2026-12-23. The sky climbs ~25% down the frame (the frames' gradients differ by 2300 ADU, so it is
+  sky), and DBE's diffuse-emission mask kept the bright half as nebula. `background._steep_sky_ramp`
+  switches that mask off when a plane explains the frame and spans over 15% of the sky level. Of 68 linear
+  stacks on disk (some are the same field) it acts on that one and on M24, whose picture hardly changes. Limits:
+  a nebula about as bright as the sky hides the ramp, and faint light filling such a frame is not protected.
 - The colour-mask version of the first item (rejected):
   Measured 2026-12-04 on eight nebula stacks (Eagle, Horsehead, NGC 2244, Flaming Star, Rosette, Lagoon,
   Orion, Omega; `tools/bench_phase4.py`, each with its own settings and with `dbe_halpha_mask` on): a
