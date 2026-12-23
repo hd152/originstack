@@ -156,6 +156,29 @@ def test_flags_variable_and_not_constant(synthetic_run):
     assert len(rows) == summary["n_frames"] * summary["n_stars"]
 
 
+def test_a_star_off_the_edge_of_some_frames_is_left_out_there(synthetic_run):
+    """Three frames pointed 70 px lower: stars near the top are off their sensor."""
+    sr = synthetic_run
+    drift, moved = 70, 3
+    for j in range(moved):
+        sr["frames"][j] = np.concatenate([sr["frames"][j][drift:], np.zeros((drift, sr["W"], 3), np.float32)])
+    with patch("src.net_query.gaia_cone_search", return_value=sr["catalog"]):
+        summary = run_timeseries_photometry(
+            sr["final"], list(range(sr["N"])), sr["frames"],
+            [(float(drift), 0.0)] * moved + [(0.0, 0.0)] * (sr["N"] - moved), [None] * sr["N"],
+            None, (0, sr["H"], 0, sr["W"]), sr["stacked"], sr["si"], _Args(), sr["out_path"])
+    with open(summary["lightcurves_csv"], newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    early = [r for r in rows if int(r["frame"]) < moved]
+    gone = [r for r in early if float(r["y"]) < drift + 5]
+    assert gone and all(r["mag_g"] == "" and r["flag"] == "e" for r in gone)
+    inside = [r for r in early if 120 < float(r["y"]) < 200]
+    assert inside and all(r["mag_g"] for r in inside)         # the shift does line the stars up
+    with open(summary["stats_csv"], newline="") as fh:
+        flagged = {int(r["source_id"]) for r in csv.DictReader(fh) if r["variable"] == "1"}
+    assert flagged == {sr["var_id"]}
+
+
 def test_target_selection_by_pixel(synthetic_run):
     args = _Args()
     vx, vy = synthetic_run["var_xy"]

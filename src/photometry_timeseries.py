@@ -46,6 +46,7 @@ from src.utils import header_get_first, obs_time_utc_iso
 
 _log = logging.getLogger("originstack")
 _CH = ("r", "g", "b")
+_WARP_REACH = 3.0     # px: the registration kernel (Lanczos-3) mixes in pixels this far away
 
 
 def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=None):
@@ -139,6 +140,12 @@ def _parse_target(spec, gm, header):
     return i
 
 
+def _off_sensor(rx, ry, shape_hw, reach) -> np.ndarray:
+    """True for the stars closer than ``reach`` px to the edge of the frame's sensor."""
+    h, w = shape_hw
+    return ~((rx >= reach) & (rx <= w - 1 - reach) & (ry >= reach) & (ry <= h - 1 - reach))
+
+
 def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
                               displacement_fields, crop, stacked_linear,
                               session_info, args, output_path) -> Optional[dict]:
@@ -216,9 +223,14 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
         f, _sky, sig, pk, area = aperture_photometry_batch(
             sub, gm.x, gm.y, float(gm.ap_radius), gm.r_in, gm.r_out)
         flux[j] = f
+        sens_x[j], sens_y[j] = _bp.sensor_positions(gm.x, gm.y, transforms[j], shifts[j],
+                                                   top, left)
+        # A star whose aperture or sky ring runs off this frame's sensor has no value in it:
+        # the pixels filled in beyond the edge moved it by up to 5 mag on a real session, and
+        # those stars headed the list of variables.
+        off = _off_sensor(sens_x[j], sens_y[j], frame.shape[:2], gm.r_out + _WARP_REACH)
+        flux[j, off] = np.nan
         if planes is not None or detrend_on:
-            sens_x[j], sens_y[j] = _bp.sensor_positions(gm.x, gm.y, transforms[j], shifts[j],
-                                                       top, left)
             _fw = (getattr(final[j], "metrics", None) or {}).get("fwhm")
             fwhm[j] = float(_fw) if _fw else np.nan
             with warnings.catch_warnings():
@@ -227,6 +239,7 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
         if planes is not None:
             bf, _bs, bsg, bpk, bar = _bp.plane_photometry(
                 frame, planes, sens_x[j], sens_y[j], float(gm.ap_radius), gm.r_in, gm.r_out)
+            bf[off] = np.nan
             b_flux[j], b_sig[j], b_peak[j] = bf, bsg, bpk
             b_area = bar
         area_all = area

@@ -249,13 +249,13 @@ QRadioButton::indicator:hover {{ border-color: {TEXT_DIM}; }}
 QRadioButton::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
 QPlainTextEdit#log {{ background: {WELL}; color: {LOG_FG}; border: 1px solid {LINE_SOFT};
     border-radius: 6px; padding: 6px; font-family: "{MONO}"; font-size: 8.5pt; }}
-QTableWidget {{ background: {WELL}; gridline-color: {LINE_SOFT}; border: 1px solid {LINE_SOFT};
+QTableView {{ background: {WELL}; gridline-color: {LINE_SOFT}; border: 1px solid {LINE_SOFT};
     border-radius: 6px; alternate-background-color: {PANEL}; }}
 QHeaderView::section {{ background: {PANEL}; color: {TEXT_FAINT}; border: none;
     border-bottom: 1px solid {LINE}; padding: 6px 8px; font-size: 8pt; font-weight: 600; }}
 QHeaderView::section:hover {{ color: {TEXT}; }}
-QTableWidget::item {{ padding: 0 6px; }}
-QTableWidget::item:selected {{ background: {RAISED}; color: {TEXT}; }}
+QTableView::item {{ padding: 0 6px; }}
+QTableView::item:selected {{ background: {RAISED}; color: {TEXT}; }}
 QListWidget {{ background: transparent; border: none; outline: 0; }}
 QListWidget::item {{ padding: 7px 10px; color: {TEXT_DIM}; border-radius: 6px; margin: 1px 0; }}
 QListWidget::item:hover {{ color: {TEXT}; background: {RAISED}; }}

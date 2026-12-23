@@ -162,6 +162,26 @@ def test_run_double_star_on_registered_frames(tmp_path):
     assert "position angle" in text and "B2026.1" in text
 
 
+def test_equal_stars_keep_their_places_in_every_frame(tmp_path):
+    """The brighter of two near-equal stars differs from frame to frame; the primary must not."""
+    shape = (80, 80)
+    w = _wcs(shape, 25.0)
+    rng = np.random.default_rng(5)
+    dms = [0.15, -0.09] * 5                                     # seen brighter in turns
+    frames = [_pair_image(shape, w, 60.0, 5.0, dm, rng=rng) for dm in dms]
+    stack = np.mean(frames, axis=0)
+    final = [types.SimpleNamespace(path=f"light_{i:03d}.fits", header={}) for i in range(10)]
+    args = types.SimpleNamespace(double_star="auto", double_star_max_sep=20.0,
+                                 _stack_wcs=_wcs_cards(shape, 25.0))
+    s = ds.run_double_star(final, list(range(10)), [np.repeat(f[..., None], 3, axis=2) for f in frames],
+                           [(0.0, 0.0)] * 10, [None] * 10, None, (0, 80, 0, 80),
+                           np.repeat(stack[..., None], 3, axis=2), None, args, str(tmp_path / "eq.fits"))
+    rows = list(csv.DictReader(open(tmp_path / "eq_double_star.csv")))
+    assert all(abs(float(r["pa_deg"]) - 60.0) < 2.0 for r in rows)
+    assert min(float(r["delta_mag"]) for r in rows) < 0 < max(float(r["delta_mag"]) for r in rows)
+    assert s["pa"] == pytest.approx(60.0, abs=0.5) and s["dm"] == pytest.approx(0.03, abs=0.03)
+
+
 def test_run_double_star_without_wcs_skips(capsys):
     img = np.zeros((40, 40, 3), np.float32)
     args = types.SimpleNamespace(double_star="auto", double_star_max_sep=30.0)
