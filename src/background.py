@@ -2164,6 +2164,51 @@ def plane_background_extraction(
         diffuse_threshold_sigma=diffuse_threshold_sigma, admit_gradient=True,
         halpha_sigma=halpha_sigma)
 
+
+# When ``galaxy_runs_off_frame`` says yes. Measured on 9 Andromeda nights and 8 nights of four other
+# galaxies (Origin178): border share 0.16-0.35 against <= 0.08, peak 94-267 sigma against <= 23.
+_GALAXY_BORDER_MIN = 0.12
+_GALAXY_PEAK_MIN = 50.0
+
+
+def galaxy_runs_off_frame(img: np.ndarray) -> Tuple[bool, float, float]:
+    """``(yes, border, peak)``: does a bright galaxy reach past the edge of this linear stack?
+
+    DBE needs sky around the target. Andromeda leaves none on some sides, and DBE then takes
+    its outer disc away. The stack is reduced to 16 px block medians (stars drop out), a plane is
+    fitted to the darkest blocks, and ``border`` is the share of the blocks along the frame's edge
+    more than one pixel sigma above that plane, ``peak`` the brightest block in the same sigmas.
+    """
+    from scipy import ndimage
+    b = 16
+    a = np.nan_to_num(np.asarray(img, np.float32))
+    lum = a.mean(axis=2) if a.ndim == 3 else a
+    h, w = lum.shape[0] // b, lum.shape[1] // b
+    if min(h, w) < 16:
+        return False, 0.0, 0.0
+    diff = lum[::3, 4:] - lum[::3, :-4]
+    sigma = 1.4826 * float(np.median(np.abs(diff - np.median(diff)))) / np.sqrt(2.0)
+    if not sigma > 0:
+        return False, 0.0, 0.0
+    blocks = np.median(lum[:h * b, :w * b].reshape(h, b, w, b).transpose(0, 2, 1, 3)
+                       .reshape(h, w, b * b), axis=2)
+    blocks = ndimage.median_filter(blocks, size=5)
+    yy, xx = np.mgrid[:h, :w]
+    X = np.c_[yy.ravel(), xx.ravel(), np.ones(h * w)]
+    y = blocks.ravel().astype(np.float64)
+    keep = np.ones(y.size, bool)
+    for _ in range(12):
+        res = y - X @ np.linalg.lstsq(X[keep], y[keep], rcond=None)[0]
+        low = np.percentile(res, 20)
+        near = res < low + 2.0 * (np.std(res[res <= np.percentile(res, 40)]) + 1e-6)
+        if near.sum() > 50:
+            keep = near
+    res = (y - X @ np.linalg.lstsq(X[keep], y[keep], rcond=None)[0]).reshape(h, w) / sigma
+    edge = np.concatenate([res[0], res[-1], res[:, 0], res[:, -1]])
+    border, peak = float(np.mean(edge > 1.0)), float(res.max())
+    return border >= _GALAXY_BORDER_MIN and peak >= _GALAXY_PEAK_MIN, border, peak
+
+
 _EDGE_BAND_MAX_SMOOTH = 3.0   # px, depth smoothing of the edge-band profile
 
 

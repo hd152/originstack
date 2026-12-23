@@ -45,6 +45,7 @@ from src.models import Config, FrameInfo, ProcessingStats, RunCancelled, check_c
 from src.quality import (
     collect_frame_statistics,
     compute_quality_metrics,
+    ellipticity_limit,
     estimate_bortle,
     validate_image_data,
 )
@@ -2186,7 +2187,10 @@ def quality_gate(
     # Soft ellipticity check — warns but does NOT reject frames
     max_ellipticity = getattr(args, 'max_ellipticity', 0.5)
     if max_ellipticity > 0:
-        for f in [fr for fr in lights if fr.accepted and fr.metrics]:
+        _shown = [fr for fr in lights if fr.accepted and fr.metrics]
+        max_ellipticity = ellipticity_limit([fr.metrics.get('ellipticity') for fr in _shown],
+                                            max_ellipticity)
+        for f in _shown:
             ellip = f.metrics.get('ellipticity', 0.0)
             if ellip > max_ellipticity:
                 print(f"  WARNING: {os.path.basename(f.path)}: high star ellipticity "

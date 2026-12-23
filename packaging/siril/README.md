@@ -66,7 +66,10 @@ numpy only, which gives the same result more slowly.
   result.
 - OriginStack is not a pip package (its code imports itself as `src`), so nothing goes to PyPI.
 
-## Siril script repository submission (prepared, not sent)
+## Siril script repository submission
+
+Sent 2026-12-22 as
+[merge request 368](https://gitlab.com/free-astro/siril-scripts/-/merge_requests/368), in review.
 
 Siril's rules for listed scripts (Siril documentation, *Python Script Key Information for
 Authors*, and the siril-scripts README) and how this script meets them:
@@ -80,8 +83,8 @@ Authors*, and the siril-scripts README) and how this script meets them:
 | `ensure_installed` before non-core imports, `>=` constraints only | All packages through `ensure_installed`, constraints from `requirements.txt` (all `>=`) |
 | No packages that need system packages | numpy, scipy, Pillow, psutil, tifffile, rawpy: wheels on all three systems |
 
-Submission is a merge request on GitLab: fork https://gitlab.com/free-astro/siril-scripts, add
-`OriginStack.py` to `preprocessing/`, open the merge request with the text below.
+The merge request adds `OriginStack.py` to `preprocessing/` with the text below. A new version of the
+script goes there the same way.
 
 > **Add OriginStack.py: stack a folder with OriginStack**
 >
@@ -103,5 +106,4 @@ Submission is a merge request on GitLab: fork https://gitlab.com/free-astro/siri
 > - **Network use:** GitHub for the engine; OriginStack itself looks up the target on SIMBAD and Gaia stars for colour calibration.
 > - **Tested:** in Siril 1.4.5 on Windows, both the window and `siril-cli`. The engine is run on each platform in the project's CI, but the script has not been tried inside Siril on Linux or macOS.
 
-The rest of their template is a checklist. Its last line, the promise to maintain the script, is for the
-person submitting to tick.
+The rest of their template is a checklist.
