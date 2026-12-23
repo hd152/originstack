@@ -555,6 +555,23 @@ brightest glow. Both fall short of the 0.30 red gate, but one sub's block noise 
 correlation (Flaming Star R 0.28 -> 0.18), so part of the single-sub signal may be vignetting. Not a
 verdict; the stacks still decide it.
 
+**The real stacks (2026-12-23): gate passed.** `tools/check_dust_reference.py` on four linear stacks made
+with the learned vignette map (the same stacks without the map agree within 0.02 in red):
+
+| Stack | Frames, ISO, filter | Image vs dust, R / G / B | Joint dust scale, R / G / B |
+|---|---|---|---|
+| Pleiades 2025-12-15 | 85 x 20 s, 200, Clear | +0.54 / +0.61 / +0.59 | 0.62 / 0.71 / 0.75 |
+| Pleiades 2026-01-18 | 101 x 20 s, 500, Clear | +0.29 / +0.53 / +0.54 | 2.00 / 1.68 / 1.92 |
+| Flaming Star 2025-11-05 | 76 x 15 s, 200, Nebula | +0.03 / +0.25 / +0.26 | 0.01 / 0.21 / 0.12 |
+| Flaming Star 2026-01-13 | 99 x 20 s, 500, Clear | +0.61 / +0.60 / +0.58 | 11.0 / 2.76 / 2.47 |
+
+Scaling the first Pleiades night by the ISO gain ratio (x2.58) gives 1.59 / 1.83 / 1.94 against 2.00 /
+1.68 / 1.92: the two nights measure the same dust scale (red within ~25%, blue within 1%), which a
+gradient would not do. Flaming Star's November night used the 'Nebula' filter, which passes OIII only
+(#7), so no red signal is expected there; its other night is the only broadband one, so its scale has
+no second night to confirm it. The H-alpha map is no substitute: unusable on Flaming Star (0.11-0.14 beyond
+a quadratic) and +0.18 to +0.28 in red on Pleiades. Next: build the term and score it on two nights.
+
 **Multi-night merge against the median gradient -- not tested.** `merge._sky_offset_surface` maps
 every stack's sky onto the deepest one, so the merged image keeps that night's gradient in full;
 fitting each night's quadratic to the median of all gain-matched nights would let gradients from
@@ -842,3 +859,27 @@ Gaussian smudges (sigma 4 / 10 / 20 px, luminance kept, M101): peak 1.0 pixel si
 0.98 -> 0.98; 0.5 sigma 0.62 -> 0.31, 0.88 -> 0.81, 0.93 -> 0.91; 0.2 sigma 0.56 -> 0.16, 0.84 -> 0.55,
 0.90 -> 0.76. The ones that fade most are below ~2.5 sigma as a detection. Blotches inside a galaxy's disc stay:
 the ramp treats the whole disc as light. Origin data only; the growth factors are RCD's.
+
+# 2026-12-23
+
+## 18. Darks of another exposure on a DSLR -- no code needed
+
+The roadmap held that the Canon EOS 40D Pleiades set (PR #397) scales 45 s darks to 75 s lights and gets
+dark streaks. The EXIF says otherwise: 73 lights are 45 s at ISO 1600, 38 are 75 s at ISO 640; the darks are
+18 x 45 s and 19 x 30 s, all ISO 1600. The ISO 1600 lights have matching darks, and the ISO 640 ones have
+used none since PR #424.
+
+Measured on 12 of the 45 s lights: their median in sensor coordinates, minus the bias and the scaled
+master dark as `_build_masters` makes it (no flat). `Leftover` is the fit of what remains on the dark's
+own 2-20 px structure (0 is right, negative is over-subtracted); `ring` is the level 3-6 px around the
+master's hot pixels against the sky far from them, less the same number with no dark.
+
+| Master dark | Leftover | Ring (ADU) |
+|---|---|---|
+| 45 s | -0.08 | 0.00 |
+| 30 s, scaled x1.5 | -0.41 | 0.00 |
+| 45 s, hot pixels not filled before the blur (the code before fda8d95) | -1.58 | -0.28 |
+
+The dark rings that drift into streaks belong to the old blur and are gone. A real 1.5x exposure
+mismatch does over-subtract the dark's pattern, but the pattern is 0.5 ADU, so about 0.2 ADU is left. One
+camera with little dark current, and nothing beyond 1.5x was measured.
