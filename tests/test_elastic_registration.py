@@ -175,6 +175,73 @@ class TestApplyTransformLocalField(unittest.TestCase):
                 msg=f"composed warp sign/rotation mismatch at o=({oy},{ox})")
 
 
+class TestNativeFieldWarp(unittest.TestCase):
+    """apply_transform with a field takes the native Lanczos-3 kernel: scored on a scene
+    known at every coordinate, beside the scipy path used without the native module."""
+
+    H, W = 160, 200
+
+    def setUp(self):
+        from src import registration
+        if not registration.native_field_warp():
+            self.skipTest("astro_native lacks warp_field_lanczos3_into")
+        rng = np.random.default_rng(5)
+        self.stars = list(zip(rng.uniform(15, self.H - 15, 25), rng.uniform(15, self.W - 15, 25),
+                              rng.uniform(300, 3000, 25)))
+        self.img = self._scene(*np.mgrid[0:self.H, 0:self.W].astype(np.float64)).astype(np.float32)
+        g = np.linspace(-1, 1, Config.LOCAL_WARP_GRID_SIZE)
+        gy, gx = np.meshgrid(g, g, indexing='ij')
+        self.field = np.stack([1.7 * gy * gx, -2.1 * gx ** 2], axis=-1).astype(np.float32)
+        self.crop = (12, self.H - 9, 10, self.W - 14)
+
+    def _scene(self, y, x):
+        lum = np.full(y.shape, 100.0)
+        for cy, cx, a in self.stars:
+            lum += a * np.exp(-((y - cy) ** 2 + (x - cx) ** 2) / (2 * 2.0 ** 2))
+        return np.stack([lum, 0.7 * lum, 0.4 * lum], axis=-1)
+
+    def _cases(self):
+        from tests._rigid_helpers import rigid_transform
+        return ({'transform': rigid_transform(np.deg2rad(3.0), (4.4, -2.7))},
+                {'shift': (2.6, -1.4)}, {})
+
+    def test_puts_the_light_where_the_field_says(self):
+        from src.registration import _apply_transform_impl
+        top, b, le, r = self.crop
+        oy, ox = np.mgrid[0:self.H, 0:self.W].astype(np.float64)
+        dy, dx = sample_displacement_field(self.field, self.H, self.W, oy, ox)
+        for kw in self._cases():
+            # aligned[o] = raw[R @ (o - t - D(o))]
+            R, t_row, t_col = np.eye(2), 0.0, 0.0
+            if 'transform' in kw:
+                R = kw['transform'].params[:2, :2]
+                t_col, t_row = kw['transform'].params[:2, 2]
+            elif 'shift' in kw:
+                t_row, t_col = kw['shift']
+            y, x = oy - t_row - dy, ox - t_col - dx
+            truth = self._scene(R[0, 0] * y + R[0, 1] * x, R[1, 0] * y + R[1, 1] * x)[top:b, le:r]
+            got = apply_transform(self.img, local_field=self.field, crop=self.crop, **kw)
+            slow = _apply_transform_impl(self.img, local_field=self.field, **kw)[top:b, le:r]
+            for name, res in (('native', got), ('scipy', slow)):
+                # stars 4.7 px wide, peaks to 3000: interpolation error below 1% of a peak
+                self.assertLess(float(np.abs(res - truth).max()), 30.0, (name, list(kw)))
+                self.assertLess(float(np.sqrt(np.mean((res - truth) ** 2))), 2.0, (name, list(kw)))
+
+    def test_crop_out_and_full_frame_agree(self):
+        t, b, le, r = self.crop
+        for kw in self._cases():
+            full = apply_transform(self.img, local_field=self.field, **kw)
+            self.assertEqual(full.shape, self.img.shape)
+            np.testing.assert_array_equal(
+                apply_transform(self.img, local_field=self.field, crop=self.crop, **kw),
+                full[t:b, le:r])
+            for dtype in (np.float32, np.float64):          # written in place / copied in
+                out = np.empty((b - t, r - le, 3), dtype)
+                self.assertIs(apply_transform(self.img, local_field=self.field, crop=self.crop,
+                                              out=out, **kw), out)
+                np.testing.assert_array_equal(out, full[t:b, le:r])
+
+
 class TestCalcCommonCropMargin(unittest.TestCase):
     """calc_common_crop's extra_margin_px shrinks the rectangle exactly."""
 

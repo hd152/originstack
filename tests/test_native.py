@@ -3134,7 +3134,7 @@ def test_apply_transform_crop_matches_slicing_the_full_warp(use_transform):
     crop = (12, 88, 9, 97)
     np.testing.assert_array_equal(apply_transform(img, crop=crop, **kw),
                                   full[crop[0]:crop[1], crop[2]:crop[3]])
-    # a non-native request (a local displacement field) still honours the crop
+    # a warp with a local displacement field honours the crop too
     field = np.zeros((4, 4, 2), np.float64)
     a = apply_transform(img, local_field=field, crop=crop, **kw)
     assert a.shape == (76, 88, 3)
@@ -3172,6 +3172,78 @@ def test_warp_into_matches_the_allocating_warp(mat_off):
             del mm
     with pytest.raises(ValueError):
         native.warp_affine_lanczos3_into(img, np.zeros((70, 80, 2), np.float32), mat, off, 0.0, (0, 0))
+
+
+_needs_field_warp = pytest.mark.skipif(not hasattr(native, "warp_field_lanczos3_into"),
+                                       reason="astro_native lacks warp_field_lanczos3_into")
+_ROT = ([0.9877, -0.1564, 0.1564, 0.9877], [13.7, -6.3])
+_SHIFT = ([1.0, 0.0, 0.0, 1.0], [3.37, -2.21])
+
+
+def _field_warp(img, mat_off, field, window):
+    top, left, hh, ww = window
+    out = np.full((hh, ww, img.shape[2]), -7.0, np.float32)
+    native.warp_field_lanczos3_into(img, out, *mat_off, field, 0.0, (top, left))
+    return out
+
+
+@_needs_field_warp
+@pytest.mark.parametrize("channels", [3, 1])
+def test_field_warp_with_a_zero_field_is_the_affine_warp(channels):
+    rng = np.random.default_rng(31)
+    img = rng.normal(500, 60, (100, 110, channels)).astype(np.float32)
+    zero = np.zeros((24, 24, 2), np.float32)
+    want = native.warp_affine_lanczos3(img, *_ROT, 70, 80, 0.0, (11, 17))
+    np.testing.assert_array_equal(_field_warp(img, _ROT, zero, (11, 17, 70, 80)), want)
+    # a pure shift: the affine kernel reads its column weights from the closed form, not the table
+    want = native.warp_affine_lanczos3(img, *_SHIFT, 70, 80, 0.0, (11, 17))
+    np.testing.assert_allclose(_field_warp(img, _SHIFT, zero, (11, 17, 70, 80)), want, rtol=1e-5)
+
+
+@_needs_field_warp
+@pytest.mark.parametrize("mat_off", [_ROT, _SHIFT])
+@pytest.mark.parametrize("grid", [(24, 24), (3, 7), (1, 1)])
+def test_field_warp_matches_a_numpy_lanczos_at_the_displaced_coordinates(mat_off, grid):
+    """Coordinates as `registration._apply_transform_impl` composes them, sampled in numpy."""
+    from src.planetary import _lanczos3_weights
+    rng = np.random.default_rng(32)
+    H, W = 100, 110
+    img = rng.normal(500, 60, (H, W, 3)).astype(np.float32)
+    field = rng.uniform(-4, 4, (*grid, 2)).astype(np.float32)
+    oy, ox = np.mgrid[0:H, 0:W].astype(np.float64)
+    gi = oy / (H - 1) * (grid[0] - 1)
+    gj = ox / (W - 1) * (grid[1] - 1)
+    from scipy import ndimage
+    dy, dx = (ndimage.map_coordinates(field[..., k], [gi, gj], output=np.float64, order=1,
+                                      mode='nearest') for k in (0, 1))
+    m, off = np.reshape(mat_off[0], (2, 2)), mat_off[1]
+    iy = m[0, 0] * oy + m[0, 1] * ox + off[0] - (m[0, 0] * dy + m[0, 1] * dx)
+    ix = m[1, 0] * oy + m[1, 1] * ox + off[1] - (m[1, 0] * dy + m[1, 1] * dx)
+    by, bx = np.floor(iy).astype(int) - 2, np.floor(ix).astype(int) - 2
+    wy, wx = _lanczos3_weights(iy - np.floor(iy)), _lanczos3_weights(ix - np.floor(ix))
+    want = np.zeros((H, W, 3))
+    for ty in range(6):
+        for tx in range(6):
+            yy, xx = by + ty, bx + tx
+            ok = (yy >= 0) & (yy < H) & (xx >= 0) & (xx < W)       # taps off the frame: skipped
+            tap = img[yy.clip(0, H - 1), xx.clip(0, W - 1)].astype(np.float64)
+            want += (wy[..., ty] * wx[..., tx] * ok)[..., None] * tap
+    got = _field_warp(img, mat_off, field, (0, 0, H, W))
+    np.testing.assert_allclose(got, want, atol=2e-2)
+    # a window is the same crop of the full warp, bit for bit
+    np.testing.assert_array_equal(_field_warp(img, mat_off, field, (17, 23, 50, 61)),
+                                  got[17:67, 23:84])
+
+
+@_needs_field_warp
+def test_field_warp_refuses_arrays_of_the_wrong_shape():
+    img = np.zeros((40, 50, 3), np.float32)
+    good = np.zeros((4, 4, 2), np.float32)
+    for out, field in ((np.zeros((40, 50, 2), np.float32), good),
+                       (np.zeros((40, 50, 3), np.float32), np.zeros((4, 4, 3), np.float32)),
+                       (np.zeros((40, 50, 3), np.float32), np.zeros((0, 4, 2), np.float32))):
+        with pytest.raises(ValueError):
+            native.warp_field_lanczos3_into(img, out, *_SHIFT, field, 0.0, (0, 0))
 
 
 def test_gpu_quality_pool_size_stays_within_core_budget():

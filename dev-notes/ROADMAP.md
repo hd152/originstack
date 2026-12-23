@@ -82,10 +82,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   aligned stack on disk, now held as 16-bit floats (10.5 GB: combine 82 -> 40 s; run 425 -> 300 s with
   both changes). Open: the remaining time is spread over Phase 1 (~60 s), alignment (~53 s), proper
   coadd (~47 s) and the combine (~40 s). **code**, S.
-- Elastic registration's warp: per-frame displacement fields take the warp off the fused native
-  Lanczos path (Black Eye alignment 17 s -> 2 min 27 s when forced on; ~+15-20 min for 600 frames).
-  Since PR #402 it runs only where it helps (`elastic_would_help`), so this costs only on those
-  sessions. A native warp that takes the field would remove the penalty. **code**, M.
+- ~~Elastic registration's warp penalty~~: done 2026-12-22 (`warp_field_lanczos3_into`, crate 0.73.0;
+  [native-kernels](native-kernels.md)). Left on the slow path: `--drizzle-scale > 1` with a
+  displacement field (`stacking._drizzle_one`: scipy quintic spline on full coordinate grids); the
+  field could go into `drizzle_accumulate_lanczos3` the same way. **code**, S.
 - Mottled sky after the learned denoiser / deconvolver on short stacks (found 2026-12-15, Black Eye
   2026-07-19, 25 x 25 s, Bortle 9). Switching Phase 4 steps off one at a time: only `nn` / `deconvolve`
   (either alone) turn the grain into 8-16 px blotches (blotch score, block-8 std over the white-noise

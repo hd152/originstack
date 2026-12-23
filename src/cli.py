@@ -2992,8 +2992,8 @@ def build_parser() -> argparse.ArgumentParser:
                         '--drizzle-scale stacking. Requires >= %d matched stars per '
                         'frame (falls back to affine-only otherwise) and clamps the '
                         'fitted displacement to %.1fpx. Where it fits a field, the stack '
-                        'keeps the common crop (no --full-field), the aligned frames are '
-                        'held at 32 bits, and every frame gets the residual check.'
+                        'keeps the common crop (no --full-field), and every frame gets '
+                        'the residual check.'
                         % (Config.LOCAL_WARP_MIN_STARS, Config.LOCAL_WARP_MAX_DISPLACEMENT_PX))
     g_frames.add_argument('--exclude-frames', default='', metavar='NAMES',
                    help='Light frames to leave out of the stack, by file name (comma separated, '

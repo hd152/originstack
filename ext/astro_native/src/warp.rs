@@ -194,7 +194,9 @@ fn lanczos3_pixel(img: &[f32], h: usize, w: usize, c: usize, wyv: &[f64; 6], wxv
 
 /// One output row of the contiguous-input Lanczos-3 warp (the body of
 /// `warp_affine_lanczos3`'s fast path, shared with `drizzle_accumulate_lanczos3`
-/// so the two are the same arithmetic by construction).
+/// so the two are the same arithmetic by construction). `src`: the row's own input
+/// coordinates `(rows, cols)`, one per output pixel, in place of `mat`/`off`
+/// (`warp_field_lanczos3_into`; `tab` is then `None`).
 #[allow(clippy::too_many_arguments)]
 #[inline]
 pub(crate) fn lanczos3_row_flat(
@@ -209,12 +211,13 @@ pub(crate) fn lanczos3_row_flat(
     tab: &Option<(Vec<[f64; 6]>, Vec<isize>)>,
     cval: f32,
     ox0: usize,
+    src: Option<(&[f64], &[f64])>,
 ) {
     #[cfg(target_arch = "x86_64")]
     {
         if c == 3 && std::is_x86_feature_detected!("avx2") {
             // SAFETY: the CPU reports AVX2, the only requirement of `lanczos3_row_rgb_avx2`.
-            return unsafe { lanczos3_row_rgb_avx2(img, h, w, oy, out_row, mat, off, tab, cval, ox0) };
+            return unsafe { lanczos3_row_rgb_avx2(img, h, w, oy, out_row, mat, off, tab, cval, ox0, src) };
         }
     }
     let (m00, m01, m10, m11) = (mat[0], mat[1], mat[2], mat[3]);
@@ -232,9 +235,13 @@ pub(crate) fn lanczos3_row_flat(
         return;
     }
     for (ox, px) in out_row.chunks_exact_mut(c).enumerate() {
-        let oxg = (ox + ox0) as f64;
-        let iy = m00 * oy as f64 + m01 * oxg + o0;
-        let ix = m10 * oy as f64 + m11 * oxg + o1;
+        let (iy, ix) = match src {
+            Some((ys, xs)) => (ys[ox], xs[ox]),
+            None => {
+                let oxg = (ox + ox0) as f64;
+                (m00 * oy as f64 + m01 * oxg + o0, m10 * oy as f64 + m11 * oxg + o1)
+            }
+        };
         let (fy, fx) = (iy.floor(), ix.floor());
         lanczos6_weights_lut(iy - fy, &mut wy);
         lanczos6_weights_lut(ix - fx, &mut wx);
@@ -264,6 +271,7 @@ unsafe fn lanczos3_row_rgb_avx2(
     tab: &Option<(Vec<[f64; 6]>, Vec<isize>)>,
     cval: f32,
     ox0: usize,
+    src: Option<(&[f64], &[f64])>,
 ) {
     use std::arch::x86_64::*;
 
@@ -316,9 +324,13 @@ unsafe fn lanczos3_row_rgb_avx2(
         let (wxv, base_x): (&[f64; 6], isize) = match tab.as_ref() {
             Some((wxs, bxs)) => (&wxs[ox], bxs[ox]),
             None => {
-                let oxg = (ox + ox0) as f64;
-                let iy = m00 * oy as f64 + m01 * oxg + o0;
-                let ix = m10 * oy as f64 + m11 * oxg + o1;
+                let (iy, ix) = match src {
+                    Some((ys, xs)) => (ys[ox], xs[ox]),
+                    None => {
+                        let oxg = (ox + ox0) as f64;
+                        (m00 * oy as f64 + m01 * oxg + o0, m10 * oy as f64 + m11 * oxg + o1)
+                    }
+                };
                 let (fy, fx) = (iy.floor(), ix.floor());
                 weights(lut, iy - fy, &mut wy);
                 weights(lut, ix - fx, &mut wx);
@@ -599,7 +611,7 @@ pub(crate) fn warp_affine_lanczos3<'py>(
             match (flat, &col_tab) {
                 // ---- fast path: contiguous input ----
                 (Some(img), tab) => {
-                    lanczos3_row_flat(img, h, w, c, oy, out_row, [m00, m01, m10, m11], [o0, o1], tab, cval, ox0);
+                    lanczos3_row_flat(img, h, w, c, oy, out_row, [m00, m01, m10, m11], [o0, o1], tab, cval, ox0, None);
                 }
                 // ---- non-contiguous fallback: original indexed loop ----
                 (None, _) => {
@@ -691,8 +703,79 @@ pub(crate) fn warp_affine_lanczos3_into<'py>(
     py.detach(|| {
         par_rows(&mut *dst, out_w * c, |oy_l, out_row| {
             lanczos3_row_flat(img, h, w, c, oy_l + oy0, out_row, [m00, m01, m10, m11], [o0, o1],
-                              &col_tab, cval, ox0);
+                              &col_tab, cval, ox0, None);
         });
+    });
+    Ok(())
+}
+
+/// `warp_affine_lanczos3_into` with a smooth local displacement field on top of the affine
+/// map (elastic registration, `registration.fit_displacement_field`):
+/// `out[o] = in[M @ o + off - M @ D(o)]`, `o` in full-frame coordinates (`origin` + window).
+/// `field` is a coarse `(gh, gw, 2)` grid of `(dy, dx)` whose corner nodes sit on the frame's
+/// corner pixels, read bilinearly and held at the edge -- `registration.sample_displacement_field`.
+/// The displacement goes into the one resample, by `lanczos3_row_flat`: a zero field gives
+/// `warp_affine_lanczos3_into`'s rotated-path output bit for bit.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn warp_field_lanczos3_into<'py>(
+    py: Python<'py>,
+    data: PyReadonlyArray3<'py, f32>,
+    mut out: numpy::PyReadwriteArray3<'py, f32>,
+    mat: [f64; 4],
+    off: [f64; 2],
+    field: PyReadonlyArray3<'py, f32>,
+    cval: f32,
+    origin: (usize, usize),
+) -> PyResult<()> {
+    let err = pyo3::exceptions::PyValueError::new_err;
+    let (oy0, ox0) = origin;
+    let arr = data.as_array();
+    let (h, w, c) = arr.dim();
+    let (_, out_w, out_c) = out.as_array().dim();
+    if out_c != c || c == 0 || out_w == 0 {
+        return Err(err("out must have the input's channel count and at least one column"));
+    }
+    let grid = field.as_array();
+    let (gh, gw, gc) = grid.dim();
+    if gh == 0 || gw == 0 || gc != 2 {
+        return Err(err("field must have shape (rows, cols, 2)"));
+    }
+    let img: &[f32] = arr.as_slice().ok_or_else(|| err("data must be C-contiguous"))?;
+    let dst: &mut [f32] = out.as_slice_mut().map_err(|_| err("out must be C-contiguous"))?;
+    let nodes: Vec<f64> = grid.iter().map(|&v| v as f64).collect();
+
+    // grid cell and fraction of full-frame index `i` on an axis of `len` pixels, `g` nodes
+    let cell = |i: usize, len: usize, g: usize| -> (usize, usize, f64) {
+        let last = (g - 1) as f64;
+        let t = (i as f64 / (len.max(2) - 1) as f64 * last).clamp(0.0, last);
+        let k = (t.floor() as usize).min(g - 1);
+        (k, (k + 1).min(g - 1), t - k as f64)
+    };
+    let cols: Vec<(usize, usize, f64)> = (0..out_w).map(|ox| cell(ox + ox0, w, gw)).collect();
+    let [m00, m01, m10, m11] = mat;
+    py.detach(|| {
+        dst.par_chunks_mut(out_w * c).enumerate().for_each_init(
+            || (vec![0f64; gw * 2], vec![0f64; out_w], vec![0f64; out_w]),
+            |(line, ys, xs), (oy_l, out_row)| {
+                let oy = oy_l + oy0;
+                // the field along this row, still on the grid's columns
+                let (r0, r1, f) = cell(oy, h, gh);
+                let (a, b) = (&nodes[r0 * gw * 2..(r0 + 1) * gw * 2], &nodes[r1 * gw * 2..(r1 + 1) * gw * 2]);
+                for (l, (&p, &q)) in line.iter_mut().zip(a.iter().zip(b)) {
+                    *l = p * (1.0 - f) + q * f;
+                }
+                for (ox, &(k0, k1, g)) in cols.iter().enumerate() {
+                    let dy = line[k0 * 2] * (1.0 - g) + line[k1 * 2] * g;
+                    let dx = line[k0 * 2 + 1] * (1.0 - g) + line[k1 * 2 + 1] * g;
+                    let oxg = (ox + ox0) as f64;
+                    ys[ox] = m00 * oy as f64 + m01 * oxg + off[0] - (m00 * dy + m01 * dx);
+                    xs[ox] = m10 * oy as f64 + m11 * oxg + off[1] - (m10 * dy + m11 * dx);
+                }
+                lanczos3_row_flat(img, h, w, c, oy, out_row, mat, off, &None, cval, ox0,
+                                  Some((ys.as_slice(), xs.as_slice())));
+            },
+        );
     });
     Ok(())
 }
