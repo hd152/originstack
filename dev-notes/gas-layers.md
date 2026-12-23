@@ -103,9 +103,19 @@ NSNS DR0.2 as above, maps smoothed by 2 px, on the sky all four `Astro` stacks s
 | 743 subs in four blocks of 47 min, merged (cropped to 833x809) | 0.97 | 0.90 |
 | 688 subs with the limits only raised, no covered crop: false bands in the corners | 0.93 | 0.70 |
 
-The oxygen score follows the crop more than the depth (0.70 or 0.86 from the same subs). The map ends in hard-edged
-patches where the glow falls under the detection floor; most likely the sky measured on each crop moves that edge. Not
-looked into yet.
+The oxygen score followed the crop more than the depth (0.70 or 0.86 from the same subs), and the map was cut into
+hard-edged patches. The separation was right, the cleaning was not: `clean_layer` dropped smooth glow under 1% of the sky
+(`SKY_LEFT`, set on Origin stacks), and this nebula's oxygen is about that bright. The limit is now 3 sigma of the
+unevenness measured in the map itself (`UNEVEN`), never above the 1%. Correlation with the survey's [OIII], star-free,
+both smoothed by 8 px (not the scale of the table above):
+
+| Oxygen map | as separated | 1% limit | 3 sigma | 2 sigma | 1 sigma |
+|---|---|---|---|---|---|
+| Rosette, 1681x889 px | 0.93 | 0.65 | 0.95 | 0.94 | 0.93 |
+| Rosette, cropped to 1100x889 px | 0.91 | 0.75 | 0.90 | 0.90 | 0.90 |
+
+At 1 and 2 sigma the crop fills with false glow. The Veil, California and Dumbbell skies are uneven enough that the 1%
+still decides. The green light still follows hydrogen a little more than [OIII] alone would: H-beta is in the band.
 
 ## Does it need the SV240?
 
@@ -134,8 +144,8 @@ one strength per picture. This says nothing yet about faint gas in a galaxy (M33
   filter: around such a star the SV240 stack has about 60% more light than the other one.
 - Clusters, reflection nebulae and gas-poor galaxies gain nothing. In a galaxy only compact gas is kept: blended starlight is
   not quite the mix of the foreground stars and leaves a few per cent of itself as false diffuse gas.
-- Smooth glow under 1% of the sky or 4% of the local starlight is not claimed, so the faintest gas ends
-  in hard-edged holes. An over-exposed nebula core is filled smoothly from its surroundings.
+- Smooth glow under 1% of the sky (less over a flat sky, `UNEVEN`) or 4% of the local starlight is not claimed, so the
+  faintest gas can end in hard-edged holes. An over-exposed nebula core is filled smoothly from its surroundings.
 - The sharper stack is blurred to the softer one: a star shape that covers both in every direction. Matching mean widths only
   left a double dot at every bright star when the two were stretched in different directions (Trifid).
 - Line colours, scales and throughput are for the IMX178 and the SV240. With another camera or dual-band filter the gas map should

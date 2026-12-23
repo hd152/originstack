@@ -36,7 +36,7 @@ match the `VERSION` file and `v*` git tags.
 - Gas layers (`--gas-layers`, `--gas-with`, `--gas-strength`, opt-in; in the app a tick box under the
   folder and a slider under the finished picture): sessions of a nebula or galaxy taken without and
   with a dual-band filter become one picture with natural star colours in which hydrogen and oxygen
-  stand out. Tested on Origin sessions with an SV240 filter.
+  stand out. Tested on Origin sessions with an SV240 filter and on a DWARF mini pair (Astro and Duo-Band).
 - Desktop app: a **Stacking / Science** switch at the top of the form. Stacking makes the finished
   picture, as before. Science asks what to measure (star brightnesses, a variable star, asteroids,
   what changed in the field, a double star, or a comparison with an earlier stack), stops at the
