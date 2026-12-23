@@ -1282,14 +1282,19 @@ class TestMenusAndLayout:
     def test_save_and_restore_state(self, win):
         from src.qt_app import window_state as ws
         win.set_tools_collapsed(True)
+        win.form.goal.set_cards_open(False)
         win.form.set_output_open(True)
         win._save_state()
         saved = ws.load()
         assert saved['tools_collapsed'] is True and saved['output_open'] is True and saved['geometry']
+        assert saved['goals_open'] is False
         win.set_tools_collapsed(False)
         win.form.set_output_open(False)
+        win.form.goal.set_cards_open(True)
         win._restore_state()
         assert win._tools_collapsed is True and win.form.output_open is True
+        assert win.form.goal.cards_open is False
+        win.form.goal.set_cards_open(True)
         win.set_tools_collapsed(False)
         win.form.set_output_open(False)
 
@@ -1339,26 +1344,18 @@ class TestMenusAndLayout:
         assert g.cards_summary.text() == 'Nebula (your choice)' and g.cards_toggle.text() == 'Change'
         g.set_cards_open(True)
         assert g.cards_box.isVisibleTo(win.form) and g.cards_toggle.text() == 'Close'
-        g.set_cards_open(False)
         win.model.pick_target('auto')
         assert g.cards_summary.text() == 'Auto-detect'
 
-    def test_cards_open_by_themselves_only_for_an_unrecognised_target(self, win, monkeypatch):
+    def test_the_target_line_names_what_was_detected(self, win, monkeypatch):
         g, m = win.form.goal, win.model
-        found = {'inferred': (None, None, None)}
 
         def scan(_directory):
-            m.frame_counts, m.data_summary, m.inferred = {'light': 5}, '5 lights', found['inferred']
+            m.frame_counts, m.data_summary = {'light': 5}, '5 lights'
+            m.inferred = ("Bode's Galaxy", 'galaxy', 'session')
         monkeypatch.setattr(m, '_scan', scan)
-        here = os.path.dirname(__file__)
-        m.set('directory', here)
-        assert g.cards_open
-        g.set_cards_open(False)
-        m.rescan_directory()                             # the same folder: the user's choice stays
-        assert not g.cards_open
-        found['inferred'] = ("Bode's Galaxy", 'galaxy', 'session')
-        m.set('directory', os.path.dirname(here))
-        assert not g.cards_open and g.cards_summary.text() == "Galaxy (Bode's Galaxy, detected)"
+        m.set('directory', os.path.dirname(__file__))
+        assert g.cards_summary.text() == "Galaxy (Bode's Galaxy, detected)"
         assert win.form.fields['directory'].hint.text() == '5 lights'
         m.set('directory', '')
 

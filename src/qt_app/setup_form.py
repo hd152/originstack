@@ -89,8 +89,8 @@ class Card(ClickableFrame):
 class GoalPicker(QWidget):
     """The two questions at the top of the form: what was imaged and how to run. Both write the
     target_type / comet_mode / preset values of the model, and follow them when those are
-    changed from Additional options. The target is one line; its cards open with *Change*, or by
-    themselves for a folder whose target was not recognised."""
+    changed from Additional options. The target cards can be folded to the line that names
+    the target."""
 
     def __init__(self, model: FormModel, parent=None):
         super().__init__(parent)
@@ -123,8 +123,7 @@ class GoalPicker(QWidget):
         for col in range(3):
             grid.setColumnStretch(col, 1)
         lay.addWidget(self.cards_box)
-        self.cards_open = False
-        self._scanned_dir = ''
+        self.cards_open = True
         lay.addSpacing(8)
         lay.addWidget(set_role(QLabel(_('HOW SHOULD IT RUN?')), 'section'))
         modes = QHBoxLayout()
@@ -137,8 +136,8 @@ class GoalPicker(QWidget):
             self.modes[key] = m
         lay.addLayout(modes)
         model.value_changed.connect(self._on_value)
-        model.scanned.connect(self._on_scanned)
-        self.set_cards_open(False)
+        model.scanned.connect(self.refresh)
+        self.set_cards_open(True)
         self.refresh()
 
     def set_cards_open(self, on: bool) -> None:
@@ -146,17 +145,6 @@ class GoalPicker(QWidget):
         self.cards_open = bool(on)
         self.cards_box.setVisible(self.cards_open)
         self.cards_toggle.setText(_('Close') if self.cards_open else _('Change'))
-
-    def _on_scanned(self) -> None:
-        """Another folder: ask for the target only when it was not recognised. A second scan of
-        the same folder leaves the cards as the user put them."""
-        directory = str(self.model.get('directory')).strip()
-        if directory != self._scanned_dir:
-            self._scanned_dir = directory
-            self.set_cards_open(self.model.frame_counts.get('light', 0) > 0
-                                and not self.model.inferred[1]
-                                and self.model.selected_target() == 'auto')
-        self.refresh()
 
     def _on_value(self, dest: str) -> None:
         if dest in _PICKER_DESTS:

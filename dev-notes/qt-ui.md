@@ -202,14 +202,14 @@ What each state of the window shows, and why:
 
 ### Setup form cut to essentials (2026-12-23)
 
-The form was 1264 px tall in a 536 px viewport at 1280x720; it is now about 390 px. Supersedes the
+The form was 1264 px tall in a 536 px viewport at 1280x720; it is now about 430 px with
+the target cards folded. Supersedes the
 points above on the run options and on *This run* before a run.
 
 - **Rule**: `_COMMON_DESTS` is `directory`, `live`, `output`, `temp_dir` and a test holds it there. A
   new setting goes in its group under Additional options.
-- **Target** is one line (`FormModel.target_text`); the cards open with *Change*, or by themselves
-  when a scanned folder's target is not recognised. That is decided once per folder, on the scan and
-  not on a pick: cards folding under the pointer would move the form while choosing.
+- **Target**: a line names it (`FormModel.target_text`) above the cards. The cards show by default and
+  fold to that line (`goals_open`). Folding them by default was tried and undone on user request.
 - **Output** folds `output`, `temp_dir` and the window's own export boxes (`add_output_option`). The
   temp folder shows by itself when its drive is short (`_temp_free`, `set_space_low`).
 - **Live stacking** shows for a folder still filling, empty, or with a frame in the last 12 h

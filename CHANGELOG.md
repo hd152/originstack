@@ -28,9 +28,8 @@ match the `VERSION` file and `v*` git tags.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
 
 ### Changed
-- The app's Setup form is much shorter: folder, target, run mode and Start fit a 1280x720 window without
-  scrolling. The target is one line with **Change** for the picture cards; output folder, temp folder and
-  PNG files are under **Output**; stack method, denoiser, deconvolution, drizzle and the other settings that
+- The app's Setup form is much shorter. A line above the target cards names the detected target, and the
+  cards can be folded to that line; output folder, temp folder and PNG files are under **Output**; stack method, denoiser, deconvolution, drizzle and the other settings that
   were on the form are now in their groups under **Additional options** (the search finds them). *This run*
   appears when a run starts. No setting was removed and saved settings still load.
 - Command line: the measuring options (photometry, light curves, AAVSO, double stars, transients,

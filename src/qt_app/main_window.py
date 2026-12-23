@@ -892,6 +892,7 @@ class MainWindow(QMainWindow):
                 'advanced_open': self.form._advanced_shown,
                 'app_mode': self.model.app_mode,
                 'science_picture': self.model.science_picture,
+                'goals_open': self.form.goal.cards_open,
                 'output_open': self.form.output_open,
             })
         except Exception as exc:                 # never block closing on a settings file
@@ -913,6 +914,7 @@ class MainWindow(QMainWindow):
                 self.set_tools_collapsed(True)
             if st.get('advanced_open') and not self.form._advanced_shown:
                 self.form.toggle_advanced()
+            self.form.goal.set_cards_open(st.get('goals_open', True))
             self.form.set_output_open(bool(st.get('output_open')))
             self.model.set_app_mode(st.get('app_mode', 'stack'), bool(st.get('science_picture')))
             self._wanted_tab = st.get('tab', '')
@@ -1220,7 +1222,7 @@ class MainWindow(QMainWindow):
         lab['frames'].setText(self._check_icon(lights > 0, t['frames'], _('No light frames found')))
         lab['calibration'].setText(self._check_icon(has_cal, t['calibration'],
                                                     _('No calibration frames found')))
-        # an unrecognised target is no problem: the form opens its cards, and Auto looks at the frames
+        # an unrecognised target is no problem: the form shows its cards, and Auto looks at the frames
         known = bool(self.model.inferred[1]) or self.model.selected_target() != 'auto'
         lab['target'].setText(self._check_icon(known or None, t['target']))
         lab['space'].setText(self._check_icon(
