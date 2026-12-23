@@ -1059,6 +1059,10 @@ class TestRedesignedLayout:
     picture's tools only with a picture, what to do with a result once it is ready."""
 
     def test_activity_appears_with_a_run_and_leaves_with_start_another_run(self, win, monkeypatch):
+        # The window is shared: its poll may have fired while an earlier test faked a run, and the
+        # activity then stays open.
+        win._refresh()
+        win._reset_run_view()
         assert not win.activity.isVisibleTo(win) and win.preflight_group.isVisibleTo(win)
         running = {'on': True}
         monkeypatch.setattr(win.rm, 'is_running', lambda: running['on'])

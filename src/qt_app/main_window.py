@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -55,6 +56,7 @@ from src.qt_app.form_model import FormModel
 from src.qt_app.frame_graph import FramesPanel, names_to_setting, setting_to_names
 from src.qt_app.help_dialog import ShortcutsDialog
 from src.qt_app.post_panel import PostProcessPanel
+from src.qt_app.results_panel import ResultsPanel
 from src.qt_app.setup_form import SetupForm
 from src.qt_app.share_bar import ShareBar
 from src.qt_app.stretch_panel import StretchEditor
@@ -601,6 +603,10 @@ class MainWindow(QMainWindow):
         self._reviewing = False
         self.model.value_changed.connect(self._on_exclusions_edited)
         self.frames_panel.set_excluded(setting_to_names(self.model.get('exclude_frames')))
+        self.results = ResultsPanel()
+        self.results.star_picked.connect(self.preview.view.set_pick)
+        self.results.availability_changed.connect(self._on_results)
+        self._results_since: Optional[float] = None      # the running run's start; None: read
         self.summary_group = QGroupBox(_('THIS RUN'))
         self.summary_group.setObjectName('inTab')
         sl = QVBoxLayout(self.summary_group)
@@ -622,6 +628,7 @@ class MainWindow(QMainWindow):
         for key, widget, title in (('stretch', self.editor, _('Stretch and levels')),
                                    ('steps', self.post, _('Post-processing steps')),
                                    ('frames', self.frames_group, _('Frames')),
+                                   ('results', self.results, _('Measurements')),
                                    ('summary', summary_scroll, _('This run'))):
             widget.setContentsMargins(12, 10, 12, 10)
             self._tab_index[key] = self.tools.addTab(widget, title)
@@ -1087,6 +1094,8 @@ class MainWindow(QMainWindow):
             save_app_setting(f'export_{fmt}', box.isChecked())
         save_app_setting('review_frames', self.review_box.isChecked())
         self.rm.review_frames = self.review_box.isChecked()
+        self.results.clear()
+        self._results_since = time.time() - 2        # some disks keep file times to 2 s
         result = self.rm.start(form)
         if not result.get('ok'):
             self.status_label.setText(_('Error: {error}', error=result.get('error')))
@@ -1401,6 +1410,7 @@ class MainWindow(QMainWindow):
         shown = {'stretch': self.editor.available,
                  'steps': not self.post.pp_group.isHidden() and self.editor.available,
                  'frames': self._frames_visible or self._reviewing,
+                 'results': self.results.available,
                  'summary': True}
         for key, idx in self._tab_index.items():
             self.tools.setTabVisible(idx, shown[key])
@@ -1634,6 +1644,11 @@ class MainWindow(QMainWindow):
         else:
             self.preview.set_findings(f['markers'], f['size'], f['caption'])
 
+    def _on_results(self, available: bool) -> None:
+        self._sync_tabs()
+        if available and self.model.app_mode == 'science':       # what this run was for
+            self.tools.setCurrentIndex(self._tab_index['results'])
+
     def _sync_animation(self, snap) -> None:
         """Show the "Play animation" button when --animate wrote one, hide it otherwise."""
         ver = snap.get('animation_version', 0)
@@ -1851,6 +1866,10 @@ class MainWindow(QMainWindow):
             self.cancel_btn.setText(_('Cancel'))
             if snap is not None and snap['run_status'] in ('ok', 'error', 'cancelled'):
                 done_ok = snap['run_status'] == 'ok'
+                if self._results_since is not None:
+                    if done_ok and self.rm.last_output:
+                        self.results.load(self.rm.last_output, self._results_since)
+                    self._results_since = None
                 self._set_status_state('' if snap['run_status'] == 'cancelled'
                                        else 'done' if done_ok else 'failed')
                 if snap['run_status'] == 'cancelled':
