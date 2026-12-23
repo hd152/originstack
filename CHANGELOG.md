@@ -26,6 +26,7 @@ match the `VERSION` file and `v*` git tags.
   the other is on; *Field check* moved from the main form to Science. Saved settings that hold a
   measurement open in Science with the picture finished, so they run as they did.
 - Website: a guide to using OriginStack in Siril (`docs/siril.html`).
+- Website: the desktop app guide covers the Stacking and Science modes and how to read the measurements.
 
 ### Changed
 - Command line: the measuring options (photometry, light curves, AAVSO, double stars, transients,
