@@ -27,6 +27,9 @@ match the `VERSION` file and `v*` git tags.
   from any program, *Check this picture* under a finished picture checks that one, and a run with the
   *Image check-up* box on opens its report at the end. In the app the findings and the report are in the
   app's language (machine-drafted translations); the command line and the `.json` stay English.
+- **Check a picture in your browser** (originstack.site/check-picture.html, beta): the same check-up on one
+  JPEG, PNG, FITS, TIFF or XISF file, with nothing to install, in all nine site languages. The picture is read from
+  your disk and never uploaded. It does not compare star colours with Gaia; the desktop app does.
 - Desktop app: a **Finish** tab under the picture, for the last touches that used to need another program:
   detail at three sizes, a curve for brightness and one each for red, green and blue, saturation, and
   six single colours. The picture follows live; zoomed in, the part in view is shown at its real pixels.

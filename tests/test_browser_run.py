@@ -270,3 +270,93 @@ def test_engine_files_skip_nothing_a_run_reads():
     assert 'src/i18n.py' in names
     assert not any(n.startswith('src/locales/') for n in names)
     assert os.path.exists(ROOT / 'src' / 'locales')
+
+
+class TestPictureCheck:
+    """check-picture.html: its own small engine and ``check_picture``."""
+
+    @staticmethod
+    def _tools():
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import build_web_engine
+        return build_web_engine
+
+    @staticmethod
+    def _picture(path: Path) -> Path:
+        from PIL import Image
+        rng = np.random.default_rng(3)
+        yy, xx = np.mgrid[:400, :600]
+        img = rng.normal(40, 4, (400, 600, 3)) + (xx / 12)[..., None]     # a sky gradient to find
+        for y, x in rng.uniform(20, 380, (60, 2)) * [1, 1.5]:
+            img += 180 * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / 4.5)[..., None]
+        Image.fromarray(img.clip(0, 255).astype(np.uint8)).save(path)
+        return path
+
+    def test_the_committed_engine_holds_todays_check_up(self):
+        assert self._tools().check_checkup() == []
+
+    def test_the_engine_checks_a_picture_on_its_own(self, tmp_path):
+        """Unpacked elsewhere, as the page's worker does: nothing it needs may be left out."""
+        with zipfile.ZipFile(ROOT / 'docs' / 'browser' / 'engine' / 'originstack-checkup.zip') as zf:
+            zf.extractall(tmp_path / 'engine')
+        self._picture(tmp_path / 'sky.png')
+        code = textwrap.dedent('''
+            import json, sys
+            sys.path.insert(0, 'engine')
+            from src import browser_run
+            assert 'engine' in browser_run.__file__
+            print(json.dumps(browser_run.check_picture('sky.png', sys.argv[1])))''')
+        env = {k: v for k, v in os.environ.items() if k != 'PYTHONPATH'}
+        env['PYTHONIOENCODING'] = 'utf-8'
+        out = {}
+        for lang in ('en', 'de'):
+            r = subprocess.run([sys.executable, '-c', code, lang], cwd=tmp_path, env=env,
+                               capture_output=True, encoding='utf-8', timeout=120)
+            assert r.returncode == 0, r.stderr
+            out[lang] = json.loads(r.stdout.splitlines()[-1])
+        en, de = out['en'], out['de']
+        assert en['findings'] and en['picture']['src'].startswith('data:image/')
+        assert en['page_name'] == 'sky_checkup.html' and en['page'].startswith('<!DOCTYPE html>')
+        assert [f['text'] for f in de['findings']] != [f['text'] for f in en['findings']]
+        assert '<html lang="de"' in de['page']
+
+    def test_a_damaged_picture_says_so(self, tmp_path):
+        from src import i18n
+        (tmp_path / 'bad.jpg').write_bytes(b'not a picture')
+        before = i18n.current_language()
+        try:
+            answer = br.check_picture(str(tmp_path / 'bad.jpg'))
+        finally:
+            i18n.set_language(before)
+        assert set(answer) == {'error'} and answer['error']
+
+    def test_star_colours_are_not_called_measured(self, tmp_path):
+        from src import fits_file as fits
+        from src import i18n
+        rng = np.random.default_rng(5)
+        yy, xx = np.mgrid[:300, :400]
+        img = rng.normal(1000, 15, (3, 300, 400))
+        for y, x in rng.uniform(20, 280, (50, 2)) * [1, 1.3]:
+            img += np.array([1.2, 1.0, .8])[:, None, None] * 6000 * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / 4.5)
+        fits.PrimaryHDU(img.astype(np.float32)).writeto(str(tmp_path / 's.fits'))
+        before = i18n.current_language()
+        try:
+            answer = br.check_picture(str(tmp_path / 's.fits'), kind='linear')
+        finally:
+            i18n.set_language(before)
+        items = [i for part in answer['lists'] if part['kind'] == 'dim' for i in part['items']]
+        assert any('Only the desktop app compares them' in i for i in items)
+
+    def test_the_page_finds_its_files_and_parts(self):
+        html = (ROOT / 'docs' / 'check-picture.html').read_text(encoding='utf-8')
+        js = (ROOT / 'docs' / 'browser' / 'checkup.js').read_text(encoding='utf-8')
+        for ref in ('browser/checkup.js', 'browser/checkup.css'):
+            assert ref in html and (ROOT / 'docs' / ref).exists()
+        for el in set(re.findall(r"\$\('([\w-]+)'\)", js)):
+            assert f'id="{el}"' in html, el
+
+    def test_both_workers_load_the_same_pyodide(self):
+        found = {re.search(r"PYODIDE_VERSION = '([\d.]+)'",
+                           (ROOT / 'docs' / 'browser' / f).read_text(encoding='utf-8'))[1]
+                 for f in ('worker.js', 'checkup-worker.js')}
+        assert len(found) == 1

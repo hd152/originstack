@@ -6,7 +6,8 @@ worth fixing, each with its measurement and one plain fix. No score. Plan of 202
 1. Command line, raw sessions and linear stacks: built.
 2. JPEG/PNG path, wording, fault-injection tests: built.
 3. Desktop window (`qt_app/checkup_dialog.py`, 2026-12-24): built. Findings and report page in all eight
-   languages: built, wording approved 2026-12-24, translations machine-drafted. Browser page: **not built**.
+   languages: built, wording approved 2026-12-24, translations machine-drafted. Browser page
+   (`docs/check-picture.html`, [browser](browser.md)): built 2026-12-24, beta.
 4. Comparing the advice with what experienced imagers said on real posts (only pictures whose owners
    agree): not started.
 
@@ -67,5 +68,10 @@ Thin spots:
   positions, so a re-pointing reads as drift. Dumbbell 2026-09-01 (jumps of about 400 and 270 px) gave 8.9 px per
   frame with stars only 1.2 times as long as wide. The check-up uses the median step between frames, and
   drops the finding when the stars are not trailed to match.
+- **Star shapes at full size on trailed stars in a finished picture**: a stretch leaves long stars with flat tops,
+  and the detector then finds pieces of them. M31 (2026) read 27% longer than wide as a JPEG and 270% as
+  the linear stack. `measure_stars` now also measures at half size and uses that when the shared elongation
+  is more than 0.2 higher there (`_MORE_STRETCHED`): 251%. The 79 finished pictures and 36 linear stacks
+  compared before and after gave the same numbers.
 - **Sky tint and grain on a picture whose sky is clipped to zero**: a blue-sided Rosette came out as
   "neutral grey". Both checks now say they cannot tell.

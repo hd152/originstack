@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examiner une astrophoto : les trois points à corriger en priorité | OriginStack</title>
+<meta name="description" content="Déposez une astrophoto de n&#x27;importe quel logiciel et voyez les trois points qui méritent le plus d&#x27;être corrigés, chacun mesuré dans votre image et accompagné d&#x27;une solution simple. Rien n&#x27;est envoyé. Gratuit et open source.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/fr/check-picture.html">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/fr/check-picture.html">
+<meta property="og:title" content="Examiner une astrophoto : les trois points à corriger en priorité | OriginStack">
+<meta property="og:description" content="Déposez une astrophoto de n&#x27;importe quel logiciel et voyez les trois points qui méritent le plus d&#x27;être corrigés, chacun mesuré dans votre image et accompagné d&#x27;une solution simple. Rien n&#x27;est envoyé. Gratuit et open source.">
+<meta property="og:image" content="https://originstack.site/img/pinwheel-galaxy-m101-seestar-s50.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../img/favicon.png">
+<link rel="preload" href="../fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../browser/stack.css">
+<link rel="stylesheet" href="../browser/checkup.css">
+<script type="module" src="../browser/checkup.js"></script>
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+
+<!-- i18n:alternates -->
+<link rel="alternate" hreflang="en" href="https://originstack.site/check-picture.html">
+<link rel="alternate" hreflang="de" href="https://originstack.site/de/check-picture.html">
+<link rel="alternate" hreflang="es" href="https://originstack.site/es/check-picture.html">
+<link rel="alternate" hreflang="fr" href="https://originstack.site/fr/check-picture.html">
+<link rel="alternate" hreflang="it" href="https://originstack.site/it/check-picture.html">
+<link rel="alternate" hreflang="nl" href="https://originstack.site/nl/check-picture.html">
+<link rel="alternate" hreflang="pt-BR" href="https://originstack.site/pt-br/check-picture.html">
+<link rel="alternate" hreflang="ja" href="https://originstack.site/ja/check-picture.html">
+<link rel="alternate" hreflang="zh-CN" href="https://originstack.site/zh-cn/check-picture.html">
+<link rel="alternate" hreflang="x-default" href="https://originstack.site/check-picture.html">
+<!-- /i18n:alternates -->
+</head>
+<body>
+<a class="skip-link" href="#app">Aller à l'examen</a>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="../img/logo-dark-200.webp 200w, ../img/logo-dark-400.webp 400w" sizes="188px"><img src="../img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Accueil</a> <a href="./#scopes">Guides</a> <a href="../docs.html">Documentation</a> <a href="./#get">Télécharger</a>
+      </nav>
+    </div>
+    <h1>Examiner une image</h1>
+    <p class="lede">Déposez une astrophoto de n'importe quel logiciel. Vous obtenez les trois points qui méritent le plus d'être corrigés, chacun mesuré dans votre image et accompagné d'une solution simple. <b>Votre image reste sur cet ordinateur.</b></p>
+  </div>
+</header>
+
+<main>
+<section id="app" class="bs-section">
+  <div class="wrap">
+    <div class="bs-drop" id="drop">
+      <p class="bs-drop-title">Choisissez une image ou déposez-la ici</p>
+      <p class="bs-drop-text">Un JPEG ou un PNG, ou mieux, l'empilement linéaire (FITS, TIFF, XISF).</p>
+      <div class="bs-pick">
+        <label class="btn primary" for="pick">Choisir une image</label>
+        <input id="pick" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp,.fit,.fits,.fts,.fz,.tif,.tiff,.xisf" hidden>
+      </div>
+    </div>
+    <p class="bs-status" id="status" role="status" aria-live="polite"></p>
+    <div class="cu-findings" id="findings"></div>
+    <a class="btn bs-dl" id="save" hidden>Enregistrer le rapport</a>
+    <form class="cu-choices" id="choices" hidden>
+      <label class="bs-field">Télescope
+        <select id="telescope">
+          <option value="auto">Selon le fichier</option>
+          <option value="origin">Celestron Origin</option>
+          <option value="seestar">ZWO Seestar</option>
+          <option value="dwarf">DWARF</option>
+          <option value="other">Autre télescope</option>
+        </select>
+      </label>
+      <label class="bs-field">Type d'image
+        <select id="kind">
+          <option value="auto">Détecter</option>
+          <option value="linear">Empilement linéaire</option>
+          <option value="finished">Image finie</option>
+        </select>
+      </label>
+      <button type="submit" class="btn bs-quiet" id="again">Examiner de nouveau</button>
+    </form>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Bon à savoir</h2>
+    <dl class="feat">
+      <div><dt>Rien n'est envoyé</dt>
+        <dd><p>L'examen se fait dans cet onglet et lit l'image sur votre disque. Seul l'outil lui-même est téléchargé : Python et numpy depuis le CDN jsDelivr, OriginStack depuis ce site. Cela représente environ 25 Mo à la première visite.</p></dd></div>
+      <div><dt>Ce qui est mesuré</dt>
+        <dd><p>La forme des étoiles dans tout le champ, le fond irrégulier et le bruit. Dans une image finie, aussi les zones brûlées ou en noir pur, la couleur du fond et les étoiles gonflées. Le traitement cache la cause de certains problèmes : un empilement linéaire donne donc des conseils plus sûrs.</p></dd></div>
+      <div><dt>C'est une version bêta</dt>
+        <dd><p>Les limites viennent de 132 fichiers réels, dont la plupart d'un seul Celestron Origin : pour les autres télescopes, elles sont une première estimation. Si le conseil ne convient pas à votre image, <a href="https://github.com/hd152/originstack/issues">dites-le-nous</a>.</p></dd></div>
+      <div><dt>Davantage dans l'application de bureau</dt>
+        <dd><p>L'<a href="./#get">application de bureau</a>, gratuite, compare aussi les couleurs des étoiles au catalogue Gaia. Quand elle empile vos images brutes, elle peut aussi dire comment la nuit s'est passée et si les détails fins sont réels.</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack est un logiciel libre sous licence GNU GPL v3.</span>
+    <span><a href="./">Accueil</a> &nbsp; <a href="../stack-in-browser.html">Empiler dans le navigateur</a> &nbsp; <a href="../docs.html">Documentation</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Signaler un problème</a> &nbsp; <a href="privacy.html">Confidentialité</a></span>
+    <!-- i18n:langs --><span class="langs"><a href="../check-picture.html" hreflang="en" lang="en">English</a> <a href="../de/check-picture.html" hreflang="de" lang="de">Deutsch</a> <a href="../es/check-picture.html" hreflang="es" lang="es">Español</a> <a href="../fr/check-picture.html" hreflang="fr" lang="fr" aria-current="true">Français</a> <a href="../it/check-picture.html" hreflang="it" lang="it">Italiano</a> <a href="../nl/check-picture.html" hreflang="nl" lang="nl">Nederlands</a> <a href="../pt-br/check-picture.html" hreflang="pt-BR" lang="pt-BR">Português</a> <a href="../ja/check-picture.html" hreflang="ja" lang="ja">日本語</a> <a href="../zh-cn/check-picture.html" hreflang="zh-CN" lang="zh-CN">简体中文</a></span><!-- /i18n:langs -->
+  </div>
+</footer>
+<script type="application/json" id="i18n">{"loading": "Chargement de l'examen. La première fois est un peu plus longue…", "checking": "Examen de {name}…", "done": "{name} : examen terminé.", "failed": "L'image n'a pas pu être examinée : {error}", "memory": "Cette image demande plus de mémoire que n'en a un onglet de navigateur. Essayez une copie plus petite, ou l'application de bureau.", "wrong": "{name} n'est pas un fichier JPEG, PNG, FITS, TIFF ou XISF.", "old": "Ce navigateur ne peut pas exécuter l'examen. Essayez une version récente de Chrome, Edge, Firefox ou Safari."}</script>
+</body>
+</html>
