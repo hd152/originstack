@@ -433,7 +433,7 @@ svg.diagram { display: block; width: 100%; height: auto; }
 .art { display: block; width: 100%; height: auto; background: var(--night); }
 .hub .art { width: calc(100% + 36px); max-width: none; margin: -16px -18px 14px; }
 .camera-flow .art { width: calc(100% + 36px); max-width: none; margin: -16px -18px 14px; }
-.phases .art { margin-bottom: 14px; }
+.phases .art, .get .art { margin-bottom: 14px; }
 @media (min-width: 1100px) { .hub.five { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .hub a:has(> .art) { display: grid; grid-template-columns: 116px minmax(0, 1fr); column-gap: 14px; align-content: start; }

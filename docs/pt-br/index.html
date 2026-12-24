@@ -271,12 +271,14 @@
     <p class="chooser-output" id="chooser-output">A versão da Microsoft Store é a forma mais fácil de começar: ela é instalada sem aviso.</p>
     <div class="get">
       <div>
+        <img class="art" src="../img/art/install-windows.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Instalador para Windows</h3>
         <p>Software gratuito de empilhamento para Windows 10 e 11. <a data-goatcounter-click="download-list-win" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">Baixe o instalador do Windows</a> e execute-o. Ele é instalado apenas para o seu usuário, adiciona um atalho ao menu Iniciar e um desinstalador, e não precisa do Python.</p>
         <p>Prefere não instalar? <a data-goatcounter-click="download-list-win-portable" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-windows-x64-portable.exe">Baixe o executável portátil</a>, um único arquivo que você pode executar de qualquer pasta ou de um pendrive. Ele se descompacta a cada inicialização, por isso abre alguns segundos mais devagar que o aplicativo instalado.</p>
         <p>Prefere o arquivo ZIP? Baixe-o na <a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">versão mais recente</a>. Primeiro escolha Extrair tudo e depois execute OriginStack.exe na pasta extraída. Executá-lo de dentro do ZIP não funciona.</p>
       </div>
       <div id="mac">
+        <img class="art" src="../img/art/install-mac.svg" width="480" height="240" loading="lazy" alt="">
         <h3>App para macOS</h3>
         <p>Baixe a versão para <a data-goatcounter-click="download-list-mac-arm64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-arm64.zip">Apple silicon</a> (M1 e posteriores; requer macOS 14 ou posterior) ou para <a data-goatcounter-click="download-list-mac-x86_64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-x86_64.zip">Mac Intel</a>. Abra o ZIP e arraste o OriginStack para Aplicativos. Não precisa do Python.</p>
         <p>O app ainda não é assinado pela Apple, então o macOS bloqueia a primeira abertura. Clique com Control pressionado no OriginStack e escolha Abrir, depois Abrir de novo; no macOS 15 e posteriores, tente abri-lo uma vez e depois escolha Abrir Mesmo Assim em Ajustes do Sistema, Privacidade e Segurança. Ou remova a marca de download no Terminal:</p>
@@ -284,6 +286,7 @@
         <p>As versões para Mac tiveram menos uso real que a versão para Windows.</p>
       </div>
       <div>
+        <img class="art" src="../img/art/install-linux.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Pacote para Linux</h3>
         <p><a data-goatcounter-click="download-list-linux" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-linux-x64.tar.gz">Baixe o pacote para Linux</a>, extraia-o e execute o instalador. Ele é instalado apenas para o seu usuário, adiciona uma entrada ao menu de aplicativos e não precisa do Python nem de acesso root.</p>
 <pre>tar xzf OriginStack-*-linux-x64.tar.gz
@@ -292,11 +295,13 @@ cd OriginStack-*-linux-x64
         <p>Requer glibc 2.35 ou mais recente (Ubuntu 22.04, Debian 12, Fedora 36 e posteriores) e teve menos uso real que a versão para Windows. Execute <code>./install.sh --uninstall</code> para removê-lo.</p>
       </div>
       <div>
+        <img class="art" src="../img/art/reads.svg" width="480" height="240" loading="lazy" alt="">
         <h3>O que ele lê</h3>
         <p>Arquivos brutos do Celestron Origin (os frames FITS de cada pasta de sessão, com o <code>info.json</code>) e frames de câmeras coloridas em FITS, RAW de câmera (Canon, Nikon, Sony e outras, requer rawpy), TIFF e XISF. Vídeo SER é suportado para fotografia planetária. Misture formatos à vontade numa mesma pasta.</p>
         <p>Quer tudo offline? Use <code>--offline</code>, ou marque a opção no app, e o OriginStack não faz nenhuma requisição de rede.</p>
       </div>
       <div id="no-gen-ai">
+        <img class="art" src="../img/art/no-cloud.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Sem IA generativa, nada na nuvem</h3>
         <p>O OriginStack nunca envia suas imagens a um serviço de IA e nunca gera nem inventa conteúdo de imagem. Seu processamento é processamento de sinal clássico e documentado, escrito para este projeto, da calibração e do alinhamento à remoção do fundo e à redução de ruído, e você pode ler tudo no código-fonte. Não precisa de outro software de astronomia, de conta nem de serviço em nuvem, apenas bibliotecas científicas de código aberto comuns.</p>
         <p>Algumas etapas opcionais usam pequenas redes neurais, que rodam no seu próprio computador. <code>--denoiser nn</code> e <code>--deconvolve nn</code> foram treinadas com sessões reais do Celestron Origin (a segunda também com imagens de levantamentos mais nítidas do mesmo céu) e verificadas com empilhamentos independentes para confirmar que não acrescentam estrelas nem detalhes que não estejam nos dados. As configurações automáticas usam a segunda para as sessões do Origin, e para outras câmeras quando o empilhamento passa por uma verificação das estrelas; <code>--deconvolve off</code> a desativa. <code>--remove-stars-method nn</code> grava uma imagem separada sem as estrelas. Uma opção é diferente: <code>--deconvolve survey</code> tira parte dos detalhes de uma imagem Pan-STARRS do seu campo. Ela fica desativada a menos que você a peça, e os arquivos dela informam isso. <a href="../how-it-works.html#learned">Como funcionam</a>.</p>

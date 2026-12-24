@@ -269,12 +269,14 @@
     <p class="chooser-output" id="chooser-output">Microsoft Store 版本是最简单的入门方式：安装时不会出现警告。</p>
     <div class="get">
       <div>
+        <img class="art" src="../img/art/install-windows.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Windows 安装程序</h3>
         <p>适用于 Windows 10 和 11 的免费图像叠加软件。<a data-goatcounter-click="download-list-win" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">下载 Windows 安装程序</a>并运行。它仅为当前用户安装，会在“开始”菜单中添加入口和卸载程序，并且无需 Python。</p>
         <p>不想安装？<a data-goatcounter-click="download-list-win-portable" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-windows-x64-portable.exe">下载便携版 exe</a>，这是一个可从任意文件夹或 U 盘运行的单文件程序。每次启动时都会自行解压，因此打开速度比安装版慢几秒。</p>
         <p>更喜欢 ZIP 包？请从<a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">最新版本</a>下载。先使用“全部解压”，然后从解压后的文件夹运行 OriginStack.exe。从 ZIP 包内直接运行无法启动。</p>
       </div>
       <div id="mac">
+        <img class="art" src="../img/art/install-mac.svg" width="480" height="240" loading="lazy" alt="">
         <h3>macOS 应用</h3>
         <p>下载适用于<a data-goatcounter-click="download-list-mac-arm64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-arm64.zip">Apple 芯片的版本</a>（M1 及更新机型；需要 macOS 14 或更高版本），或<a data-goatcounter-click="download-list-mac-x86_64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-x86_64.zip">Intel Mac 版本</a>。打开 ZIP 并将 OriginStack 拖到“应用程序”文件夹中。无需 Python。</p>
         <p>应用尚未经过 Apple 签名，因此 macOS 会阻止首次启动。按住 Control 点按 OriginStack 并选择“打开”，然后再次选择“打开”；在 macOS 15 及更高版本上，先尝试打开一次，然后在“系统设置”&gt;“隐私与安全性”中选择“仍要打开”。也可以在“终端”中清除下载标记：</p>
@@ -282,6 +284,7 @@
         <p>Mac 版本的实际使用经验少于 Windows 版本。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/install-linux.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Linux 软件包</h3>
         <p><a data-goatcounter-click="download-list-linux" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-linux-x64.tar.gz">下载 Linux 软件包</a>，解压后运行安装程序。它仅为当前用户安装，会在应用程序菜单中添加入口，无需 Python 或 root 权限。</p>
 <pre>tar xzf OriginStack-*-linux-x64.tar.gz
@@ -290,11 +293,13 @@ cd OriginStack-*-linux-x64
         <p>需要 glibc 2.35 或更新版本（Ubuntu 22.04、Debian 12、Fedora 36 及更高版本），实际使用经验少于 Windows 版本。运行 <code>./install.sh --uninstall</code> 即可卸载。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/reads.svg" width="480" height="240" loading="lazy" alt="">
         <h3>支持的格式</h3>
         <p>Celestron Origin 原始文件（每个会话文件夹中的 FITS 帧及其 <code>info.json</code>），以及彩色相机的 FITS、相机 RAW（Canon、Nikon、Sony 等，需要 rawpy）、TIFF 和 XISF 帧。行星摄影支持 SER 视频。同一文件夹中可以随意混用各种格式。</p>
         <p>想要完全离线？传入 <code>--offline</code>，或在应用中勾选，OriginStack 就不会发出任何网络请求。</p>
       </div>
       <div id="no-gen-ai">
+        <img class="art" src="../img/art/no-cloud.svg" width="480" height="240" loading="lazy" alt="">
         <h3>不使用生成式 AI，不上云</h3>
         <p>OriginStack 从不把你的图像发送给任何 AI 服务，也从不生成或臆造图像内容。它的处理流程是为本项目编写、有文档说明的经典信号处理，从校准、对齐到背景去除和降噪，全部可以在源代码中查看。它不需要其他天文软件，不需要账户，也不需要云服务，只用常见的开源科学计算库。</p>
         <p>部分可选步骤使用小型神经网络，它们在您自己的电脑上运行。<code>--denoiser nn</code> 和 <code>--deconvolve nn</code> 在真实 Celestron Origin 会话上训练（后者还用同一片天空更清晰的巡天图像训练），并已用独立叠加图像核对，确认不会添加数据中没有的星点或细节。自动设置对 Origin 的会话使用后者，对其他相机则在叠加图像通过星点检查时使用；<code>--deconvolve off</code> 可将其关闭。<code>--remove-stars-method nn</code> 会另外写出一张去除星点的图像。有一个选项不同：<code>--deconvolve survey</code> 的部分细节来自您所拍视场的 Pan-STARRS 图像。除非您主动选择，否则它是关闭的，其输出文件也会注明这一点。<a href="../how-it-works.html#learned">工作原理</a>。</p>

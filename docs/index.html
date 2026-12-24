@@ -273,12 +273,14 @@
     <p class="chooser-output" id="chooser-output">The Microsoft Store version is the easiest way to begin: it installs without a warning.</p>
     <div class="get">
       <div>
+        <img class="art" src="img/art/install-windows.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Windows installer</h3>
         <p>Free stacking software for Windows 10 and 11. <a data-goatcounter-click="download-list-win" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">Download the Windows installer</a> and run it. It installs for your user only, adds a Start Menu entry and an uninstaller, and needs no Python.</p>
         <p>Prefer no install? <a data-goatcounter-click="download-list-win-portable" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-windows-x64-portable.exe">Download the portable exe</a>, a single file you can run from any folder or a USB stick. It unpacks itself each time it starts, so it opens a few seconds slower than the installed app.</p>
         <p>Prefer the zip? Download it from the <a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">latest release</a>. Use Extract All first, then run OriginStack.exe from the extracted folder. Running it from inside the zip fails.</p>
       </div>
       <div id="mac">
+        <img class="art" src="img/art/install-mac.svg" width="480" height="240" loading="lazy" alt="">
         <h3>macOS app</h3>
         <p>Download the <a data-goatcounter-click="download-list-mac-arm64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-arm64.zip">Apple silicon build</a> (M1 and later; needs macOS 14 or later) or the <a data-goatcounter-click="download-list-mac-x86_64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-x86_64.zip">Intel Mac build</a>. Open the zip and drag OriginStack into Applications. It needs no Python.</p>
         <p>The app is not signed by Apple yet, so macOS blocks the first launch. Control-click OriginStack and choose Open, then Open again; on macOS 15 and later, try to open it once, then choose Open Anyway under System Settings, Privacy &amp; Security. Or clear the download flag in Terminal:</p>
@@ -286,6 +288,7 @@
         <p>The Mac builds have had less real-world use than the Windows build.</p>
       </div>
       <div>
+        <img class="art" src="img/art/install-linux.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Linux bundle</h3>
         <p><a data-goatcounter-click="download-list-linux" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-linux-x64.tar.gz">Download the Linux bundle</a>, extract it and run the installer. It installs for your user only, adds an application-menu entry, and needs no Python or root.</p>
 <pre>tar xzf OriginStack-*-linux-x64.tar.gz
@@ -294,11 +297,13 @@ cd OriginStack-*-linux-x64
         <p>It needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later) and has had less real-world use than the Windows build. Run <code>./install.sh --uninstall</code> to remove it.</p>
       </div>
       <div>
+        <img class="art" src="img/art/reads.svg" width="480" height="240" loading="lazy" alt="">
         <h3>What it reads</h3>
         <p>Celestron Origin raw files (the FITS frames in each session folder, with their <code>info.json</code>), and colour-camera frames as FITS, camera RAW (Canon, Nikon, Sony and others, needs rawpy), TIFF and XISF. SER video is supported for planetary work. Mix formats freely in one folder.</p>
         <p>Want it fully offline? Pass <code>--offline</code>, or tick it in the app, and OriginStack makes no network requests at all.</p>
       </div>
       <div id="no-gen-ai">
+        <img class="art" src="img/art/no-cloud.svg" width="480" height="240" loading="lazy" alt="">
         <h3>No generative AI, nothing in the cloud</h3>
         <p>OriginStack never sends your images to an AI service and never generates or imagines image content. Its pipeline is classical, documented signal processing written for this project, from calibration and alignment to background removal and noise reduction, and you can read all of it in the source. It needs no other astronomy software, no account and no cloud service, only standard open-source scientific libraries.</p>
         <p>Some optional steps use small neural networks, which run on your own computer. <code>--denoiser nn</code> and <code>--deconvolve nn</code> were trained on real Celestron Origin sessions (the second also against sharper survey images of the same sky) and checked against independent stacks to confirm they add no stars or detail that is not in the data. The automatic settings use the second one for Origin sessions, and for other cameras when the stack passes a star check; <code>--deconvolve off</code> turns it off. <code>--remove-stars-method nn</code> writes a separate picture without the stars. One option is different: <code>--deconvolve survey</code> takes part of its detail from a Pan-STARRS image of your field. It is off unless you ask for it, and its files say so. <a href="how-it-works.html#learned">How they work</a>.</p>
