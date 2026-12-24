@@ -56,29 +56,28 @@ kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 chaquopy {
     defaultConfig {
-        // The newest Python with ready-made SciPy wheels for Android (dev-notes/android.md).
-        version = "3.10"
-        // A Python 3.10 on this computer, when it is not on the PATH: local.properties
+        version = "3.14"
+        // A Python 3.14 on this computer, when it is not on the PATH: local.properties
         local.getProperty("buildPython")?.let { buildPython(it) }
         pip {
             options("--find-links", projectDir.resolve("wheels").path)
-            install("numpy==1.23.3")
-            install("scipy==1.8.1")
-            install("pillow==11.0.0")
-            install("psutil==7.1.3")
-            install("tifffile==2023.7.10")
-            install("tomli==2.2.1")
-            install("certifi")
+            install("numpy==2.6.0rc1")      // the first one with Android wheels on PyPI
+            install("scipy==1.18.1")        // these two: tools/build_android_wheels.sh
+            install("pillow==13.0.0")
             install("astro_native")         // tools/build_android_native.py
+            install("tifffile==2026.12.12")
+            install("certifi")
         }
         // Phase 4 reads the source of one of its functions (postprocess._early_args_read).
         pyc { src = false }
     }
-    sourceSets.getByName("main") { setSrcDirs(listOf(engineDir.get().asFile)) }
+    sourceSets.getByName("main") { setSrcDirs(listOf(engineDir.get().asFile, file("src/main/python"))) }
 }
 
 tasks.configureEach {
     if (name.matches(Regex("(merge|generate).*Python.*"))) dependsOn(stageEngine)
+    // a rebuilt wheel keeps its name: without this Gradle goes on packaging the old one
+    if (name.matches(Regex("install.*PythonRequirements"))) inputs.dir("wheels")
 }
 
 dependencies {

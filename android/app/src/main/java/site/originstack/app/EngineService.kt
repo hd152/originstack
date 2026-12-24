@@ -95,11 +95,16 @@ class EngineService : Service() {
         try {
             while (running.get()) {
                 Thread.sleep(2000)
-                val s = JSONObject(engine.callAttr("snapshot").toString())
-                if (running.get()) manager.notify(
-                    NOTE_RUN,
-                    progressNotification(s.optString("phase_title"), s.optInt("done"), s.optInt("total")),
-                )
+                // an exception that leaves this thread ends the process, and the run with it
+                try {
+                    val s = JSONObject(engine.callAttr("snapshot").toString())
+                    if (running.get()) manager.notify(
+                        NOTE_RUN,
+                        progressNotification(s.optString("phase_title"), s.optInt("done"), s.optInt("total")),
+                    )
+                } catch (e: Exception) {
+                    Log.w(TAG, "no progress for the notification", e)
+                }
             }
         } catch (_: InterruptedException) {
         }

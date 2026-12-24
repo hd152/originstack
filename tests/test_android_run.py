@@ -1,11 +1,13 @@
 """The Android app's Python side (src/android_run.py), run on the desktop."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import subprocess
 import sys
 import textwrap
+import threading
 from pathlib import Path
 
 import pytest
@@ -25,6 +27,67 @@ class TestWorkers:
     def test_little_memory_means_fewer_but_never_none(self):
         assert ar.worker_count(3096, 2080, available_mb=1500, cores=8) == 2
         assert ar.worker_count(3096, 2080, available_mb=100, cores=8) == 1
+
+
+@pytest.mark.skipif(not os.path.exists('/proc/meminfo'), reason='reads /proc')
+class TestPsutilStandIn:
+    """The app's own psutil (android/app/src/main/python) against the real one."""
+
+    def test_same_numbers_as_psutil(self):
+        real = pytest.importorskip('psutil')
+        path = ROOT / 'android/app/src/main/python/psutil.py'
+        spec = importlib.util.spec_from_file_location('psutil_stand_in', path)
+        ours = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ours)
+        assert ours.virtual_memory().total == real.virtual_memory().total
+        assert ours.virtual_memory().available == pytest.approx(
+            real.virtual_memory().available, rel=0.2)
+        assert ours.cpu_count(logical=False) == os.cpu_count()
+        assert ours.Process().memory_info().rss == pytest.approx(
+            real.Process().memory_info().rss, rel=0.2)
+
+
+class TestSnapshotFromTwoThreads:
+    def test_the_window_and_the_notification_may_poll_at_once(self, monkeypatch, tmp_path):
+        """Both write the new preview: one used to rename the other's file away, and that
+        ended the run."""
+        from src import ui_events
+
+        class Ui:
+            version = 0
+
+            def snapshot(self):
+                return {'run_status': 'running', 'run_error': None, 'phase': 1, 'phase_title': '',
+                        'progress': {}, 'log': [], 'named': [], 'named_version': self.version,
+                        'latest_slug': 'x', 'restretch': None}
+
+            def named_jpeg(self, slug):
+                return b'jpeg' * 20000
+
+        ui, errors, start = Ui(), [], threading.Barrier(4)
+        monkeypatch.setattr(ui_events, 'get_ui_events', lambda: ui)
+        monkeypatch.setattr(ar, '_work_dir', str(tmp_path))
+        monkeypatch.setattr(ar, '_seen_preview', -1)
+        (tmp_path / 'view').mkdir()
+
+        def poll():
+            for _ in range(60):
+                try:
+                    if start.wait(30) == 0:
+                        ui.version += 1
+                    start.wait(30)
+                    assert json.loads(ar.snapshot())['preview']
+                except Exception as e:
+                    errors.append(e)
+                    start.abort()
+                    return
+        threads = [threading.Thread(target=poll) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert not errors, errors
+        assert os.listdir(tmp_path / 'view') == ['preview.jpg']
 
 
 class TestCommandLine:
