@@ -22,6 +22,7 @@ MIN_STARS = 30                # below this the star checks say they could not me
 MIN_CELL_STARS = 5
 _MAX_STARS = 1500
 _BIN_ABOVE = 6.0              # px FWHM: bin 2x2 above this (the detector looks for small stars)
+_MORE_STRETCHED = 0.2          # rise of the shared elongation that rejects the finer measurement
 
 
 def bin2(a: np.ndarray) -> np.ndarray:
@@ -106,17 +107,24 @@ def axis_ratio(e: float) -> float:
 
 def measure_stars(lum: np.ndarray, sigma: float, finished: bool) -> Optional[Dict[str, Any]]:
     """Star catalogue with shapes: positions in full-resolution pixels, ``fwhm``, ``e1``, ``e2``,
-    ``peak`` (above the sky). None with fewer than ``MIN_STARS`` measurable stars."""
+    ``peak`` (above the sky). None with fewer than ``MIN_STARS`` measurable stars.
+
+    Wide stars are measured on a 2x2 binned picture. So are trailed ones: the detector splits a long
+    star into pieces and what is left to measure is specks. Binning can only make stars rounder, so
+    when they come out clearly more stretched one step coarser, the finer step measured the wrong
+    things (M31 2026-12-13, JPEG: 1.27 times as long as wide at full size, 3.5 binned 4x4, 3.7 in
+    the linear stack; over 76 other finished pictures the elongation rose by at most 0.12)."""
     from src.quality import detect_stars_auto
     img, scale, best = lum, 1, None
     for _ in range(3):
         cat = _shapes_at(img, detect_stars_auto(img, sigma, background=float(np.median(img))),
                          finished)
+        settled = best is not None and np.median(best['fwhm']) <= _BIN_ABOVE
+        if settled and (cat is None or _shared_stretch(cat) < _shared_stretch(best) + _MORE_STRETCHED):
+            break
         if cat is not None:
             cat['scale'] = scale
             best = cat
-        if cat is not None and np.median(cat['fwhm']) <= _BIN_ABOVE:
-            break
         if min(img.shape) < 600:
             break
         img, scale = bin2(img), scale * 2
@@ -127,6 +135,10 @@ def measure_stars(lum: np.ndarray, sigma: float, finished: bool) -> Optional[Dic
         best[k] = best[k] * s + (s - 1) / 2.0
     best['fwhm'] = best['fwhm'] * s
     return best
+
+
+def _shared_stretch(cat: Dict[str, Any]) -> float:
+    return math.hypot(float(np.median(cat['e1'])), float(np.median(cat['e2'])))
 
 
 def _shapes_at(img: np.ndarray, src, finished: bool) -> Optional[Dict[str, Any]]:

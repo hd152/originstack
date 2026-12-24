@@ -4,6 +4,7 @@
 //
 //   npm install puppeteer   (or puppeteer-core, with --chrome PATH or --chrome sparticuz)
 //   node tools/browser_smoke.mjs --frames DIR [--root REPO] [--pyodide-dir DIR] [--out DIR] [--quick]
+//   node tools/browser_smoke.mjs --picture FILE[,FILE] [--lang de] [--out DIR]   (check-picture.html)
 //
 // --pyodide-dir serves a local Pyodide distribution in place of the jsDelivr CDN (for
 // machines that cannot reach it). --out saves the downloaded results there. Exits non-zero
@@ -18,7 +19,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) =>
   if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : true]);
   return acc;
 }, []));
-if (!args.frames) { console.error('--frames DIR is required'); process.exit(2); }
+if (!args.frames && !args.picture) { console.error('--frames DIR or --picture FILE is required'); process.exit(2); }
 const DOCS = path.join(args.root ? path.resolve(args.root) : ROOT, 'docs');
 const PYODIDE_DIR = args['pyodide-dir'] ? path.resolve(args['pyodide-dir']) : null;
 const TIMEOUT_MS = Number(args.timeout || 1800) * 1000;
@@ -70,6 +71,41 @@ async function launch() {
   return puppeteer.launch({ ...common, args: ['--no-sandbox'] });
 }
 
+// check-picture.html: every picture must give findings or an all-clear, a report to save, and
+// make no request but plain page loads (the site's visit counter aside).
+async function checkPictures() {
+  const sent = [];
+  page.on('request', (r) => { if (r.method() !== 'GET' && !r.url().includes('goatcounter')) sent.push(`${r.method()} ${r.url()}`); });
+  await page.setViewport({ width: 1280, height: 1000 });
+  await page.goto(`${base}/${args.lang ? args.lang + '/' : ''}check-picture.html`, { waitUntil: 'load' });
+  let bad = 0;
+  for (const file of String(args.picture).split(',')) {
+    const t0 = Date.now();
+    await page.evaluate(() => { document.getElementById('status').textContent = ''; });
+    await (await page.$('#pick')).uploadFile(path.resolve(file));
+    await page.waitForFunction(() => document.getElementById('status').textContent
+      && document.getElementById('app').getAttribute('aria-busy') !== 'true', { timeout: TIMEOUT_MS });
+    const r = await page.evaluate(async () => ({
+      status: document.getElementById('status').textContent,
+      lines: [...document.querySelectorAll('#findings h2, #findings h3, #findings p, #findings li')].filter((e) => e.children.length === 0).map((e) => e.textContent),
+      pictures: document.querySelectorAll('#findings img').length,
+      report: document.getElementById('save').hidden ? '' : await (await fetch(document.getElementById('save').href)).text() }));
+    console.log(`[smoke] ${path.basename(file)}: ${((Date.now() - t0) / 1000).toFixed(1)} s, ${r.pictures} pictures, report ${r.report.length} characters. ${r.status}`);
+    for (const l of r.lines) console.log('[smoke]   ' + l);
+    if (!r.pictures || !r.report.startsWith('<!DOCTYPE html>')) bad += 1;
+    if (args.out) {
+      fs.mkdirSync(args.out, { recursive: true });
+      const name = path.join(args.out, path.basename(file));
+      await page.screenshot({ path: name + '.png', fullPage: true });
+      fs.writeFileSync(name + '_checkup.html', r.report);
+    }
+  }
+  for (const s of sent) console.error('[smoke] sent: ' + s);
+  await browser.close();
+  server.close();
+  process.exit(bad || sent.length ? 1 : 0);
+}
+
 const server = await serve();
 const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await launch();
@@ -77,6 +113,7 @@ const page = await browser.newPage();
 const events = [];
 page.on('console', (m) => { if (args.verbose) console.log('[console]', m.text()); });
 page.on('pageerror', (e) => console.error('[pageerror]', e.message));
+if (args.picture) await checkPictures();
 await page.goto(`${base}/stack-in-browser.html`, { waitUntil: 'load' });
 
 const frames = fs.readdirSync(args.frames).filter((n) => !n.startsWith('.')).map((n) => path.join(args.frames, n))
