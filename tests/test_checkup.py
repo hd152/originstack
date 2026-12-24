@@ -271,6 +271,25 @@ def test_plain_border_is_left_out():
     assert cm.trim_border(a) == (50, H + 50, 40, W + 40)
 
 
+@pytest.mark.parametrize('ratio', [1.0, 1.5, 3.6])
+def test_trailed_stars_in_a_finished_picture(ratio):
+    """Long trails are measured as trails, not as the pieces the star detector splits them into; the
+    stretch flattens them somewhat. Texture (a galaxy, JPEG grain) offers it plenty of specks."""
+    lin = field(lambda x, y: (2.2 * ratio, 2.2, 80.0), n=150)
+    r = np.random.default_rng(3)
+    H, W = lin.shape[:2]
+    specks = np.zeros((H, W), np.float32)
+    specks[r.integers(5, H - 5, 2500), r.integers(5, W - 5, 2500)] = r.uniform(3000, 12000, 2500)
+    from scipy import ndimage
+    lin = lin + ndimage.gaussian_filter(specks, 1.0)[..., None]
+    q = checks(finished=stretched(lin))['round']
+    if ratio == 1.0:
+        assert q.status == 'good'
+    else:
+        got = 1 / q.numbers['short_to_long_axis']
+        assert q.status == 'problem' and 0.7 * ratio < got < 1.1 * ratio, got
+
+
 # ── languages ─────────────────────────────────────────────────────────────
 
 @pytest.fixture
