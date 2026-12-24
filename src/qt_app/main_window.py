@@ -139,6 +139,8 @@ def _live_readiness(kind: str, age: float) -> str:
 
 
 class MainWindow(QMainWindow):
+    _eclipse_argv: Optional[List[str]] = None    # the command of the eclipse run on show
+
     def __init__(self) -> None:
         super().__init__()
         from src.desktop_control import get_run_manager
@@ -727,6 +729,11 @@ class MainWindow(QMainWindow):
         row.addWidget(stack)
         row.addStretch(1)
         lay.addLayout(row)
+        eclipse = QPushButton(_('Merge solar eclipse photos…'))
+        eclipse.setToolTip(_('Bracketed photos of totality (RAW, TIFF or JPEG) become one '
+                             'picture of the corona.'))
+        eclipse.clicked.connect(self._choose_eclipse)
+        lay.addWidget(eclipse, 0, Qt.AlignmentFlag.AlignHCenter)
         lay.addStretch(1)
         return box
 
@@ -739,6 +746,10 @@ class MainWindow(QMainWindow):
         act.setShortcut(QKeySequence('Ctrl+O'))
         act = file_menu.addAction(_('Open a stacked image…'), self._choose_stack)
         act.setShortcut(QKeySequence('Ctrl+Shift+O'))
+        self.act_eclipse = file_menu.addAction(_('Merge solar eclipse photos…'), self._choose_eclipse)
+        self.act_eclipse.setToolTip(_('Bracketed photos of totality (RAW, TIFF or JPEG) become one '
+                                      'picture of the corona.'))
+        file_menu.setToolTipsVisible(True)
         file_menu.addAction(_('Check a picture…'), lambda: self.open_checkup())
         file_menu.addAction(_('Star spectrum…'), self.open_spectrum)
         self.recent_menu = file_menu.addMenu(_('Recent folders'))
@@ -874,6 +885,40 @@ class MainWindow(QMainWindow):
         self.model.set_app_mode('stack')       # Science measures the frames, not a finished file
         self.model.set('from_stack', path, rescan=False)
         self._form_changed()
+
+    def _choose_eclipse(self) -> None:
+        if self.rm.is_running():
+            return
+        from src.desktop_control import load_app_setting
+        path = QFileDialog.getExistingDirectory(self, _('Choose the folder with the eclipse photos'),
+                                                str(load_app_setting('eclipse_folder', '') or ''))
+        if path:
+            self.merge_eclipse(os.path.normpath(path))
+
+    def merge_eclipse(self, folder: str) -> None:
+        """Merge the photos of totality in ``folder`` (``src/eclipse.py``). Starts at once: none of
+        the Setup form's settings apply."""
+        from src.desktop_control import save_app_setting
+        from src.eclipse_frames import expand_inputs
+        try:
+            found = expand_inputs([folder])
+        except OSError:
+            found = []
+        if len(found) < 2:
+            QMessageBox.information(self, _('Merge solar eclipse photos'), _(
+                'This folder holds fewer than two RAW, TIFF or JPEG photos. Choose the folder with '
+                'the photos of totality themselves, not one above it.'))
+            return
+        save_app_setting('eclipse_folder', folder)
+        self.results.clear()
+        self._results_since = None               # no measurements to look for
+        self._checkup_since = None               # nor a check-up report of an earlier run
+        result = self.rm.start_eclipse(folder)
+        self._show_run_started(result)
+        if result.get('ok'):
+            self._eclipse_argv = result.get('argv')
+            self._set_plan_visible(False)        # the form's plan is not this run's
+            self.summary_text.setText(folder)
 
     def _refresh_recent_menu(self) -> None:
         self.recent_menu.clear()
@@ -1178,7 +1223,11 @@ class MainWindow(QMainWindow):
         self.results.clear()
         self._results_since = time.time() - 2        # some disks keep file times to 2 s
         self._checkup_since = self._results_since if form.get('checkup') else None
-        result = self.rm.start(form)
+        self._eclipse_argv = None
+        self._show_run_started(self.rm.start(form))
+
+    def _show_run_started(self, result: Dict[str, Any]) -> None:
+        """Turn the window to the run just started, or say why it did not start."""
         if not result.get('ok'):
             self.status_label.setText(_('Error: {error}', error=result.get('error')))
             self._set_status_state('failed')
@@ -1343,6 +1392,7 @@ class MainWindow(QMainWindow):
         a run's own previews arrive."""
         if self.rm.is_running():
             return
+        self._eclipse_argv = None
         folder = str(self.model.get('directory')).strip()
         stack = (str(self.model.get('from_stack') or '').strip()
                  if self.model.in_use('from_stack') else '')
@@ -1405,10 +1455,11 @@ class MainWindow(QMainWindow):
         self._form_changed()
 
     def _copy_cli_command(self) -> None:
-        """The current form as a reproducible command line."""
+        """The current form as a reproducible command line; the eclipse command while the
+        window shows such a run."""
         from src.desktop_control import build_argv_from_form
         try:
-            argv = build_argv_from_form(self.model.read_form())
+            argv = self._eclipse_argv or build_argv_from_form(self.model.read_form())
         except Exception as exc:
             _fatal(_('Command export failed'), str(exc))
             return
@@ -1899,6 +1950,9 @@ class MainWindow(QMainWindow):
             if rejected:
                 message = _('{count} frame(s) were rejected during quality analysis.').format(
                     count=rejected)
+            aside = [str((snap['summary'] or {}).get(k) or '') for k in ('Left out', 'Notes')]
+            if any(aside):                       # an eclipse run's photos left out, and why
+                message = '\n'.join(t for t in aside if t)
             if snap['run_error']:
                 message = _('Run failed: {error}').format(error=snap['run_error'])
                 message += '\n' + _('Report a problem (top right) opens a GitHub issue or copies '
