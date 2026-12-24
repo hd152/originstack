@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from src import checkup_measure as cm
+from src.i18n import T_, _, current_language, shown
 
 try:
     from PIL import Image, ImageDraw
@@ -109,15 +110,12 @@ def _star_near(pic, x: float, y: float, reach: float) -> Tuple[float, float]:
     return x0 + j, y0 + i
 
 
-def _panel(tiles: Sequence[Tuple[np.ndarray, str]], cols: int, px: int):
-    """Tiles side by side, each enlarged to ``px`` without smoothing, labelled underneath."""
-    rows = (len(tiles) + cols - 1) // cols
-    im = Image.new('RGB', (cols * (px + 6) - 6, rows * (px + 22) - 4), (20, 23, 27))
-    d = ImageDraw.Draw(im)
-    for n, (t, label) in enumerate(tiles):
-        x, y = n % cols * (px + 6), n // cols * (px + 22)
-        im.paste(Image.fromarray(t).resize((px, px), Image.NEAREST), (x, y))
-        d.text((x + 4, y + px + 3), label, fill=(200, 200, 205))
+def _panel(tiles: Sequence[np.ndarray], cols: int, px: int):
+    """Tiles side by side, each enlarged to ``px`` without smoothing. What they are is said in the
+    caption: Pillow's own font has no Japanese or Chinese letters."""
+    im = Image.new('RGB', (cols * (px + 6) - 6, px), (20, 23, 27))
+    for n, t in enumerate(tiles[:cols]):
+        im.paste(Image.fromarray(t).resize((px, px), Image.NEAREST), (n * (px + 6), 0))
     return im
 
 
@@ -141,12 +139,12 @@ def figure(kind: str, data: Any, pic, img: np.ndarray, width_px: float) -> Optio
         size = int(min(max(14 * width_px, 48), min(H, W) / 3))
         mx, my = 0.10 * W, 0.10 * H
         reach = max(0.09 * min(H, W), size / 2)
-        spots = [(mx, my, 'top left'), (W - mx, my, 'top right'), (W / 2, H / 2, 'middle'),
-                 (mx, H - my, 'bottom left'), (W - mx, H - my, 'bottom right')]
+        spots = [(mx, my), (W - mx, my), (W / 2, H / 2), (mx, H - my), (W - mx, H - my)]
         src = pic.linear if pic.linear is not None else pic.finished
-        tiles = {lab: (_star_tile(_crop(src, *_star_near(pic, x, y, reach), size)), lab) for x, y, lab in spots}
-        order = ('top left', 'top right', 'middle', 'bottom left', 'bottom right')
-        return _panel([tiles[k] for k in order], 5, 144), f'A star in each corner and the middle, {size} pixels across.'
+        tiles = [_star_tile(_crop(src, *_star_near(pic, x, y, reach), size)) for x, y in spots]
+        return _panel(tiles, 5, 144), T_(
+            'One star each from the top left, top right, middle, bottom left and bottom right. Each crop is '
+            '{size} pixels across.', size=str(size))
     if kind == 'gradient':
         bl = cm.sky_blocks(pic.main)
         m = bl['med'] - np.percentile(bl['med'][bl['keep']], 2, axis=0)
@@ -158,40 +156,41 @@ def figure(kind: str, data: Any, pic, img: np.ndarray, width_px: float) -> Optio
         r = 0.3 * min(im.size)
         c = (im.size[0] / 2, im.size[1] / 2)
         _arrow(ImageDraw.Draw(im), c[0] - r * dx, c[1] - r * dy, c[0] + r * dx, c[1] + r * dy)
-        return im, 'The background alone, with its contrast turned up. The arrow points to the bright side.'
+        return im, T_('The background alone, with its contrast turned up. The arrow points to the bright side.')
     if kind == 'sky':
         bl = cm.sky_blocks(pic.main)
         lum = np.where(bl['keep'], bl['lum'], np.inf)
         i, j = np.unravel_index(int(np.argmin(lum)), lum.shape)
         b, (oy, ox) = bl['block'], bl['origin']
         t = _crop(img, ox + (j + 0.5) * b, oy + (i + 0.5) * b, 120)
-        return _panel([(t, 'as it is'), (_lift(t), 'brightened')], 2, 300), 'A patch of the darkest sky, 120 pixels across.'
+        return _panel([t, _lift(t)], 2, 300), T_(
+            'A patch of the darkest sky, 120 pixels across: as it is, and brightened.')
     if kind == 'white' and data is not None:
         size = int(min(max(8 * width_px, 160), min(H, W)))
         t = _crop(img, data[0], data[1], size)
         m = t.copy()
         m[(t >= 254).all(axis=2)] = (255, 40, 40)
-        return _panel([(t, 'as it is'), (m, 'pure white marked red')], 2, 300), f'The largest burnt patch, {size} pixels across.'
+        return _panel([t, m], 2, 300), T_(
+            'The largest burnt patch, {size} pixels across: as it is, and with pure white marked red.', size=str(size))
     if kind == 'black':
         m = img.copy()
         m[(img < 1).all(axis=2)] = (40, 90, 220)
-        return _small(m, 700), 'Pure black marked blue.'
+        return _small(m, 700), T_('Pure black marked blue.')
     if kind == 'tint':
-        im = Image.new('RGB', (460, 110), (20, 23, 27))
+        im = Image.new('RGB', (460, 90), (20, 23, 27))
         d = ImageDraw.Draw(im)
         v = np.array(data)
         k = 110 / max(v.max(), 1)
-        for n, (col, lab) in enumerate(((v * k, 'your sky, brightened'), (np.full(3, v.mean() * k), 'neutral'))):
+        for n, col in enumerate((v * k, np.full(3, v.mean() * k))):
             d.rectangle((n * 232, 0, n * 232 + 227, 90), fill=tuple(int(min(x, 255)) for x in col))
-            d.text((n * 232 + 4, 94), lab, fill=(200, 200, 205))
-        return im, ''
+        return im, T_('Your sky, brightened, and beside it a neutral grey.')
     if kind == 'bloat' and data:
         size = int(min(max(30 * width_px, 120), min(H, W) / 2))
-        return (_panel([(_crop(img, x, y, size), '') for x, y in data[:3]], 3, 220),
-                f'The largest stars, {size} pixels across.')
+        return (_panel([_crop(img, x, y, size) for x, y in data[:3]], 3, 220),
+                T_('The largest stars. Each crop is {size} pixels across.', size=str(size)))
     if kind == 'detail' and data:
-        return (_panel([(_crop(img, r['x'], r['y'], 120), '') for r in data[:3]], 3, 220),
-                'Where the two halves of your frames disagree most, 120 pixels across.')
+        return (_panel([_crop(img, r['x'], r['y'], 120) for r in data[:3]], 3, 220),
+                T_('Where the two halves of your frames disagree most. Each crop is 120 pixels across.'))
     return None
 
 
@@ -236,7 +235,7 @@ def draw_figures(results: List[Any], pic) -> Tuple[Optional[Figure], Dict[str, L
     img = display_image(pic)
     width = next((r.numbers['width_px'] for r in results if 'width_px' in r.numbers), 4.0)
     whole = (_small(img, 1000), '' if pic.finished is not None else
-             'Brightened here so you can see it. The file is not changed.')
+             T_('Brightened here so you can see it. The file is not changed.'))
     crops: Dict[str, List[Figure]] = {}
     for r in [r for r in results if r.status == 'problem'][:TOP]:
         for kind, data in r.marks:
@@ -251,48 +250,53 @@ def draw_figures(results: List[Any], pic) -> Tuple[Optional[Figure], Dict[str, L
 
 def render_html(results: List[Any], figures: Tuple[Optional[Figure], Dict[str, List[Figure]]], title: str,
                 notes: Sequence[str]) -> str:
-    esc = html.escape
+    """The page in the current language (``i18n``); the names of the measurements stay English, as in
+    the ``.json``."""
+    def esc(s: str) -> str:
+        return html.escape(shown(s))
+    fix_before, fix_after = (html.escape(x) for x in _('Fix: {advice}').split('{advice}'))
     probs = [r for r in results if r.status == 'problem']
     whole, crops = figures
 
     def picture(im, caption: str, alt: str) -> str:
         cap = f'<figcaption>{esc(caption)}</figcaption>' if caption else ''
         return f'<figure><img src="{_uri(im)}" alt="{esc(alt)}">{cap}</figure>'
-    h = ['<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+    h = ['<!DOCTYPE html><html lang="' + current_language().replace('_', '-') + '"><head><meta charset="utf-8">'
          '<meta name="viewport" content="width=device-width,initial-scale=1">'
-         f'<title>Image check-up: {esc(title)}</title><style>{_CSS}</style></head><body><main>'
-         f'<h1>Image check-up</h1><p class="file">{esc(title)}</p>']
+         f'<title>{esc(_("Image check-up"))}: {esc(title)}</title><style>{_CSS}</style></head><body><main>'
+         f'<h1>{esc(_("Image check-up"))}</h1><p class="file">{esc(title)}</p>']
     if whole is not None:
-        h.append(picture(whole[0], whole[1], 'The picture that was checked'))
+        h.append(picture(whole[0], whole[1], _('The picture that was checked')))
     if probs:
         n = min(len(probs), TOP)
-        h.append(f"<h2>{'What to fix first' if n > 1 else 'What to fix'}</h2><ol>")
+        h.append(f"<h2>{esc(_('What to fix first') if n > 1 else _('What to fix'))}</h2><ol>")
         for r in probs[:TOP]:
-            h.append(f'<li><h3>{esc(r.text)}</h3><p class="fix"><b>Fix:</b> {esc(r.fix)}</p>')
+            h.append(f'<li><h3>{esc(r.text)}</h3><p class="fix"><b>{fix_before.strip()}</b> '
+                     f'{esc(r.fix)}{fix_after}</p>')
             if r.guess:
-                h.append(f'<p class="dim">Not certain: {esc(r.guess)}</p>')
+                h.append(f'<p class="dim">{esc(_("Not certain: {reason}", reason=shown(r.guess)))}</p>')
             h += [picture(im, caption, r.name) for im, caption in crops.get(r.key, ())]
             h.append('</li>')
         h.append('</ol>')
     else:
-        h.append('<h2>Nothing stands out that needs fixing</h2>')
+        h.append(f"<h2>{esc(_('Nothing stands out that needs fixing'))}</h2>")
     good = [r for r in results if r.status == 'good']
     if good:
-        h.append('<h2>Already good</h2><ul class="good">' + ''.join(f'<li>{esc(r.text)}</li>' for r in good) + '</ul>')
+        h.append(f'<h2>{esc(_("Already good"))}</h2><ul class="good">' + ''.join(f'<li>{esc(r.text)}</li>' for r in good) + '</ul>')
     if probs[TOP:]:
-        h.append('<h2>Can wait</h2><ul>' + ''.join(f'<li>{esc(r.text)} {esc(r.fix)}</li>' for r in probs[TOP:]) + '</ul>')
+        h.append(f'<h2>{esc(_("Can wait"))}</h2><ul>' + ''.join(f'<li>{esc(r.text)} {esc(r.fix)}</li>' for r in probs[TOP:]) + '</ul>')
     unknown = [r for r in results if r.status == 'unknown']
     if unknown:
-        h.append('<h2>Not checked</h2><ul class="dim">'
+        h.append(f'<h2>{esc(_("Not checked"))}</h2><ul class="dim">'
                  + ''.join(f'<li>{esc(r.name)}: {esc(r.text)}</li>' for r in unknown) + '</ul>')
     if notes:
-        h.append('<h2>About this check</h2>' + ''.join(f'<p class="dim">{esc(x)}</p>' for x in notes))
-    h.append('<details><summary>Show the measurements</summary>'
-             '<p class="dim">A finding needs a level of 1 or more. The level is 1 at the limit.</p><div class="t"><table>')
+        h.append(f'<h2>{esc(_("About this check"))}</h2>' + ''.join(f'<p class="dim">{esc(x)}</p>' for x in notes))
+    h.append(f'<details><summary>{esc(_("Show the measurements"))}</summary><p class="dim">'
+             + esc(_('A finding needs a level of 1 or more. The level is 1 at the limit.')) + '</p><div class="t"><table>')
     for r in results:
         rows = ''.join(f"<tr><td>{esc(k.replace('_', ' '))}</td><td>{_cell(v)}</td></tr>" for k, v in r.numbers.items())
         if rows:
-            h.append(f'<tr><th>{esc(r.name)}</th><th>level {r.level:.2f}</th></tr>{rows}')
+            h.append(f'<tr><th>{esc(r.name)}</th><th>{esc(T_("Level {level}", level=format(r.level, ".2f")))}</th></tr>{rows}')
     h.append('</table></div></details></main></body></html>')
     return ''.join(h)
 

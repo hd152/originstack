@@ -25,6 +25,8 @@ import os
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
+from src.i18n import current_language, set_language
+
 _log = logging.getLogger("originstack")
 
 # What the window may apply (UIEvents methods) and ask for (on the child's UIEvents).
@@ -37,11 +39,12 @@ CALLS = frozenset({'postprocess_steps', '_rerun_compute', '_compare_compute'})
 _REMOTE_ERRORS = {'RuntimeError': RuntimeError, 'ValueError': ValueError}
 
 
-def child_main(conn, argv: List[str], review_frames: bool) -> None:
+def child_main(conn, argv: List[str], review_frames: bool, language: str = 'en') -> None:
     """The run's process: one run, then serve the window's Phase 4 calls until told to stop."""
     from src.desktop_control import RunManager
     from src.ui_events import get_ui_events
 
+    set_language(language)              # for what the run writes for the user to read (the check-up)
     send_lock = threading.Lock()
 
     def send(msg) -> None:
@@ -105,7 +108,8 @@ class RunProcess:
         self._calls_lock = threading.Lock()
         self._next_id = 0
         # Not a daemon: the run starts Phase 1 worker processes of its own.
-        self.proc = ctx.Process(target=child_main, args=(child_conn, list(argv), bool(review_frames)),
+        self.proc = ctx.Process(target=child_main, args=(child_conn, list(argv), bool(review_frames),
+                                                          current_language()),
                                 name='originstack-run')
         self.proc.start()
         child_conn.close()

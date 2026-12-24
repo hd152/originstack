@@ -269,3 +269,64 @@ def test_plain_border_is_left_out():
     a = np.zeros((H + 100, W + 80, 3), np.float32)
     a[50:-50, 40:-40] = stretched(field())
     assert cm.trim_border(a) == (50, H + 50, 40, W + 40)
+
+
+# ── languages ─────────────────────────────────────────────────────────────
+
+@pytest.fixture
+def language():
+    from src import i18n
+    yield i18n.set_language
+    i18n.set_language('en')
+
+
+def test_text_is_english_until_shown(language):
+    from src.i18n import T_, join, shown
+    side = ck.where(-1, -1)
+    x = join(T_('Stars get wider {toward}: {percent}% wider there than on the opposite side, measured against '
+                'the middle.', toward=side, percent='36'),
+             T_('The brightest part is burnt to pure white over {pixels} pixels, so its detail is gone.',
+                pixels='12,345.5'))
+    english = str(x)
+    assert english.startswith('Stars get wider toward the top left: 36%') and shown(x) == english
+    language('de')
+    assert x == english and 'nach links oben hin' in shown(x) and '12.345,5' in shown(x)
+    language('ja')
+    assert '左上' in shown(x) and '12,345.5' in shown(x) and '。最も' in shown(x)
+    assert shown('M31.jpg') == 'M31.jpg'
+
+
+@pytest.mark.parametrize('code', ['de', 'es', 'fr', 'it', 'nl', 'pt_BR', 'ja', 'zh_CN'])
+def test_report_in_every_language(code, language, tmp_path):
+    """Every sentence the check-up can put on the page has a translation, the page is in that
+    language, and the .json stays English."""
+    import json
+    import sys
+    from pathlib import Path
+
+    from src import checkup_report as cr
+    from src.i18n import Text as i18n_text
+    from src.i18n import load_catalog, shown
+    root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root / 'tools'))
+    from i18n_strings import _literal_calls
+    keys = {k for f in ('checkup.py', 'checkup_report.py') for k in _literal_calls(root / 'src' / f)}
+    assert len(keys) > 140 and keys <= set(load_catalog(code))
+    pic = ck.Picture(linear=field(lambda x, y: (1.6 * (1 + 0.3 * x),) * 2 + (0.0,)), offline=True)
+    results = ck.run_checks(pic)
+    source = (root / 'src' / 'checkup.py').read_text(encoding='utf-8')
+    assert source.count('notes.append(') == source.count('notes.append(T_(')
+    assert all(isinstance(s, i18n_text) for r in results for s in (r.name, r.text, r.fix, r.guess) if s)
+    language(code)
+    with pytest.raises(ValueError) as e:
+        ck.load_picture(__file__)
+    assert 'not a FITS' in str(e.value) and 'not a FITS' not in ck.reason(e.value)
+    cr.write_report(results, pic, 'M31.fits', str(tmp_path / 'r.html'), ['note'])
+    page = (tmp_path / 'r.html').read_text(encoding='utf-8')
+    assert f'<html lang="{code.replace("_", "-")}">' in page
+    worst = results[0]
+    assert shown(worst.text) != worst.text and cr.html.escape(shown(worst.text)) in page
+    for english in ('Stars get', 'Fix:', 'Already good', 'Not checked', 'Show the measurements'):
+        assert english not in page
+    data = json.loads((tmp_path / 'r.json').read_text(encoding='utf-8'))
+    assert data['results'][0]['text'] == str(worst.text)

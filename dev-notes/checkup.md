@@ -5,9 +5,8 @@ worth fixing, each with its measurement and one plain fix. No score. Plan of 202
 
 1. Command line, raw sessions and linear stacks: built.
 2. JPEG/PNG path, wording, fault-injection tests: built.
-3. Desktop window (`qt_app/checkup_dialog.py`, 2026-12-24): built, its buttons and labels in all eight
-   languages. Browser page: **not built**. The findings are still English strings in `src/checkup.py`;
-   settle the wording before translating it.
+3. Desktop window (`qt_app/checkup_dialog.py`, 2026-12-24): built. Findings and report page in all eight
+   languages: built, wording approved 2026-12-24, translations machine-drafted. Browser page: **not built**.
 4. Comparing the advice with what experienced imagers said on real posts (only pictures whose owners
    agree): not started.
 
@@ -24,6 +23,12 @@ worth fixing, each with its measurement and one plain fix. No score. Plan of 202
   report a run with `checkup` on wrote (`MainWindow._open_run_checkup`). The window writes nothing until
   *Save report…*. With the linear stack of a solved field the Gaia lookup is the slow part: 12 and 35 s
   measured on Dumbbell, against 2-3 s for a picture alone.
+- Languages: every sentence is a whole template in `T_()` (`src/i18n.py`). The result is a `str` that reads
+  English, so the log, the command line and the `.json` stay English; `shown()` gives the app's language
+  and its decimal comma. A direction or colour that goes into a sentence is a phrase of its own ("toward
+  the top left", "tinted red"), because its article and ending differ per language. Nothing is written
+  into the pictures: Pillow's built-in font has no Japanese or Chinese. A run in a process of its own
+  gets the window's language from `run_process.child_main`. The measurement names in the fold stay English.
 - `checkup._network` puts the offline setting back afterwards: the desktop window's process also checks
   for updates.
 - From a run with both a stack and a picture, star shape and colour are read from the linear stack;

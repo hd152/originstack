@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from src import checkup_measure as cm
+from src.i18n import T_, join, shown
 from src.utils import safe_print
 
 _log = logging.getLogger("originstack")
@@ -129,26 +130,30 @@ def level_of(ratio: float, weight: float = 1.0) -> float:
     return weight * (min(1 + math.log2(ratio), 4.0) if ratio >= 1 else ratio)
 
 
+_TOWARD = {'top left': T_('toward the top left'), 'top': T_('toward the top'), 'top right': T_('toward the top right'),
+           'left': T_('toward the left'), 'right': T_('toward the right'),
+           'bottom left': T_('toward the bottom left'), 'bottom': T_('toward the bottom'),
+           'bottom right': T_('toward the bottom right')}
+
+
 def where(dx: float, dy: float) -> str:
-    """'top left', 'right'... for a direction in the picture (y down)."""
-    n = math.hypot(dx, dy)
-    if n == 0:
-        return 'middle'
+    """'toward the top left'... for a direction in the picture (y down)."""
+    n = math.hypot(dx, dy) or 1.0
     v = 'bottom' if dy / n > 0.38 else 'top' if dy / n < -0.38 else ''
     h = 'right' if dx / n > 0.38 else 'left' if dx / n < -0.38 else ''
-    return f'{v} {h}'.strip()
+    return _TOWARD[f'{v} {h}'.strip() or 'right']
 
 
 def _along(angle: float) -> str:
     """The line at ``angle`` degrees (up from the right) in words."""
     a = angle % 180
     if a < 22.5 or a >= 157.5:
-        return 'from side to side'
+        return T_('from side to side')
     if a < 67.5:
-        return 'from bottom left to top right'
+        return T_('from bottom left to top right')
     if a < 112.5:
-        return 'up and down'
-    return 'from top left to bottom right'
+        return T_('up and down')
+    return T_('from top left to bottom right')
 
 
 # ---------------------------------------------------------------------------
@@ -156,12 +161,12 @@ def _along(angle: float) -> str:
 # ---------------------------------------------------------------------------
 
 def _no_stars(key: str, name: str) -> Result:
-    return Result(key, name, 'unknown', f'Fewer than {cm.MIN_STARS} clean stars could be measured.')
+    return Result(key, name, 'unknown', T_('Fewer than {n} clean stars could be measured.', n=str(cm.MIN_STARS)))
 
 
 def check_edges(q: Optional[Dict[str, Any]], pic: Picture) -> Result:
     """Star width and shape across the field."""
-    name = 'Stars across the field'
+    name = T_('Stars across the field')
     if q is None:
         return _no_stars('edges', name)
     fam, sealed = pic.telescope, pic.telescope in SEALED
@@ -180,63 +185,63 @@ def check_edges(q: Optional[Dict[str, Any]], pic: Picture) -> Result:
         r_radial = 0.0
     top = max(r_side, r_corner, r_radial)
     if top < 1:
-        text = 'Stars are about equally sharp from edge to edge.'
+        text = T_('Stars are about equally sharp from edge to edge.')
         if q['side'] >= LIMITS['side'] and q['side_snr'] >= _EDGE_MIN_SNR:       # only the family's limit is wider
-            text = (f"Stars are {100 * q['side']:.0f}% wider toward the {where(q['side_dx'], q['side_dy'])}, "
-                    f'which is usual for a {SEALED[fam]}.')
+            text = T_('Stars are {percent}% wider {toward}, which is usual for a {telescope}.',
+                      percent=f"{100 * q['side']:.0f}", toward=where(q['side_dx'], q['side_dy']),
+                      telescope=SEALED[fam])
         return Result('edges', name, 'good', text, level=level_of(top), numbers=nums)
-    unknown = ('The telescope is not known, so the limit is a general one.'
-               if fam == 'unknown' else '')
-    crop = ('Nothing on this telescope can be adjusted: its optics are sealed. Crop the soft '
-            '{} a little, or keep the target away from it.')
+    unknown = T_('The telescope is not known, so the limit is a general one.') if fam == 'unknown' else ''
     if r_side == top:
-        side = where(q['side_dx'], q['side_dy'])
-        text = (f"Stars get wider toward the {side}: {100 * q['side']:.0f}% wider there than on the "
-                "opposite side, measured against the middle.")
-        fix = (crop.format('side') if sealed else
-               'Check for tilt: the camera may not sit square to the telescope. Look for a loose or '
-               'crooked adapter first.')
+        text = T_('Stars get wider {toward}: {percent}% wider there than on the opposite side, measured '
+                  'against the middle.', toward=where(q['side_dx'], q['side_dy']), percent=f"{100 * q['side']:.0f}")
+        fix = (T_('Nothing on this telescope can be adjusted: its optics are sealed. Crop the soft side a '
+                  'little, or keep the target away from it.') if sealed else
+               T_('Check for tilt: the camera may not sit square to the telescope. Look for a loose or '
+                  'crooked adapter first.'))
     elif q['radial'] < 0 and r_radial == top:
-        text = 'Stars near the edges are drawn out around the middle of the picture, like a whirl.'
-        fix = ('Shorten the exposures: this is what field rotation does within each frame on a '
-               'telescope without an equatorial mount.' if sealed else
-               'If the mount is not equatorial, or is badly polar-aligned, that is field rotation: '
-               'shorten the exposures or improve the alignment. Otherwise check the distance from '
-               'the flattener to the camera.')
-        unknown = unknown or 'Optics and field rotation can both look like this.'
+        text = T_('Stars near the edges are drawn out around the middle of the picture, like a whirl.')
+        fix = (T_('Shorten the exposures: this is what field rotation does within each frame on a '
+                  'telescope without an equatorial mount.') if sealed else
+               T_('If the mount is not equatorial, or is badly polar-aligned, that is field rotation: '
+                  'shorten the exposures or improve the alignment. Otherwise check the distance from '
+                  'the flattener to the camera.'))
+        unknown = unknown or T_('Optics and field rotation can both look like this.')
     else:
         out = q['radial'] > 0 and r_radial >= 1
-        text = ('Stars in the corners are '
-                + (f"{100 * q['corner']:.0f}% wider than in the middle" if r_corner >= 1 else 'stretched')
-                + (', and point toward the middle of the picture.' if out and r_corner >= 1
-                   else ' toward the middle of the picture.' if out else '.'))
-        fix = (crop.format('corners') if sealed else
-               'Check the distance from the flattener or coma corrector to the camera. With a '
-               'camera lens, close it down a stop. Or crop the corners.')
+        wider = f"{100 * q['corner']:.0f}"
+        text = (T_('Stars in the corners are stretched toward the middle of the picture.') if r_corner < 1 else
+                T_('Stars in the corners are {percent}% wider than in the middle, and point toward the middle '
+                   'of the picture.', percent=wider) if out else
+                T_('Stars in the corners are {percent}% wider than in the middle.', percent=wider))
+        fix = (T_('Nothing on this telescope can be adjusted: its optics are sealed. Crop the soft corners a '
+                  'little, or keep the target away from them.') if sealed else
+               T_('Check the distance from the flattener or coma corrector to the camera. With a '
+                  'camera lens, close it down a stop. Or crop the corners.'))
     return Result('edges', name, 'problem', text, fix, level_of(top), unknown, nums,
                   [('corners', None)])
 
 
 def check_round(q: Optional[Dict[str, Any]], pic: Picture) -> Result:
     """Elongation shared by all stars."""
-    name = 'Round stars'
+    name = T_('Round stars')
     if q is None:
         return _no_stars('round', name)
     nums = {'elongation': q['stretch'], 'short_to_long_axis': q['ratio'], 'angle_deg': q['angle']}
     r = q['stretch'] / limit('stretch', pic.telescope) if q['stretch_snr'] >= _EDGE_MIN_SNR else 0.0
     if r < 1:
-        return Result('round', name, 'good', 'Stars are round.', level=level_of(r), numbers=nums)
-    text = (f"Stars everywhere are stretched the same way, {_along(q['angle'])}: "
-            f"{100 * (1 / q['ratio'] - 1):.0f}% longer than wide.")
-    fix = ('Shield the telescope from wind, check that the tripod stands firm and level, and try '
-           'shorter exposures.' if pic.telescope in SEALED else
-           'That is tracking or wind. Check polar alignment and guiding, or try shorter exposures.')
+        return Result('round', name, 'good', T_('Stars are round.'), level=level_of(r), numbers=nums)
+    text = T_('Stars everywhere are stretched the same way, {direction}: {percent}% longer than wide.',
+              direction=_along(q['angle']), percent=f"{100 * (1 / q['ratio'] - 1):.0f}")
+    fix = (T_('Shield the telescope from wind, check that the tripod stands firm and level, and try '
+              'shorter exposures.') if pic.telescope in SEALED else
+           T_('That is tracking or wind. Check polar alignment and guiding, or try shorter exposures.'))
     return Result('round', name, 'problem', text, fix, level_of(r), numbers=nums,
                   marks=[('stars', None)])
 
 
 def check_gradient(g: Dict[str, Any], noise: float, pic: Picture) -> Result:
-    name = 'Even background'
+    name = T_('Even background')
     finished = pic.finished is not None
     unit = cm.LEVEL if finished else max(noise, 1e-9)
     pv, col = g['pv'] / unit, g['colour_pv'] / unit
@@ -246,27 +251,32 @@ def check_gradient(g: Dict[str, Any], noise: float, pic: Picture) -> Result:
     lim = limit('gradient_finished' if finished else 'gradient_linear', pic.telescope)
     r = max(pv / lim, col / limit('gradient_colour') if finished else 0.0)
     if r < 1:
-        return Result('gradient', name, 'good', 'The background is even from edge to edge.',
+        return Result('gradient', name, 'good', T_('The background is even from edge to edge.'),
                       level=level_of(r), numbers=nums)
     if g['explained'] < 0.35:
-        return Result('gradient', name, 'unknown', 'The background is uneven, but not as one smooth '
-                      'slope: nebulosity or mosaic seams look like this too.', numbers=nums)
+        return Result('gradient', name, 'unknown', T_(
+            'The background is uneven, but not as one smooth slope: nebulosity or mosaic seams look like '
+            'this too.'), numbers=nums)
     guess = ('' if g['explained'] > 0.7 and g['object_frac'] < 0.45 else
-             'Faint nebulosity across the field can look the same.')
+             T_('Faint nebulosity across the field can look the same.'))
     side = where(g['dx'], g['dy'])
-    if pv >= lim:
-        text = f'The background brightens toward the {side}'
-        text += (f': about {pv:.0f} of 255 brightness levels from edge to edge.' if finished else
-                 f', by {pv:.0f} times the noise of one pixel.')
+    if pv >= lim and finished:
+        text = T_('The background brightens {toward}: about {levels} of 255 brightness levels from edge to edge.',
+                  toward=side, levels=f'{pv:.0f}')
+    elif pv >= lim:
+        text = T_('The background brightens {toward}, by {times} times the noise of one pixel.',
+                  toward=side, times=f'{pv:.0f}')
     else:
-        cname = {'R': 'red', 'G': 'green', 'B': 'blue'}[g['colour_channel']]
-        text = f'The background changes colour across the picture: {cname} differs most.'
+        text = {'R': T_('The background changes colour across the picture: red differs most.'),
+                'G': T_('The background changes colour across the picture: green differs most.'),
+                'B': T_('The background changes colour across the picture: blue differs most.')}[g['colour_channel']]
     if finished:
-        fix = 'Run background extraction before stretching. Shooting away from town glow and the Moon helps too.'
+        fix = T_('Run background extraction before stretching. Shooting away from town glow and the Moon '
+                 'helps too.')
         return Result('gradient', name, 'problem', text, fix, level_of(r), guess, nums,
                       [('gradient', (g['dx'], g['dy']))])
-    return Result('gradient', name, 'problem', text + ' That is normal for a stack before processing.',
-                  'Run background extraction before you stretch it.', level_of(r, 0.6), guess, nums,
+    return Result('gradient', name, 'problem', join(text, T_('That is normal for a stack before processing.')),
+                  T_('Run background extraction before you stretch it.'), level_of(r, 0.6), guess, nums,
                   [('gradient', (g['dx'], g['dy']))])
 
 
@@ -289,31 +299,33 @@ def _sky_is_black(sky: Dict[str, Any]) -> bool:
 
 
 def check_noise(sky: Dict[str, Any], bl: Dict[str, Any], pic: Picture) -> Result:
-    name = 'Noise'
-    more = 'Gather more frames on this target: four times as many halve the noise.'
+    name = T_('Noise')
+    more = T_('Gather more frames on this target: four times as many halve the noise.')
     if pic.finished is not None and pic.linear is None:
         if _sky_is_black(sky):
-            return Result('noise', name, 'unknown', 'The sky is too close to pure black to judge its noise.')
+            return Result('noise', name, 'unknown', T_('The sky is too close to pure black to judge its noise.'))
         n = sky['noise'] / cm.LEVEL
         r = n / limit('grain')
         nums = {'sky_noise_levels': n}
         if r < 1:
-            return Result('noise', name, 'good', 'The sky is smooth enough: its grain does not stand out.',
+            return Result('noise', name, 'good', T_('The sky is smooth enough: its grain does not stand out.'),
                           level=level_of(r), numbers=nums)
-        return Result('noise', name, 'problem', f'The sky is grainy: neighbouring pixels differ by about '
-                      f'{n:.0f} of 255 brightness levels.', more + ' Or stretch the faint parts less.',
+        return Result('noise', name, 'problem', T_(
+            'The sky is grainy: neighbouring pixels differ by about {levels} of 255 brightness levels.',
+            levels=f'{n:.0f}'), join(more, T_('Or stretch the faint parts less.')),
                       level_of(r), numbers=nums, marks=[('sky', None)])
     f = faint_snr(bl, sky['noise'])
     nums = {'sky_noise_adu': sky['noise'], 'faint_signal_to_noise': f}
     if f is None:
-        return Result('noise', name, 'unknown', 'No galaxy or nebula large enough to compare with the noise.',
+        return Result('noise', name, 'unknown', T_('No galaxy or nebula large enough to compare with the noise.'),
                       numbers=nums)
     r = limit('faint_snr') / max(f, 1e-6)
     if r < 1:
-        return Result('noise', name, 'good', "The target's faint parts stand clear of the noise.",
+        return Result('noise', name, 'good', T_("The target's faint parts stand clear of the noise."),
                       level=level_of(r), numbers=nums)
-    return Result('noise', name, 'problem', f"The target's faint parts are only {f:.1f} times as bright as "
-                  'the noise of one pixel, so stretching them will show grain.', more, level_of(r),
+    return Result('noise', name, 'problem', T_(
+        "The target's faint parts are only {times} times as bright as the noise of one pixel, so stretching "
+        'them will show grain.', times=f'{f:.1f}'), more, level_of(r),
                   numbers=nums, marks=[('sky', None)])
 
 
@@ -322,58 +334,62 @@ def check_clipping(c: Dict[str, Any]) -> List[Result]:
     r = max(c['white_area'] / limit('white_area'), c['white'] / limit('white'))
     nums = {'white_share': c['white'], 'largest_white_patch_share': c['white_area']}
     if r < 1:
-        hi = Result('white', 'Highlights', 'good', 'Bright parts keep their detail: hardly anything is '
-                    'burnt to pure white.', level=level_of(r), numbers=nums)
+        hi = Result('white', T_('Highlights'), 'good', T_(
+            'Bright parts keep their detail: hardly anything is burnt to pure white.'), level=level_of(r), numbers=nums)
     else:
         patch = c['white_area'] / limit('white_area') >= 1
-        hi = Result('white', 'Highlights', 'problem',
-                    (f"The brightest part is burnt to pure white over {c.get('white_px', 0):,} pixels, so "
-                     'its detail is gone.' if patch else
-                     f"{100 * c['white']:.1f}% of the picture is pure white: the star cores have lost "
-                     'their colour.'),
-                    'Stretch less, or protect the bright parts with a mask while you stretch.',
+        hi = Result('white', T_('Highlights'), 'problem',
+                    T_('The brightest part is burnt to pure white over {pixels} pixels, so its detail is gone.',
+                       pixels=f"{c.get('white_px', 0):,}") if patch else
+                    T_('{percent}% of the picture is pure white: the star cores have lost their colour.',
+                       percent=f"{100 * c['white']:.1f}"),
+                    T_('Stretch less, or protect the bright parts with a mask while you stretch.'),
                     level_of(r), numbers=nums, marks=[('white', c['white_at'])])
     r = c['black'] / limit('black')
     nums = {'black_share': c['black'], 'any_channel_black_share': c['black_any']}
     if r < 1:
-        lo = Result('black', 'Shadows', 'good', 'The sky is dark without being cut off to pure black.',
+        lo = Result('black', T_('Shadows'), 'good', T_('The sky is dark without being cut off to pure black.'),
                     level=level_of(r), numbers=nums)
     else:
-        lo = Result('black', 'Shadows', 'problem', f"{100 * c['black']:.0f}% of the picture is pure black. "
-                    'Faint detail there is lost, and the sky looks cut out.',
-                    'Set the black point lower, so the sky ends up dark grey.',
+        lo = Result('black', T_('Shadows'), 'problem', T_(
+            '{percent}% of the picture is pure black. Faint detail there is lost, and the sky looks cut out.',
+            percent=f"{100 * c['black']:.0f}"), T_('Set the black point lower, so the sky ends up dark grey.'),
                     level_of(r, 0.8), numbers=nums, marks=[('black', None)])
     return [hi, lo]
 
 
 def check_sky_tint(sky: Dict[str, Any]) -> Result:
     """Finished pictures: the colour of the darkest sky."""
-    name = 'Background colour'
+    name = T_('Background colour')
     if _sky_is_black(sky):
-        return Result('tint', name, 'unknown', 'The sky is too close to pure black to judge its colour.')
+        return Result('tint', name, 'unknown', T_('The sky is too close to pure black to judge its colour.'))
     v = np.array(sky['rgb']) / cm.LEVEL
     d, r = float(np.ptp(v)), float(np.ptp(v)) / limit('tint')
     nums = {'sky_rgb_levels': [round(float(x), 1) for x in v]}
     if r < 1:
-        return Result('tint', name, 'good', 'The background is a neutral grey.', level=level_of(r), numbers=nums)
+        return Result('tint', name, 'good', T_('The background is a neutral grey.'), level=level_of(r), numbers=nums)
     m = v - v.mean()
     k = int(np.argmax(np.abs(m)))
-    word = (('red', 'green', 'blue') if m[k] > 0 else ('cyan', 'magenta', 'yellow'))[k]
-    return Result('tint', name, 'problem', f'The darkest sky is tinted {word}: its colours are {d:.0f} of '
-                  '255 levels apart.', 'Neutralise the background, using a patch of empty sky as the reference.',
-                  level_of(r), 'If nebulosity fills the picture, the tint may be real.', nums,
+    word = ((T_('tinted red'), T_('tinted green'), T_('tinted blue')) if m[k] > 0 else
+            (T_('tinted cyan'), T_('tinted magenta'), T_('tinted yellow')))[k]
+    return Result('tint', name, 'problem',
+                  T_('The darkest sky is {tinted}: its colours are {levels} of 255 levels apart.',
+                     tinted=word, levels=f'{d:.0f}'),
+                  T_('Neutralise the background, using a patch of empty sky as the reference.'),
+                  level_of(r), T_('If nebulosity fills the picture, the tint may be real.'), nums,
                   [('tint', [float(x) for x in v])])
 
 
 def check_star_colour(pic: Picture) -> Result:
     """Linear stacks: star colours against Gaia, solving the field first when it has no WCS."""
-    name = 'Star colours'
+    name = T_('Star colours')
     if pic.linear is None:
-        return Result('colour', name, 'unknown', 'Stretching bends the brightness scale, so star colours in a '
-                      'finished picture cannot be compared with the Gaia catalogue. Check the linear stack instead.')
+        return Result('colour', name, 'unknown', T_(
+            'Stretching bends the brightness scale, so star colours in a finished picture cannot be compared '
+            'with the Gaia catalogue. Check the linear stack instead.'))
     from src.utils import is_mono_rgb
     if is_mono_rgb(pic.linear):
-        return Result('colour', name, 'unknown', 'The stack is black and white.')
+        return Result('colour', name, 'unknown', T_('The stack is black and white.'))
     img = pic.linear[::-1] if pic.flipped else pic.linear        # the header describes the file's rows
     try:
         from src.wcs import WCS
@@ -384,16 +400,18 @@ def check_star_colour(pic: Picture) -> Result:
             from src.local_solve import solve_header
             solved = solve_header(luminance(img), header, fetch=not pic.offline)
         if not solved:
-            return Result('colour', name, 'unknown', 'The file does not say where in the sky it points, so '
-                          'its stars could not be matched to the Gaia catalogue.')
+            return Result('colour', name, 'unknown', T_(
+                'The file does not say where in the sky it points, so its stars could not be matched to the '
+                'Gaia catalogue.'))
         from src.color_calibrate import fit_channel_scales_solar
         fit = fit_channel_scales_solar(np.ascontiguousarray(img), header)
     except Exception as exc:
         _log.debug("checkup: star colours not measured", exc_info=True)
-        return Result('colour', name, 'unknown', f'The comparison with Gaia did not work ({exc}).')
+        return Result('colour', name, 'unknown', T_('The comparison with Gaia did not work ({error}).', error=str(exc)))
     if fit is None:
-        return Result('colour', name, 'unknown', 'Too few stars could be matched to the Gaia catalogue'
-                      + (' (offline).' if pic.offline else '.'))
+        return Result('colour', name, 'unknown',
+                      T_('Too few stars could be matched to the Gaia catalogue (offline).') if pic.offline else
+                      T_('Too few stars could be matched to the Gaia catalogue.'))
     scales, info = fit
     m = -2.5 * np.log10(np.array(scales))                       # + : the channel is too bright
     m -= m.mean()
@@ -401,44 +419,50 @@ def check_star_colour(pic: Picture) -> Result:
     nums = {'needed_scale_rgb': [round(float(s), 3) for s in scales], 'gaia_stars': info.get('n'),
             'spread_mag': d}
     if r < 1:
-        return Result('colour', name, 'good', 'Star colours agree with the Gaia catalogue.',
+        return Result('colour', name, 'good', T_('Star colours agree with the Gaia catalogue.'),
                       level=level_of(r), numbers=nums)
     k = int(np.argmax(np.abs(m)))
-    word = (('too red', 'too green', 'too blue') if m[k] > 0 else ('short of red', 'short of green', 'short of blue'))[k]
-    return Result('colour', name, 'problem', f"Stars are {word} compared with {info.get('n')} stars in the Gaia "
-                  'catalogue.', 'Run colour calibration on the stack before you stretch it.',
+    word = ((T_('too red'), T_('too green'), T_('too blue')) if m[k] > 0 else
+            (T_('short of red'), T_('short of green'), T_('short of blue')))[k]
+    return Result('colour', name, 'problem',
+                  T_('Stars are {off} compared with {n} stars in the Gaia catalogue.', off=word, n=str(info.get('n'))),
+                  T_('Run colour calibration on the stack before you stretch it.'),
                   level_of(r, 0.7), numbers=nums)
 
 
 def check_bloat(b: Optional[Dict[str, Any]]) -> Result:
-    name = 'Star size'
+    name = T_('Star size')
     if b is None:
-        return Result('bloat', name, 'unknown', 'Too few bright, round stars to judge.')
+        return Result('bloat', name, 'unknown', T_('Too few bright, round stars to judge.'))
     nums = {'bright_star_disc_px': b['disc'], 'times_ordinary_star': b['ratio'], 'share_of_frame': b['cover']}
     r = min(b['ratio'] / limit('bloat'), b['cover'] / limit('bloat_cover'))
     if r < 1:
-        return Result('bloat', name, 'good', 'Bright stars are not swollen.', level=level_of(r), numbers=nums)
-    return Result('bloat', name, 'problem', f"Bright stars have swollen into discs {b['ratio']:.0f} times as wide "
-                  'as the ordinary stars.', 'Reduce the stars, or stretch them less than the rest of the picture.',
-                  level_of(r, 0.8), 'A field with a few very bright stars always shows some of this.', nums,
+        return Result('bloat', name, 'good', T_('Bright stars are not swollen.'), level=level_of(r), numbers=nums)
+    return Result('bloat', name, 'problem',
+                  T_('Bright stars have swollen into discs {times} times as wide as the ordinary stars.',
+                     times=f"{b['ratio']:.0f}"),
+                  T_('Reduce the stars, or stretch them less than the rest of the picture.'),
+                  level_of(r, 0.8), T_('A field with a few very bright stars always shows some of this.'), nums,
                   [('bloat', b['at'])])
 
 
 def check_detail(d: Dict[str, Any]) -> Result:
     """Raw sessions: detail the two half-stacks disagree on."""
-    name = 'Real detail'
+    name = T_('Real detail')
     bands = [b for b in d['bands'] if b['unreproduced_area'] is not None and b['claimed_fraction'] > 0.005]
     if not bands:
-        return Result('detail', name, 'unknown', 'No fine detail stands above the noise.')
+        return Result('detail', name, 'unknown', T_('No fine detail stands above the noise.'))
     b = max(bands, key=lambda x: x['unreproduced_area'])
     u = b['unreproduced_area']
     r = u / limit('unreproduced')
     nums = {x['band']: {'repeated': x['reproduced_area'], 'not_repeated': x['unreproduced_area']} for x in bands}
     if r < 1:
-        return Result('detail', name, 'good', 'Fine detail is real: both halves of your frames show it.',
+        return Result('detail', name, 'good', T_('Fine detail is real: both halves of your frames show it.'),
                       level=level_of(r), numbers=nums)
-    return Result('detail', name, 'problem', f'{100 * u:.0f}% of the finest detail shows in only one half of your '
-                  'frames, so processing probably made it.', 'Turn down denoising or sharpening, or gather more frames.',
+    return Result('detail', name, 'problem',
+                  T_('{percent}% of the finest detail shows in only one half of your frames, so processing '
+                     'probably made it.', percent=f'{100 * u:.0f}'),
+                  T_('Turn down denoising or sharpening, or gather more frames.'),
                   level_of(r), numbers=nums, marks=[('detail', d.get('regions') or [])])
 
 
@@ -467,7 +491,7 @@ def _drift_shows(px: float, q: Optional[Dict[str, Any]]) -> bool:
 
 def check_night(pic: Picture) -> List[Result]:
     """Raw sessions: the faults of the session itself, worst first, or one all-clear."""
-    name = 'How the night went'
+    name = T_('How the night went')
     n = pic.night
     if not n:
         return []
@@ -484,17 +508,18 @@ def check_night(pic: Picture) -> List[Result]:
     lost = sum(rej.values())
     if kept and lost:
         frac = lost / (kept + lost)
-        add('lost', 'Frames left out', frac / limit('lost'),
-            f'{lost} of {kept + lost} frames were too poor to use.',
-            'See the frame report for the reasons. Wind, clouds and dew are the usual ones.',
+        add('lost', T_('Frames left out'), frac / limit('lost'),
+            T_('{n} of {total} frames were too poor to use.', n=str(lost), total=str(kept + lost)),
+            T_('See the frame report for the reasons. Wind, clouds and dew are the usual ones.'),
             {'left_out': rej, 'used': kept})
     if 'transparency_p10' in tr:
         p = tr['transparency_p10']
         a = np.asarray(tab['transparency'], float)
         bad = float(np.mean(a[np.isfinite(a)] < 0.75))
-        add('haze', 'Clouds', limit('haze') / max(p, 1e-3),
-            f'Thin cloud or haze dimmed the stars by a quarter or more in {100 * bad:.0f}% of the frames.',
-            'Leave out the cloudy stretch and stack again.', {'transparency_p10': p, 'share_of_frames': bad})
+        add('haze', T_('Clouds'), limit('haze') / max(p, 1e-3),
+            T_('Thin cloud or haze dimmed the stars by a quarter or more in {percent}% of the frames.',
+               percent=f'{100 * bad:.0f}'),
+            T_('Leave out the cloudy stretch and stack again.'), {'transparency_p10': p, 'share_of_frames': bad})
 
     def drift_of(y):
         """Change over the session of a robust straight line, over the median; and its r."""
@@ -509,36 +534,42 @@ def check_night(pic: Picture) -> List[Result]:
     d, c = drift_of(tab['fwhm'])
     if d > 0 and c > 0.4:
         temp = abs(tr.get('fwhm_temp_corr', 0.0)) > 0.5
-        add('focus', 'Focus', d / limit('focus'),
-            f'Stars grew {100 * d:.0f}% wider from the start to the end of the session'
-            + (', along with the temperature.' if temp else '.'),
-            'Refocus every hour or so, or when the temperature changes.', {'width_change': d, 'correlation': c},
-            '' if temp else 'Worse seeing low in the sky does the same.')
+        add('focus', T_('Focus'), d / limit('focus'),
+            T_('Stars grew {percent}% wider from the start to the end of the session, along with the temperature.',
+               percent=f'{100 * d:.0f}') if temp else
+            T_('Stars grew {percent}% wider from the start to the end of the session.', percent=f'{100 * d:.0f}'),
+            T_('Refocus every hour or so, or when the temperature changes.'), {'width_change': d, 'correlation': c},
+            '' if temp else T_('Worse seeing low in the sky does the same.'))
     d, c = drift_of(tab['background'])
     if abs(c) > 0.6:
-        add('sky', 'Sky brightness', abs(d) / limit('sky_change'),
-            f"The sky got {100 * abs(d):.0f}% {'brighter' if d > 0 else 'darker'} during the session.",
-            'Check for the Moon, twilight, or the target sinking toward town glow, and drop the bright part.',
+        add('sky', T_('Sky brightness'), abs(d) / limit('sky_change'),
+            T_('The sky got {percent}% brighter during the session.', percent=f'{100 * d:.0f}') if d > 0 else
+            T_('The sky got {percent}% darker during the session.', percent=f'{-100 * d:.0f}'),
+            T_('Check for the Moon, twilight, or the target sinking toward town glow, and drop the bright part.'),
             {'sky_change': d})
     exp = pic.exposure or 0.0
     if exp > 0 and pic.linear is not None:
         H, W = pic.linear.shape[:2]
         rot = abs(trk.get('rotation_deg_per_min', 0.0) or 0.0)
         smear = math.radians(rot * exp / 60.0) * math.hypot(H, W) / 2
-        add('rotation', 'Field rotation', smear / limit('smear'),
-            f'The field turned enough to smear corner stars by {smear:.1f} pixels in every frame.',
-            f"{'Use the equatorial mode if your telescope has one' if pic.telescope in SEALED else 'Improve the polar alignment'}"
-            f', or expose for less than {exp / smear:.0f} s.' if smear > 0 else '',
+        add('rotation', T_('Field rotation'), smear / limit('smear'),
+            T_('The field turned enough to smear corner stars by {pixels} pixels in every frame.',
+               pixels=f'{smear:.1f}'),
+            '' if not smear > 0 else
+            T_('Use the equatorial mode if your telescope has one, or expose for less than {seconds} s.',
+               seconds=f'{exp / smear:.0f}') if pic.telescope in SEALED else
+            T_('Improve the polar alignment, or expose for less than {seconds} s.', seconds=f'{exp / smear:.0f}'),
             {'deg_per_hour': rot * 60, 'corner_smear_px': smear})
         rate = steady_drift(t, tab['dy'], tab['dx'])
         move = rate * exp / 60.0
-        add('drift', 'Drift', move / limit('smear'),
-            f'The target drifted {move:.1f} pixels during every frame.',
-            'Improve the polar alignment or turn on guiding. Shorter exposures also help.',
+        add('drift', T_('Drift'), move / limit('smear'),
+            T_('The target drifted {pixels} pixels during every frame.', pixels=f'{move:.1f}'),
+            T_('Improve the polar alignment or turn on guiding. Shorter exposures also help.'),
             {'px_per_min': rate, 'px_per_frame': move})
     if out:
         return out
-    return [Result('night', name, 'good', 'The night was steady: no clouds, focus change or drift worth fixing.')]
+    return [Result('night', name, 'good',
+                   T_('The night was steady: no clouds, focus change or drift worth fixing.'))]
 
 
 # ---------------------------------------------------------------------------
@@ -595,7 +626,7 @@ def run_checks(pic: Picture) -> List[Result]:
         results.remove(drift)
         drift = None
     if trailed is not None and drift is not None:
-        drift.text += ' ' + trailed.text
+        drift.text = join(drift.text, trailed.text)
         drift.level = max(drift.level, trailed.level)
         drift.marks, drift.numbers = trailed.marks, {**drift.numbers, **trailed.numbers}
         results.remove(trailed)
@@ -628,9 +659,9 @@ def load_picture(path: str, kind: str = 'auto', telescope: str = 'auto', offline
     if ext in PICTURE_EXTS:
         rgb, finished = read_picture(path), True
         if kind == 'linear':
-            raise ValueError(f'{name}: a JPEG or PNG is always a finished picture')
+            raise ValueError(T_('{name}: a JPEG or PNG is always a finished picture', name=name))
     elif not stack_input.is_stack_file(path):
-        raise ValueError(f'{name}: not a FITS, TIFF, XISF, JPEG or PNG file')
+        raise ValueError(T_('{name}: not a FITS, TIFF, XISF, JPEG or PNG file', name=name))
     else:
         rgb, header, depth8, in_session = _read_stack(path)
         if kind == 'auto':
@@ -638,8 +669,10 @@ def load_picture(path: str, kind: str = 'auto', telescope: str = 'auto', offline
             finished, sure = (False, True) if in_session else looks_finished(rgb, header, ext)
             finished = finished or depth8
             if not sure and not depth8:
-                notes.append(f"This file was taken for a {'finished picture' if finished else 'linear stack'}, "
-                             'but that is a guess. If it is wrong, check it again as the other kind.')
+                notes.append(T_('This file was taken for a finished picture, but that is a guess. If it is '
+                                'wrong, check it again as the other kind.') if finished else
+                             T_('This file was taken for a linear stack, but that is a guess. If it is '
+                                'wrong, check it again as the other kind.'))
         else:
             finished = kind == 'finished'
         # Siril and others store the bottom row first; show the picture the way they do
@@ -647,7 +680,8 @@ def load_picture(path: str, kind: str = 'auto', telescope: str = 'auto', offline
         by_siril = 'siril' in str(header.get('PROGRAM') or header.get('CREATOR') or '').lower()
         flipped = ext not in ('.tif', '.tiff', '.xisf') and (order == 'BOTTOM-UP' or (by_siril and not order))
     if min(rgb.shape[:2]) < 200:
-        raise ValueError(f'{name}: too small to check ({rgb.shape[1]}x{rgb.shape[0]} pixels)')
+        raise ValueError(T_('{name}: too small to check ({width} x {height} pixels)', name=name,
+                            width=str(rgb.shape[1]), height=str(rgb.shape[0])))
     if flipped:
         rgb = np.ascontiguousarray(rgb[::-1])
     fam = (telescope if telescope != 'auto' else
@@ -657,17 +691,17 @@ def load_picture(path: str, kind: str = 'auto', telescope: str = 'auto', offline
         t, b, lf, r = cm.trim_border(rgb)
         if (t, b, lf, r) != (0, rgb.shape[0], 0, rgb.shape[1]):
             rgb = np.ascontiguousarray(rgb[t:b, lf:r])
-            notes.append('The plain border around the picture was left out.')
+            notes.append(T_('The plain border around the picture was left out.'))
         pic.finished = rgb
-        notes.append('This is a finished picture. Processing hides the cause of some problems, so take the '
-                     'advice on it as a hint.')
+        notes.append(T_('This is a finished picture. Processing hides the cause of some problems, so take the '
+                        'advice on it as a hint.'))
     else:
         pic.linear = rgb
     if fam == 'unknown':
-        notes.append('The file does not name the telescope, so general limits were used.')
+        notes.append(T_('The file does not name the telescope, so general limits were used.'))
     elif fam in ('seestar', 'dwarf'):
-        notes.append(f'The limits for a {SEALED[fam]} are still general ones: too few pictures from it have '
-                     'been measured.')
+        notes.append(T_('The limits for a {telescope} are still general ones: too few pictures from it have '
+                        'been measured.', telescope=SEALED[fam]))
     return pic, notes
 
 
@@ -689,6 +723,11 @@ def load_run_picture(picture_path: str, offline: bool = False) -> Tuple[Picture,
     if linear.shape != finished.shape:                # the picture was cropped or scaled
         return load_picture(picture_path, telescope=fam, offline=offline)
     return Picture(linear=linear, finished=finished, header=header, telescope=fam, offline=offline), []
+
+
+def reason(exc: BaseException) -> str:
+    """Why a file could not be checked, in the app's language where that text is ours."""
+    return shown(exc.args[0]) if isinstance(exc, ValueError) and exc.args and isinstance(exc.args[0], str) else str(exc)
 
 
 def read_picture(path: str) -> np.ndarray:
@@ -716,7 +755,7 @@ def _read_stack(path: str):
     rgb, _mono = si._to_hwc3(data, os.path.basename(path))
     bad = ~np.isfinite(rgb)
     if bad.all():
-        raise ValueError(f'{os.path.basename(path)}: the image holds no numbers')
+        raise ValueError(T_('{name}: the image holds no numbers', name=os.path.basename(path)))
     if bad.any():
         rgb = np.where(bad, np.float32(np.median(rgb[~bad])), rgb).astype(np.float32)
     if data.dtype == np.uint8:

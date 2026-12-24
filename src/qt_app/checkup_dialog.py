@@ -3,7 +3,7 @@
 
 A window of its own because the picture need not have anything to do with the session in Setup. The
 checks run in a thread of this process (seconds; there is no cancel, closing the window drops the
-result). Nothing is written unless *Save report* is pressed. The findings are in English."""
+result). Nothing is written unless *Save report* is pressed. """
 from __future__ import annotations
 
 import logging
@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.i18n import _, current_language
+from src.i18n import _, shown
 from src.qt_app.widgets import NoWheelComboBox, set_role
 
 _log = logging.getLogger("originstack")
@@ -223,7 +223,8 @@ class CheckupDialog(QDialog):
             try:
                 answer = ('ok', run_check(*job))
             except (OSError, ValueError) as e:        # says what is wrong with the file
-                answer = ('error', str(e))
+                from src.checkup import reason
+                answer = ('error', reason(e))
             except Exception as e:
                 _log.exception('picture check failed')
                 answer = ('error', f'{type(e).__name__}: {e}')
@@ -243,8 +244,7 @@ class CheckupDialog(QDialog):
         if seq == self._seq:
             if status == 'ok':
                 self.result_ = value
-                self.message.setText('' if current_language() == 'en' else
-                                     _('The findings are in English for now.'))
+                self.message.setText('')
                 self._show_result(value)
             else:
                 self.message.setText(_('The picture could not be checked: {error}', error=value))
@@ -275,7 +275,7 @@ class CheckupDialog(QDialog):
             w.setAccessibleName(name)
             lay.addWidget(w)
             if fig[1]:
-                text(fig[1], 'dim')
+                text(shown(fig[1]), 'dim')
         if res is not None:
             from src.checkup_report import TOP
             probs = [r for r in res.results if r.status == 'problem']
@@ -284,17 +284,17 @@ class CheckupDialog(QDialog):
             if not probs:
                 heading(_('Nothing stands out that needs fixing'))
             for i, r in enumerate(probs[:TOP], 1):
-                heading(f'{i}. {r.text}')
-                text(_('Fix: {advice}', advice=r.fix), 'changed')
+                heading(f'{i}. {shown(r.text)}')
+                text(_('Fix: {advice}', advice=shown(r.fix)), 'changed')
                 if r.guess:
-                    text(_('Not certain: {reason}', reason=r.guess), 'dim')
+                    text(_('Not certain: {reason}', reason=shown(r.guess)), 'dim')
                 for fig in res.crops.get(r.key, ()):
-                    picture(fig, r.name)
+                    picture(fig, shown(r.name))
             for title, rows in (
-                    (_('Already good'), [r.text for r in res.results if r.status == 'good']),
-                    (_('Can wait'), [f'{r.text} {r.fix}' for r in probs[TOP:]]),
-                    (_('Not checked'), [f'{r.name}: {r.text}' for r in res.results if r.status == 'unknown']),
-                    (_('About this check'), res.notes)):
+                    (_('Already good'), [shown(r.text) for r in res.results if r.status == 'good']),
+                    (_('Can wait'), [f'{shown(r.text)} {shown(r.fix)}' for r in probs[TOP:]]),
+                    (_('Not checked'), [f'{shown(r.name)}: {shown(r.text)}' for r in res.results if r.status == 'unknown']),
+                    (_('About this check'), [shown(n) for n in res.notes])):
                 if rows:
                     heading(title)
                     for s in rows:

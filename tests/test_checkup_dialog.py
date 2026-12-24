@@ -76,6 +76,21 @@ def test_shows_the_findings_and_writes_nothing(qapp, dlg, jpeg):
     assert sorted(jpeg.parent.iterdir()) == before
 
 
+def test_findings_in_the_apps_language(qapp, jpeg):
+    from src import i18n
+    i18n.set_language('de')
+    try:
+        d = cd.CheckupDialog(offline=lambda: True)
+        d.check(str(jpeg))
+        finish(qapp, d)
+        text = words(d)
+        assert '1. Die Sterne werden nach rechts hin breiter' in text and 'Abhilfe: Prüfen Sie auf Verkippung' in text
+        assert 'Stars' not in text and d.message.text() == '' and '<html lang="de">' in d.result_.page
+        d.close()
+    finally:
+        i18n.set_language('en')
+
+
 def test_save_writes_the_page_and_opens_it(qapp, dlg, jpeg, tmp_path, monkeypatch):
     opened = []
     monkeypatch.setattr(cd.QDesktopServices, 'openUrl', lambda u: opened.append(u.toLocalFile()))

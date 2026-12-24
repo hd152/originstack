@@ -22,10 +22,11 @@ import json
 import locale
 import logging
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 _log = logging.getLogger("originstack")
 
@@ -63,6 +64,48 @@ def _(text: str, **values) -> str:
             # A broken translation must not stop the app: fall back to English.
             return text.format(**values)
     return out
+
+
+class Text(str):
+    """English text that can still be shown in the app's language: as a string it is the English
+    (for the log, the command line and JSON), ``shown`` gives the translation. ``parts`` are the
+    (template, values) it was made from, one per sentence."""
+    parts: Tuple[Tuple[str, Dict[str, Any]], ...] = ()
+
+
+def T_(text: str, **values) -> Text:
+    """*text* with its ``{name}`` placeholders filled, translated only by ``shown``. A value may be
+    ``T_`` text itself; a number is given as formatted text ('1,234.5')."""
+    out = Text(text.format(**values) if values else text)
+    out.parts = ((text, values),)
+    return out
+
+
+def join(*texts: str) -> Text:
+    """Sentences one after the other."""
+    out = Text(' '.join(texts))
+    out.parts = tuple(p for t in texts for p in (t.parts if isinstance(t, Text) else ((t, {}),)))
+    return out
+
+
+_NUMBER = re.compile(r'-?\d[\d,]*(\.\d+)?')
+
+
+def _value(v: Any) -> Any:
+    if isinstance(v, Text):
+        return shown(v)
+    if isinstance(v, str) and _NUMBER.fullmatch(v) and _current not in ('en', 'ja', 'zh_CN'):
+        thousands = '\u202f' if _current == 'fr' else '.'
+        return v.translate({ord(','): thousands, ord('.'): ','})
+    return v
+
+
+def shown(text: str) -> str:
+    """``T_`` text in the current language (any other string unchanged)."""
+    if not isinstance(text, Text) or _current == 'en':
+        return str(text)
+    gap = '' if _current in ('ja', 'zh_CN') else ' '
+    return gap.join(_(t, **{k: _value(v) for k, v in values.items()}) for t, values in text.parts)
 
 
 def current_language() -> str:
