@@ -1,10 +1,11 @@
 """Build the website's command-line reference from the CLI's own parsers.
 
 ``docs/command-line.html`` lists every option of ``originstack.py`` (from
-``cli.build_parser()``) and of the ``combine`` subcommand (from
-``channel_combine.build_combine_parser()``) and the ``spectrum`` subcommand (from
-``spectrum_cli.build_spectrum_parser()``): flags, value, choices, default and
-the help text, grouped as ``--help`` groups them. Hidden options (removed flags
+``cli.build_parser()``) and of the ``combine`` (from
+``channel_combine.build_combine_parser()``), ``spectrum``
+(``spectrum_cli.build_spectrum_parser()``), ``checkup`` (``checkup.build_parser()``)
+and ``eclipse`` (``eclipse.build_eclipse_parser()``) subcommands: flags, value,
+choices, default and the help text, grouped as ``--help`` groups them. Hidden options (removed flags
 kept for old command lines) are left out. Because the page is generated, changing
 an option's help in the code changes the page; ``tests/test_cli_reference.py``
 fails until it is rebuilt.
@@ -185,7 +186,9 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
 
 def render() -> str:
     from src.channel_combine import build_combine_parser
+    from src.checkup import build_parser as build_checkup_parser
     from src.cli import build_parser
+    from src.eclipse import build_eclipse_parser
     from src.spectrum_cli import build_spectrum_parser
     from src.utils import read_version
     main_sections = _sections(build_parser(), 'opt-')
@@ -193,6 +196,8 @@ def render() -> str:
     toc = [f'      <a href="#{gid}">{html.escape(title)}</a>' for gid, title, _ in main_sections]
     toc.append('      <a href="#combine">combine</a>')
     toc.append('      <a href="#spectrum">spectrum</a>')
+    toc.append('      <a href="#checkup">checkup</a>')
+    toc.append('      <a href="#eclipse">eclipse</a>')
     blocks = []
     for gid, title, body in main_sections:
         blocks.append(f'<section id="{gid}" class="optgroup">\n  <div class="wrap">\n    <h2>{html.escape(title)}</h2>\n'
@@ -211,6 +216,18 @@ def render() -> str:
                   '<code>python originstack.py spectrum -d FOLDER -o star.fits</code>. Experimental: '
                   'not yet tested on raw frames from a real grating. <a href="advanced.html#spectra">How it works</a>.</p>\n'
                   f'    <dl class="opts">\n{spectrum_body}\n    </dl>\n  </div>\n</section>')
+    checkup_body = '\n'.join(body for _, _, body in _sections(build_checkup_parser(), 'checkup-'))
+    blocks.append('<section id="checkup" class="optgroup">\n  <div class="wrap">\n    <h2>The <code>checkup</code> subcommand</h2>\n'
+                  '    <p class="intro measure">Measures a picture from any program and names the three things most worth fixing: '
+                  '<code>python originstack.py checkup picture.jpg</code>. '
+                  '<a href="picture-check-up.html">How to read the report</a>.</p>\n'
+                  f'    <dl class="opts">\n{checkup_body}\n    </dl>\n  </div>\n</section>')
+    eclipse_body = '\n'.join(body for _, _, body in _sections(build_eclipse_parser(), 'eclipse-'))
+    blocks.append('<section id="eclipse" class="optgroup">\n  <div class="wrap">\n    <h2>The <code>eclipse</code> subcommand</h2>\n'
+                  '    <p class="intro measure">Merges photos of a total solar eclipse, taken at several exposure times, into one linear '
+                  'picture of the corona: <code>python originstack.py eclipse photos/ -o corona.fits</code>. '
+                  '<a href="solar-eclipse.html">Which photos to use</a>.</p>\n'
+                  f'    <dl class="opts">\n{eclipse_body}\n    </dl>\n  </div>\n</section>')
     return TEMPLATE.format(version=html.escape(read_version()), toc='\n'.join(toc),
                            sections='\n'.join(blocks))
 

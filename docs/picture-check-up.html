@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What is wrong with my astrophoto? Check it in three steps | OriginStack</title>
+<meta name="description" content="How to use the OriginStack picture check-up: open a JPEG or a linear stack, read the three findings, fix them and check again. In the browser, in the desktop app or on the command line.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/picture-check-up.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/picture-check-up.html">
+<meta property="og:title" content="What is wrong with my astrophoto? Check it in three steps | OriginStack">
+<meta property="og:description" content="How to use the OriginStack picture check-up: open a JPEG or a linear stack, read the three findings, fix them and check again. In the browser, in the desktop app or on the command line.">
+<meta property="og:image" content="https://originstack.site/img/checkup-app.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Check a picture and fix it</h1>
+    <p class="lede">The check-up measures an astrophoto from any program and names the three things most worth fixing, each with a marked crop and one plain fix. Nothing is uploaded. This guide shows the three ways to run it and what the findings mean.</p>
+    <p class="toc">
+      <a href="#ways">Three ways to run it</a>
+      <a href="#read">Read the findings</a>
+      <a href="#looks-at">What it looks at</a>
+      <a href="#fix">Fix and check again</a>
+      <a href="#notes">Good to know</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="glance">
+  <div class="wrap">
+    <h2>In short</h2>
+    <ol class="camera-flow three" aria-label="In short">
+      <li><img class="art" src="img/art/picture.svg" width="480" height="240" loading="lazy" alt=""><strong>Choose a picture</strong><p>From any program.</p></li>
+      <li><img class="art" src="img/art/check.svg" width="480" height="240" loading="lazy" alt=""><strong>Read the findings</strong><p>At most three, each with a fix.</p></li>
+      <li><img class="art" src="img/art/fix.svg" width="480" height="240" loading="lazy" alt=""><strong>Fix one, check again</strong><p>One change at a time.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="ways">
+  <div class="wrap">
+    <h2>Three ways to run it</h2>
+    <dl class="feat">
+      <div><dt>In your browser<code>nothing to install</code></dt>
+        <dd><p>Open <a href="check-picture.html">Check a picture</a> and drop in one file. It works now, and the picture stays on your computer.</p></dd></div>
+      <div><dt>In the desktop app<code>after 2.33</code></dt>
+        <dd><p><em>File &gt; Check a picture</em> takes a picture from any program. After a run, <em>Check this picture</em> above the preview checks the one you just made, together with its linear stack. To get a report after every run, search the settings for <em>Image check-up</em> and tick it.</p></dd></div>
+      <div><dt>On the command line<code>after 2.33</code></dt>
+        <dd><p><code>python originstack.py checkup picture.jpg</code> writes <code>picture_checkup.html</code> beside the file. Give it a folder of raw frames and it stacks them first. <code>--checkup</code> adds the report to a normal run. See the <a href="command-line.html#checkup">options</a>.</p></dd></div>
+    </dl>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/checkup-browser-800.webp 800w, img/checkup-browser-830.webp 830w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/checkup-browser.png" width="830" height="1000" loading="lazy" alt="The browser page after a check: the Pinwheel Galaxy picture, the heading What to fix first, and the first finding: stars get wider toward the left, 31% wider there than on the opposite side, with the fix Check for tilt and five magnified stars from the corners and the middle."></picture>
+      <figcaption>The check in the browser, on the Celestron Origin's own stack of the Pinwheel Galaxy.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="read">
+  <div class="wrap">
+    <h2>Read the findings</h2>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/checkup-app-800.webp 800w, img/checkup-app-810.webp 810w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/checkup-app.png" width="810" height="1100" loading="lazy" alt="The Check a picture window in the desktop app: the same Pinwheel Galaxy, finding 1 about wider stars toward the left with crops of five stars, and finding 2, the sky is grainy, with a patch of sky as it is and brightened. Below are the buttons Save report and Close."></picture>
+      <figcaption>The same picture in the desktop app. Below the numbered findings come <em>Already good</em>, <em>Can wait</em> and <em>Not checked</em>.</figcaption>
+    </figure>
+    <dl class="feat">
+      <div><dt>The numbered findings</dt>
+        <dd><p>At most three, the most important first. The first line says what was measured, the line after <em>Fix</em> says what to do, and the crop shows where to look.</p></dd></div>
+      <div><dt>Not certain</dt>
+        <dd><p>Shown when the check had to guess, for example when the file does not say which telescope took it. Choose the telescope and the kind of picture at the top, then <em>Check again</em>.</p></dd></div>
+      <div><dt>Not checked</dt>
+        <dd><p>What could not be measured on this file, with the reason. A JPEG tells less than a linear stack.</p></dd></div>
+      <div><dt>Save report</dt>
+        <dd><p>Saves everything as one web page you can keep or send, with all the measurements behind a fold.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="looks-at">
+  <div class="wrap">
+    <h2>What it looks at</h2>
+    <dl class="feat">
+      <div><dt>Star shapes</dt>
+        <dd><p>Stars stretched in one direction, wider on one side (tilt) or drawn out in the corners.</p></dd></div>
+      <div><dt>Background</dt>
+        <dd><p>A slope of brightness across the sky, and a colour tint.</p></dd></div>
+      <div><dt>Noise and clipping</dt>
+        <dd><p>A grainy sky, a sky cut off to pure black, and bright parts burnt out to white.</p></dd></div>
+      <div><dt>Stars after processing</dt>
+        <dd><p>Swollen stars. On a linear stack whose place on the sky is known, the desktop app and the command line also compare star colours with the Gaia catalogue.</p></dd></div>
+      <div><dt>The night itself<code>raw frames only</code></dt>
+        <dd><p>How focus, sky and drift behaved, and whether the finest detail shows up in both halves of the frames.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="fix">
+  <div class="wrap">
+    <h2>Fix and check again</h2>
+    <p class="intro measure">An example with the desktop app. In this picture of the Triangulum Galaxy most of the sky is cut off to pure black, and the check says so.</p>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/checkup-black-800.webp 800w, img/checkup-black-810.webp 810w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/checkup-black.png" width="810" height="1100" loading="lazy" alt="The Check a picture window with the Triangulum Galaxy. Finding 1: 58% of the picture is pure black, faint detail there is lost and the sky looks cut out. Fix: set the black point lower, so the sky ends up dark grey. Below, the black areas are marked in blue."></picture>
+      <figcaption>Blue marks what is pure black: 58% of the picture.</figcaption>
+    </figure>
+    <dl class="feat">
+      <div><dt>1. Go back to the picture</dt>
+        <dd><p>The fix is about the black point, so open <em>Stretch and levels</em> under the picture and lower <em>Black point</em> until the sky is dark grey.</p></dd></div>
+      <div><dt>2. Apply and save</dt>
+        <dd><p>The check reads the saved file, so save first.</p></dd></div>
+      <div><dt>3. Check this picture</dt>
+        <dd><p>Run it again. Fix one thing at a time: a change to the stretch also changes the noise and the background you see.</p></dd></div>
+    </dl>
+    <p class="plain measure">Findings about tilt, focus or trailing cannot be fixed in the picture. They are for the next night.</p>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <dl class="feat">
+      <div><dt>Use the linear stack when you have it</dt>
+        <dd><p>Stretching hides or exaggerates most faults. FITS, 16 or 32-bit TIFF and XISF stacks work; JPEG and PNG do too.</p></dd></div>
+      <div><dt>How far to trust it</dt>
+        <dd><p>The limits come from 132 real files, most of them from one Celestron Origin. For other telescopes they are a first estimate. If the advice is wrong for your picture, <a href="https://github.com/hd152/originstack/issues">please tell us</a>.</p></dd></div>
+      <div><dt>Speed</dt>
+        <dd><p>A picture takes a few seconds. A linear stack can take half a minute, because the star colours are looked up.</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a href="desktop-app.html">The desktop app</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

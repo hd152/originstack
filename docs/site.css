@@ -232,6 +232,7 @@ h2.again { margin-top: 52px; }
 .track b { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .chart small { display: block; margin-top: 14px; color: var(--slate); font-size: .95rem; }
 table { border-collapse: collapse; width: 100%; font-family: var(--display); font-size: 1rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { table.measure td code { overflow-wrap: anywhere; } }
 table.wide { display: block; max-width: 100%; overflow-x: auto; }
 table.wide caption, table.wide thead, table.wide tbody { width: 100%; }
 table.wide th, table.wide td { white-space: nowrap; }
@@ -306,6 +307,8 @@ code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-siz
 .figs figcaption { margin-top: 10px; font-size: 1rem; color: #33435c; max-width: 60ch; }
 .camera-flow { counter-reset: camera-step; list-style: none; margin: 34px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .camera-flow li { counter-increment: camera-step; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-top: 3px solid var(--oiii); background: rgba(255, 255, 255, .48); }
+.camera-flow li { display: flex; flex-direction: column; }
+.camera-flow li .art { order: -1; }
 .camera-flow li::before { content: "0" counter(camera-step); display: block; color: var(--oiii); font-family: var(--display); font-size: .82rem; font-weight: 700; letter-spacing: .1em; }
 .camera-flow li:last-child { border-top-color: var(--ha); }
 .camera-flow li:last-child::before { color: var(--ha); }
@@ -426,6 +429,18 @@ svg.diagram { display: block; width: 100%; height: auto; }
 .stretches figcaption p { margin: 0 0 .5em; }
 
 /* ---------- documentation pages ---------- */
+/* Small drawings from tools/build_site_art.py, on cards, step strips and lists. */
+.art { display: block; width: 100%; height: auto; background: var(--night); }
+.hub .art { width: calc(100% + 36px); max-width: none; margin: -16px -18px 14px; }
+.camera-flow .art { width: calc(100% + 36px); max-width: none; margin: -16px -18px 14px; }
+.phases .art { margin-bottom: 14px; }
+@media (min-width: 1100px) { .hub.five { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .hub a:has(> .art) { display: grid; grid-template-columns: 116px minmax(0, 1fr); column-gap: 14px; align-content: start; }
+  .hub a > .art { width: 100%; margin: 3px 0 0; grid-row: 1 / span 2; }
+}
+.camera-flow.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 800px) { .camera-flow.three { grid-template-columns: 1fr; } }
 .hub { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-top: 28px; }
 .hub a { display: block; text-decoration: none; border: 1px solid var(--line); border-top: 3px solid var(--oiii); padding: 16px 18px 18px; background: #fff; color: var(--ink); }
 .hub a:hover { border-color: var(--ink); border-top-color: var(--ha); }

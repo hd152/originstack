@@ -129,12 +129,12 @@
   <div class="wrap">
     <h2>选择你的望远镜</h2>
     <p class="intro measure">每份指南都会说明要从望远镜或相机复制哪个文件夹，以及如何一步步叠加它。</p>
-    <div class="hub">
-      <a href="stack-celestron-origin.html"><h3>Celestron Origin</h3><p>会话文件夹、Origin 自带的校准帧、拼接和多夜叠加。</p></a>
-      <a href="../stack-seestar.html"><h3>ZWO Seestar</h3><p>S50 和 S50 Pro：保存每一帧并叠加 _sub 文件夹。</p></a>
-      <a href="../stack-dwarf.html"><h3>DWARF</h3><p>DWARF mini 和 DWARF 3，使用望远镜自带的暗场、平场和偏置帧。</p></a>
-      <a href="../other-cameras.html#folder"><h3>单反或无反相机</h3><p>来自佳能、尼康、索尼等品牌的 RAW 帧，配合你自己的校准帧。</p></a>
-      <a href="../other-cameras.html"><h3>天文相机</h3><p>来自 ZWO、QHY、Player One 等品牌的 FITS 帧，彩色，或单色加滤镜。</p></a>
+    <div class="hub five">
+      <a href="stack-celestron-origin.html"><img class="art" src="../img/art/origin.svg" width="480" height="240" loading="lazy" alt=""><h3>Celestron Origin</h3><p>会话文件夹、Origin 自带的校准帧、拼接和多夜叠加。</p></a>
+      <a href="../stack-seestar.html"><img class="art" src="../img/art/seestar.svg" width="480" height="240" loading="lazy" alt=""><h3>ZWO Seestar</h3><p>S50 和 S50 Pro：保存每一帧并叠加 _sub 文件夹。</p></a>
+      <a href="../stack-dwarf.html"><img class="art" src="../img/art/dwarf.svg" width="480" height="240" loading="lazy" alt=""><h3>DWARF</h3><p>DWARF mini 和 DWARF 3，使用望远镜自带的暗场、平场和偏置帧。</p></a>
+      <a href="../other-cameras.html#folder"><img class="art" src="../img/art/dslr.svg" width="480" height="240" loading="lazy" alt=""><h3>单反或无反相机</h3><p>来自佳能、尼康、索尼等品牌的 RAW 帧，配合你自己的校准帧。</p></a>
+      <a href="../other-cameras.html"><img class="art" src="../img/art/astro-camera.svg" width="480" height="240" loading="lazy" alt=""><h3>天文相机</h3><p>来自 ZWO、QHY、Player One 等品牌的 FITS 帧，彩色，或单色加滤镜。</p></a>
     </div>
   </div>
 </section>
@@ -145,14 +145,17 @@
     <p class="intro measure">你不需要懂任何图像处理。只要会选择文件夹，就能使用。</p>
     <div class="phases">
       <div>
+        <img class="art" src="../img/art/folder.svg" width="480" height="240" loading="lazy" alt="">
         <h3>1. 选择文件夹</h3>
         <p>选择望远镜或相机保存的文件夹。OriginStack 会统计帧数，并判断你拍摄的是什么。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/start.svg" width="480" height="240" loading="lazy" alt="">
         <h3>2. 点击开始</h3>
         <p>它把数百张短而嘈杂的曝光合成为一张干净的图像，然后替你完成后期。一整晚的帧在普通笔记本电脑上大约需要两分钟。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/picture.svg" width="480" height="240" loading="lazy" alt="">
         <h3>3. 获得你的图像</h3>
         <p>你会得到可直接分享的成品 JPEG，以及未经处理的合成图像，方便你在其他软件中继续编辑。</p>
       </div>
@@ -167,26 +170,32 @@
     <p class="intro measure">其他软件要么止步于叠加，要么给你一箱工具让你自己完成后期。在 OriginStack 中，叠加只是一半：下面的后期步骤会在同一次点击中按此顺序运行，并根据识别出的目标类型进行调整。每一步都可以关闭，线性叠加结果也会保存，方便想在别处继续处理的用户。</p>
     <div class="phases">
       <div>
+        <img class="art" src="../img/art/star-colour.svg" width="480" height="240" loading="lazy" alt="">
         <h3>从恒星得到颜色</h3>
         <p>画面中的恒星会与 Gaia 星表匹配，并根据它们已知的颜色设定色彩，使类太阳恒星呈现白色。无需手动白平衡。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/gradient.svg" width="480" height="240" loading="lazy" alt="">
         <h3>梯度消失</h3>
         <p>光污染、月光和暗角会在画面上留下亮度坡度。程序会在目标周围的天空上拟合背景模型并将其减去。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/clean-sky.svg" width="480" height="240" loading="lazy" alt="">
         <h3>干净、中性的天空</h3>
         <p>清除残留的热像素和彩色噪点，并把天空调成均匀、中性的黑色，而不是偏色的。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/denoise.svg" width="480" height="240" loading="lazy" alt="">
         <h3>降低噪点，保留细节</h3>
         <p>保护丝状结构和旋臂的小波降噪。对于 Origin 的会话，一个用真实 Origin 会话训练的小型神经网络一步完成视宁度模糊校正和降噪。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/tighten.svg" width="480" height="240" loading="lazy" alt="">
         <h3>收紧星点，突出结构</h3>
         <p>在不丢失颜色的前提下缩小星点，避免星点淹没目标，并相对于噪声突出目标的中等尺度细节。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/stretch.svg" width="480" height="240" loading="lazy" alt="">
         <h3>完成拉伸，随时分享</h3>
         <p>一种在提升暗弱光线的同时不让明亮核心过曝的拉伸，生成最终的 JPEG。在应用中，你之后还能在不重新运行的情况下尝试另外十种拉伸之一。</p>
       </div>
