@@ -1028,10 +1028,21 @@ def shrink_stars(img: np.ndarray, sources, fwhm: float, amount: float = 0.5,
         err = 1.25 * spread / np.sqrt(cnt)
         faint = np.nonzero((prof[3] < 3.0 * err) & (np.arange(nbins) >= 1))[0]
         if faint.size:
+            # What the profile still holds at the star's end is the light it stands on, seen
+            # against B further out: 97 counts for a star on the slope of Andromeda's bulge.
+            # Taken away up to there and not beyond it left a ring, 40 times the noise after
+            # the learned denoiser. The star's light is counted from that level, so it ends
+            # at zero.
+            under = np.maximum(prof[:, max(int(faint[0]) - 1, 0)], 0.0)
+            prof = prof - under[:, None]
             prof[:, faint[0]:] = 0.0
+            e, es, A = e - under[:3], es - under[:3], A - float(under[3])
+            if A < 5.0 * sky_sigma:
+                continue
         prof = np.minimum.accumulate(np.maximum(prof, 0.0), axis=1)
-        es_r = prof[:3].T[rbin]
-        el_r = prof[3][rbin]
+        # between two radii, not the nearer one: steps of a pixel's width show as rings too
+        *rgb_r, el_r = (np.interp(rs, np.arange(nbins), p).astype(np.float32) for p in prof)
+        es_r = np.stack(rgb_r, axis=-1)
         keep = np.clip(el_r / A, 0.0, 1.0) ** amount
         removed = (1.0 - keep) * taper
         # Never take a pixel below its local background: the profile can exceed a

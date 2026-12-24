@@ -101,6 +101,10 @@ match the `VERSION` file and `v*` git tags.
   works on fewer frames at a time, which takes longer but gives the same picture.
 
 ### Fixed
+- Bright stars in front of a galaxy no longer sit in a dark disc with a hard edge. The star reduction step
+  took away galaxy or nebula light along with the star. Checked on five stacks (Andromeda, Bode's Galaxy,
+  the Pinwheel, the Pleiades, the Lagoon): the step no longer adds rings, and star widths are the same to
+  within 3%.
 - Saturated star cores no longer come out magenta. Their raw values clip at the sensor's ceiling,
   but a flat (or a Seestar's own R and B scaling) moves each channel's clipped value apart, so the
   white balance step's check against the frame's peak missed most of them, and under a dual-band
