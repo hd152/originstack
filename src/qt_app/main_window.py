@@ -18,8 +18,17 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QGuiApplication, QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QColor,
+    QDesktopServices,
+    QGuiApplication,
+    QIcon,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -144,6 +153,8 @@ class MainWindow(QMainWindow):
         self._last_run_status = 'idle'
         self.taskbar = TaskbarProgress()
         self._spectrum: Optional[Any] = None    # the Star spectrum window, once opened
+        self._checkup: Optional[Any] = None     # the Check a picture window, once opened
+        self._checkup_since: Optional[float] = None    # start of a run that writes a check-up
         self._last_snap: Optional[Dict[str, Any]] = None
         self._named_cache: List[Dict[str, Any]] = []
         self._pinned_frame: Optional[str] = None
@@ -556,6 +567,7 @@ class MainWindow(QMainWindow):
         ct.addWidget(self.stars_box)
         vb.addLayout(ct)
         self.share = ShareBar(self.ui, self.rm)
+        self.share.check_wanted.connect(self.open_checkup)
         vb.addWidget(self.share)
         gl.addWidget(self.view_bar)
         self.view_bar.hide()
@@ -737,6 +749,7 @@ class MainWindow(QMainWindow):
         self.act_eclipse.setToolTip(_('Bracketed photos of totality (RAW, TIFF or JPEG) become one '
                                       'picture of the corona.'))
         file_menu.setToolTipsVisible(True)
+        file_menu.addAction(_('Check a picture…'), lambda: self.open_checkup())
         file_menu.addAction(_('Star spectrum…'), self.open_spectrum)
         self.recent_menu = file_menu.addMenu(_('Recent folders'))
         self._refresh_recent_menu()
@@ -796,6 +809,31 @@ class MainWindow(QMainWindow):
         self._spectrum.show()
         self._spectrum.raise_()
         self._spectrum.activateWindow()
+
+    def open_checkup(self, picture: str = '') -> None:
+        """The *Check a picture* window; with ``picture``, a finished run's, checked at once."""
+        if self._checkup is None:
+            from src.qt_app.checkup_dialog import CheckupDialog
+            self._checkup = CheckupDialog(self, busy=self.rm.is_running,
+                                          offline=lambda: bool(self.model.get('offline')))
+        self._checkup.show()
+        self._checkup.raise_()
+        self._checkup.activateWindow()
+        if picture:
+            self._checkup.check(picture, own_run=True)
+
+    def _open_run_checkup(self) -> None:
+        """Open the report of a run made with *Image check-up* on, if it wrote one."""
+        since, self._checkup_since = self._checkup_since, None
+        if since is None or not self.rm.last_output:
+            return
+        path = os.path.splitext(os.path.abspath(self.rm.last_output))[0] + '_checkup.html'
+        try:
+            fresh = os.path.getmtime(path) >= since
+        except OSError:
+            return
+        if fresh:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
     def _about(self) -> None:
         from src.utils import read_version
@@ -867,6 +905,7 @@ class MainWindow(QMainWindow):
         save_app_setting('eclipse_folder', folder)
         self.results.clear()
         self._results_since = None               # no measurements to look for
+        self._checkup_since = None               # nor a check-up report of an earlier run
         result = self.rm.start_eclipse(folder)
         self._show_run_started(result)
         if result.get('ok'):
@@ -1176,6 +1215,7 @@ class MainWindow(QMainWindow):
         self.rm.review_frames = self.review_box.isChecked()
         self.results.clear()
         self._results_since = time.time() - 2        # some disks keep file times to 2 s
+        self._checkup_since = self._results_since if form.get('checkup') else None
         self._eclipse_argv = None
         self._show_run_started(self.rm.start(form))
 
@@ -2004,6 +2044,8 @@ class MainWindow(QMainWindow):
                 # Edge-triggered, so it opens once per completed run, not on every poll.
                 if self._last_run_status == 'running':
                     self._notify_done(snap['run_status'], snap['run_error'])
+                if done_ok:
+                    self._open_run_checkup()
                 if done_ok and self._last_run_status != 'ok' and self.open_when_done.isChecked():
                     self._open_output_folder()
             elif snap is None or snap['run_status'] == 'idle':

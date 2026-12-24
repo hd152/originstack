@@ -14,6 +14,7 @@ overall score. ``guess`` marks a finding whose limit or cause is uncertain, and 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
 import math
 import os
@@ -449,9 +450,9 @@ def steady_drift(t_min: np.ndarray, dy: np.ndarray, dx: np.ndarray) -> float:
     ok = dt > 0
     if ok.sum() < 5:
         return 0.0
-    step = [np.nanmedian(np.diff(np.asarray(v, float))[ok] / dt[ok]) for v in (dy, dx)]
-    rate = math.hypot(*step)
-    return rate if math.isfinite(rate) else 0.0
+    steps = np.array([np.diff(np.asarray(v, float))[ok] / dt[ok] for v in (dy, dx)])
+    steps = steps[:, np.isfinite(steps).all(axis=0)]
+    return float(math.hypot(*np.median(steps, axis=1))) if steps.shape[1] >= 5 else 0.0
 
 
 def _drift_shows(px: float, q: Optional[Dict[str, Any]]) -> bool:
@@ -544,6 +545,18 @@ def check_night(pic: Picture) -> List[Result]:
 # All together
 # ---------------------------------------------------------------------------
 
+@contextlib.contextmanager
+def _network(offline: bool):
+    """No request goes out inside the block when ``offline``; the process's own setting returns after."""
+    from src import net_query
+    before = net_query.is_offline()
+    net_query.set_offline(before or offline)
+    try:
+        yield
+    finally:
+        net_query.set_offline(before)
+
+
 def run_checks(pic: Picture) -> List[Result]:
     """Every check that applies, problems first (worst first), then good, then unknown.
 
@@ -565,7 +578,8 @@ def run_checks(pic: Picture) -> List[Result]:
         results.append(check_noise(cm.sky_level(pic.linear, bl_lin), bl_lin, pic))
     else:
         results.append(check_noise(sky, bl, pic))
-    results.append(check_star_colour(pic))
+    with _network(pic.offline):
+        results.append(check_star_colour(pic))
     if clip is not None:
         results += check_clipping(clip)
         results.append(check_sky_tint(sky))
@@ -624,9 +638,8 @@ def load_picture(path: str, kind: str = 'auto', telescope: str = 'auto', offline
             finished, sure = (False, True) if in_session else looks_finished(rgb, header, ext)
             finished = finished or depth8
             if not sure and not depth8:
-                notes.append(f"Taken for a {'finished picture' if finished else 'linear stack'}, but that is a "
-                             'guess. If it is wrong, run it again with '
-                             f"--kind {'linear' if finished else 'finished'}.")
+                notes.append(f"This file was taken for a {'finished picture' if finished else 'linear stack'}, "
+                             'but that is a guess. If it is wrong, check it again as the other kind.')
         else:
             finished = kind == 'finished'
         # Siril and others store the bottom row first; show the picture the way they do
@@ -651,11 +664,31 @@ def load_picture(path: str, kind: str = 'auto', telescope: str = 'auto', offline
     else:
         pic.linear = rgb
     if fam == 'unknown':
-        notes.append('The file does not name the telescope, so general limits were used. --telescope sets it.')
+        notes.append('The file does not name the telescope, so general limits were used.')
     elif fam in ('seestar', 'dwarf'):
         notes.append(f'The limits for a {SEALED[fam]} are still general ones: too few pictures from it have '
                      'been measured.')
     return pic, notes
+
+
+def load_run_picture(picture_path: str, offline: bool = False) -> Tuple[Picture, List[str]]:
+    """A finished picture of an OriginStack run together with the linear stack beside it
+    (``<stem>.fits``), so star shape, noise and colour are read from the stack. The picture alone
+    when there is no such stack or it has another size."""
+    stack = os.path.splitext(picture_path)[0] + '.fits'
+    pic, notes = load_picture(picture_path, offline=offline)
+    if not os.path.isfile(stack):
+        return pic, notes
+    from src import fits_file as fits
+    header = fits.getheader(stack)
+    if not header.get('RAWSTACK', False):
+        return pic, notes
+    fam = telescope_family(header)
+    finished = read_picture(picture_path)
+    linear, header, _d8, _s = _read_stack(stack)
+    if linear.shape != finished.shape:                # the picture was cropped or scaled
+        return load_picture(picture_path, telescope=fam, offline=offline)
+    return Picture(linear=linear, finished=finished, header=header, telescope=fam, offline=offline), []
 
 
 def read_picture(path: str) -> np.ndarray:
@@ -769,13 +802,14 @@ def run_checkup_cli(argv=None) -> Optional[List[str]]:
     if os.path.isdir(args.path):
         run = ['-d', args.path, '--checkup'] + (['-o', args.output] if args.output else [])
         return run + (['--offline'] if args.offline else [])
-    if args.offline:
-        from src.net_query import set_offline
-        set_offline(True)
     out = args.output or os.path.splitext(args.path)[0] + '_checkup.html'
     if os.path.splitext(out)[1].lower() not in ('.html', '.htm'):
         raise ValueError(f'{out}: the report is a web page, so its name must end in .html')
     safe_print(f'  Checking {os.path.basename(args.path)}...')
     pic, notes = load_picture(args.path, args.kind, args.telescope, args.offline)
     write_checkup(pic, os.path.basename(args.path), out, notes)
+    for x in notes:
+        safe_print(f'  Note: {x}')
+    if pic.telescope == 'unknown' or any('guess' in x for x in notes):
+        safe_print('  --telescope and --kind say what the file does not.')
     return None
