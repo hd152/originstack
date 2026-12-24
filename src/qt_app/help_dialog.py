@@ -21,9 +21,12 @@ SHORTCUTS = (
     ('B', N_('Hold to see the stretch the run used'), N_('Picture')),
     ('D', N_('Show the detail the real-detail check could not confirm'), N_('Picture')),
     ('M', N_('Show what the field check found'), N_('Picture')),
-    ('Ctrl+Z', N_('Undo the last stretch change'), N_('Stretch editor')),
-    ('Ctrl+Y', N_('Redo it'), N_('Stretch editor')),
-    ('Double-click', N_('Reset a stretch slider to the run\'s value'), N_('Stretch editor')),
+    ('Ctrl+Z', N_('Undo the last change'), N_('Stretch and Finish tabs')),
+    ('Ctrl+Y', N_('Redo it'), N_('Stretch and Finish tabs')),
+    ('Double-click', N_('Reset a slider to the run\'s value'), N_('Stretch and Finish tabs')),
+    ('←  →  ↑  ↓', N_('Move the chosen curve point by one level (with Shift by ten)'), N_('Curve')),
+    ('PgUp  PgDn', N_('Choose the next or the previous curve point'), N_('Curve')),
+    ('Del', N_('Remove the chosen curve point'), N_('Curve')),
 )
 
 

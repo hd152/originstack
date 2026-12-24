@@ -236,6 +236,11 @@ def test_compare_step_leaves_the_run_untouched_and_matches_full_runs(tmp_path):
     ui.rerun_postprocess(['scnr'])
     off2, on2 = ui.compare_postprocess_step('scnr', max_dim=96)
     assert (off2, on2) == (off, on)
+    # both sides look as the picture does now, with every change made in the editor
+    edited = {'ghs_b': 4.0, 'nebula_auto': False, 'finish': {'saturation': 60.0}}
+    ui._final_src['kw'].update(edited)
+    off3, on3 = ui.compare_postprocess_step('scnr', max_dim=96)
+    assert off3 == render_compare_jpeg(ref, None, {**kw, **edited}, 96) and off3 != off and on3 != off3
     # an early step too (redoes the background block on a private copy)
     ui.compare_postprocess_step('background', max_dim=96)
     assert ui._pp_session['args'].skip_step == ['scnr']

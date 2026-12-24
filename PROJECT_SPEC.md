@@ -71,12 +71,13 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 | `src/stream_stack.py` | Two-pass streaming stack of an already-complete directory (`--stream`) — see feature 43 |
 | `src/ui_events.py` | In-process UI event/state sink for the desktop app — log/phase/progress state, named milestone previews, per-frame thumbnail ring, re-stretch of the finished run's preview |
 | `src/run_process.py` | Runs a desktop job in a process of its own, so a crash or running out of memory leaves the window open |
-| `src/stretch_editor.py` | The stretch editor's numbers (histogram, tone curve, markers) |
+| `src/stretch_editor.py` | The stretch editor's numbers (histogram, tone curve, markers); look files (`--look`) |
+| `src/finish.py` | Detail at three sizes, curves and colour after the stretch (*Finish* tab, `--look`) |
 | `src/camera_choice.py` | The first-launch camera question: which tips and options the form shows |
 | `src/desktop_common.py`, `src/desktop_startup.py` | Toolkit-free desktop helpers: labels, log folder, fatal-error surface, shutdown |
 | `src/i18n.py` | Desktop-app translations (`src/locales/<code>.json`) |
 | `src/desktop_control.py` | Desktop-app control layer — form schema introspection, form-to-argv translation, `RunManager` |
-| `src/qt_app/` | Qt (PySide6) desktop app (`python desktop_app.py`): form model, Setup form, viewer, stretch editor, post-processing panel, frame graph, main window |
+| `src/qt_app/` | Qt (PySide6) desktop app (`python desktop_app.py`): form model, Setup form, viewer, stretch editor, finishing, post-processing panel, frame graph, main window |
 | `src/desktop_app.py` | The desktop launcher: starts `src/qt_app`, or shows an error dialog when PySide6 is missing |
 | `src/native_dialog.py` | Native Windows message boxes via ctypes — fatal-error / close-confirm dialogs for the packaged desktop app |
 | `src/notify.py` | Best-effort native Windows balloon-tip notification (no-op elsewhere) |
@@ -473,7 +474,7 @@ mean-variance relationship.
 - Setup form built from the CLI's own argument parser, so it can't drift out of sync with the flags it exposes: target cards and the common fields up front, every other flag behind a collapsed, searchable "Additional options" section
 - First launch asks which camera took the frames (File > My camera… changes it); live stacking at the telescope is on by default, with a Stop and finish button
 - Live phase stepper with timings, active-loop progress bar, log stream, per-frame quality ticker, and an interactive preview (zoom/pan, before/after wipe-slider compare, per-frame thumbnail ring), and a completion summary card
-- After a run, the **Stretch and levels** tab changes the stretch live (sliders, histogram markers, every `--stretch` / `--stretch-color` choice) and **Apply and save** overwrites the preview JPEG (no re-processing; the FITS outputs are unchanged). **Post-processing steps** switches single Phase 4 steps on or off and re-runs from there; **Frames** graphs the per-frame quality
+- After a run, the **Stretch and levels** tab changes the stretch live (sliders, histogram markers, every `--stretch` / `--stretch-color` choice) and **Apply and save** overwrites the preview JPEG (no re-processing; the FITS outputs are unchanged) and keeps the settings in `<output>_look.json`. **Finish** adds detail at three sizes, curves, saturation and single colours in the same picture. **Post-processing steps** switches single Phase 4 steps on or off and re-runs from there; **Frames** graphs the per-frame quality
 - Zero overhead on a plain CLI run: the underlying event-sink singleton's publish methods are no-ops until the desktop app attaches it; preview JPEG encoding is throttled
 - Each run is a process of its own (`src/run_process.py`), so one that is killed or runs out of memory is reported and the window stays open
 - Closing the window mid-run cancels the run and waits up to 15 s for it to stop (closing again quits at once); a native OS notification fires on completion
@@ -862,6 +863,7 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--stretch` | ghs | Preview stretch: linear, arcsinh, ghs, masked, multiscale, seti, noisefloor, oklab, clahe, object |
 | `--stretch-color` | preserve | `preserve`: curve on luminance, RGB ratios kept; `channel`: curve per channel |
 | `--preview-black-sigma N` | -0.0868 | Preview black point in sky-sigma (auto-set per target and stack depth) |
+| `--look FILE` | none | A look saved in the desktop app (`<output>_look.json`): stretch, detail, curves, colour; replaces the stretch flags and what `--auto` picks for them |
 | `--export FMT[,FMT]` | — | Extra formats: tiff, xisf, png, png16 |
 | `--share-card` | off | Also write `<output>_share.jpg`, the picture with a caption strip |
 | `--share-text TEXT` | none | A line of your own in that strip |

@@ -71,6 +71,7 @@ _WIDGET_HINTS: Dict[str, str] = {
     'astap_path': 'file-open',
     'hdr_combine': 'file-open',
     'from_stack': 'file-open',
+    'look': 'file-open',
     'transient_detect': 'file-open',
 }
 

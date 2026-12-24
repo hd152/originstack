@@ -85,7 +85,7 @@ The window has two columns:
 - **Right — Preview + frames**
   - Before a run: an example result for the chosen target. Once a run starts, the **This run** tab lists its frames, target, mode, changed settings and output file.
   - During and after a run: the stacked result, updated live at each milestone. Scroll to zoom, drag to pan, toggle **Compare** to wipe between two milestones (e.g. the linear pre-post-processing stack vs. the final result). Below it, a running table of per-frame quality (score, SNR, star count, FWHM); click a row to see that frame in the preview.
-  - Under the picture, four tabs: **Stretch and levels** (after a run: every `--stretch` and `--stretch-color` choice, sliders and a histogram with draggable markers, shown live; **Apply and save** overwrites the run's `.jpg` without re-processing, and the FITS outputs are unchanged), **Post-processing steps** (switch a step on or off and re-run from there, or compare the picture with and without it), **Frames** (the quality graph, with the reason for each rejected frame) and **This run**.
+  - Under the picture, five tabs: **Stretch and levels** (after a run: every `--stretch` and `--stretch-color` choice, sliders and a histogram with draggable markers, shown live; **Apply and save** overwrites the run's `.jpg` without re-processing, and the FITS outputs are unchanged), **Finish** (detail at three sizes, curves for brightness and for each colour, saturation and single colours; live, and at real pixels when you zoom in), **Post-processing steps** (switch a step on or off and re-run from there, or compare the picture with and without it), **Frames** (the quality graph, with the reason for each rejected frame) and **This run**.
   - After a Science run, the **Measurements** tab lists what was measured in a sortable table. Choose a star to ring it on the picture and plot its light curve.
   - Tick **Review frames before stacking** to pause after the quality check and choose which frames to leave out. While the folder is still being written to, the app stacks live; **Stop and finish** then runs the full pipeline.
   - With the optional checks: **Real detail** (key D) outlines detail the odd and even half-stacks do not confirm; **Findings** (key M) rings what the field check found; **Play animation** loops a comet's or asteroid's motion. When the session holds the Origin's `FinalStackedMaster.tiff`, **Compare** can show it beside your result.
@@ -304,6 +304,7 @@ Eight built-in presets set a group of parameters at once (any flag you pass stil
 - **Noise-limited stretch** (`--stretch noisefloor`) — solves the GHS strength so the sky noise shows at a fixed size (about 4 of 255 display levels), so a short and a long integration get a curve suited to each instead of the preset's fixed one; preview JPEG only
 - **Perceptual stretch** (`--stretch oklab`) — the GHS curve applied to OKLab lightness: mid-tones keep the usual preview colour, while saturated star cores render bright and still coloured instead of being dimmed to fit; preview JPEG only
 - **Local-contrast stretch** (`--stretch clahe`) — the GHS preview plus contrast-limited adaptive histogram equalisation, blended in only on extended signal (not sky, not stars) to bring out dust lanes and arms; preview JPEG only
+- **Finishing after the stretch** (the *Finish* tab of the desktop app, `--look FILE` on the command line) — detail at three sizes, curves for brightness, red, green and blue, saturation and six single colours. Works without masks: stars get no dark rings, and each part of the picture is sharpened only as far as its own noise allows. *Apply and save* keeps the settings in `<output>_look.json`, which `--look` applies to another picture; JPEG and PNG only
 - **Aperture photometry** (`--photometry`) — calibrates the stack against Gaia DR3: per-channel zero points (optional colour terms), airmass from the `info.json` GPS + time, a Poisson error term from raw bias/flat pairs, and a `<output>_photometry.csv` star catalogue with magnitudes + uncertainties
 - **Differential light curves** (`--photometry-timeseries`) — aperture-photometers a fixed Gaia star list on every registered sub and ensemble-calibrates, writing per-frame + per-star CSVs with a variability flag; `--photometry-target "RA,DEC"` reports one star. `--photometry-bayer` also measures every star on the raw Bayer samples (R, G1, G2, B; no interpolation, no warp), and `--lightcurve-detrend` adds detrended magnitudes beside the originals
 - **Double stars** (`--double-star auto|RA,DEC`) — fits both stars of a pair on every registered sub and reports position angle, separation and magnitude difference with their errors (`<output>_double_star.csv`)
@@ -813,6 +814,7 @@ python originstack.py -d <dir> -o <output.fits> [options]
 | `--nn-deconv-blend FRAC` | With `--deconvolve nn`: share (0-1) of the deconvolver kept, the rest the neural denoiser (default automatic: 0.75, galaxies 0.35 under `--auto`) |
 | `--plate-solve` | Plate solve (built-in local Gaia solver by default; `--plate-solver` picks ASTAP/astrometry.net) |
 | `--from-stack STACK.fits` | Re-run post-processing only, on an earlier run's linear stack |
+| `--look FILE` | Make the picture with a look saved in the desktop app: its stretch, detail, curves and colour |
 | `--linear-only` | Stop at the linear stack, for finishing in Siril or PixInsight: no post-processing (the output FITS is the same either way) and a plain preview. `--from-stack` can post-process it later |
 | `--spike-reject` | Remove cosmic-ray / hot-pixel spikes on the raw mosaic before debayering (cheap; `--auto` turns it on for < 20 frames, mean stacking or drizzle) |
 | `--frame-store {auto,ram,disk}` | Keep per-session frame arrays in RAM when there is room (auto), always (ram), or in temp files (disk) |
@@ -984,6 +986,7 @@ At runtime the startup banner reports `Native accel: astro_native vX ACTIVE …`
 
 ```bash
 python originstack.py --from-stack stacked.fits -o tweak.fits --stretch arcsinh
+python originstack.py --from-stack stacked.fits -o m31_v2.fits --look m31_look.json   # a look saved in the desktop app
 ```
 
 It also takes a linear stack OriginStack did not make: the Celestron Origin's own `FinalStackedMaster.tiff`, or a FITS / 16-32-bit TIFF / XISF from Siril, DeepSkyStacker, a Seestar or StackingWizard. Such a stack is plate solved from its RA/Dec keywords (for the Origin's TIFF, from the session's `info.json` beside it), its camera is identified from a light in the same folder, and `--auto` tunes from the image itself. 8-bit pictures (JPEG, PNG) and OriginStack's own post-processed exports are refused with a reason; an image that may already be stretched gets a warning, because no statistic tells linear and stretched apart reliably enough to refuse on.
@@ -1031,7 +1034,8 @@ originstack.py                  ← thin backward-compatibility entry point
     ├── qt_app/                 ← the desktop app window (Qt / PySide6)
     ├── desktop_app.py          ← the desktop launcher (starts `qt_app`)
     ├── run_process.py          ← runs a desktop job in a process of its own
-    ├── stretch_editor.py       ← the stretch editor's numbers (histogram, tone curve, markers)
+    ├── stretch_editor.py       ← the stretch editor's numbers (histogram, tone curve, markers), look files
+    ├── finish.py               ← detail, curves and colour after the stretch (*Finish* tab, --look)
     ├── desktop_control.py      ← desktop app: form schema, form → CLI args, run manager
     ├── gpu_context.py          ← CPU/GPU abstraction (numpy ↔ cupy)
     ├── models.py               ← Config, FrameInfo, ProcessingStats

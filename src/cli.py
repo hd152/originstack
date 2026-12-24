@@ -608,6 +608,19 @@ def _unit_interval(text: str) -> float:
     return v
 
 
+def _look_file(text: str) -> str:
+    """argparse type: a look file that can be read, so a wrong one does not cost a run. Its full
+    path: the run's saved settings hold it, and ``--from-stack`` may read them in another folder."""
+    from src.stretch_editor import read_look
+    try:
+        read_look(text)
+    except OSError as e:
+        raise argparse.ArgumentTypeError(f"{text}: {e.strerror or e}")
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(f"{text}: {e}")
+    return os.path.abspath(text)
+
+
 # Per-run cache of frame discovery (process_directory sets it): the session scan, the
 # rotation prediction, the pooling and each target used to read every folder's headers
 # again, and the calibration library was re-read once per target.
@@ -2827,6 +2840,13 @@ def build_parser() -> argparse.ArgumentParser:
     g_out.add_argument('--share-text', default=None, metavar='TEXT',
                    help='With --share-card: a line of your own in the caption strip, such as '
                         'your name or the sky conditions.')
+    g_out.add_argument('--look', type=_look_file, default=None, metavar='FILE',
+                   help='Make the picture with a saved look: its stretch, detail, curves and '
+                        'colour. FILE is the <output>_look.json that Apply and save in the desktop '
+                        'app writes beside the picture. It replaces --stretch, --stretch-color, the '
+                        'GHS settings and the preview black point, including what --auto picks '
+                        '(planetary video takes only the finishing). Only the pictures change, '
+                        'never the FITS.')
     g_out.add_argument('--export', default=None, metavar='FMT[,FMT]',
                    help='Extra output formats alongside FITS: tiff (32-bit float), '
                         'xisf (PixInsight), png (the preview JPEG\'s image, lossless 8-bit), '
@@ -3449,9 +3469,8 @@ def build_parser() -> argparse.ArgumentParser:
                         'quantity). No effect with other --denoiser choices.')
     g_post.add_argument('--no-chroma-nr', dest='chroma_nr', action='store_false',
                    help='Disable chroma noise reduction')
-    g_out.add_argument('--stretch', choices=['linear', 'arcsinh', 'ghs', 'masked', 'multiscale', 'seti',
-                                             'noisefloor', 'oklab', 'clahe', 'object'],
-                   default='ghs',
+    from src.stretch_editor import COLOURS, STRETCHES
+    g_out.add_argument('--stretch', choices=list(STRETCHES), default='ghs',
                    help='Preview JPEG stretch method (default: ghs). masked blends a stronger '
                         'faint-signal stretch through a smooth luminance mask; multiscale uses '
                         'separate diffuse and filament masks; seti applies SETI Astro statistical '
@@ -3463,7 +3482,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'and the curve\N{RIGHT SINGLE QUOTATION MARK}s focus from the target itself '
                         '(found where the telescope pointed), so a small galaxy is not stretched '
                         'for the empty field around it; plain ghs when the target fills the frame.')
-    g_out.add_argument('--stretch-color', choices=['preserve', 'channel'], default='preserve',
+    g_out.add_argument('--stretch-color', choices=list(COLOURS), default='preserve',
                    help='How the ghs/arcsinh stretch treats colour (default: preserve). '
                         'preserve: the curve is applied to luminance and each pixel keeps '
                         'its RGB ratios, so stars and bright cores keep their colour. '

@@ -1146,13 +1146,14 @@ def render_preview_uint8(rgb: np.ndarray, stretch: str = 'linear',
                          color: str = 'preserve',
                          noise_scale: float = 1.0,
                          sky_ref: Optional[Tuple[float, float]] = None,
-                         anchor: Optional[Tuple[float, float]] = None) -> Optional[np.ndarray]:
+                         anchor: Optional[Tuple[float, float]] = None, **look) -> Optional[np.ndarray]:
     """Stretch an HWC float32 image to display uint8 (the shared core of the
-    preview JPEG file writer and the live web view). Returns None when the
-    required stretch backend is unavailable."""
-    out = render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
-                               ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                               noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor)
+    preview JPEG file writer and the live web view). ``look``: what only a saved look has
+    (see ``save_preview_rgb``). Returns None when the required stretch backend is unavailable."""
+    render = render_preview_rgb_float if look else render_preview_float
+    out = render(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
+                 ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
+                 noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor, **look)
     if out is None:
         return None
     return to_uint8(out)
@@ -1528,16 +1529,17 @@ def save_preview_rgb(rgb: np.ndarray, path: str, stretch: str = 'linear',
                      noise_scale: float = 1.0,
                      sky_ref: Optional[Tuple[float, float]] = None,
                      anchor: Optional[Tuple[float, float]] = None,
-                     exports=()) -> None:
+                     exports=(), **look) -> None:
     """Write the preview JPEG (and the lossless ``exports``, see ``write_final_images``).
     ``starless`` (same shape as ``rgb``), with ``stretch='ghs'``, switches to the layered
-    stretch -- see ``render_preview_layered_float``."""
+    stretch -- see ``render_preview_layered_float``. ``look``: the settings only a saved look
+    has (``white_pct``, ``nebula_auto``, ``temperature``, ``finish``)."""
     if Image is None:
         return
     out = render_preview_rgb_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                    ghs_hp=ghs_hp, black_sigma=black_sigma,
                                    starless=starless, color=color, noise_scale=noise_scale, sky_ref=sky_ref,
-                                   anchor=anchor)
+                                   anchor=anchor, **look)
     if out is None:
         return
     write_final_images(out, path, exports)
@@ -1616,25 +1618,34 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
                              nebula_auto: bool = True,
                              info: Optional[dict] = None,
                              pixel_scale: float = 1.0,
-                             temperature: float = 0.0) -> Optional[np.ndarray]:
+                             temperature: float = 0.0,
+                             finish: Optional[dict] = None) -> Optional[np.ndarray]:
     """The final display image in [0, 1], before any quantisation: the layered stretch
     when ``starless`` is given with ``stretch='ghs'``, else ``render_preview_float``.
     The JPEG and the ``--export png`` / ``png16`` files are all made from it.
     ``temperature`` (mireds, positive warmer) shifts the linear colour before the stretch
-    (``apply_temperature``); display only, the linear stack is not touched."""
+    (``apply_temperature``); display only, the linear stack is not touched. ``finish``: the
+    finishing by hand after the stretch (``src/finish.py``: detail, curves, colour)."""
+    linear = rgb
     if temperature:
         rgb = apply_temperature(rgb, temperature)
         starless = apply_temperature(starless, temperature)
     with _pixel_scale(pixel_scale):
         if starless is not None and stretch == 'ghs' and starless.shape == rgb.shape:
-            return render_preview_layered_float(rgb, starless, ghs_b=ghs_b, ghs_sp=ghs_sp,
-                                                ghs_hp=ghs_hp, black_sigma=black_sigma,
-                                                color=color, noise_scale=noise_scale, sky_ref=sky_ref)
-        out = _render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
-                                    ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                                    noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor, white_pct=white_pct,
-                                    nebula_auto=nebula_auto, info=info)
-    return None if out is None else np.clip(out, 0.0, 1.0).astype(np.float32)
+            out = render_preview_layered_float(rgb, starless, ghs_b=ghs_b, ghs_sp=ghs_sp,
+                                               ghs_hp=ghs_hp, black_sigma=black_sigma,
+                                               color=color, noise_scale=noise_scale, sky_ref=sky_ref)
+        else:
+            out = _render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
+                                        ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
+                                        noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor,
+                                        white_pct=white_pct, nebula_auto=nebula_auto, info=info)
+            if out is not None:
+                out = np.clip(out, 0.0, 1.0).astype(np.float32)
+    if finish and out is not None:
+        from src.finish import apply_finish
+        out = apply_finish(out, finish, linear, pixel_scale)
+    return out
 
 
 def preview_jpeg_from_uint8(out: np.ndarray, max_dim: int = 1024) -> bytes:
@@ -1645,12 +1656,17 @@ def preview_jpeg_from_uint8(out: np.ndarray, max_dim: int = 1024) -> bytes:
     return buf.getvalue()
 
 
+# the settings a look replaces: which flag (or config key) sets which keyword of the stretch
+_LOOK_FLAGS = {'stretch': 'stretch', 'stretch_color': 'color', 'ghs_b': 'ghs_b', 'ghs_sp': 'ghs_sp',
+               'ghs_hp': 'ghs_hp', 'preview_black_sigma': 'black_sigma'}
+
+
 def preview_stretch_kw(args) -> dict:
     """The preview stretch settings in ``args`` (defaults where unset, or for
     ``args=None``), as keyword arguments of ``save_preview_rgb``."""
     ns = getattr(args, '_preview_noise_scale', 1.0)    # set by Phase 4's --denoiser nn step
     ref = getattr(args, '_preview_sky_ref', None)      # set by Phase 4's final sky flatten
-    return dict(
+    kw = dict(
         stretch=getattr(args, 'stretch', 'ghs'),
         ghs_b=float(getattr(args, 'ghs_b', 8.0)),
         ghs_sp=float(getattr(args, 'ghs_sp', 0.15)),
@@ -1660,6 +1676,14 @@ def preview_stretch_kw(args) -> dict:
         noise_scale=float(ns) if isinstance(ns, (int, float)) and ns > 0 else 1.0,
         sky_ref=ref if isinstance(ref, tuple) else None,
         anchor=object_anchor(args))
+    look = getattr(args, 'look', None)
+    if look and isinstance(look, str):                 # --look: over the stretch flags and --auto
+        from src.stretch_editor import look_settings
+        given = getattr(args, '_explicit_cli_dests', ())
+        # a look out of an earlier run's saved settings (--from-stack) is older than a flag typed now
+        newer = {} if 'look' in given else {k: kw[k] for d, k in _LOOK_FLAGS.items() if d in given}
+        kw.update({**look_settings(look), **newer})
+    return kw
 
 
 def preview_exports(args) -> tuple:
@@ -1781,7 +1805,7 @@ def preview_jpeg_bytes(rgb: np.ndarray, stretch: str = 'ghs',
                        color: str = 'preserve',
                        noise_scale: float = 1.0,
                        sky_ref: Optional[Tuple[float, float]] = None,
-                       anchor: Optional[Tuple[float, float]] = None) -> Optional[bytes]:
+                       anchor: Optional[Tuple[float, float]] = None, **look) -> Optional[bytes]:
     """Stretched preview JPEG as bytes (for the live web view).
 
     ``desaturate`` (0-1) blends the stretched result toward luminance -- see
@@ -1791,7 +1815,7 @@ def preview_jpeg_bytes(rgb: np.ndarray, stretch: str = 'ghs',
         return None
     out = render_preview_uint8(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                               noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor)
+                               noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor, **look)
     if out is None:
         return None
     return preview_jpeg_from_uint8(_desaturate_preview_uint8(out, desaturate), max_dim)

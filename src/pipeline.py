@@ -215,6 +215,7 @@ def _export_frame_jpegs(final: List[FrameInfo], final_indices: List[int],
     """Write a stretched JPEG preview for each accepted frame."""
     os.makedirs(export_dir, exist_ok=True)
     kw = preview_stretch_kw(args)
+    kw.pop('finish', None)                           # a --look's finishing is for the final picture
     for j, f in zip(final_indices, final):
         rgb = np.array(mem_rgb[j])
         stem = os.path.splitext(os.path.basename(f.path))[0]

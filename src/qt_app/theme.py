@@ -287,6 +287,7 @@ QSplitter::handle:vertical {{ height: 6px; }}
 QSplitter::handle:horizontal {{ width: 6px; }}
 QSlider::groove:horizontal {{ background: {LINE}; height: 4px; border-radius: 2px; }}
 QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 2px; }}
+QSlider[role="twoWay"]::sub-page:horizontal {{ background: {LINE}; }}
 QSlider::handle:horizontal {{ background: {TEXT}; border: 2px solid {ACCENT}; width: 10px;
     margin: -6px 0; border-radius: 7px; }}
 QSlider::handle:horizontal:hover {{ background: {ACCENT}; }}
