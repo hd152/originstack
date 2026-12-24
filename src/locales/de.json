@@ -1195,7 +1195,7 @@
  "toward the top": "nach oben hin",
  "toward the top left": "nach links oben hin",
  "toward the top right": "nach rechts oben hin",
- "up and down": "auf und ab",
+ "up and down": "senkrecht",
  "{n} of {total} frames were too poor to use.": "{n} von {total} Frames waren zu schlecht zum Verwenden.",
  "{percent}% of the finest detail shows in only one half of your frames, so processing probably made it.": "{percent} % der feinsten Details zeigen sich nur in einer Hälfte Ihrer Frames, sie stammen also wahrscheinlich aus der Bearbeitung.",
  "{percent}% of the picture is pure black. Faint detail there is lost, and the sky looks cut out.": "{percent} % des Bildes sind reines Schwarz. Schwache Details dort sind verloren, und der Himmel wirkt wie ausgeschnitten.",
