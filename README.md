@@ -91,6 +91,7 @@ The window has two columns:
   - With the optional checks: **Real detail** (key D) outlines detail the odd and even half-stacks do not confirm; **Findings** (key M) rings what the field check found; **Play animation** loops a comet's or asteroid's motion. When the session holds the Origin's `FinalStackedMaster.tiff`, **Compare** can show it beside your result.
 - **File > My camera…** changes the answer to the first-launch question (which camera took the frames); it picks the tips and options the form shows, not the settings of a run.
 - **File > Open a stacked image** (Ctrl+Shift+O, or drop one stack file): run only the post-processing on a stack you already have, OriginStack's own or another program's (see [Iterating on the same data](#iterating-on-the-same-data)).
+- **File > Star spectrum…** (experimental): measure a star's spectrum from a folder of raw frames taken through a grating (see [Star spectra](#star-spectra-a-grating-or-prism-in-front-of-the-telescope)).
 
 Leave **Output file** blank and the stack is saved next to the light-frames folder, never overwriting an earlier one.
 
@@ -308,6 +309,7 @@ Eight built-in presets set a group of parameters at once (any flag you pass stil
 - **Aperture photometry** (`--photometry`) — calibrates the stack against Gaia DR3: per-channel zero points (optional colour terms), airmass from the `info.json` GPS + time, a Poisson error term from raw bias/flat pairs, and a `<output>_photometry.csv` star catalogue with magnitudes + uncertainties
 - **Differential light curves** (`--photometry-timeseries`) — aperture-photometers a fixed Gaia star list on every registered sub and ensemble-calibrates, writing per-frame + per-star CSVs with a variability flag; `--photometry-target "RA,DEC"` reports one star. `--photometry-bayer` also measures every star on the raw Bayer samples (R, G1, G2, B; no interpolation, no warp), and `--lightcurve-detrend` adds detrended magnitudes beside the originals
 - **Double stars** (`--double-star auto|RA,DEC`) — fits both stars of a pair on every registered sub and reports position angle, separation and magnitude difference with their errors (`<output>_double_star.csv`)
+- **Star spectra** (`originstack.py spectrum`, *File > Star spectrum…* in the desktop app; experimental) — turns raw frames taken through a grating such as a Star Analyser into one spectrum with its lines labelled: chart, CSV and 1-D FITS. Wavelengths come from a hot star's hydrogen lines, and other stars of the same night take them from it (`--reference`) ([how to use it](#star-spectra-a-grating-or-prism-in-front-of-the-telescope))
 - **Transient detection** (`--transient-detect REF.fits`) — compares the stack with an earlier epoch of the same field by ZOGY image subtraction and lists what changed, labelled from the asteroid, variable-star and Gaia catalogues; `--transient-triage` adds a small neural network's real/bogus score
 - **Banding removal** (`--banding-removal`) — per-row/column offsets removed from each calibrated Bayer frame before debayering, per colour plane, only where significant; a clean frame is left essentially untouched
 - **Session diagnostics report** (`--session-report`) — `<output>_session.png` + `.csv`: FWHM, transparency, SNR, background, drift, field rotation, ellipticity, residual and temperature against time, with the drift rate, any periodic tracking error, the rotation rate and any focus-vs-temperature drift printed
@@ -498,16 +500,20 @@ python originstack.py spectrum -d vega_frames/ -o vega.fits
 python originstack.py spectrum -d arcturus_frames/ -o arcturus.fits --reference vega.fits
 ```
 
-In the desktop app: *File > Star spectrum…*. For raw frames taken with a Star Analyser or similar grating. The star itself need not be in the frame. Use
+Experimental. In the desktop app: *File > Star spectrum…*. For raw frames taken with a Star Analyser or similar grating. The star itself need not be in the frame. Use
 the raw frames, not the telescope's own stack: a stack follows the turning field stars, while the spectrum keeps
 its direction on the sensor. Writes a chart with the lines labelled (`.png`), a table (`.csv`) and a 1-D FITS
 spectrum. If the wavelengths cannot be settled it says so and shows a rough scale from the sensor's colours.
 
 - Keep exposures short enough that the spectrum is not overexposed; the program warns when it is.
-- For a prism, or lines you recognise yourself (command line only), give their positions from the `.csv`: `--line H-alpha=1203`.
+- For a prism, or lines you recognise yourself (command line only), give their positions from the `.csv`: `--line H-alpha=1203`, at least
+  twice, or three times with `--prism`.
 - A narrow bright spike with no label is usually a field star lying on the spectrum.
 - The brightness is what the sensor recorded, not flux calibrated, and flats are not applied.
 - Tested on simulated frames and one published Seestar S30 Pro picture of Vega, not yet on raw frames from a real grating.
+  If you have such frames, please [open an issue](https://github.com/hd152/originstack/issues).
+
+All options: `python originstack.py spectrum --help` or the [command-line page](https://originstack.site/command-line.html#spectrum).
 
 ### Star field / open cluster (e.g., Pleiades, double cluster)
 
@@ -1046,6 +1052,7 @@ originstack.py                  ← thin backward-compatibility entry point
     ├── color_calibrate.py      ← colour calibration against Gaia
     ├── photometry.py           ← aperture photometry (with photometry_timeseries.py)
     ├── planetary.py            ← lucky-imaging stacker (--planetary-align)
+    ├── spectrum.py             ← star spectra from grating frames (with spectrum_cli.py)
     ├── fits_file.py, wcs.py    ← FITS reader/writer and sky coordinates
     ├── io_fits.py              ← frame loading (all formats), master frames, previews
     ├── frame_discovery.py      ← automatic frame classification

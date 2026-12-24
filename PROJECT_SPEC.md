@@ -77,11 +77,12 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 | `src/desktop_common.py`, `src/desktop_startup.py` | Toolkit-free desktop helpers: labels, log folder, fatal-error surface, shutdown |
 | `src/i18n.py` | Desktop-app translations (`src/locales/<code>.json`) |
 | `src/desktop_control.py` | Desktop-app control layer — form schema introspection, form-to-argv translation, `RunManager` |
-| `src/qt_app/` | Qt (PySide6) desktop app (`python desktop_app.py`): form model, Setup form, viewer, stretch editor, finishing, post-processing panel, frame graph, main window |
+| `src/qt_app/` | Qt (PySide6) desktop app (`python desktop_app.py`): form model, Setup form, viewer, stretch editor, finishing, post-processing panel, frame graph, star spectrum window, main window |
 | `src/desktop_app.py` | The desktop launcher: starts `src/qt_app`, or shows an error dialog when PySide6 is missing |
 | `src/native_dialog.py` | Native Windows message boxes via ctypes — fatal-error / close-confirm dialogs for the packaged desktop app |
 | `src/notify.py` | Best-effort native Windows balloon-tip notification (no-op elsewhere) |
 | `src/channel_combine.py` | `combine` subcommand — LRGB/narrowband palettes, SCNR, continuum subtraction |
+| `src/spectrum.py`, `src/spectrum_cli.py` | Star spectra from frames taken through a grating or prism (`spectrum` subcommand; window in `src/qt_app/spectrum_dialog.py`) — see feature 62 |
 | `src/exposure_fusion.py` | Mertens multiresolution exposure fusion (`--hdr-blend-mode fusion`) — see feature 22 |
 | `src/source_separation.py` | NMF star/nebula source separation (`--nmf-separate`) — see feature 45 |
 | `src/auto_settings.py` | The auto advisor: per-target settings tuned from the measured frames, `apply_auto_settings` (`--auto`) |
@@ -475,6 +476,7 @@ mean-variance relationship.
 - First launch asks which camera took the frames (File > My camera… changes it); live stacking at the telescope is on by default, with a Stop and finish button
 - Live phase stepper with timings, active-loop progress bar, log stream, per-frame quality ticker, and an interactive preview (zoom/pan, before/after wipe-slider compare, per-frame thumbnail ring), and a completion summary card
 - After a run, the **Stretch and levels** tab changes the stretch live (sliders, histogram markers, every `--stretch` / `--stretch-color` choice) and **Apply and save** overwrites the preview JPEG (no re-processing; the FITS outputs are unchanged) and keeps the settings in `<output>_look.json`. **Finish** adds detail at three sizes, curves, saturation and single colours in the same picture. **Post-processing steps** switches single Phase 4 steps on or off and re-runs from there; **Frames** graphs the per-frame quality
+- **File > Star spectrum…** measures a star's spectrum from a folder of grating frames in a window of its own (feature 62)
 - Zero overhead on a plain CLI run: the underlying event-sink singleton's publish methods are no-ops until the desktop app attaches it; preview JPEG encoding is throttled
 - Each run is a process of its own (`src/run_process.py`), so one that is killed or runs out of memory is reported and the window stays open
 - Closing the window mid-run cancels the run and waits up to 15 s for it to stop (closing again quits at once); a native OS notification fires on completion
@@ -724,6 +726,15 @@ See feature 11 (Stacking Methods) for details — additive per-frame background 
 - `--uncertainty-propagate` carries the Phase 3 uncertainty through Phase 4 (`<output>_sigma_final.fits`, `_snr.fits`); `--error-aware-stretch SIGMA` sets the preview's black point from it
 - `--animate` writes a comet's or asteroid's motion as `<output>_animation.webp` and `.gif`
 
+### 62. Star Spectra (`originstack.py spectrum`, experimental)
+
+- For raw frames taken with a grating (Star Analyser and the like) or a prism in front of the telescope. Not a phase of the stacking pipeline: each frame's spectrum is measured by itself and the measured curves are combined, because the field stars turn during a session and the spectrum does not
+- Finds the streak in every frame, extracts it from the raw Bayer samples (Horne-style optimal extraction, no debayer and no resampling), aligns the frames along the streak and averages them with outliers left out. The star itself (the zero order) may be outside the frame
+- Wavelengths, from the first of these that applies: lines named by hand (`--line NAME=POSITION`, at least two; three for a prism, `--prism`), a calibration star of the same night (`--reference FILE.fits`), the hydrogen lines of a hot star, or else a rough scale from the sensor's colour ratios (up to about 25 nm off, labelled as rough)
+- `--near X,Y` picks another star's spectrum; `--lines-per-mm`, `--focal-length` and `--pixel-size` narrow the search; `--mono` for a mono camera; `-j` sets the workers
+- Writes `<stem>.fits` (1-D, Angstrom), `<stem>.csv` and `<stem>.png` (labelled chart). Uses no network
+- Not flux calibrated; flats are not applied. Tested on simulated frames and one published Seestar S30 Pro picture of Vega, not yet on raw frames from a real grating. Notes: [dev-notes/star-spectrum.md](dev-notes/star-spectrum.md)
+
 ---
 
 ## CLI Reference
@@ -889,6 +900,21 @@ with `--config` (keys listed per feature above and in `parse_args`
 | `--aavso-report` | off | AAVSO Extended Format report of the target (`--aavso-star`, `--aavso-obscode`, `--aavso-bin`, `--aavso-fov`, `--aavso-maglimit`) |
 | `--double-star auto\|RA,DEC` | — | Measure a double star (feature 58; `--double-star-max-sep`) |
 
+### Star spectra (`python originstack.py spectrum`)
+
+A subcommand with options of its own (feature 62); the options above do not apply to it.
+
+| Flag | Description |
+|------|-------------|
+| `-d, --directory DIR` | Folder with the raw frames of one star (darks in it are used) |
+| `-o, --output FILE.fits` | Output spectrum; the `.csv` and `.png` go beside it |
+| `--reference FILE.fits` | Take the wavelengths from an earlier result: a hot star, same night and setup |
+| `--line NAME=POSITION` | Name a line at a position from the `.csv` (at least twice) |
+| `--prism` | The spectrum was made by a prism; needs `--line` three times, or `--reference` |
+| `--near X,Y` | Measure the spectrum closest to this pixel of the first frame |
+| `--lines-per-mm`, `--focal-length`, `--pixel-size` | The grating and optics; optional, narrow the wavelength search |
+| `--mono`, `-j, --jobs N` | Mono camera; number of workers |
+
 ### Multi-session, merge & checkpoint
 
 | Flag | Description |
@@ -958,6 +984,10 @@ python originstack.py -d lights/ -o stacked.fits --auto --keep-checkpoint
 
 # Minimal run (turn off default post-processing)
 python originstack.py -d lights/ -o stacked.fits   --no-star-reduce --no-local-contrast --no-background-extraction --denoiser none
+
+# Star spectrum from grating frames: a hot star first, then another one calibrated from it
+python originstack.py spectrum -d vega_frames/ -o vega.fits
+python originstack.py spectrum -d arcturus_frames/ -o arcturus.fits --reference vega.fits
 
 # Galaxy target with a manual exclusion-mask center (bypasses auto-detection)
 python originstack.py -d lights/ -o m51.fits --auto --galaxy-mode --galaxy-center 1420,930 -v

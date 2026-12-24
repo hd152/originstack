@@ -208,7 +208,8 @@ def render() -> str:
     spectrum_body = '\n'.join(body for _, _, body in _sections(build_spectrum_parser(), 'spectrum-'))
     blocks.append('<section id="spectrum" class="optgroup">\n  <div class="wrap">\n    <h2>The <code>spectrum</code> subcommand</h2>\n'
                   '    <p class="intro measure">Measures a star\'s spectrum from frames taken through a grating or prism: '
-                  '<code>python originstack.py spectrum -d FOLDER -o star.fits</code>.</p>\n'
+                  '<code>python originstack.py spectrum -d FOLDER -o star.fits</code>. Experimental: '
+                  'not yet tested on raw frames from a real grating. <a href="advanced.html#spectra">How it works</a>.</p>\n'
                   f'    <dl class="opts">\n{spectrum_body}\n    </dl>\n  </div>\n</section>')
     return TEMPLATE.format(version=html.escape(read_version()), toc='\n'.join(toc),
                            sections='\n'.join(blocks))

@@ -45,6 +45,7 @@
       <a href="#running">While it runs</a>
       <a href="#done">When it is done</a>
       <a href="#science">Science mode</a>
+      <a href="#spectrum">Star spectra</a>
       <a href="#files">The files</a>
       <a href="#tips">Tips</a>
     </p>
@@ -243,6 +244,24 @@
         <dd><p>Opens the table as a file, for a spreadsheet or your own analysis. All the files are listed <a href="#files">below</a>.</p></dd></div>
     </dl>
     <p class="plain measure">How each measurement works, and how well it did in tests, is under <a href="advanced.html#science">Measurement, not just pictures</a>. The same options for the command line are in the <a href="command-line.html#opt-science">Science group</a>.</p>
+  </div>
+</section>
+
+<section id="spectrum">
+  <div class="wrap">
+    <h2>Star spectra</h2>
+    <p class="intro measure">With a grating such as a Star Analyser in front of the telescope, a star's light is spread into a streak. <em>File &gt; Star spectrum</em> opens a window that turns a folder of such frames into a chart with the lines labelled. It comes with the release after 2.33 and is experimental: it is tested on simulated frames and one published picture of Vega, not yet on raw frames from a real grating.</p>
+    <dl class="feat">
+      <div><dt>Folder with the frames</dt>
+        <dd><p>The raw frames of one star, not the telescope's own stack. Darks in the folder are used. The star itself does not have to be in the picture, only its spectrum. Keep the exposures short enough that the spectrum is not overexposed; the window warns when it is.</p></dd></div>
+      <div><dt>Save the spectrum as</dt>
+        <dd><p>Filled in from the folder's name. The chart (<code>.png</code>) and the table (<code>.csv</code>) go beside the <code>.fits</code>. The window asks before it replaces an earlier result.</p></dd></div>
+      <div><dt>Calibration star<code>optional</code></dt>
+        <dd><p>Measure a hot white star first, such as Vega, Sirius or Altair: its hydrogen lines set the wavelengths, and this field stays empty. For other stars, choose that star's saved spectrum here. It must be from the same night, with the grating and the telescope set up the same way.</p></dd></div>
+      <div><dt>The result</dt>
+        <dd><p>The chart appears in the window, with a line of text saying how the wavelengths were found and any warnings. When it says that the wavelengths are rough, they can be 25 nm off, and no line should be named from them. A narrow bright spike without a label is usually a field star that lies on the spectrum.</p></dd></div>
+    </dl>
+    <p class="plain measure">Prisms, and naming lines yourself, are on the command line only. How it works and how well it did in tests: <a href="advanced.html#spectra">Star spectra</a>. If you have raw frames taken through a grating, <a href="https://github.com/hd152/originstack/issues">please get in touch</a>.</p>
   </div>
 </section>
 

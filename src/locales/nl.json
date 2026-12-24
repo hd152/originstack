@@ -1021,5 +1021,6 @@
  "Measuring frame {n} of {total}…": "Opname {n} van {total} meten…",
  "Combining the frames…": "Opnamen combineren…",
  "Cancelled. Nothing was saved.": "Geannuleerd. Er is niets opgeslagen.",
- "The spectrum could not be measured: {error}": "Het spectrum kon niet worden gemeten: {error}"
+ "The spectrum could not be measured: {error}": "Het spectrum kon niet worden gemeten: {error}",
+ "Experimental: tested on simulated frames and one published picture of Vega, not yet on raw frames from a real grating. Check the wavelengths before you rely on them.": "Experimenteel: getest met gesimuleerde opnamen en één gepubliceerde foto van Wega, nog niet met ruwe opnamen van een echt tralie. Controleer de golflengten voordat u erop vertrouwt."
 }

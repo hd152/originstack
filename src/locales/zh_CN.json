@@ -1021,5 +1021,6 @@
  "Measuring frame {n} of {total}…": "正在测量第 {n} 帧,共 {total} 帧…",
  "Combining the frames…": "正在合并帧…",
  "Cancelled. Nothing was saved.": "已取消。未保存任何内容。",
- "The spectrum could not be measured: {error}": "无法测量光谱:{error}"
+ "The spectrum could not be measured: {error}": "无法测量光谱:{error}",
+ "Experimental: tested on simulated frames and one published picture of Vega, not yet on raw frames from a real grating. Check the wavelengths before you rely on them.": "实验性功能:已用模拟帧和一张公开的织女星照片测试,尚未用真实光栅拍摄的原始帧测试。使用波长前请先核对。"
 }
