@@ -1000,5 +1000,10 @@
  "Move the chosen curve point by one level (with Shift by ten)": "将所选曲线点移动一级（按住 Shift 移动十级）",
  "Choose the next or the previous curve point": "选择下一个或上一个曲线点",
  "Remove the chosen curve point": "删除所选的曲线点",
- "Make the picture with a saved look: its stretch, detail, curves and colour. FILE is the <output>_look.json that Apply and save in the desktop app writes beside the picture. It replaces --stretch, --stretch-color, the GHS settings and the preview black point, including what --auto picks (planetary video takes only the finishing). Only the pictures change, never the FITS.": "使用已保存的外观生成图像：其中的拉伸、细节、曲线和颜色。FILE 是桌面应用中“应用并保存”写在图像旁边的 <output>_look.json。它会取代 --stretch、--stretch-color、GHS 设置和预览黑点，包括 --auto 选择的值（行星视频只使用精修部分）。只有图像会改变，FITS 不会改变。"
+ "Make the picture with a saved look: its stretch, detail, curves and colour. FILE is the <output>_look.json that Apply and save in the desktop app writes beside the picture. It replaces --stretch, --stretch-color, the GHS settings and the preview black point, including what --auto picks (planetary video takes only the finishing). Only the pictures change, never the FITS.": "使用已保存的外观生成图像：其中的拉伸、细节、曲线和颜色。FILE 是桌面应用中“应用并保存”写在图像旁边的 <output>_look.json。它会取代 --stretch、--stretch-color、GHS 设置和预览黑点，包括 --auto 选择的值（行星视频只使用精修部分）。只有图像会改变，FITS 不会改变。",
+ "Merge solar eclipse photos…": "合并日食照片…",
+ "Bracketed photos of totality (RAW, TIFF or JPEG) become one picture of the corona.": "将全食阶段不同曝光的照片（RAW、TIFF 或 JPEG）合成为一张日冕图像。",
+ "Choose the folder with the eclipse photos": "选择日食照片所在的文件夹",
+ "Merge solar eclipse photos": "合并日食照片",
+ "This folder holds fewer than two RAW, TIFF or JPEG photos. Choose the folder with the photos of totality themselves, not one above it.": "此文件夹中的 RAW、TIFF 或 JPEG 照片少于两张。请选择直接存放全食照片的文件夹，而不是它的上级文件夹。"
 }

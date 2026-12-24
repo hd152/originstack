@@ -14,6 +14,15 @@ the corona filters are milestone 2.
 | `src/eclipse.py` | `align` (Sun from the corona itself, `match_corona`), `merge`, `save`, the command |
 | `tools/simulate_eclipse.py` | Brackets with a known true corona, as DNG, TIFF or JPEG files |
 
+## In the desktop app
+
+*File > Merge solar eclipse photos…*, also a button on the empty picture: choose a folder, and
+`RunManager.start_eclipse` runs `['eclipse', ...]` in the run's own process like any stack
+(`run_eclipse_desktop`). The picture is written beside the photos' folder and never replaces an
+earlier one (`default_output`). None of the Setup form applies. The result is published as a plain
+picture (`publish_image`), not `remember_final_preview`: the stretch editor, Phase 4 switches and
+share card are for star fields. `_track` reports progress and checks Cancel between two photos.
+
 ## Where it departs from the plan, and why
 
 - **Prominences are aligned on the Sun, not on the Moon.** They stand on the Sun. The Moon only
@@ -22,7 +31,8 @@ the corona filters are milestone 2.
   totality. The corona is matched directly instead: the logarithm of two exposures differs by a
   constant, so shift, rotation and brightness ratio come from one least-squares fit. No location,
   clock setting or ephemeris is needed. The limb places only the shortest exposures, which show
-  next to no corona, using the Moon's path measured on the others.
+  next to no corona, using the Moon's path measured on the others (or, in a lone bracket, a photo
+  taken within 4 s).
 - **No noise-floor cut in the merge.** Keeping only values above 2 sigma makes a signal of 1 sigma
   read 2.5 x too bright (0.5 sigma: 4.9 x), so the outer corona would glow. Inverse-variance
   weights do the job without the bias.
@@ -77,4 +87,4 @@ Open:
    colour with the daylight balance.
 4. The Sun's centre is taken as the Moon's at mid-sequence: up to a few percent of a radius off when
    the photos cover only one end of totality. The radial filter will show whether that matters.
-5. Beads strip, earthshine picture, 16-bit TIFF, share card; then the page and the desktop button.
+5. Beads strip, earthshine picture, 16-bit TIFF, share card; the presets in the desktop app; the page.

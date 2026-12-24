@@ -31,7 +31,9 @@ from scipy import ndimage
 
 from src import fits_file as fits
 from src.eclipse_frames import EclipseFrame, UnusableFrame, expand_inputs, group_brackets, linear_rgb, load_frame
-from src.utils import atomic_path, progress_bar, safe_print, write_fits
+from src.models import RunCancelled
+from src.ui_events import get_ui_events
+from src.utils import atomic_path, progress_bar, progress_disabled, safe_print, write_fits
 
 try:
     from PIL import Image
@@ -54,6 +56,9 @@ MAX_GAIN = 1.6
 MAX_SURPRISE = 0.01
 # The Moon's slide across the Sun, in Moon radii per second: 0.25 to 0.7 arcseconds.
 SLIDE_RANGE = (0.25 / 980, 0.7 / 980)
+# Without a measured path, a photo this close in time stands in for it: the Moon slides about
+# 2 arcseconds meanwhile, 0.8 px for a Moon of 400 px radius.
+NEAR_SECONDS = 4.0
 # Sensor noise when nothing better is known: a full-frame pixel at ISO 100.
 FULL_WELL, READ_ELECTRONS = 60000.0, 4.0
 
@@ -91,6 +96,19 @@ class EclipseResult:
     slide_rms: Optional[float]
     left_out: List[Tuple[str, str]] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
+
+
+def _track(items, desc: str, cancel=None):
+    """Go through ``items`` one photo at a time: progress on the console and in the desktop
+    window, and a stop between two photos once ``cancel`` (a ``threading.Event``) is set."""
+    items = list(items)
+    ui = get_ui_events()
+    ui.progress(desc, 0, len(items))
+    for n, item in enumerate(progress_bar(items, desc=desc, unit='photo', disable=progress_disabled()), 1):
+        if cancel is not None and cancel.is_set():
+            raise RunCancelled('cancelled by the user')
+        yield item
+        ui.progress(desc, n, len(items))
 
 
 # ---------------------------------------------------------------------------
@@ -219,7 +237,7 @@ def fit_slide(times: np.ndarray, offsets: np.ndarray) -> Tuple[np.ndarray, np.nd
     return coef[0], coef[1], float(np.sqrt(np.mean(np.minimum(miss, 3 * s) ** 2)))
 
 
-def align(frames: List[EclipseFrame], verbose: bool = False
+def align(frames: List[EclipseFrame], cancel=None
           ) -> Tuple[List[EclipseFrame], List[Pose], float, List[Tuple[str, str]]]:
     """Poses for the frames that show the same corona, the Moon's radius, and those left out
     with the reason. The Sun's position is relative until ``merge`` places it."""
@@ -231,7 +249,7 @@ def align(frames: List[EclipseFrame], verbose: bool = False
     k = np.array([f.sensitivity for f in frames])
     k = k / np.median(k)
     smalls = [_reduce(f, b, moons[i], small_r, k[i])
-              for i, f in enumerate(progress_bar(frames, desc='Preparing', unit='photo'))]
+              for i, f in enumerate(_track(frames, 'Preparing', cancel))]
     grid = _Reference(int(2 * (MATCH_OUTER + 0.2) * small_r) | 1)
     poses: List[Optional[Pose]] = [Pose(m.copy()) for m in moons]
     out: List[Tuple[str, str]] = []
@@ -256,7 +274,7 @@ def align(frames: List[EclipseFrame], verbose: bool = False
     order = sorted(range(len(frames)), key=lambda i: (abs(np.log(k[i] / k[start])), i))
     done: List[int] = []
     limb_only: List[int] = []
-    for i in order:
+    for i in _track(order, 'Aligning', cancel):
         if i != start:
             near = min(done, key=lambda j: abs((frames[j].when or 0) - (frames[i].when or 0)))
             poses[i].angle = poses[near].angle
@@ -279,7 +297,7 @@ def align(frames: List[EclipseFrame], verbose: bool = False
         """Each frame against all the others: the first frames met a thin reference."""
         rebuild()
         fresh = {}
-        for i in done:
+        for i in _track(done, 'Refining the alignment', cancel):
             value, weight = grid.warped(smalls[i], poses[i], k[i])
             den = grid.den - weight
             den = np.where(den > 1e-4 * grid.den, den, 0)       # rounding, not other frames
@@ -327,11 +345,14 @@ def align(frames: List[EclipseFrame], verbose: bool = False
     # The shortest exposures show the prominences and next to no corona. The Moon's limb and
     # its path across the Sun, known from the other photos, place them.
     timed = [i for i in done if frames[i].when is not None]
+    tracked = len(timed) >= 4 and np.ptp([frames[i].when for i in timed]) >= 10
     for i in limb_only:
-        if frames[i].when is None or len(timed) < 4 or frames[i].limb_rms > 0.02 * radius:
+        near = min(timed, key=lambda j: abs(frames[j].when - (frames[i].when or 0)), default=None)
+        placed = near is not None and frames[i].when is not None and (
+            tracked or abs(frames[near].when - frames[i].when) <= NEAR_SECONDS)
+        if not placed or frames[i].limb_rms > 0.02 * radius:
             out.append((frames[i].name, 'too little of its corona is well exposed to align on'))
             continue
-        near = min(timed, key=lambda j: abs(frames[j].when - frames[i].when))
         poses[i] = Pose(moons[i].copy(), poses[near].angle, 1.0)
         poses[i].sun = seed_from_track(i, timed)
         done.append(i)
@@ -388,7 +409,7 @@ def _add_frame(acc, frame: EclipseFrame, pose: Pose, moon_offset, target, rows, 
 
 
 def merge(frames: List[EclipseFrame], poses: List[Pose], radius: float,
-          half_width: float = 4.0) -> EclipseResult:
+          half_width: float = 4.0, cancel=None) -> EclipseResult:
     """One linear picture, centred on the Sun. The Moon is drawn where it was at the middle
     frame's time, from its own Moon-aligned mean."""
     notes: List[str] = []
@@ -434,7 +455,7 @@ def merge(frames: List[EclipseFrame], poses: List[Pose], radius: float,
     mnum, mden = np.zeros((2 * m + 1, 2 * m + 1, 3), np.float32), np.zeros((2 * m + 1,) * 2, np.float32)
     k = np.array([f.sensitivity for f in frames])
     k = k / np.median(k)
-    for f, p, off, kk in progress_bar(list(zip(frames, poses, offsets, k)), desc='Merging', unit='photo'):
+    for f, p, off, kk in _track(zip(frames, poses, offsets, k), 'Merging', cancel):
         # the limb as this frame shows it is where its own Moon is masked and lined up
         _add_frame((num, den, mnum, mden), f, p, off, target, rows, kk, (dy, dx), radius)
 
@@ -560,13 +581,16 @@ def save(res: EclipseResult, output: str) -> List[str]:
     return written
 
 
-def process(paths: Sequence[str], half_width: float = 4.0, verbose: bool = False) -> EclipseResult:
-    """Photos (files or folders) to one linear corona."""
+def process(paths: Sequence[str], half_width: float = 4.0, cancel=None) -> EclipseResult:
+    """Photos (files or folders) to one linear corona. Raises ``RunCancelled`` between two
+    photos once ``cancel`` is set."""
+    ui = get_ui_events()
     files = expand_inputs(paths)
     if not files:
         raise UnusableFrame('no RAW, TIFF or JPEG photos found')
     frames, left_out = [], []
-    for path in progress_bar(files, desc='Reading', unit='photo'):
+    ui.phase(1, 'Reading the photos')
+    for path in _track(files, 'Reading', cancel):
         try:
             frames.append(load_frame(path, half_width))
         except UnusableFrame as e:
@@ -584,11 +608,13 @@ def process(paths: Sequence[str], half_width: float = 4.0, verbose: bool = False
             f.aperture = None
     notes: List[str] = []
     _settle_tone_curve(frames, notes)
-    used, poses, radius, dropped = align(frames, verbose)
+    ui.phase(2, 'Aligning on the corona')
+    used, poses, radius, dropped = align(frames, cancel)
     if len(used) < 2:
         why = '; '.join(f'{n}: {w}' for n, w in dropped[:5])
         raise UnusableFrame(f'fewer than two photos could be aligned ({why})')
-    res = merge(used, poses, radius, half_width)
+    ui.phase(3, 'Merging')
+    res = merge(used, poses, radius, half_width, cancel)
     res.left_out = left_out + dropped
     res.notes = notes + res.notes
     return res
@@ -630,6 +656,42 @@ def build_eclipse_parser() -> argparse.ArgumentParser:
     return p
 
 
+def default_output(folder: str) -> str:
+    """``<folder>_corona.fits`` beside the photos' folder (inside it for a whole drive), with a
+    number when that exists: never over an earlier picture."""
+    folder = os.path.abspath(folder)
+    parent, name = os.path.split(folder)
+    stem = os.path.join(parent or folder, f'{name}_corona' if name else 'corona')
+    path, n = stem + '.fits', 2
+    while os.path.exists(path) or os.path.exists(os.path.splitext(path)[0] + '.jpg'):
+        path, n = f'{stem}_{n}.fits', n + 1
+    return path
+
+
+def run_eclipse_desktop(args, cancel) -> None:
+    """The desktop window's run: the same work, with the picture and a summary published."""
+    res = process(args.photos, args.field, cancel)
+    if cancel.is_set():
+        raise RunCancelled('cancelled by the user')
+    for line in report(res).splitlines():
+        safe_print(line)
+    for path in save(res, args.output):
+        safe_print(f'Saved {path}')
+    ui = get_ui_events()
+    # Not remember_final_preview: the stretch editor and Phase 4 switches are for star fields.
+    ui.publish_image(preview_rgb(res), 'corona', 'Corona', max_dim=8192)
+    ex = [f.exposure for f in res.frames]
+    runs = len(group_brackets(res.frames))
+    fields = {'Photos merged': f'{len(res.frames)} in {runs} bracket{"s" if runs != 1 else ""}',
+              'Exposures': f'{format_exposure(min(ex))} to {format_exposure(max(ex))} s'}
+    if res.left_out:
+        fields['Left out'] = '; '.join(f'{name} ({why})' for name, why in res.left_out)
+    if res.notes:
+        fields['Notes'] = '; '.join(res.notes)
+    fields['Saved'] = args.output
+    ui.summary(**fields)
+
+
 def run_eclipse_cli(argv: Optional[Sequence[str]] = None) -> None:
     p = build_eclipse_parser()
     args = p.parse_args(argv)
@@ -638,7 +700,7 @@ def run_eclipse_cli(argv: Optional[Sequence[str]] = None) -> None:
     if os.path.splitext(args.output)[1].lower() not in ('.fits', '.fit'):
         p.error('the output must be a .fits file')
     try:
-        res = process(args.photos, args.field, args.verbose)
+        res = process(args.photos, args.field)
     except (UnusableFrame, FileNotFoundError) as e:
         safe_print(f'ERROR: {e}')
         sys.exit(1)
