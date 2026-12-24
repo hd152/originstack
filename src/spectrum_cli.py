@@ -28,7 +28,8 @@ def build_spectrum_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="originstack.py spectrum",
         description="Star spectrum from frames taken through a grating or prism: finds the "
-                    "spectrum in every raw frame, combines them, and labels the lines.")
+                    "spectrum in every raw frame, combines them, and labels the lines. "
+                    "Experimental: not yet tested on raw frames from a real grating.")
     p.add_argument("-d", "--directory", required=True, metavar="DIR",
                    help="Folder with the raw frames (not the telescope's own stack: it is aligned "
                         "on the field stars, which smears the spectrum). Darks in it are used.")

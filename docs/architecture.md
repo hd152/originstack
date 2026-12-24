@@ -57,6 +57,7 @@ flowchart TB
         COL[color_calibrate.py + photometric_calibration.py]
         PHOTO[photometry.py + photometry_timeseries.py + photometry_core.py]
         CHECK[field_check.py + difference_imaging.py + moving_objects.py]
+        SPEC[spectrum.py + spectrum_cli.py]
         SOLVE[plate_solve.py + local_solve.py + wcs.py]
         NET[net_query.py + gaia_cache.py + release check]
         REPORT[session_report.py + quality_sweep.py + annotation.py]
@@ -72,6 +73,9 @@ flowchart TB
 
     CLI --> FR
     CLI --> PLAN
+    CLI --> SPEC
+    APP --> SPEC
+    IO --> SPEC
     CLI --> PIPE
     FR --> IO
     FR --> INFO
@@ -151,6 +155,7 @@ The project is built around a four-phase pipeline:
    - `color_calibrate.py` sets the colour of the linear stack from Gaia stars before post-processing.
    - `postprocess.py` orchestrates background extraction, denoising (classical or the learned `nn_denoise.py`), star repair, deconvolution, and local contrast.
    - `photometry.py`, `plate_solve.py`, and `session_report.py` produce scientific and reporting outputs.
+   - `spectrum.py` measures a star's spectrum from raw frames taken through a grating (the `spectrum` subcommand and the desktop app's *File > Star spectrum…*). It runs outside the four phases: it measures each frame by itself and aligns the measured curves along the spectrum, not the frames on the field stars.
    - `net_query.py` and `gaia_cache.py` supply external catalog and WCS information when available.
 
 ## Key architectural principles

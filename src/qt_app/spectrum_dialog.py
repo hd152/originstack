@@ -110,6 +110,11 @@ class SpectrumDialog(QDialog):
             'telescope. Do not use the telescope\'s own stack.')), 'dim')
         intro.setWordWrap(True)
         lay.addWidget(intro)
+        self.experimental = QLabel(_(
+            'Experimental: tested on simulated frames and one published picture of Vega, not yet on raw frames '
+            'from a real grating. Check the wavelengths before you rely on them.'))
+        self.experimental.setWordWrap(True)
+        lay.addWidget(self.experimental)
         grid = QGridLayout()
         self.folder, self.folder_btn = self._row(grid, 0, _('Folder with the frames'), self._pick_folder)
         self.output, self.output_btn = self._row(grid, 1, _('Save the spectrum as'), self._pick_output)
