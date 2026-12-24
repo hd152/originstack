@@ -4,7 +4,8 @@
 
 The print page holds the article only, with a header taken from the web page itself: the
 author and date from its byline, the release from its lede ("Technical paper describing
-OriginStack X.Y.Z") and the DOI from its Cite-as line (``--doi`` overrides it: a new Zenodo
+OriginStack X.Y.Z"), a correction notice from a ``<p class="lede correction">`` if it has one,
+and the DOI from its Cite-as line (``--doi`` overrides it: a new Zenodo
 version's DOI is reserved on its draft, so put it in the Cite-as line and rebuild). Links
 become absolute, in-page links plain text, and the LaTeX blocks are typeset by KaTeX
 (fetched from jsdelivr: this step needs the network). Headless Chrome or Edge prints it
@@ -46,6 +47,7 @@ html {{ font: 10.5pt/1.45 'SS4', Georgia, serif; color: #111; }}
 body {{ margin: 0; }}
 h1 {{ font-family: 'BG', sans-serif; font-size: 19pt; line-height: 1.2; margin: 0 0 8pt; }}
 .meta {{ text-align: left; font-size: 10pt; color: #333; margin: 0 0 3pt; }}
+.correction {{ font-size: 9.5pt; margin: 8pt 0 0; padding: 5pt 7pt; border: .6pt solid #333; text-align: left; }}
 .note {{ font-size: 9pt; color: #444; margin: 6pt 0 16pt; padding-bottom: 10pt; border-bottom: .6pt solid #999; }}
 h2 {{ font-family: 'BG', sans-serif; font-size: 13pt; margin: 16pt 0 5pt; break-after: avoid; }}
 h3 {{ font-family: 'BG', sans-serif; font-size: 11pt; margin: 12pt 0 4pt; break-after: avoid; }}
@@ -84,12 +86,14 @@ def page_facts(src: str) -> dict:
     byline = html.unescape(_one(r'<p class="byline">(.*?)</p>', src, 'the byline'))
     author, _, date = (part.strip() for part in byline.partition('\u00b7'))
     doi = re.search(r'Cite as:.*?https://doi\.org/(10\.\d+/[^"<\s]+)', src, re.S)
+    correction = re.search(r'<p class="lede correction">(.*?)</p>', src, re.S)
     return {
         'title': _one(r'<h1>(.*?)</h1>', src, 'the <h1> title'),
         'author': author,
         'date': date,
         'version': _one(r'Technical paper describing OriginStack (\d+\.\d+\.\d+)', src, 'the release'),
         'doi': doi.group(1) if doi else '',
+        'correction': correction.group(1).strip() if correction else '',
     }
 
 
@@ -109,6 +113,7 @@ def print_html(src: str, doi: Optional[str] = None, fonts: Optional[Path] = None
     art = re.sub(r'(?s)<a href="#[^"]*">(.*?)</a>', r'\1', art)        # in-page links: plain text
     fonts_url = (fonts or ROOT / 'docs' / 'fonts').resolve().as_uri() + '/'
     doi_line = f'DOI <a href="https://doi.org/{doi}">{doi}</a> · ' if doi else ''
+    correction = f'<p class="correction">{facts["correction"]}</p>\n' if facts['correction'] else ''
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{html.unescape(facts['title'])}</title>
 <link rel="stylesheet" href="{KATEX}katex.min.css">
 <script src="{KATEX}katex.min.js"></script>
@@ -116,7 +121,7 @@ def print_html(src: str, doi: Optional[str] = None, fonts: Optional[Path] = None
 <h1>{facts['title']}</h1>
 <p class="meta">{facts['author']} · {facts['date']} · describes OriginStack {facts['version']}</p>
 <p class="meta">{doi_line}Web version: <a href="{SITE}whitepaper.html">originstack.site/whitepaper.html</a> · Code: <a href="https://github.com/hd152/originstack">github.com/hd152/originstack</a></p>
-<p class="note">OriginStack is free software under the GNU GPL v3.</p>
+{correction}<p class="note">OriginStack is free software under the GNU GPL v3.</p>
 {art}
 {TYPESET}
 </body></html>"""
