@@ -434,6 +434,52 @@ def test_psf_stars_ranked_by_height_above_the_local_sky():
     assert all(min(np.hypot(y - by, x - bx) for by, bx in bright) < 2 for y, x in top)
 
 
+def _star_field(sky, amps, top, seed=4):
+    """Isolated stars of the given heights on ``sky``, and saturated cores at ``top``."""
+    rng = np.random.default_rng(seed)
+    H, W = 400, 600
+    yy, xx = np.mgrid[:H, :W].astype(float)
+    img = sky + rng.normal(0, 20.0, (H, W))
+    p = pc.moffat_params(4.0, 4.0, 0.0, 3.0)
+    pos = [(40 + 45 * (k % 8), 50 + 65 * (k // 8)) for k in range(len(amps))]
+    for (y, x), a in zip(pos, amps):
+        sl = (slice(y - 25, y + 26), slice(x - 25, x + 26))
+        img[sl] += a * pc._moffat_grid(yy[sl] - y, xx[sl] - x, p)
+    img[5:15, 560:570] = top
+    return img.astype(np.float32), pos
+
+
+@pytest.mark.parametrize('sky, top', [(11000.0, 24000.0), (12400.0, 18500.0), (37700.0, 75800.0)])
+def test_psf_stars_found_on_a_bright_sky(sky, top):
+    """Half of the top level is at or below these skies (Black Eye 2026-07-19, Whirlpool
+    2026-09-15, comet Lemmon 2025-10-30): no star passed and the coadd was skipped."""
+    span = top - sky
+    amps = [0.15 * span] * 10 + [0.9 * span] * 6         # usable stars, and ones near clipping
+    img, pos = _star_field(sky, amps, top)
+    stars = pc.select_psf_stars(img, 4.0)
+    assert len(stars) == 10
+    assert all(min(np.hypot(y - py, x - px) for py, px in pos[:10]) < 2 for y, x in stars)
+    p, _ = pc.fit_psf(img, stars)
+    assert abs(pc.psf_fwhm(p) - 4.0) < 0.1
+
+
+def test_psf_star_limit_on_a_bright_sky_ignores_one_wild_star():
+    """The limit follows the third brightest star, so a single artefact does not raise it."""
+    img, pos = _star_field(20000.0, [4000.0] * 10 + [12000.0] * 4 + [30000.0] * 3, 50000.0)
+    clean = pc.select_psf_stars(img, 4.0)
+    assert len(clean) == 10
+    wild, _ = _star_field(20000.0, [4000.0] * 10 + [12000.0] * 4 + [30000.0] * 2 + [90000.0], 50000.0)
+    assert np.allclose(pc.select_psf_stars(wild, 4.0), clean, atol=0.5)
+
+
+def test_psf_star_limit_unchanged_on_a_dark_sky():
+    """With the sky low against the top level the limit stays half of the top level."""
+    img, pos = _star_field(1000.0, [8500.0] * 6 + [9500.0] * 6, 20000.0)
+    stars = pc.select_psf_stars(img, 4.0)
+    assert len(stars) == 6
+    assert all(min(np.hypot(y - py, x - px) for py, px in pos[:6]) < 2 for y, x in stars)
+
+
 def test_frame_fits_do_not_inherit_the_blended_reference_beta():
     """The reference stack blends seeings, so its wings are heavier than any frame's. Frame fits
     started at its beta ran the widest frame onto the beta floor and read its transparency 1.40
