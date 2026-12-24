@@ -4413,6 +4413,10 @@ def main():
         from src.channel_combine import run_combine_cli
         run_combine_cli(sys.argv[2:])
         return
+    if len(sys.argv) > 1 and sys.argv[1] == 'eclipse':
+        from src.eclipse import run_eclipse_cli
+        run_eclipse_cli(sys.argv[2:])
+        return
 
     args = parse_args()
     apply_network_policy(args)
