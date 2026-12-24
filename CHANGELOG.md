@@ -124,6 +124,11 @@ match the `VERSION` file and `v*` git tags.
   works on fewer frames at a time, which takes longer but gives the same picture.
 
 ### Fixed
+- Gaia lookups no longer fail when only the second of their two queries works. OriginStack asks for a
+  slightly wider field first and, when the archive refuses that or its row limit cuts it off, for exactly
+  the field. The second answer ended in an error, so the run went on without Gaia colour calibration
+  ("colour calibration failed: only integers, slices..."), and photometry, light curves and the field
+  check were skipped the same way. Running again worked, from the stored answer. Broken since 2.33.0.
 - Bright stars in front of a galaxy no longer sit in a dark disc with a hard edge. The star reduction step
   took away galaxy or nebula light along with the star. Checked on five stacks (Andromeda, Bode's Galaxy,
   the Pinwheel, the Pleiades, the Lagoon): the step no longer adds rings, and star widths are the same to

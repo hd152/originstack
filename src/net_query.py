@@ -297,7 +297,7 @@ def gaia_cone_search(ra_deg: float, dec_deg: float, radius_deg: float,
     if table is None:
         return None
     gaia_cache.store(table, ra_deg, dec_deg, radius_deg, max_rows, require_not_null, min_mag)
-    return table[list(columns)]
+    return Catalog({c: table[c] for c in columns})
 
 
 def _gaia_adql(ra_deg, dec_deg, radius_deg, columns, max_rows, require_not_null,
