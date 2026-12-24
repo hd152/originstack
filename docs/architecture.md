@@ -1,6 +1,6 @@
 # OriginStack Architecture Diagram
 
-This project is organized as a streaming astrophotography processing pipeline: raw frames are discovered, calibrated, aligned, stacked, and post-processed; the frames are held in memory only when they fit, and in temporary files otherwise. The diagram names the main modules; the full list is in [PROJECT_SPEC.md](../PROJECT_SPEC.md#module-inventory).
+This project is organized as a streaming astrophotography processing pipeline: raw frames are discovered, calibrated, aligned, stacked, and post-processed; the frames are held in memory only when they fit, and in temporary files otherwise. The diagram names the main modules; the full list is in [CLAUDE.md](../CLAUDE.md#modules-src).
 
 ```mermaid
 flowchart TB

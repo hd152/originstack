@@ -110,3 +110,29 @@ pip install --force-reinstall target/wheels/astro_native-*.whl
 Optionally set `RUSTFLAGS="-C target-cpu=native"` before building for extra auto-vectorisation — safe when the wheel stays on the machine that built it (do not redistribute such a wheel; it may use instructions older CPUs lack).
 
 Parity vs the numpy reference is covered by [tests/test_native.py](../tests/test_native.py) (auto-skips if the module is absent). Benchmark with [tools/bench_native.py](../tools/bench_native.py) before/after kernel changes.
+
+## Speedup summary (moved from the README)
+
+Moved from the README on 2026-12-24. Measured single-threaded unless noted; under a full worker pool memory bandwidth, not arithmetic, is the limit.
+
+| Kernel | Speedup vs numpy/scipy |
+|--------|------------------------|
+| `sigma_clip_combine` (default stack method) | ~37× |
+| `esd_combine` / `percentile_clip_combine` / `median_combine` | ~24× / ~13× / ~6× |
+| Fused patch-weighted + sigma-clip combine | ~100× |
+| Per-frame Lanczos-3 warp (alignment + drizzle resample) | ~5× / ~26× |
+| Malvar debayer | ~2× |
+| Phase 1 calibration (bias/dark/flat/finite check/clip, one pass) | ~4× single-thread (40 → 9 ms) |
+| Bayer hot-pixel repair / hot-pixel map replacement | ~25× / ~55× single-thread (715 → 29 ms / 666 → 12 ms) |
+| RGB hot-pixel repair (luma + median + MAD + replace, fused) | ~22× single-thread (1174 → 52 ms) |
+| Per-frame pre-gradient removal | ~40× (349 → 8 ms) |
+| Debayer stage as a whole (medians, G1/G2 + grid equalisation in place) | ~2.2× under 16 workers (2207 → 1002 ms/frame) |
+| L.A.Cosmic cosmic-ray rejection | ~2× under real parallel load |
+| Median filter (3×3 network / larger windows) | ~13× / ~26×; the 3×3 picks an AVX2 version at run time (a further ~1.7×) |
+| DBE surface fit + patch sampler | ~2.4× / ~31× |
+| Anisotropic diffusion | ~37× |
+| Batch aperture photometry (`--photometry` / `--photometry-timeseries`) | ~150× |
+| CFA drizzle frame splat (`--cfa-drizzle`) | ~15.7× (407 s → 26 s, 148 frames) |
+| White balance (default Phase 1 step, bit-identical to numpy) | ~6.9× single-thread |
+| Lanczos-3 warp of a rotated frame (alignment, drizzle) | ~5× vs the previous kernel (2187 → ~415 ms/frame), and Phase 3 now warps only the common crop |
+| Fused drizzle accumulate / area-overlap splat | ~1.4× (3.9× with pixfrac < 1) / ~6× |

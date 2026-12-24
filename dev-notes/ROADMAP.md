@@ -5,9 +5,7 @@ Working list of what could make OriginStack better. Not a promise. Each item say
 **code** = can start now; **users** = needs outreach to users or other sites) and a rough size (S: a day or less, M: a few days, L: a week or more).
 "Tried and reverted" in CLAUDE.md lists what not to retry blind.
 
-Last reviewed 2026-12-15 (docs pass 2026-12-16; background, trailing and mottle items 2026-12-22; gaps against other stackers, section 8, 2026-12-23). Done items are listed at the bottom so they are not proposed again.
-
-An outside feature review with a competitor parity table (2026-12-15): [feature-roadmap-2026-12](feature-roadmap-2026-12.md).
+Last reviewed 2026-12-15 (docs pass 2026-12-16; background, trailing and mottle items 2026-12-22; gaps against other stackers, section 8, 2026-12-23; the open items of the 2026-12-15 outside feature review folded into section 8, 2026-12-24). Done items are listed at the bottom so they are not proposed again.
 
 **Status 2026-12-15: paused for Origin-only work.** On Origin data the pipeline is at a plateau: the
 2026-11 and 2026-12 research rounds measured most remaining ideas and dropped them (a third pass on
@@ -286,8 +284,10 @@ come from each project's own page that day and were not re-tested here.
 | **Vaonis Vespera and Unistellar raw frames.** Stellina is tested (PR #396); Vespera I/II/Pro FITS and Unistellar Enhanced Vision FITS are not. StackingWizard reads both. Get one raw session of each, check pointing, scale and Bayer keywords, and add a camera note | data | S each |
 | **Celestron Origin as the headline.** No other stacker found treats Origin raw sessions as a first-class input (PhotonForge's claim is untested). Say so plainly on the home and compare pages, and keep `docs/compare.html` current against StackingWizard, COSMO and Seti Astro Suite Pro, the closest rivals in Dec 2026 | code | S |
 | **Be where smart-scope owners are pointed.** Forums and vendor help pages send Seestar owners to Siril's Seestar script or StackingWizard, and DWARFLAB recommends PixInsight or Siril; OriginStack has 3 GitHub stars against 131 for Seti Astro Suite Pro and 1,152 for DeepSkyStacker. Ask for listings (AlternativeTo, Siril's smart-telescope tutorial list, vendor help pages) and reuse section 7's sample-session funnel | users | S |
-| **Phone or browser version.** PixAstro (Android), AstroStacker (iOS) and the browser stackers Eise.app and Star Trail Stacker run without a desktop install. A browser build would need the pipeline in WebAssembly/WebGPU; a phone app, a rewrite. Revisit only if users ask; the desktop app plus the Microsoft Store covers most smart-scope owners | code | L |
+| ~~**Phone or browser version.**~~ Browser version done 2026-12-23 (PR #559, `docs/stack-in-browser.html`, [browser](browser.md)); an Android app on the same engine was first built 2026-12-23 and is not released ([android](android.md)). PixAstro (Android), AstroStacker (iOS), Eise.app and Star Trail Stacker were the comparison | done | - |
 | **Camera and mount control.** Live stacking works on a folder another program fills (PR #401); SharpCap, KStars/Ekos, N.I.N.A., OpenLiveStacker and ASIAIR drive the camera. Out of scope unless users ask: an INDI/ASCOM/Alpaca client is its own project. A cheaper step is a documented N.I.N.A./SharpCap/Ekos output-folder setup for live stacking | code | S (docs) / L (control) |
+| **Import straight from the telescope.** OriginStack has no network import (no FTP or SMB client); the phone apps need no computer. Let the user pick the telescope as the input and copy new frames read-only, never deleting anything on the scope; start with a docs page on pointing the input folder at the scope's share. Seestar's tutorial describes Wi-Fi transfer in Station Mode; Celestron firmware 1.2.5171 added the Calibration directory to the Origin's FTP server. Vendors change firmware without notice (from the 2026-12-15 outside review) | code | M-L |
+| **Publish a colour comparison against SPCC.** Siril, PixInsight and Seti Astro Suite Pro offer SPCC, and Siril's Seestar tutorial uses it; OriginStack's Gaia DR3 colour has not been shown against it. A measurement on the compare page, not a feature: SPCC-style calibration inside OriginStack is on the tried-and-reverted list (from the 2026-12-15 outside review) | data | S-M |
 
 ## Done (do not propose again)
 

@@ -175,3 +175,39 @@ LCO M51 (0.74"/px, 14 frames over several nights, mono rp): star FWHM 4.12 -> 3.
 x0.08 with `--deconvolve nn`; no truth comparison yet (the stack has no WCS).
 
 **Per-frame sky match before the combine (2026-12-12, default, `Config.STACK_SKY_MATCH`).** The rejection combines never matched the frames' sky levels (only `full_field` did, outside the core). On Omega 2025-11-06 (twilight, 71 frames, sky 25600 -> 12200 ADU against ~800 ADU of frame noise) the plain sigma-clipped stack had 3x the noise of the proper coadd (2-px noise 401/395/410 against 126/104/135) and 5% wider stars, bit-identical on main before #388, so old. The skies decay towards the night's level: most frames sit near it, so the clip's robust spread is small and the few bright-sky frames land at the threshold, kept or dropped pixel by pixel by their noise (an evenly spread ramp does no harm: it widens the clip until nothing is rejected; `tests/test_stack_sky_match.py`, 1.9-2.6x on a synthetic decay). Now the alignment workers take each frame's per-channel sky median (`[::4, ::4]`) and every frame is shifted to the session mean, applied as a 1x1 `local_normalize.SmoothBackground` (the float16 stack subtracts it while decoding; a float32 stack in place); skipped with `--local-normalize`, whose grids carry the constant part. Omega `--no-proper-coadd`: point-source SNR x1.81/2.91/2.26, stars x0.954; default output x1.013-1.022, stars x0.990. Seven steady-sky sessions (Pinwheel, Iris, Fireworks, Lagoon, IC 5146, Horsehead, Andromeda), default: SNR x0.981-1.027 per channel, +0.1% on average over all eight, star width x0.999-1.000. Not applied on the drizzle path (`--drizzle-scale > 1`), which combines without the aligned stack.
+
+## Performance history (moved from the README)
+
+> Moved from the README on 2026-12-24: the timings of an earlier release's speed work. Current timings and peak memory are in the README's comparison with Siril.
+
+Measured end to end on real Celestron Origin data (2048×3056 frames, Windows 11, an 8-core / 16-thread CPU with 16 workers), comparing this release against the development build just before its optimisation work (same data, same config, same machine, run back to back):
+
+| Session | Before | Now |
+|---------|--------|-----|
+| Fireworks Galaxy, 148 × 10 s frames, single session | 3 min 50 s | 2 min 27 s – 2 min 40 s (**~1.5×**) |
+| Orion Nebula, 7 sessions (456 frames) combined hierarchically | 15 min 12 s | 8 min 16 s (**~1.8×**) |
+
+Where the time went on the Fireworks run:
+
+| Phase | Before | Now |
+|-------|--------|-----|
+| Phase 1 — load, calibrate, debayer, quality | 98 s | 51–52 s |
+| Phase 2 — registration | 41 s | 31–40 s |
+| Phase 3 — align + stack | 51 s | 26–33 s |
+| ↳ per-frame alignment (141 frames) | 30 s | 12–15 s |
+
+Drizzle (2×, 29 frames of the same session, Lanczos-3 kernel, just the accumulation loop):
+
+| Mode | Before | Now |
+|------|--------|-----|
+| Resample, `--drizzle-pixfrac 1.0` | 12 s | 11 s |
+| Resample, `--drizzle-pixfrac 0.7` | 49 s | 12 s (**~4×**) |
+| `--drizzle-method splat` (area-overlap drops, opt-in) | — | 2 s (**~6×** the resample loop) |
+
+Notes on reading these numbers:
+
+- The multi-session (hierarchical) win is mostly structural: Phase 4 used to run on every session's stack and then again on the combined one; it now runs once, on the combined stack.
+- Phase 4 on a 2× drizzle output (a 3780×5952 image) still takes roughly 10 minutes and dominates a drizzle run; it was not sped up.
+- Registration timing varies from run to run (31 s and 40 s on identical code), so treat it as unchanged.
+- The final stacks are not bit-for-bit reproducible between two runs of the same code (registration is not deterministic), so speed comparisons were made on timings, with each optimisation separately checked against the code it replaced.
+- Two later changes are not in the table above: debayer's G1/G2 gain and 2×2 green offsets are now measured once per session instead of on every frame (`--no-session-cfa-eq` restores the per-frame path), taking Debayer from ~1.26 s to ~0.45 s per frame under 16 workers; and the temporary frame memmaps are no longer flushed to disk just before being deleted. Together they cut a 158-frame run from 135 s to 126 s with a bit-identical stack.
