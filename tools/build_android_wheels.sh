@@ -34,9 +34,13 @@ NDK_PYTHON=27.3.13750724                    # the one CPython 3.14's own Android
 mkdir -p "$WORK"/{dl,src,sdk/cmdline-tools,sdk/licenses} "$OUT"
 cd "$WORK"
 
-get() {                                     # get NAME SHA256 URL: into dl/, checked
-  [ -f "dl/$1" ] || curl -fsSL -o "dl/$1" "$3"
-  echo "$2  dl/$1" | sha256sum --check --quiet
+get() {                                     # get NAME SHA256 URL [URL...]: into dl/, checked
+  local name=$1 sum=$2 url; shift 2
+  for url in "$@"; do
+    [ -f "dl/$name" ] && break
+    curl -fsSL --retry 2 -o "dl/$name.part" "$url" && mv "dl/$name.part" "dl/$name" || echo "refused: $url"
+  done
+  echo "$sum  dl/$name" | sha256sum --check --quiet
 }
 sdist() { python3 - "$1" "$2" <<'P'
 import json, sys, urllib.request
@@ -49,7 +53,8 @@ get openblas.tgz cd7e129868320cc2d033afa920e31202dfe0b8066a5b66661900ccc0f197dfe
 get jpeg.tgz 6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a \
   https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz
 get ft.tgz 174d9e53402e1bf9ec7277e22ec199ba3e55a6be2c0740cb18c0ee9850fc8c34 \
-  https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.gz
+  https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.gz \
+  https://downloads.sourceforge.net/project/freetype/freetype2/2.14.1/freetype-2.14.1.tar.gz
 get scipy.tgz 52c4b7422442aba924d03ad4019852b08a92e64ea187b933135687bfe2747307 "$(sdist scipy 1.18.1)"
 get pillow.tgz cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510 "$(sdist pillow 13.0.0)"
 for f in openblas jpeg ft scipy pillow; do
