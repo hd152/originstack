@@ -61,7 +61,41 @@ True values are known, so these are errors, not scatter against ourselves. Moon 
 
 **The simulator is kinder than an eclipse.** It has no atmospheric blur, lens glare, thin cloud,
 smearing within an exposure or curved field, its sky is flat, and its JPEGs follow sRGB exactly,
-which cameras do not. No real eclipse photo has been through this yet.
+which cameras do not.
+
+## First real session (2026-12-24)
+
+8 April 2024, a Nikon D7100 at 600 mm f/8, ISO 100, tracked but nudged by hundreds of pixels: 409 NEFs, of which 53
+cover 155 s of totality at 1/25, 1/13 and 1/6 s only. The Moon is 718 px in radius, so the frame
+ends about 2.2 radii out. They stay off the
+repository. **Data: Reid Piercey, NASA Eclipse Megamovie 2024**
+([eclipse-test-data](eclipse-test-data.md)).
+
+| | Result |
+|---|---|
+| Whole folder | the 356 partial phases and other shots refused, all 53 of totality kept |
+| The Moon's slide | 0.50 arcsec/s, as it should be; nothing in the code presumes it |
+| Brightness against exposure | 0.91 to 1.09 over 48 photos |
+| Left out | 4 shaken photos and the diamond ring at third contact; four of the five checked by eye |
+| Scatter about the Moon's path | 2.0 px (0.3% of a radius), from the limb in overexposed photos |
+
+What it broke, none of it seen in simulation, now fixed (each with a test, except the speed):
+- **A crash** when several photos share the exposure the alignment starts from (any session with
+  repeated brackets): the start was not always taken first.
+- **The burnt-out inner corona** was filled with one flat value, darker than its surroundings, and
+  the fill also painted an arc outside the photo. It now gets the least brightness the shortest
+  exposure allows, in the corona's colour (`_fill_burnt_out`), and the picture ends where the photos
+  do (`EclipseResult.sun_at` is the Sun; it is no longer always the middle).
+- **Shaken photos** were merged: `MAX_LIMB_SCATTER`. **The diamond ring** was matched on its glare,
+  36 px and 0.8 degrees off, with a gain (1.49) just inside `MAX_GAIN`: `MAX_OFF_PATH`.
+- Hundreds of lines about left-out photos: `left_out_summary`.
+- 11 minutes for the whole folder, now 6 (peak 4.7 GB, other work running): photos are read up to four
+  at a time as free memory allows, only the part of the field the photos reach is computed, and the
+  merge works in bands of rows on threads (bit-identical).
+
+Still visible: empty corners where the photos' frames do not overlap, small flat patches beside the limb where every photo is burnt out, and a blue fringe on
+the limb that is in the photos themselves (not corrected). It is one camera, one lens and
+no short exposures: prominences and the innermost corona remain untested on real photos.
 
 ## RAW in the browser: works
 
@@ -81,7 +115,8 @@ Open:
 
 ## Next
 
-1. Real bracket sets, before the filters are tuned: each needs the photographer's permission. First set:
+1. More real bracket sets, above all with short exposures (1/1000 s and less) and from other
+   cameras, before the filters are tuned: each needs the photographer's permission. First set:
    Reid Piercey's 2024 photos from NASA Eclipse Megamovie, with the credit they need, in
    [eclipse-test-data](eclipse-test-data.md).
 2. Corona filters: radial gradient, rotational gradient, presets, one strength slider.

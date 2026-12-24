@@ -23,8 +23,9 @@ import argparse
 import logging
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy import ndimage
@@ -54,11 +55,20 @@ MAX_GAIN = 1.6
 # A frame that clips where the others say it should not, over this share of the Moon's area,
 # holds direct sunlight.
 MAX_SURPRISE = 0.01
+# A sharp limb is round to a few thousandths of its radius, a little worse where the corona
+# beside it is burnt out. Camera shake during the exposure doubles it: 0.027 to 0.035.
+MAX_LIMB_SCATTER = 0.015
+SMEARED = "the Moon's edge is smeared (camera shake?)"
+# A frame whose Sun is this far (in Moon radii) off the Moon's path was matched on something
+# else: at third contact, on the glare of the first sunlight.
+MAX_OFF_PATH = 0.015
 # The Moon's slide across the Sun, in Moon radii per second: 0.25 to 0.7 arcseconds.
 SLIDE_RANGE = (0.25 / 980, 0.7 / 980)
 # Without a measured path, a photo this close in time stands in for it: the Moon slides about
 # 2 arcseconds meanwhile, 0.8 px for a Moon of 400 px radius.
 NEAR_SECONDS = 4.0
+# Rows of the picture worked on at a time while merging.
+BAND_ROWS = 128
 # Sensor noise when nothing better is known: a full-frame pixel at ISO 100.
 FULL_WELL, READ_ELECTRONS = 60000.0, 4.0
 
@@ -91,6 +101,7 @@ class EclipseResult:
     poses: List[Pose]
     moons: np.ndarray                    # (n, 2) the Moon per frame, offset from the output's origin
     moon_at: np.ndarray                  # the Moon as drawn, offset from the output's origin
+    sun_at: Tuple[int, int]              # the output's origin: the Sun's (y, x) in the picture
     radius: float
     slide: Optional[np.ndarray]          # (y, x) pixels per second, None when not measurable
     slide_rms: Optional[float]
@@ -241,6 +252,13 @@ def align(frames: List[EclipseFrame], cancel=None
           ) -> Tuple[List[EclipseFrame], List[Pose], float, List[Tuple[str, str]]]:
     """Poses for the frames that show the same corona, the Moon's radius, and those left out
     with the reason. The Sun's position is relative until ``merge`` places it."""
+    out: List[Tuple[str, str]] = []
+    typical = float(np.median([f.limb_rms for f in frames]))
+    sharp = [f for f in frames if f.limb_rms <= max(MAX_LIMB_SCATTER * f.radius, 4 * typical)]
+    if 2 <= len(sharp) < len(frames):
+        out += [(f.name, SMEARED) for f in frames
+                if not any(f is g for g in sharp)]
+        frames = sharp
     unclipped = [f.radius for f in frames if f.limb_clipped < 0.2] or [f.radius for f in frames]
     radius = float(np.median(unclipped))
     b = max(1, int(round(radius / MATCH_RADIUS)))
@@ -252,7 +270,6 @@ def align(frames: List[EclipseFrame], cancel=None
               for i, f in enumerate(_track(frames, 'Preparing', cancel))]
     grid = _Reference(int(2 * (MATCH_OUTER + 0.2) * small_r) | 1)
     poses: List[Optional[Pose]] = [Pose(m.copy()) for m in moons]
-    out: List[Tuple[str, str]] = []
 
     usable = [int(np.count_nonzero(s.strong)) for s in smalls]
     start = int(np.argmax(usable))
@@ -271,7 +288,7 @@ def align(frames: List[EclipseFrame], cancel=None
             off = p + v * (frames[i].when - t.mean())
         return moons[i] - poses[i].rotation() @ off
 
-    order = sorted(range(len(frames)), key=lambda i: (abs(np.log(k[i] / k[start])), i))
+    order = sorted(range(len(frames)), key=lambda i: (i != start, abs(np.log(k[i] / k[start])), i))
     done: List[int] = []
     limb_only: List[int] = []
     for i in _track(order, 'Aligning', cancel):
@@ -316,6 +333,15 @@ def align(frames: List[EclipseFrame], cancel=None
         rebuild()
         mean = np.where(grid.den > 0, grid.num / np.maximum(grid.den, 1e-30), 0)
         found = []
+        timed = [i for i in done if frames[i].when is not None]
+        off_path = {}
+        if len(timed) >= 6 and np.ptp([frames[i].when for i in timed]) >= 15:
+            t = np.array([frames[i].when for i in timed])
+            offsets = np.array([poses[i].from_frame(moons[i]) for i in timed])
+            p, v, _rms = fit_slide(t, offsets)
+            miss = np.hypot(*(offsets - p - np.outer(t - t.mean(), v)).T)
+            limit = max(MAX_OFF_PATH * small_r, 6 * float(np.median(miss)))
+            off_path = {i: m for i, m in zip(timed, miss) if m > limit}
         for i in done:
             fy, fx = poses[i].to_frame(grid.dy, grid.dx)
             dist = np.hypot(fy - float(moons[i][0]), fx - float(moons[i][1]))
@@ -326,6 +352,8 @@ def align(frames: List[EclipseFrame], cancel=None
             elif not 1 / MAX_GAIN < poses[i].gain < MAX_GAIN:
                 found.append((i, f'its brightness is {poses[i].gain:.2f} x what its exposure says '
                                  '(filter, cloud or sunlight?)'))
+            elif i in off_path:
+                found.append((i, "its corona does not fit the Moon's path (sunlight at the contact, or cloud?)"))
         return found
 
     # Until nothing foreign is left in the reference: a diamond-ring frame that stayed in it
@@ -372,10 +400,16 @@ def _sample(img: np.ndarray, fy: np.ndarray, fx: np.ndarray) -> np.ndarray:
     return warp_coords_lanczos3(img, fy, fx)
 
 
-def _add_frame(acc, frame: EclipseFrame, pose: Pose, moon_offset, target, rows, k: float,
-               grids, radius: float) -> None:
-    """Add one frame to the Sun-aligned and Moon-aligned sums."""
-    (dy, dx), (num, den, mnum, mden), (r0, r1, c0, c1) = grids, acc, rows
+def _burnt_out(rgb: np.ndarray) -> np.ndarray:
+    """The channels of ``rgb`` (white level 1) that are at or beside a clipped sample."""
+    return rgb >= 0.9
+
+
+def _add_frame(acc, frame: EclipseFrame, pose: Pose, moon_offset, target, areas, k: float,
+               grids, radius: float, favour: float) -> None:
+    """Add one frame to the Sun-aligned and Moon-aligned sums, and, ``favour`` times, to the sum
+    that keeps what a frame reads where no frame so far is well exposed."""
+    (dy, dx), (num, den, mnum, mden, low, low_den, burnt), (disk, near) = grids, acc, areas
     rgb, clipped = linear_rgb(frame)
     var0, var1 = _noise(frame)
     # Weights come from a smoothed image: taken from the pixel itself, a low reading would get
@@ -389,23 +423,60 @@ def _add_frame(acc, frame: EclipseFrame, pose: Pose, moon_offset, target, rows, 
     weight *= np.float32(scale * scale)
     h, w = level.shape
 
-    def put(oy, ox, into_num, into_den, inside: bool):
-        fy, fx = pose.to_frame(oy, ox)
+    def off_the_limb(dist):
+        return np.clip((dist - 1.008 * radius - 1.5) / 3.0, 0, 1)
+
+    def put(band, oy, ox, into_num, into_den, inside: bool):
+        fy, fx = pose.to_frame(oy[band], ox[band])
         inside_frame = (fy >= 2) & (fy <= h - 3) & (fx >= 2) & (fx <= w - 3)
+        if not inside_frame.any():
+            return
         wt = ndimage.map_coordinates(weight, [fy, fx], order=1, mode='constant', cval=0)
         dist = np.hypot(fy - frame.moon[0], fx - frame.moon[1])
         if inside:
             wt = wt * (dist < 1.05 * radius)
         else:                       # off the limb, with a soft edge
-            wt = wt * np.clip((dist - 1.008 * radius - 1.5) / 3.0, 0, 1)
+            wt = wt * off_the_limb(dist)
         wt = np.where(inside_frame, wt, 0).astype(np.float32)
-        val = _sample(rgb, fy, fx)
-        into_num += val * (wt / np.float32(scale))[..., None]
-        into_den += wt
-    put(dy, dx, num, den, False)
+        into_num[band] += _sample(rgb, fy, fx) * (wt / np.float32(scale))[..., None]
+        into_den[band] += wt
+
     shift = np.asarray(moon_offset) - np.asarray(target)
-    sub = (slice(r0, r1), slice(c0, c1))
-    put(dy[sub] + np.float32(shift[0]), dx[sub] + np.float32(shift[1]), mnum, mden, True)
+    my, mx = dy[disk] + np.float32(shift[0]), dx[disk] + np.float32(shift[1])
+    # Bands of rows: small temporary arrays, and each thread writes its own rows only.
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        jobs = [pool.submit(put, slice(r, r + BAND_ROWS), *what)
+                for what in ((dy, dx, num, den, False), (my, mx, mnum, mden, True))
+                for r in range(0, len(what[0]), BAND_ROWS)]
+        for job in jobs:
+            job.result()
+    fy, fx = pose.to_frame(dy[near], dx[near])
+    todo = (den[near] == 0) & (fy >= 2) & (fy <= h - 3) & (fx >= 2) & (fx <= w - 3)
+    fy, fx = fy[todo], fx[todo]
+    wt = (off_the_limb(np.hypot(fy - frame.moon[0], fx - frame.moon[1])) * favour).astype(np.float32)
+    val = np.stack([ndimage.map_coordinates(rgb[..., c], [fy, fx], order=1, mode='nearest')
+                    for c in range(3)], axis=1)
+    low[todo] += np.minimum(val, 1) * (wt / np.float32(scale))[:, None]
+    low_den[todo] += wt
+    burnt[todo] += _burnt_out(val) * wt[:, None]
+
+
+def _fill_burnt_out(image: np.ndarray, low: np.ndarray, burnt: np.ndarray, holes: np.ndarray,
+                    dist: np.ndarray, radius: float) -> None:
+    """Corona clipped in every photo, in place: the least it can be.
+
+    ``low`` is what the shortest exposure reads there. A channel that is not ``burnt`` out is a
+    measurement. One that is follows from the others: the inner corona is scattered sunlight and
+    has one colour all round. Red sets the level only where green and blue are both lost: a prominence is
+    far redder than the corona, and would turn yellow."""
+    ring = ~np.isnan(image[..., 0]) & (dist > 1.05 * radius) & (dist < 1.6 * radius)
+    if not ring.any():
+        ring = ~np.isnan(image[..., 0])
+    colour = np.maximum(np.median(image[ring], axis=0), 1e-30)
+    value, over = low[holes], burnt[holes] > 0.5
+    level = value / colour
+    level[:, 0] = np.where(over[:, 1] & over[:, 2], level[:, 0], 0)
+    image[holes] = np.where(over, np.maximum(value, level.max(axis=1, keepdims=True) * colour), value)
 
 
 def merge(frames: List[EclipseFrame], poses: List[Pose], radius: float,
@@ -446,48 +517,73 @@ def merge(frames: List[EclipseFrame], poses: List[Pose], radius: float,
         slide = rot @ slide
     target = np.zeros(2)
 
+    # The asked-for square, or as much of it as the photos reach.
     half = int(np.ceil(half_width * radius))
-    size = 2 * half + 1
-    dy, dx = np.mgrid[-half:half + 1, -half:half + 1].astype(np.float32)
-    num, den = np.zeros((size, size, 3), np.float32), np.zeros((size, size), np.float32)
-    m = min(half, int(np.ceil(1.06 * radius)) + 2)
-    rows = (half - m, half + m + 1, half - m, half + m + 1)
-    mnum, mden = np.zeros((2 * m + 1, 2 * m + 1, 3), np.float32), np.zeros((2 * m + 1,) * 2, np.float32)
+    corners = np.array([p.from_frame((y, x)) for f, p in zip(frames, poses)
+                        for y in (0, f.data.shape[0]) for x in (0, f.data.shape[1])])
+    y0, x0 = (int(v) for v in np.clip(np.floor(corners.min(0)), -half, 0))
+    y1, x1 = (int(v) for v in np.clip(np.ceil(corners.max(0)), 0, half))
+    dy, dx = np.mgrid[y0:y1 + 1, x0:x1 + 1].astype(np.float32)
+
+    def around(reach: int):
+        """The part of the grid within ``reach`` pixels of the Sun, each way."""
+        return (slice(max(-reach - y0, 0), min(reach, y1) - y0 + 1),
+                slice(max(-reach - x0, 0), min(reach, x1) - x0 + 1))
+    num, den = np.zeros((*dy.shape, 3), np.float32), np.zeros(dy.shape, np.float32)
+    disk = around(int(np.ceil(1.06 * radius)) + 2)
+    mden = np.zeros(dy[disk].shape, np.float32)
+    mnum = np.zeros((*mden.shape, 3), np.float32)
     k = np.array([f.sensitivity for f in frames])
     k = k / np.median(k)
-    for f, p, off, kk in _track(zip(frames, poses, offsets, k), 'Merging', cancel):
+    near = around(int(np.ceil(2 * radius)))         # as far out as the corona can be clipped
+    low_den = np.zeros(dy[near].shape, np.float32)
+    low, burnt = np.zeros((2, *low_den.shape, 3), np.float32)
+    acc = (num, den, mnum, mden, low, low_den, burnt)
+    # shortest first: what they show well needs no stand-in
+    for i in _track(np.argsort(k, kind='stable'), 'Merging', cancel):
+        f, p, off, kk = frames[i], poses[i], offsets[i], k[i]
         # the limb as this frame shows it is where its own Moon is masked and lined up
-        _add_frame((num, den, mnum, mden), f, p, off, target, rows, kk, (dy, dx), radius)
+        _add_frame(acc, f, p, off, target, (disk, near), kk, (dy, dx), radius,
+                   float((k.min() / kk) ** 6))      # the shortest exposure that covers a place wins
 
     corona = num / np.maximum(den, 1e-30)[..., None]
     moon = mnum / np.maximum(mden, 1e-30)[..., None]
     image = np.full_like(corona, np.nan)
     image[den > 0] = corona[den > 0]
-    sub = image[rows[0]:rows[1], rows[2]:rows[3]]
-    dist = np.hypot(dy, dx)[rows[0]:rows[1], rows[2]:rows[3]]
+    lost = np.isnan(image[near][..., 0]) & (low_den > 0)
+    if lost.any():
+        if lost.sum() > 0.001 * np.pi * radius ** 2:
+            notes.append('part of the inner corona is clipped in every photo; it is filled with the '
+                         'least brightness it can have. Shorter exposures would show it')
+        some = np.maximum(low_den, 1e-30)[..., None]
+        _fill_burnt_out(image[near], low / some, burnt / some, lost, np.hypot(dy, dx)[near], radius)
+    sub, dist = image[disk], np.hypot(dy, dx)[disk]
     seen = mden > 0
     # The Moon's disk, and the thread of corona beside it that no other frame uncovered.
     holes = np.isnan(sub[..., 0]) & seen
     sub[holes] = moon[holes]
+    # A last thread between the Moon and the corona that every photo masked: its neighbour's value.
+    gap = np.isnan(sub[..., 0]) & (dist < 1.06 * radius)
+    if gap.any() and not gap.all():
+        at = ndimage.distance_transform_edt(np.isnan(sub[..., 0]), return_distances=False, return_indices=True)
+        sub[gap] = sub[at[0][gap], at[1][gap]]
     cover = np.where(seen, np.clip(radius - dist + 0.5, 0, 1), 0)[..., None].astype(np.float32)
     sub[:] = np.where(cover > 0, cover * moon + (1 - cover) * np.nan_to_num(sub), sub)
-    missing = np.isnan(image[..., 0])
-    if missing.any():
-        lit = missing & (np.hypot(dy, dx) < 2 * radius)
-        if lit.sum() > 0.001 * np.pi * radius ** 2:
-            notes.append('part of the inner corona is clipped in every photo; it is filled with '
-                         'the brightest value measured. Shorter exposures would show it')
-        r = np.hypot(dy, dx)
-        top = np.nanmax(np.where(r[..., None] < 2 * radius, image, np.nan), axis=(0, 1))
-        image[missing & (r < 2 * radius)] = top
-        image[np.isnan(image)] = 0
+    # Only what a photo covers: the frame may end well inside the asked-for field.
+    seen_at = ~np.isnan(image[..., 0])
+    if not seen_at.any():
+        raise UnusableFrame('nothing in the photos is well exposed')
+    r0, r1 = np.flatnonzero(seen_at.any(axis=1))[[0, -1]]
+    c0, c1 = np.flatnonzero(seen_at.any(axis=0))[[0, -1]]
+    kept = (slice(r0, r1 + 1), slice(c0, c1 + 1))
+    image, dy, dx = np.nan_to_num(image[kept], copy=True), dy[kept], dx[kept]
     balance = next((f.balance for f in frames if f.balance is not None), None)
     if balance is not None:
         image *= balance.astype(np.float32)
     ring = (np.hypot(dy, dx) > 1.02 * radius) & (np.hypot(dy, dx) < 1.3 * radius)
     image /= np.float32(max(float(np.percentile(image[ring], 99.5)), 1e-30))
     return EclipseResult(image=image, frames=frames, poses=poses, moons=offsets, moon_at=target,
-                         radius=radius, slide=slide, slide_rms=slide_rms, notes=notes)
+                         sun_at=(-y0 - int(r0), -x0 - int(c0)), radius=radius, slide=slide, slide_rms=slide_rms, notes=notes)
 
 
 # ---------------------------------------------------------------------------
@@ -542,9 +638,10 @@ def preview_rgb(res: EclipseResult) -> np.ndarray:
     """A plain logarithmic view, uint8: what was measured, not yet a finished picture."""
     img = np.maximum(res.image, 0)
     lum = img @ np.array([0.25, 0.5, 0.25], np.float32)
-    h = lum.shape[0]
-    yy, xx = np.mgrid[:h, :h] - (h - 1) / 2
-    far = np.hypot(yy, xx) > 0.9 * h / 2
+    yy, xx = np.ogrid[:lum.shape[0], :lum.shape[1]]
+    dist = np.hypot(yy - res.sun_at[0], xx - res.sun_at[1])
+    seen = lum > 0
+    far = seen & (dist > 0.9 * min(dist[seen].max(), max(lum.shape) / 2))
     floor = max(float(np.percentile(lum[far], 20)), 1e-6)
     out = np.log(np.maximum(lum, floor * 0.5) / (floor * 0.5)) / np.log(1 / (floor * 0.5))
     ratio = np.clip(img / np.maximum(lum, floor * 0.25)[..., None], 0, 3)
@@ -556,7 +653,7 @@ def save(res: EclipseResult, output: str) -> List[str]:
     hdu = fits.PrimaryHDU(np.moveaxis(res.image, 2, 0).astype(np.float32))
     hdr = hdu.header
     exposures = [f.exposure for f in res.frames]
-    c = (res.image.shape[0] - 1) / 2 + 1
+    sun_y, sun_x = res.sun_at[0] + 1, res.sun_at[1] + 1
     for key, value, comment in (
             ('OBJECT', 'Total solar eclipse', None),
             ('NFRAMES', len(res.frames), 'photos merged'),
@@ -564,10 +661,10 @@ def save(res: EclipseResult, output: str) -> List[str]:
             ('EXPMIN', float(min(exposures)), '[s] shortest exposure'),
             ('EXPMAX', float(max(exposures)), '[s] longest exposure'),
             ('ECLIPSE', True, 'linear HDR corona, not a star stack'),
-            ('SUNX', c, 'Sun centre, FITS pixel (estimated)'),
-            ('SUNY', c, 'Sun centre, FITS pixel (estimated)'),
-            ('MOONX', c + float(res.moon_at[1]), 'Moon centre as drawn, FITS pixel'),
-            ('MOONY', c + float(res.moon_at[0]), 'Moon centre as drawn, FITS pixel'),
+            ('SUNX', sun_x, 'Sun centre, FITS pixel (estimated)'),
+            ('SUNY', sun_y, 'Sun centre, FITS pixel (estimated)'),
+            ('MOONX', sun_x + float(res.moon_at[1]), 'Moon centre as drawn, FITS pixel'),
+            ('MOONY', sun_y + float(res.moon_at[0]), 'Moon centre as drawn, FITS pixel'),
             ('MOONRAD', res.radius, '[pix] Moon radius'),
             ('SOFTWARE', 'OriginStack', None)):
         hdr[key] = (value, comment) if comment else value
@@ -581,6 +678,16 @@ def save(res: EclipseResult, output: str) -> List[str]:
     return written
 
 
+def _readers() -> int:
+    """How many photos to read at once: a 60 MP one needs 2 GB for a moment."""
+    try:
+        import psutil
+        free = psutil.virtual_memory().available
+    except ImportError:
+        return 1
+    return max(1, min(4, (os.cpu_count() or 2) // 2, int(free / 2e9)))
+
+
 def process(paths: Sequence[str], half_width: float = 4.0, cancel=None) -> EclipseResult:
     """Photos (files or folders) to one linear corona. Raises ``RunCancelled`` between two
     photos once ``cancel`` is set."""
@@ -590,15 +697,22 @@ def process(paths: Sequence[str], half_width: float = 4.0, cancel=None) -> Eclip
         raise UnusableFrame('no RAW, TIFF or JPEG photos found')
     frames, left_out = [], []
     ui.phase(1, 'Reading the photos')
-    for path in _track(files, 'Reading', cancel):
-        try:
-            frames.append(load_frame(path, half_width))
-        except UnusableFrame as e:
-            left_out.append((os.path.basename(path), str(e)))
+    # The folder of a whole eclipse holds hundreds of partial phases, each read to be refused.
+    pool = ThreadPoolExecutor(_readers())
+    try:
+        jobs = [pool.submit(load_frame, path, half_width) for path in files]
+        for path, job in _track(zip(files, jobs), 'Reading', cancel):
+            try:
+                frames.append(job.result())
+            except UnusableFrame as e:
+                left_out.append((os.path.basename(path), str(e)))
+    finally:
+        pool.shutdown(cancel_futures=True)
     if frames:                  # one lens and camera: a very different Moon is a misfit
         r = float(np.median([f.radius for f in frames]))
         for f in [f for f in frames if abs(f.radius / r - 1) > 0.05]:
-            left_out.append((f.name, f'its Moon is {f.radius:.0f} px, the others\' {r:.0f} px'))
+            left_out.append((f.name, SMEARED if f.limb_rms > MAX_LIMB_SCATTER * f.radius
+                             else f'its Moon is {f.radius:.0f} px, the others\' {r:.0f} px'))
             frames.remove(f)
     if len(frames) < 2:
         why = '; '.join(f'{n}: {w}' for n, w in left_out[:5])
@@ -624,6 +738,18 @@ def format_exposure(seconds: float) -> str:
     return f'1/{round(1 / seconds)}' if seconds < 0.4 else f'{seconds:g}'
 
 
+def left_out_summary(left_out: Sequence[Tuple[str, str]]) -> List[Tuple[str, str]]:
+    """``(photos, reason)``: one entry per photo, but one per reason once more than five share
+    it. A whole eclipse folder holds hundreds of partial phases."""
+    groups: Dict[str, List[Tuple[str, str]]] = {}
+    for name, why in left_out:
+        groups.setdefault(why.split(':')[0], []).append((name, why))
+    out: List[Tuple[str, str]] = []
+    for reason, photos in groups.items():
+        out += photos if len(photos) <= 5 else [(f'{len(photos)} photos', reason)]
+    return out
+
+
 def report(res: EclipseResult) -> str:
     runs = group_brackets(res.frames)
     ex = [f.exposure for f in res.frames]
@@ -637,7 +763,7 @@ def report(res: EclipseResult) -> str:
     turn = np.rad2deg(max(p.angle for p in res.poses) - min(p.angle for p in res.poses))
     if turn > 0.05:
         lines.append(f'Field rotation corrected: {turn:.2f} degrees')
-    lines += [f'Left out {name}: {why}' for name, why in res.left_out]
+    lines += [f'Left out {name}: {why}' for name, why in left_out_summary(res.left_out)]
     lines += [f'Note: {n}' for n in res.notes]
     return '\n'.join(lines)
 
@@ -685,7 +811,7 @@ def run_eclipse_desktop(args, cancel) -> None:
     fields = {'Photos merged': f'{len(res.frames)} in {runs} bracket{"s" if runs != 1 else ""}',
               'Exposures': f'{format_exposure(min(ex))} to {format_exposure(max(ex))} s'}
     if res.left_out:
-        fields['Left out'] = '; '.join(f'{name} ({why})' for name, why in res.left_out)
+        fields['Left out'] = '; '.join(f'{name} ({why})' for name, why in left_out_summary(res.left_out))
     if res.notes:
         fields['Notes'] = '; '.join(res.notes)
     fields['Saved'] = args.output

@@ -55,13 +55,17 @@ def _sun_errors(res, truth):
                      for f, p in zip(res.frames, res.poses)])
 
 
+def _around_the_sun(res):
+    grid = np.mgrid[:res.image.shape[0], :res.image.shape[1]].astype(np.float32)
+    return grid - np.array(res.sun_at, np.float32)[:, None, None]
+
+
 def _over_truth(res, truth):
     """Merged brightness over the true corona's, and the distance in Moon radii."""
     centre = _sun_errors(res, truth).mean(0)
     near = int(np.argmin([abs(p.angle) for p in res.poses]))
     turn = _shots(truth)[res.frames[near].name.split('.')[0]]['angle'] - res.poses[near].angle
-    half = (res.image.shape[0] - 1) // 2
-    yy, xx = np.mgrid[-half:half + 1, -half:half + 1].astype(np.float32)
+    yy, xx = _around_the_sun(res)
     dy, dx = (yy - centre[0]) / RADIUS, (xx - centre[1]) / RADIUS
     c, s = np.cos(turn), np.sin(turn)
     ratio = res.image / (sim.corona(c * dx + s * dy, -s * dx + c * dy) + 1.5e-9)
@@ -93,8 +97,7 @@ def test_merge_is_photometric_in_every_channel(which, request):
 
 def test_earthshine_is_aligned_on_the_moon(dng):
     _d, _truth, res = dng
-    half = (res.image.shape[0] - 1) // 2
-    yy, xx = np.mgrid[-half:half + 1, -half:half + 1] / res.radius
+    yy, xx = _around_the_sun(res) / res.radius
     disk = np.hypot(yy, xx) < 0.9
     want = sim._moonlight(xx, yy)[disk]
     assert np.corrcoef(want, res.image[disk][:, 1])[0, 1] > 0.9
@@ -189,6 +192,62 @@ def test_frames_of_another_scene_are_left_out(dng_files):
     why = dict(out)
     assert 'sunlight' in why.pop(sunlit.name) and 'exposure says' in why.pop(filtered.name)
     assert not why and len(used) == 5
+
+
+# From a real session (8 April 2024): 53 photos, three exposures, a frame barely larger than
+# the corona, burnt out beside the limb in every photo.
+
+def test_exposures_repeated_through_totality(dng_files):
+    """Several photos share the exposure the alignment starts from, which need not be the first."""
+    frames = _load(dng_files, (4, 5, 11, 12))
+    for first in range(len(frames)):
+        used, _poses, _radius, out = ec.align(frames[first:] + frames[:first])
+        assert len(used) == 4 and not out
+
+
+def test_corona_burnt_out_in_every_photo(dng_files):
+    _d, truth = dng_files
+    frames = _load(dng_files, (5, 6, 12, 13))
+    used, poses, radius, _out = ec.align(frames)
+    res = ec.merge(used, poses, radius, 4.0)
+    assert any('clipped in every photo' in n for n in res.notes)
+    lum, r = res.image[..., 1], np.hypot(*_around_the_sun(res)) / res.radius
+    inner, outer = (np.median(lum[(r > a) & (r < b)]) for a, b in ((1.08, 1.15), (1.6, 1.7)))
+    assert inner > outer                                    # a lower bound, never a dark ring
+    ring = res.image[(r > 1.08) & (r < 1.15)]
+    grey = np.median(ring / ring[:, 1:2], axis=0) / np.median(
+        res.image[(r > 1.9) & (r < 2.2)] / lum[(r > 1.9) & (r < 2.2)][:, None], axis=0)
+    assert grey == pytest.approx([1, 1, 1], abs=0.1)        # of the corona's own colour
+
+
+def test_picture_ends_where_the_photos_do(dng_files):
+    frames = _load(dng_files, (3, 4, 5))
+    used, poses, radius, _out = ec.align(frames)
+    res = ec.merge(used, poses, radius, 8.0)
+    assert max(res.image.shape[:2]) < 2 * 8 * radius
+    for edge in (res.image[0], res.image[-1], res.image[:, 0], res.image[:, -1]):
+        assert (edge != 0).any()
+
+
+def test_shaken_photo_is_left_out(dng_files):
+    frames = _load(dng_files, range(1, 8))
+    frames[3].limb_rms = 0.03 * frames[3].radius
+    used, _poses, _radius, out = ec.align(frames)
+    assert [n for n, w in out if 'smeared' in w] == [frames[3].name] and len(used) == 6
+
+
+def test_photo_off_the_moons_path_is_left_out(dng_files):
+    frames = [f for f in _load(dng_files, range(1, 15)) if 0.001 < f.exposure]
+    odd = frames[-2]
+    odd.moon = (odd.moon[0] + 0.05 * odd.radius, odd.moon[1])
+    _used, _poses, _radius, out = ec.align(frames)
+    assert [n for n, w in out if "Moon's path" in w] == [odd.name]
+
+
+def test_many_photos_left_out_for_one_reason_make_one_line():
+    partial = [(f'{n}.nef', f"not totality: only {n}% of the Moon's edge is lit") for n in range(30)]
+    assert ec.left_out_summary(partial + [('x.nef', 'no eclipsed Sun found')]) == [
+        ('30 photos', 'not totality'), ('x.nef', 'no eclipsed Sun found')]
 
 
 def test_photos_without_a_capture_time(dng_files):
