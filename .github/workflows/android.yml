@@ -180,11 +180,15 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes || true) | "$BIN/sdkmanager" --install emulator platform-tools "$IMAGE" >/dev/null
+          # the runner's XDG_CONFIG_HOME sends avdmanager to a folder the emulator does not search
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$BIN/avdmanager" create avd -n smoke -k "$IMAGE" -d pixel_6
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim \
             -no-snapshot -gpu swiftshader_indirect -memory 6144 -cores 4 -partition-size 6144 \
             > emulator.log 2>&1 &
+          sleep 5; kill -0 $! || { cat emulator.log; exit 1; }
           timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
             'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' \
             || { tail -n 50 emulator.log; exit 1; }

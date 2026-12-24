@@ -6,6 +6,10 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Fixed
+- The neural-network step of the finishing phase reports its progress (desktop app, browser version and the
+  Android app). It is the longest single step, and on a phone the run looked hung for most of a minute.
+
 ## [2.34.0] - 2026-12-24
 
 ### Added

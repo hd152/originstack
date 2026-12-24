@@ -330,7 +330,8 @@ fun RunScreen(vm: MainViewModel) = Column(Modifier.fillMaxSize().padding(16.dp))
         r == null -> ""
         r.cancelling -> stringResource(R.string.cancelling)
         r.total > 0 -> "${r.label}  ${r.done}/${r.total}"
-        else -> r.label
+        // most finishing steps have no count: the log's last line names the one being done
+        else -> r.label.ifBlank { r.log.lastOrNull(String::isNotBlank)?.trim().orEmpty() }
     }
     Text(detail, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(

@@ -640,3 +640,29 @@ def test_phase4_gates_the_restore_by_default(monkeypatch):
 def test_phase4_keeps_the_calibrated_restore_for_nn_uncertainty(monkeypatch):
     calls = _gate_calls(monkeypatch, ['--deconvolve', 'nn'], nn_uncertainty=True)
     assert calls and {g for _, g in calls} == {False}
+
+
+@pytest.mark.parametrize('workers', [1, 2])
+def test_the_tile_loop_reports_its_progress(monkeypatch, workers):
+    """The longest step of a run: without a count the app looked hung."""
+    from src.ui_events import get_ui_events
+    calls = []
+    monkeypatch.setattr(get_ui_events(), 'progress', lambda *a: calls.append(a))
+    monkeypatch.setattr(nd, 'TILE', 32)
+    monkeypatch.setattr(nd, 'forward', lambda x, w: np.zeros_like(x[:3]))
+    nd.denoise_z(np.zeros((64, 96, 3), np.float32), {}, workers=workers)
+    assert calls == [('Neural network', i, 6) for i in range(7)] + [('', 0, 0)]
+
+
+def test_a_new_count_starts_its_own_clock(monkeypatch):
+    from src import ui_events
+    now = [100.0]
+    monkeypatch.setattr(ui_events.time, 'time', lambda: now[0])
+    ui = ui_events.UIEvents()
+    ui.attach()
+    ui.progress('a', 1, 2)
+    now[0] = 200.0
+    ui.progress('b', 0, 4)
+    now[0] = 210.0
+    ui.progress('b', 1, 4)
+    assert ui.snapshot()['progress']['eta'] == 30.0
