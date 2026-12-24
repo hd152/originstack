@@ -225,11 +225,35 @@ def _cell(v: Any) -> str:
     return '-' if v is None else html.escape(str(v))
 
 
-def render_html(results: List[Any], pic, title: str, notes: Sequence[str]) -> str:
+Figure = Tuple[Any, str]                      # (PIL image, caption)
+
+
+def draw_figures(results: List[Any], pic) -> Tuple[Optional[Figure], Dict[str, List[Figure]]]:
+    """The whole picture and, per check key, the marked crops of the first ``TOP`` problems; for
+    the page and the desktop window. ``(None, {})`` without Pillow."""
+    if Image is None:
+        return None, {}
+    img = display_image(pic)
+    width = next((r.numbers['width_px'] for r in results if 'width_px' in r.numbers), 4.0)
+    whole = (_small(img, 1000), '' if pic.finished is not None else
+             'Brightened here so you can see it. The file is not changed.')
+    crops: Dict[str, List[Figure]] = {}
+    for r in [r for r in results if r.status == 'problem'][:TOP]:
+        for kind, data in r.marks:
+            try:
+                f = figure(kind, data, pic, img, width)
+                if f is not None:
+                    crops.setdefault(r.key, []).append(f)
+            except Exception as exc:                  # a crop is an extra: the words stand alone
+                _log.debug('check-up picture %s: %s', kind, exc, exc_info=True)
+    return whole, crops
+
+
+def render_html(results: List[Any], figures: Tuple[Optional[Figure], Dict[str, List[Figure]]], title: str,
+                notes: Sequence[str]) -> str:
     esc = html.escape
     probs = [r for r in results if r.status == 'problem']
-    img = display_image(pic) if Image is not None else None
-    width = next((r.numbers['width_px'] for r in results if 'width_px' in r.numbers), 4.0)
+    whole, crops = figures
 
     def picture(im, caption: str, alt: str) -> str:
         cap = f'<figcaption>{esc(caption)}</figcaption>' if caption else ''
@@ -238,9 +262,8 @@ def render_html(results: List[Any], pic, title: str, notes: Sequence[str]) -> st
          '<meta name="viewport" content="width=device-width,initial-scale=1">'
          f'<title>Image check-up: {esc(title)}</title><style>{_CSS}</style></head><body><main>'
          f'<h1>Image check-up</h1><p class="file">{esc(title)}</p>']
-    if img is not None:
-        h.append(picture(_small(img, 1000), '' if pic.finished is not None else
-                         'Brightened here so you can see it. The file is not changed.', 'The picture that was checked'))
+    if whole is not None:
+        h.append(picture(whole[0], whole[1], 'The picture that was checked'))
     if probs:
         n = min(len(probs), TOP)
         h.append(f"<h2>{'What to fix first' if n > 1 else 'What to fix'}</h2><ol>")
@@ -248,13 +271,7 @@ def render_html(results: List[Any], pic, title: str, notes: Sequence[str]) -> st
             h.append(f'<li><h3>{esc(r.text)}</h3><p class="fix"><b>Fix:</b> {esc(r.fix)}</p>')
             if r.guess:
                 h.append(f'<p class="dim">Not certain: {esc(r.guess)}</p>')
-            for kind, data in r.marks if img is not None else ():
-                try:
-                    f = figure(kind, data, pic, img, width)
-                    if f is not None:
-                        h.append(picture(f[0], f[1], r.name))
-                except Exception as exc:              # a crop is an extra: the words stand alone
-                    _log.debug('check-up picture %s: %s', kind, exc, exc_info=True)
+            h += [picture(im, caption, r.name) for im, caption in crops.get(r.key, ())]
             h.append('</li>')
         h.append('</ol>')
     else:
@@ -280,19 +297,27 @@ def render_html(results: List[Any], pic, title: str, notes: Sequence[str]) -> st
     return ''.join(h)
 
 
-def write_report(results: List[Any], pic, title: str, path: str, notes: Sequence[str]) -> Dict[str, Any]:
-    """Write the page and the ``.json`` beside it; returns the JSON's content."""
-    from src.utils import atomic_path, read_version
-    page = render_html(results, pic, title, notes)
-    data = {'image': title, 'version': read_version(), 'telescope': pic.telescope,
+def report_data(results: List[Any], pic, title: str, notes: Sequence[str]) -> Dict[str, Any]:
+    """What the ``.json`` holds."""
+    from src.utils import read_version
+    return {'image': title, 'version': read_version(), 'telescope': pic.telescope,
             'kind': 'linear and finished' if pic.linear is not None and pic.finished is not None
             else 'linear' if pic.linear is not None else 'finished', 'notes': list(notes),
             'results': [{'check': r.key, 'name': r.name, 'status': r.status, 'level': round(float(r.level), 3),
                          'text': r.text, 'fix': r.fix, 'uncertain': r.guess, 'measured': _plain(r.numbers)}
                         for r in results]}
+
+
+def save_report(path: str, page: str, data: Dict[str, Any]) -> None:
+    """Write the page to ``path`` and the ``.json`` beside it."""
+    from src.utils import atomic_path
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     for p, text in ((path, page), (os.path.splitext(path)[0] + '.json', json.dumps(data, indent=2))):
         with atomic_path(p) as tmp:
             with open(tmp, 'w', encoding='utf-8') as fh:
                 fh.write(text)
-    return data
+
+
+def write_report(results: List[Any], pic, title: str, path: str, notes: Sequence[str]) -> None:
+    save_report(path, render_html(results, draw_figures(results, pic), title, notes),
+                report_data(results, pic, title, notes))

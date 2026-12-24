@@ -27,6 +27,7 @@ class _Results(QObject):
 
 class ShareBar(QWidget):
     """Shown once a run has left a finished picture (``sync``)."""
+    check_wanted = Signal(str)               # the saved picture's path
 
     def __init__(self, ui, run_manager, parent=None):
         super().__init__(parent)
@@ -53,11 +54,15 @@ class ShareBar(QWidget):
         self.copy_btn = QPushButton(_('Copy details'))
         self.copy_btn.setToolTip(_('Copies the same details as text, to paste into a post.'))
         row.addWidget(self.copy_btn)
+        self.check_btn = QPushButton(_('Check this picture'))
+        self.check_btn.setToolTip(_('Shows the three things most worth fixing in the picture as it is saved now.'))
+        row.addWidget(self.check_btn)
         self.status = set_role(QLabel(''), 'dim')
         row.addWidget(self.status)
         self.box.toggled.connect(lambda _on: self._apply())
         self.text.editingFinished.connect(self._on_text)
         self.copy_btn.clicked.connect(self._copy)
+        self.check_btn.clicked.connect(lambda: self._shown_path and self.check_wanted.emit(self._shown_path))
         self.hide()
 
     def sync(self, snap: dict) -> None:
