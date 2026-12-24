@@ -81,7 +81,9 @@ Open:
 
 ## Next
 
-1. Real bracket sets, before the filters are tuned: each needs the photographer's permission.
+1. Real bracket sets, before the filters are tuned: each needs the photographer's permission. First set:
+   Reid Piercey's 2024 photos from NASA Eclipse Megamovie, with the credit they need, in
+   [eclipse-test-data](eclipse-test-data.md).
 2. Corona filters: radial gradient, rotational gradient, presets, one strength slider.
 3. Camera colour (the matrix in the RAW file) for the finished picture; the merge is in camera
    colour with the daylight balance.
