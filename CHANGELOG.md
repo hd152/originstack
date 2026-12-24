@@ -25,7 +25,8 @@ match the `VERSION` file and `v*` git tags.
   night went and whether the fine detail is real. `--checkup` adds the report to a normal run. The
   measurements are behind a fold and in `<name>_checkup.json`. Nothing is uploaded. In the desktop app: *File > Check a picture…* takes a picture
   from any program, *Check this picture* under a finished picture checks that one, and a run with the
-  *Image check-up* box on opens its report at the end. The findings are in English for now.
+  *Image check-up* box on opens its report at the end. In the app the findings and the report are in the
+  app's language (machine-drafted translations); the command line and the `.json` stay English.
 - Desktop app: a **Finish** tab under the picture, for the last touches that used to need another program:
   detail at three sizes, a curve for brightness and one each for red, green and blue, saturation, and
   six single colours. The picture follows live; zoomed in, the part in view is shown at its real pixels.
