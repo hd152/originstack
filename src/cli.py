@@ -4413,6 +4413,9 @@ def main():
         from src.channel_combine import run_combine_cli
         run_combine_cli(sys.argv[2:])
         return
+    if len(sys.argv) > 1 and sys.argv[1] == 'spectrum':
+        from src.spectrum_cli import run_spectrum_cli
+        sys.exit(run_spectrum_cli(sys.argv[2:]))
 
     args = parse_args()
     apply_network_policy(args)
