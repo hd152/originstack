@@ -37,7 +37,7 @@
       </nav>
     </div>
     <h1>The desktop app</h1>
-    <p class="lede">Everything the command line does, in one window: choose a folder, say what you imaged, press Start. This page walks through the app screen by screen. It covers version 2.33 on Windows, macOS and Linux; what comes with the next release is marked <em>after 2.33</em>. The newest features have <a href="docs.html#guides">guides of their own</a>.</p>
+    <p class="lede">Everything the command line does, in one window: choose a folder, say what you imaged, press Start. This page walks through the app screen by screen. It covers version 2.34 on Windows, macOS and Linux; what is new in 2.34 is marked <em>new in 2.34</em>. The newest features have <a href="docs.html#guides">guides of their own</a>.</p>
     <p class="toc">
       <a href="#install">Install</a>
       <a href="#setup">Set up a run</a>
@@ -85,10 +85,10 @@
     <h2>Set up a run</h2>
     <figure class="shot-wide">
       <picture><source type="image/webp" srcset="img/app-setup-new-800.webp 800w, img/app-setup-new-1200.webp 1200w, img/app-setup-new-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-setup-new.png" width="1600" height="1100" loading="lazy" alt="The OriginStack window before a run: the Stacking and Science buttons with Stacking chosen, the Light frames field with a Sunflower Galaxy session and its count of 158 lights, 1 dark, 1 flat and 1 bias, the line Target: Galaxy (Sunflower Galaxy, detected) above six picture cards, Full quality chosen, the folded lines Output and Additional options, and Start; on the right an example galaxy in the preview."></picture>
-      <figcaption>A Sunflower Galaxy session chosen in Stacking mode (the form after 2.33). The app has counted the frames, read the target from the session file and will start from Galaxy. <em>Ready to start</em> means nothing is missing.</figcaption>
+      <figcaption>A Sunflower Galaxy session chosen in Stacking mode (the form in 2.34). The app has counted the frames, read the target from the session file and will start from Galaxy. <em>Ready to start</em> means nothing is missing.</figcaption>
     </figure>
     <dl class="feat">
-      <div><dt>Stacking or Science<code>after 2.33</code></dt>
+      <div><dt>Stacking or Science<code>new in 2.34</code></dt>
         <dd><p>Two buttons at the top say what the run is for. <strong>Stacking</strong>, the one the app opens with the first time, turns your frames into a finished picture and is what the rest of this section describes. <strong>Science</strong> measures the stars in them instead: see <a href="#science">Science mode</a>.</p>
         <p>You can switch at any time before a run. Nothing you set is lost: settings that belong to one mode wait, unused, while the other is on.</p></dd></div>
       <div><dt>1. Light frames</dt>
@@ -97,20 +97,20 @@
       <div><dt>Or: a stack you already have<code>File &gt; Open a stacked image</code> <code>Ctrl+Shift+O</code></dt>
         <dd><p>Runs only the finishing steps on a stack, with no light frames: an earlier OriginStack stack, the Origin's own <code>FinalStackedMaster.tiff</code>, or a linear stack from Siril, DeepSkyStacker, a Seestar or StackingWizard (FITS, 16 or 32-bit TIFF, XISF). Dropping one stack file on the window does the same; a single light frame still means its folder. The line under Start says it will run the finishing only, and choosing a light-frames folder switches back.</p>
         <p>A stack from another program is plate solved from its pointing (for the Origin's TIFF, from the session's <code>info.json</code> beside it), and the automatic settings are tuned from the image itself. On the Origin's own stack of the Black Eye galaxy they came out the same as a full run on the subs. JPEG and PNG pictures are refused, because they are already stretched; so is an OriginStack export of a finished picture, with the name of the stack to open instead.</p></dd></div>
-      <div><dt>Sessions with and without a dual-band filter<code>after 2.33</code></dt>
+      <div><dt>Sessions with and without a dual-band filter<code>new in 2.34</code></dt>
         <dd><p>When the folder holds several sessions, a box under the frame count offers to make the hydrogen and oxygen stand out. Tick it if one session was shot through a dual-band filter: see <a href="gas-layers.html">Combine sessions with and without a dual-band filter</a>.</p></dd></div>
       <div><dt>2. Output<code>optional</code></dt>
-        <dd><p>The line <em>Output</em> shows where the stack will go; click it to open it (in 2.33 the fields below are on the form itself). Choose a folder to save into, or a full <code>.fits</code> path. Leave it blank and the stack is saved beside the light-frames folder, named after the session. An earlier stack is never overwritten: a new name is chosen instead.</p></dd></div>
+        <dd><p>The line <em>Output</em> shows where the stack will go; click it to open it (in 2.33 and earlier the fields below are on the form itself). Choose a folder to save into, or a full <code>.fits</code> path. Leave it blank and the stack is saved beside the light-frames folder, named after the session. An earlier stack is never overwritten: a new name is chosen instead.</p></dd></div>
       <div><dt>3. Temp folder<code>optional</code></dt>
         <dd><p>Where temporary files go while stacking, about 170 MB per light frame. Leave it blank for the system's temp folder, or pick a drive with more free space for long sessions. The app remembers your choice, checks the space before it starts, and removes the files after every run, including one that failed or was cancelled. It is under <em>Output</em> too, with the boxes for PNG copies and <em>Open folder when done</em>.</p></dd></div>
       <div><dt>4. What did you image?</dt>
-        <dd><p>Six cards: <strong>Auto-detect</strong>, <strong>Galaxy</strong>, <strong>Nebula</strong>, <strong>Star cluster</strong>, <strong>Star field</strong> and <strong>Comet</strong>. Each changes how the image is finished: a galaxy keeps its faint halo out of background removal and gets smaller stars, a nebula a gentler stretch, a comet a second stack aligned on the moving nucleus. Auto-detect starts from the suggested card and then checks the frames themselves. After 2.33 the line above the cards names the target, and its button folds the cards away. Before a run, the preview shows an example result for the card you picked.</p></dd></div>
+        <dd><p>Six cards: <strong>Auto-detect</strong>, <strong>Galaxy</strong>, <strong>Nebula</strong>, <strong>Star cluster</strong>, <strong>Star field</strong> and <strong>Comet</strong>. Each changes how the image is finished: a galaxy keeps its faint halo out of background removal and gets smaller stars, a nebula a gentler stretch, a comet a second stack aligned on the moving nucleus. Auto-detect starts from the suggested card and then checks the frames themselves. From 2.34 the line above the cards names the target, and its button folds the cards away. Before a run, the preview shows an example result for the card you picked.</p></dd></div>
       <div><dt>5. How should it run?</dt>
         <dd><p><strong>Full quality</strong> runs every step that measured as an improvement. <strong>Quick look</strong> is a faster check: no outlier rejection and lighter processing, for seeing whether a session is worth a full run. Tick <em>Review frames before stacking</em> to look through the frames and leave some out before they are stacked.</p></dd></div>
       <div><dt>Live stacking<code>on by default</code></dt>
         <dd><p>Press Start while the telescope is still saving frames to the folder and the app watches it, stacking each new frame as it lands and showing the growing stack and its signal-to-noise. <em>Stop and finish</em> then stacks every frame in the folder with the full pipeline, so the result is the same as a normal run; pressing it again cancels. A folder with no new frame for 10 minutes, or one holding several sessions, is stacked as usual straight away, and Setup says so before you press Start. The command line keeps live stacking off unless you ask for it (<code>--live</code>).</p></dd></div>
       <div><dt>6. This run</dt>
-        <dd><p>The <em>This run</em> tab under the picture sums up the frames, the target and where the guess came from, the mode, every setting you changed, and the output file. After 2.33 it appears when the run starts; before that, the form itself shows the target and the output file, and the line above Start says <em>Ready to start</em> or what is missing.</p></dd></div>
+        <dd><p>The <em>This run</em> tab under the picture sums up the frames, the target and where the guess came from, the mode, every setting you changed, and the output file. From 2.34 it appears when the run starts; before that, the form itself shows the target and the output file, and the line above Start says <em>Ready to start</em> or what is missing.</p></dd></div>
       <div><dt>Preflight</dt>
         <dd><p>Before starting, the checklist confirms that light frames, calibration frames, a target and enough temporary disk space are available. A warning does not prevent a run, but it makes the trade-off visible first.</p></dd></div>
     </dl>
@@ -120,7 +120,7 @@
 <section id="settings">
   <div class="wrap">
     <h2>Settings, if you want them</h2>
-    <p class="intro measure">You do not need to change anything: settings are tuned to the target and the frames automatically, and anything you set yourself wins over the tuning. They are all under <em>Additional options</em>, and the search box finds one by name. In 2.33 the most used ones are also on the form, below the cards.</p>
+    <p class="intro measure">You do not need to change anything: settings are tuned to the target and the frames automatically, and anything you set yourself wins over the tuning. They are all under <em>Additional options</em>, and the search box finds one by name. In 2.33 and earlier the most used ones are also on the form, below the cards.</p>
     <figure class="shot-wide narrow">
       <picture><source type="image/webp" srcset="img/app-search-new-800.webp 800w, img/app-search-new-803.webp 803w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-search-new.png" width="803" height="1100" loading="lazy" alt="The Setup form with Additional options open and drizzle typed in the search box: the group Registration and stacking with six matching settings, among them Drizzle scale and Drizzle kernel."></picture>
       <figcaption><em>Additional options</em> searched for "drizzle": only the matching settings are left.</figcaption>
@@ -131,9 +131,9 @@
       <div><dt>Checks and extras<code>off by default</code></dt>
         <dd><p>These boxes add work after the stack is made; none of them changes the stack. Search for <em>check</em> or <em>animation</em> to find them.</p>
         <p><strong>Real-detail check</strong> processes the odd and the even frames separately and outlines detail the two halves do not agree on: detail the processing may have made out of noise. About two minutes more.</p>
-        <p><strong>Field check: what changed?</strong> (after 2.33: the card <em>What changed?</em> in <a href="#science">Science mode</a>) compares the stack with star catalogues: stars brighter or fainter than Gaia expects, sources no catalogue lists (with a survey picture beside yours), known asteroids in the field, and a draft Minor Planet Center report. It needs an internet connection. A mark is a place to look, not a discovery.</p>
+        <p><strong>Field check: what changed?</strong> (from 2.34: the card <em>What changed?</em> in <a href="#science">Science mode</a>) compares the stack with star catalogues: stars brighter or fainter than Gaia expects, sources no catalogue lists (with a survey picture beside yours), known asteroids in the field, and a draft Minor Planet Center report. It needs an internet connection. A mark is a place to look, not a discovery.</p>
         <p><strong>Animation of what moved</strong> saves an animation of a comet (with the Comet card) or an asteroid moving past the stars, about 30 frames each averaging several subs.</p>
-        <p><strong>Image check-up</strong> (after 2.33) writes a report with the three things most worth fixing: see <a href="picture-check-up.html">Check a picture and fix it</a>.</p></dd></div>
+        <p><strong>Image check-up</strong> (new in 2.34) writes a report with the three things most worth fixing: see <a href="picture-check-up.html">Check a picture and fix it</a>.</p></dd></div>
       <div><dt>Additional options<code>search</code></dt>
         <dd><p>All the other options, grouped like the pipeline: frames and calibration, registration and stacking, post-processing, output and plate solving, multiple sessions, comet mode, diagnostics. Each mode lists only the options it uses. Type in <em>Search settings</em> to find one by name or description. They are the same options as the <a href="command-line.html">command line</a>.</p></dd></div>
       <div><dt>Expert options</dt>
@@ -190,9 +190,9 @@
         <dd><p>The <em>Finish</em> tab works on the stretched picture. Three sliders lift detail at three sizes: a pixel or two, a few pixels, and ten pixels and more. A curve sets the brightness, and one each red, green and blue: click the line for a new point, drag it, double-click to take it away. Below are saturation and six single colours. Zoom in to judge fine detail: the part in view is then shown at its real pixels.</p>
         <p>There are no masks to make. With <em>Protect stars and sky</em> ticked, stars get no dark rings, and each part of the picture is sharpened only as far as its own noise allows. Untick it for the Moon, the Sun and planets. <em>Undo</em> takes back one change at a time, and holding <kbd>B</kbd> shows the picture as the run made it.</p>
         <p><em>Apply and save</em> writes the picture and keeps the settings beside it, in <code>NAME_look.json</code>. <em>Saved looks</em> brings a look back in the app; <code>--look</code> uses the file on the command line. Step by step, with pictures: <a href="finish-a-picture.html">Finish a picture</a>.</p></dd></div>
-      <div><dt>Caption for sharing<code>after 2.33</code></dt>
+      <div><dt>Caption for sharing<code>new in 2.34</code></dt>
         <dd><p>Tick it above the picture to save a copy with the target, date, exposures and telescope in a strip underneath, with a line of your own if you like. <em>Copy details</em> puts the same text on the clipboard. Your observing site is never printed. <a href="finish-a-picture.html#share">More about captions</a>.</p></dd></div>
-      <div><dt>Check this picture<code>after 2.33</code></dt>
+      <div><dt>Check this picture<code>new in 2.34</code></dt>
         <dd><p>Measures the finished picture and its stack and names the three things most worth fixing, each with a fix. <a href="picture-check-up.html">How to read it</a>.</p></dd></div>
       <div><dt>Compared with the Origin's own stack<code>Compare</code></dt>
         <dd><p>When the session folder holds the Origin's <code>FinalStackedMaster.tiff</code>, the run matches it to your stack and compares them; the log gives star width on the same stars and noise at the scale of a star. Tick <em>Compare</em> and pick <em>The Origin's own stack, auto-stretched</em> to wipe between it and your finished picture, or pick the two <em>same stretch</em> entries to compare the stacks alone with one identical stretch. On a Black Eye session the stars came out 18% narrower than in the Origin's stack, with about the same noise. About 20 seconds; <code>--no-origin-compare</code> turns it off.</p></dd></div>
@@ -224,7 +224,7 @@
 <section id="science">
   <div class="wrap">
     <h2>Science mode</h2>
-    <p class="intro measure">Your frames hold more than a picture: every star in them can be measured. Choose <strong>Science</strong> at the top of the window, pick what to measure and press Start. The frames are checked, aligned and stacked as usual, the measuring is done on the untouched linear data, and the run stops there unless you ask for the picture too. Science mode comes with the release after 2.33; in 2.33 and earlier the same measurements are under <em>Additional options</em>.</p>
+    <p class="intro measure">Your frames hold more than a picture: every star in them can be measured. Choose <strong>Science</strong> at the top of the window, pick what to measure and press Start. The frames are checked, aligned and stacked as usual, the measuring is done on the untouched linear data, and the run stops there unless you ask for the picture too. Science mode is new in 2.34; in 2.33 and earlier the same measurements are under <em>Additional options</em>.</p>
     <figure class="shot-wide">
       <picture><source type="image/webp" srcset="img/app-science-setup-800.webp 800w, img/app-science-setup-1200.webp 1200w, img/app-science-setup-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-science-setup.png" width="1600" height="1100" loading="lazy" alt="The window in Science mode: the question What do you want to measure? with five cards, Variable star and Double star chosen; the box Finish the picture too, unticked; fields for the target star, the AAVSO report, the double star and an earlier stack to compare with; and on the right the This run summary listing what will be measured."></picture>
       <figcaption>Science mode with <em>Variable star</em> and <em>Double star</em> chosen. Each card brings up its own fields; <em>This run</em> lists what will be measured.</figcaption>
@@ -271,7 +271,7 @@
 <section id="more">
   <div class="wrap">
     <h2>More tools</h2>
-    <p class="intro measure">These are in the <em>File</em> and <em>Help</em> menus and come with the release after 2.33. Each has a guide with pictures.</p>
+    <p class="intro measure">These are in the <em>File</em> and <em>Help</em> menus and are new in 2.34. Each has a guide with pictures.</p>
     <div id="spectrum" class="hub">
       <a href="picture-check-up.html"><img class="art" src="img/art/check.svg" width="480" height="240" loading="lazy" alt=""><h3>Check a picture</h3><p><em>File &gt; Check a picture</em>: what is most worth fixing in a picture from any program.</p></a>
       <a href="star-spectrum.html"><img class="art" src="img/art/spectrum.svg" width="480" height="240" loading="lazy" alt=""><h3>Star spectrum</h3><p><em>File &gt; Star spectrum</em>: a labelled chart from frames taken through a grating. Experimental.</p></a>
