@@ -102,3 +102,57 @@ def test_pick_best_spread_takes_the_best_of_each_time_bin():
     assert ms.pick_best_spread(names, {}, 4) == [names[0], names[5], names[10], names[15]]   # no scores: first of each bin
     scores_nan = {names[0]: float('nan'), names[1]: 1.0}
     assert ms.pick_best_spread(names[:4], scores_nan, 1) == [names[1]]
+
+
+MAC = '40FDF36A0000'
+_DWARF_SUB = 'NGC 2237_15s60_HO_20261222-2012{:02d}528_8C.fits'
+
+
+def _write_dwarf(path, seed=0):
+    h = fits.Header()
+    h['CAMERA'], h['FILTER'], h['MACADDR'], h['TELESCOP'] = 'TELE', 'HO', MAC, 'DWARF mini'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = np.random.default_rng(seed).integers(0, 4000, (16, 24)).astype(np.uint16)
+    fits.PrimaryHDU(data, h).writeto(path)
+
+
+def _dwarf_night(tmp_path):
+    src = tmp_path / 'astro' / 'DWARF_RAW_TELE_NGC 2237'
+    for i in range(6):
+        _write_dwarf(src / (('failed_' if i == 2 else '') + _DWARF_SUB.format(i)), seed=i)
+    _write_dwarf(src / 'stacked-16_NGC 2237_15s60_HO_20261222-201236737.fits')
+    (src / 'shotsInfo.json').write_text(json.dumps({'target': 'NGC 2237', 'gain': 60}))
+    cal = tmp_path / 'astro' / 'CALI_FRAME'
+    _write_dwarf(cal / 'dark' / 'cam_0' / 'dark_exp_15.000000_gain_60_bin_1_8C_stack_1.fits')
+    _write_dwarf(cal / 'bias' / 'cam_1' / 'bias_gain_2_bin_1.fits')
+    return src, cal
+
+
+def test_dwarf_session_with_its_calibration_library(tmp_path):
+    src, cal = _dwarf_night(tmp_path)
+    out = tmp_path / 'out' / src.name
+    assert ms.main([str(src), str(out), '--max-lights', '99', '--calibration', str(cal)]) == 0
+    written = ms._walk(str(tmp_path / 'out'))
+    assert len([n for n in written if '_15s60_' in n]) == 6            # the rejected sub too, not the stack
+    assert not any('stacked-16' in n or 'cam_1' in n for n in written)
+    assert 'CALI_FRAME/dark/cam_0/dark_exp_15.000000_gain_60_bin_1_8C_stack_1.fits' in written
+    for n in written:
+        assert MAC.encode() not in (tmp_path / 'out' / n).read_bytes()
+    h = fits.getheader(out / _DWARF_SUB.format(0))
+    assert h['CAMERA'] == 'TELE' and h['FILTER'] == 'HO' and h['TELESCOP'] == 'DWARF mini'
+
+
+def test_dwarf_subset_leaves_out_the_rejected_subs(tmp_path):
+    src, _cal = _dwarf_night(tmp_path)
+    rep = ms.build(str(src), str(tmp_path / 'small'), 99, first=3)
+    assert sorted(rep['digests']) == [_DWARF_SUB.format(i) for i in (0, 1, 3)]
+    rep = ms.build(str(src), str(tmp_path / 'tail'), 99, last=2)
+    assert sorted(rep['digests']) == [_DWARF_SUB.format(i) for i in (4, 5)]
+
+
+def test_verify_catches_a_network_address(tmp_path):
+    src, _cal = _dwarf_night(tmp_path)
+    dst = tmp_path / 'sample'
+    rep = ms.build(str(src), str(dst), 99)
+    (dst / 'notes.json').write_text(json.dumps({'unit': '40:fd:f3:6a:00:00'}))
+    assert any('contains' in p for p in ms.verify(str(src), str(dst), rep))
