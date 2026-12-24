@@ -21,7 +21,7 @@ and <a href="https://example.org/">out</a>.</p><pre><code class="language-latex"
 def test_page_facts():
     f = bw.page_facts(PAGE)
     assert f == {'title': 'A Paper', 'author': 'Ann Author', 'date': '14 December 2026',
-                 'version': '9.8.7', 'doi': '10.5281/zenodo.123'}
+                 'version': '9.8.7', 'doi': '10.5281/zenodo.123', 'correction': ''}
 
 
 def test_print_html():
@@ -46,3 +46,12 @@ def test_the_real_page_has_what_the_header_needs():
 def test_missing_parts_are_named():
     with pytest.raises(ValueError, match='byline'):
         bw.page_facts('<h1>x</h1>')
+
+
+def test_correction_notice_is_printed_in_the_header():
+    page = PAGE.replace('<p class="lede">Cite as:',
+                        '<p class="lede correction">Correction, 1 January 2027: a figure was wrong.</p>\n<p class="lede">Cite as:')
+    assert bw.page_facts(page)['correction'] == 'Correction, 1 January 2027: a figure was wrong.'
+    out = bw.print_html(page)
+    assert '<p class="correction">Correction, 1 January 2027: a figure was wrong.</p>' in out
+    assert '<p class="correction">' not in bw.print_html(PAGE)
