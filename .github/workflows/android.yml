@@ -62,9 +62,12 @@ jobs:
           WORK: /var/tmp/originstack-android
         run: |
           pipx install uv==0.14.0
-          # the runner's accepted licences, and the one of the two NDKs it already has
-          mkdir -p "$WORK/sdk/licenses" "$WORK/sdk/ndk"
+          # What the runner already has: the accepted licences, a JDK, the SDK's command-line
+          # tools (copied: sdkmanager installs into the SDK it is found in) and one of the NDKs.
+          mkdir -p "$WORK/sdk/licenses" "$WORK/sdk/ndk" "$WORK/sdk/cmdline-tools"
           cp "$ANDROID_HOME"/licenses/* "$WORK/sdk/licenses/"
+          ln -s "$JAVA_HOME_21_X64" "$WORK/jdk"
+          cp -rL "$ANDROID_HOME/cmdline-tools/latest" "$WORK/sdk/cmdline-tools/latest"
           if [ -d "$ANDROID_HOME/ndk/27.3.13750724" ]; then
             ln -s "$ANDROID_HOME/ndk/27.3.13750724" "$WORK/sdk/ndk/"
           fi
