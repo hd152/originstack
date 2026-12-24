@@ -100,6 +100,21 @@ Black Eye Galaxy, 26 lights of 3056 x 2048 from a Celestron Origin, `--offline`:
 The preview JPEG differs from the desktop's by 0.016 of 255 on average. Every 64-bit library in the
 APK was checked for 16 KB alignment. The arm64 build has not run on 16 KB pages.
 
+A real phone, 2026-12-24: Galaxy S24 Ultra (12 GB, Android 17, 4 KB pages), the CI-built APK, two Andromeda
+sessions from a Celestron Origin, plugged in, online lookups on:
+
+| | 22 lights | 120 lights |
+|---|---|---|
+| Time | 2 min 33 s, 2 min 43 s | 5 min 0 s |
+| of it the neural network | 48-50 s | 1 min 17 s |
+| Engine's memory (PSS, with mapped files), peak | 3.1 GB | 6.2 GB |
+| Memory left free, least | 3.2 GB | 2.9 GB |
+| Battery temperature, highest | 35 C | 37 C (thermal status 1, light) |
+| Linear stack against the desktop's | bit-identical | within 0.016 ADU (median level 925) |
+
+The 22-light session's proper coadd declined (PSF not measurable); the 120-light one ran it. Its FFTs are the
+likely source of the 0.016, not checked further.
+
 With the first version (Python 3.10, NumPy 1.23) the engine's own (anonymous) memory peaked near
 2 GB, in Phase 4; the frame arrays (2.7 GB) are mapped files, which count in its resident size but
 can be written back.
@@ -107,8 +122,8 @@ can be written back.
 ## Not done yet
 
 - NumPy is a release candidate (2.6.0rc1): move to 2.6.0 when it has Android wheels.
-- A real phone: speed, heat, and how much memory each vendor's Android allows. No NEON kernels.
-- Long sessions (only 26 frames were run).
+- Phones with less than 12 GB, and other makers': how much memory each vendor's Android allows. No NEON kernels.
+- Sessions of more than 120 frames, a run on battery, and frames from other cameras than the Origin.
 - RAW camera files (no rawpy wheel), and planetary, photometry and mosaic runs.
 - Translations: the texts are in `res/values/strings.xml`, English only.
 - The signing key itself, and the decision to publish (below).
