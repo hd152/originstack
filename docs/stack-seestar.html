@@ -28,7 +28,7 @@
   "author": { "@type": "Person", "name": "Tom Davenport" },
   "about": { "@type": "SoftwareApplication", "name": "OriginStack", "url": "https://originstack.site/" },
   "datePublished": "2026-12-21",
-  "dateModified": "2026-12-21"
+  "dateModified": "2026-12-23"
 }
 </script>
 <link rel="icon" href="img/favicon.png">
@@ -133,7 +133,7 @@
 <section id="nights">
   <div class="wrap">
     <h2>Several nights on one target</h2>
-    <p class="intro measure">Put each night's <code>_sub</code> folder inside one parent folder and pick the parent. Each night is stacked, the nights are matched to each other in brightness and joined with a rotation-proof star match, and the result is finished once. To add tonight's frames to a stack you already made, use <code>--merge</code> with the linear FITS file from the earlier run. Details are on the <a href="advanced.html#rotation">advanced page</a>.</p>
+    <p class="intro measure">Put each night's <code>_sub</code> folder inside one parent folder and pick the parent. The frames of all the nights are aligned together, field rotation included, stacked as one, and finished once. To stack each night on its own and then merge the nights, pass <code>--hierarchical</code>. To add tonight's frames to a stack you already made, use <code>--merge</code> with the linear FITS file from the earlier run. Details are on the <a href="advanced.html#rotation">advanced page</a>.</p>
   </div>
 </section>
 

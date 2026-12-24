@@ -242,6 +242,8 @@ _CAL_TYPE_DIRS = {'bias': 'bias', 'biases': 'bias', 'offset': 'bias', 'offsets':
 # A project folder laid out the Siril / DeepSkyStacker way keeps its lights in 'lights/'
 # beside 'darks/', 'flats/' and 'biases/', and that program's results in the folder itself.
 LIGHT_DIR_NAMES = frozenset({'light', 'lights'})
+# Where a session folder keeps its lights in a folder of their own (a DWARF dataset's raw/)
+_SESSION_LIGHTS_DIRS = LIGHT_DIR_NAMES | {'raw'}
 # A DWARF scope's own library splits each type folder by camera: CALI_FRAME/Dark/cam_0 is
 # the telephoto camera, cam_1 the wide-angle one (DWARFLAB help documents). Only the
 # telephoto camera is profiled, so a type folder with these subfolders gives cam_0 only.
@@ -326,15 +328,50 @@ def lights_subfolder(directory: str, discover=None) -> Optional[str]:
     return None
 
 
+def session_name(path: str) -> str:
+    """The name a session goes by in messages and per-session stack files: its folder's
+    name, or the folder above when the lights sit in a ``lights/`` or ``raw/`` folder of
+    their own (two nights laid out as ``night1/raw`` and ``night2/raw`` would otherwise
+    both be called 'raw', and their stacks would overwrite each other)."""
+    p = os.path.normpath(os.path.abspath(path))
+    base = os.path.basename(p)
+    if base.lower() in _SESSION_LIGHTS_DIRS:
+        parent = os.path.basename(os.path.dirname(p))
+        if parent:
+            return parent
+    return base
+
+
+def _nested_session(directory: str, discover, cancel_event=None):
+    """``(lights_folder, calibration_dirs)`` when ``directory`` holds no lights of its own
+    but is one whole session laid out in subfolders (a DWARF night copied as ``raw/``
+    with ``calibration/`` and ``onboard_stack/`` beside it, or a Siril-style ``lights/``
+    beside ``darks/`` and ``flats/``), else None. One level only: a folder of several
+    sessions is not a session."""
+    try:
+        subs = [os.path.join(directory, s) for s in os.listdir(directory)
+                if os.path.isdir(os.path.join(directory, s)) and not is_os_metadata(s)]
+    except OSError:
+        return None
+    if not subs:
+        return None
+    sessions, cal, _skipped = scan_session_tree(subs, root_has_lights=False, discover=discover,
+                                                cancel_event=cancel_event, _nested=False)
+    if len(sessions) != 1:
+        return None
+    return sessions[0], cal
+
+
 def scan_session_tree(subdirs, root_has_lights: bool, discover=None, cancel_event=None,
-                      progress=None):
+                      progress=None, _nested: bool = True):
     """``(sessions, calibration_dirs, skipped)`` for the subfolders of an input folder.
     A calibration library (``is_calibration_dir``) is not a session. When the folder
-    itself holds no lights, a subfolder with no lights is not one either: with
-    calibration frames it joins the library, with nothing to stack (a capture app's
-    own stack folder) it is skipped. ``discover`` replaces ``discover_frames``;
-    ``cancel_event`` is checked per subfolder (raises ``RunCancelled``); ``progress``
-    is called as ``progress(done, total)``."""
+    itself holds no lights, a subfolder with no lights is not one either, unless it holds
+    one session in subfolders of its own (``_nested_session``: its lights folder is the
+    session and its calibration joins the library); otherwise, with calibration frames it
+    joins the library, with nothing to stack (a capture app's own stack folder) it is
+    skipped. ``discover`` replaces ``discover_frames``; ``cancel_event`` is checked per
+    subfolder (raises ``RunCancelled``); ``progress`` is called as ``progress(done, total)``."""
     from src.models import RunCancelled
     discover = discover or discover_frames
     subdirs = sorted(subdirs)
@@ -355,6 +392,9 @@ def scan_session_tree(subdirs, root_has_lights: bool, discover=None, cancel_even
             cal.append(d)
         elif root_has_lights or discover(d)['light']:
             sessions.append(d)
+        elif _nested and (inner := _nested_session(d, discover, cancel_event)) is not None:
+            sessions.append(inner[0])
+            cal.extend(inner[1])
         elif any(discover_calibration_tree(d).values()):
             cal.append(d)
         else:

@@ -151,6 +151,13 @@ class Config:
     # Sunflower stack within 1.7%); a smooth unclipped galaxy core near the
     # maximum is one region, and unclipped star peaks rarely agree to 2%.
     CLIP_PLATEAU_MIN_STARS = 3
+    # Raw clipped samples (debayer.raw_clip_mask): at least this many within 0.2% of the
+    # frame's raw maximum make it a sensor ceiling; samples within RAW_CLIP_MARGIN of it
+    # count as clipped (the Seestar writes G's ceiling 65520 and R/B's 65535); the
+    # neutralised area grows by RAW_CLIP_GROW px, the debayer's reach (RCD reads 5x5).
+    RAW_CLIP_MIN_SAMPLES = 4
+    RAW_CLIP_MARGIN = 0.01
+    RAW_CLIP_GROW = 2
     PREVIEW_MAX_DIMENSION = 8192
     TILE_SIZE = 256  # Tile size for tiled sigma-clip (pixels)
     # Match every aligned frame's sky (per channel, a constant) to the session mean before

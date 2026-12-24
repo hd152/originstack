@@ -93,6 +93,20 @@ match the `VERSION` file and `v*` git tags.
   works on fewer frames at a time, which takes longer but gives the same picture.
 
 ### Fixed
+- Saturated star cores no longer come out magenta. Their raw values clip at the sensor's ceiling,
+  but a flat (or a Seestar's own R and B scaling) moves each channel's clipped value apart, so the
+  white balance step's check against the frame's peak missed most of them, and under a dual-band
+  filter white balance is skipped altogether. Clipped pixels are now found on the raw frame and made
+  grey after white balance, and the Gaia colour scales leave grey cores grey at any level. On a real
+  DWARF mini NGC 869 session the saturated stars were R/G 1.21, B/G 1.25 against 1.05 / 0.98 for the
+  others; now 1.01 / 1.02. The blue fringe that stays around bright stars is in the light itself (the
+  blue star images are about 10% wider). Not yet checked on Seestar frames.
+- Several DWARF nights in one folder: a night copied as a `raw` folder beside its `calibration`
+  folder (as in the DWARF guide) is found, where the folder of nights used to give "no frames found".
+  Each night goes by its own folder's name in messages and per-night stacks, not `raw`. Sessions
+  without an Origin `info.json` (Seestar, DWARF) no longer get a message about a missing `info.json`
+  when they are pooled. The Seestar and DWARF guides now say that the nights are pooled and aligned
+  together (`--hierarchical` stacks each on its own), which is what happens.
 - README and website: the comparison with Siril was measured again and three statements changed. For the
   same steps the two programs take the same time (the pages said OriginStack was faster). At equal
   sharpness OriginStack's noise is 2-12% below Siril's, not up to 34%: the old figure compared the two

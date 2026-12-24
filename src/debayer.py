@@ -957,6 +957,73 @@ def _desaturate_near_clipped_highlights(xp, img: np.ndarray, scaled: np.ndarray)
     return scaled * (1 - sat_frac) + neutral * sat_frac
 
 
+def raw_clip_mask(data, be16_bzero=None) -> Optional[np.ndarray]:
+    """Where a raw Bayer mosaic reached the sensor's ceiling: a bool (H, W) map of the
+    samples within ``Config.RAW_CLIP_MARGIN`` of the frame's raw maximum, or None when
+    fewer than ``Config.RAW_CLIP_MIN_SAMPLES`` sit at that maximum (no plateau: the
+    brightest star is simply the brightest, not clipped), or when the maximum is not
+    four times the frame's median (a frame without bright stars).
+
+    Measured on the raw values, before calibration. After the flat, each channel's
+    clipped samples sit at their own level, set by the flat and by the channel's flat
+    response (a DWARF mini NGC 869 star centre at 4095 raw in R, G and B came out of
+    the flat at R/G 1.2, B/G 1.3), and a capture app that scales R and B before it
+    writes (the Seestar from firmware 7.75) does the same; the value ramp
+    ``_desaturate_near_clipped_highlights`` reads from the frame's own peak misses
+    those, and white balance is skipped altogether under a dual-band filter. The
+    clipped cores then stacked magenta and the stretch drew them as purple rings
+    around white star centres. ``be16_bzero``: ``data`` is a raw BITPIX=16 block
+    from ``io_fits.read_fits_be16`` (big-endian, BZERO still to add)."""
+    from src.models import Config
+    if be16_bzero is not None:
+        s = np.ascontiguousarray(data).byteswap()
+        if float(be16_bzero) == 32768.0:
+            v = s.view(np.int16).astype(np.int32) + 32768
+        else:
+            v = s.view(np.int16).astype(np.int32)
+    else:
+        v = np.asarray(data)
+    if v.ndim != 2 or v.size == 0:
+        return None
+    top = float(np.max(v))
+    if not np.isfinite(top) or top <= 0:
+        return None
+    if top < 4.0 * max(float(np.median(v[::7, ::7])), 1.0):
+        return None         # the frame's top is not far above its sky: no star clipped
+    near = v >= top - max(1.0, 0.002 * top)
+    if int(np.count_nonzero(near)) < Config.RAW_CLIP_MIN_SAMPLES:
+        return None
+    return v >= (1.0 - Config.RAW_CLIP_MARGIN) * top
+
+
+def neutralise_clipped(rgb: np.ndarray, clip_mask: np.ndarray, lum: Optional[np.ndarray] = None):
+    """Make the pixels a raw clip reaches neutral grey, in place: each channel set to the
+    pixel's brightest one (a clipped core holds no colour, and the brightest channel
+    keeps it as bright as the clipped value). The mask is grown by
+    ``Config.RAW_CLIP_GROW`` px, the reach of the debayer's interpolation, and its edge
+    fades over one more pixel. ``lum``: the frame's luminance, updated at those pixels.
+    Returns the number of pixels changed."""
+    from scipy import ndimage as ndi
+
+    from src.models import Config
+    if clip_mask is None or clip_mask.shape != rgb.shape[:2] or not clip_mask.any():
+        return 0
+    size = 2 * Config.RAW_CLIP_GROW + 1
+    grown = ndi.binary_dilation(clip_mask, structure=np.ones((size, size), bool))
+    weight = ndi.uniform_filter(grown.astype(np.float32), size=3)
+    weight[grown] = 1.0
+    sel = weight > 0
+    w = weight[sel][:, None]
+    px = rgb[sel]
+    neutral = px.max(axis=1, keepdims=True)
+    rgb[sel] = (px * (1.0 - w) + neutral * w).astype(rgb.dtype, copy=False)
+    if lum is not None and lum.shape == clip_mask.shape:
+        out = rgb[sel]
+        lum[sel] = (np.float32(0.299) * out[:, 0] + np.float32(0.587) * out[:, 1]
+                    + np.float32(0.114) * out[:, 2])
+    return int(np.count_nonzero(sel))
+
+
 def _white_balance_native(xp, img, factors, divide: bool):
     """Native fused gain + highlight-neutralise, or None to use the array path.
 
