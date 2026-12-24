@@ -6,6 +6,8 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.34.0] - 2026-12-24
+
 ### Added
 - **Star spectra** (experimental; *File > Star spectrum…* in the desktop app, or
   `python originstack.py spectrum -d FOLDER -o star.fits`): for raw frames taken with a
@@ -17,6 +19,20 @@ match the `VERSION` file and `v*` git tags.
   spectrum. When the lines do not settle the wavelengths it says so and shows a rough scale from the
   sensor's colours. Not flux calibrated. Tested on simulated frames and on one published Seestar S30 Pro
   picture of Vega, not yet on raw frames from a real grating.
+- **Solar eclipse photos** (an early version, for 2 August 2027): `python originstack.py eclipse PHOTOS -o
+  corona.fits`, or *File > Merge solar eclipse photos…* in the desktop app, turns bracketed photos of totality
+  (RAW, TIFF or JPEG) into one linear HDR picture of the corona and a preview JPEG. The photos are aligned on the
+  corona, the Moon's disk on the Moon. Photos outside totality, shaken ones, the diamond ring and photos with a
+  filter left on are left out, with the reason. Tried on simulated brackets and on one real set (48 of 53 photos
+  of totality from 8 April 2024 merged); prominences and the innermost corona are untested on real photos.
+  X-Trans RAW files are refused (export TIFFs). The corona filters come later.
+- Desktop app: **Help > Reporting asteroids: how to start…**, a first-time guide to sending asteroid positions to
+  the Minor Planet Center. With an observatory code it checks the code and switches the field check on; without
+  one it reads the `*_field_check.json` files under a folder, shows what each asteroid still lacks and writes the
+  request file for a code. Nothing is sent. The field check now keeps the measured positions (sessions stacked
+  earlier must be stacked again to count), leaves an object with a single position out of the report, and makes
+  no report from DWARF frames, whose headers give local time at the end of the exposure. Not yet tried on a real
+  asteroid; the guide is in English only.
 - **Image check-up**: `python originstack.py checkup FILE` measures a picture from any program and writes a
   one-page report with the three things most worth fixing, each with a marked crop and one fix, then what is
   already good. It takes a linear stack (FITS, TIFF, XISF), a finished JPEG or PNG, or a folder of raw
