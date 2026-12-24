@@ -1210,5 +1210,6 @@
  "{name}: a JPEG or PNG is always a finished picture": "{name}: een JPEG of PNG is altijd een afgewerkte foto",
  "{name}: not a FITS, TIFF, XISF, JPEG or PNG file": "{name}: geen FITS-, TIFF-, XISF-, JPEG- of PNG-bestand",
  "{name}: too small to check ({width} x {height} pixels)": "{name}: te klein om te controleren ({width} x {height} pixels)",
- "{name}: the image holds no numbers": "{name}: de afbeelding bevat geen getallen"
+ "{name}: the image holds no numbers": "{name}: de afbeelding bevat geen getallen",
+ "Only the desktop app compares them with the Gaia catalogue.": "Alleen de desktop-app vergelijkt ze met de Gaia-catalogus."
 }

@@ -414,3 +414,50 @@ def run(options: Optional[dict], post: Callable[[str, Any], None],
     return {'status': status, 'error': error, 'files': files,
             'seconds': round(time.time() - t0, 1),
             'scratch_mb': round(store.used / 1e6) if store is not None else None}
+
+
+# ── the picture check-up (check-picture.html) ───────────────────────────────────────────
+
+
+def check_picture(path: str, language: str = 'en', telescope: str = 'auto', kind: str = 'auto') -> Dict[str, Any]:
+    """``src/checkup.py`` on one file, in ``language`` (the page's ``lang``), as plain values the
+    page can draw: ``{'error': reason}``, or the findings with their pictures as data addresses, and
+    ``page``, the same as one HTML file to save. Offline, so star colours are not compared."""
+    from src import checkup, i18n
+    from src import checkup_report as cr
+    from src.i18n import T_, _, shown
+    from src.utils import is_mono_rgb
+    i18n.set_language(i18n.normalize(language) or 'en')
+    name = os.path.basename(path)
+    try:
+        pic, notes = checkup.load_picture(path, kind, telescope, offline=True)
+        results = checkup.run_checks(pic)
+        if pic.linear is not None and not is_mono_rgb(pic.linear):
+            next(r for r in results if r.key == 'colour').text = T_(
+                'Only the desktop app compares them with the Gaia catalogue.')
+    except (OSError, ValueError) as e:                # a damaged or unsuitable file: says which
+        return {'error': checkup.reason(e)}
+    figures = cr.draw_figures(results, pic)
+    whole, crops = figures
+
+    def drawn(fig, alt: str) -> Dict[str, str]:
+        return {'src': cr._uri(fig[0]), 'caption': shown(fig[1]), 'alt': alt}
+    problems = [r for r in results if r.status == 'problem']
+    first, later = problems[:cr.TOP], problems[cr.TOP:]
+    lists = [(_('Already good'), 'good', [shown(r.text) for r in results if r.status == 'good']),
+             (_('Can wait'), 'later', [f'{shown(r.text)} {shown(r.fix)}' for r in later]),
+             (_('Not checked'), 'dim', [f'{shown(r.name)}: {shown(r.text)}' for r in results
+                                        if r.status == 'unknown']),
+             (_('About this check'), 'dim', [shown(n) for n in notes])]
+    return {
+        'name': name,
+        'picture': drawn(whole, _('The picture that was checked')) if whole else None,
+        'heading': (_('Nothing stands out that needs fixing') if not first else
+                    _('What to fix first') if len(first) > 1 else _('What to fix')),
+        'findings': [{'text': shown(r.text), 'fix': _('Fix: {advice}', advice=shown(r.fix)),
+                      'guess': _('Not certain: {reason}', reason=shown(r.guess)) if r.guess else '',
+                      'pictures': [drawn(f, shown(r.name)) for f in crops.get(r.key, ())]} for r in first],
+        'lists': [{'title': t, 'kind': k, 'items': rows} for t, k, rows in lists if rows],
+        'page': cr.render_html(results, figures, name, notes),
+        'page_name': os.path.splitext(name)[0] + '_checkup.html',
+    }

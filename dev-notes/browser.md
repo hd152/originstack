@@ -20,6 +20,24 @@ visitor's disk. First built 2026-12-23.
 The committed engine follows releases, like the desktop downloads: rebuild it on the release branch
 (`dev-notes/maintenance.md`, step 1). Between releases the site runs the last release's engine.
 
+## Check a picture (check-picture.html)
+
+The [check-up](checkup.md) on one picture, built 2026-12-24. `docs/browser/checkup.js` is the page,
+`checkup-worker.js` loads the same Pyodide and calls `browser_run.check_picture`, which returns plain
+values in the page's language (the `lang` of `<html>`) and the saveable report.
+
+- Its own engine, `originstack-checkup.zip` + `checkup.json` (`tools/build_web_engine.py --checkup`, 1.5 MB),
+  so that it does not wait for a release and does not load the network weights. The translations are cut
+  down to the check-up's sentences. `tifffile` is bundled (Pyodide has none) at the version in
+  `packaging/constraints.txt`. `--checkup --check`, also a test, reports when it is older than the
+  check-up's own files.
+- No Gaia comparison: Python has no sockets in Pyodide. The page says the desktop app does it.
+- First visit: about 26 MB, summed 2026-12-24 over the files it asks jsDelivr for (compressed) plus the engine.
+- Chrome 2026-12-24 on a Windows desktop, Pyodide from the CDN, a 3025x1713 picture: 13-28 s for the first
+  picture with everything to load, 4-13 s for the next. JPEG, 16-bit and compressed TIFF, XISF and
+  FITS with and without a sky position gave a report; a damaged file gives a sentence. Not tried: Firefox, Safari,
+  phones.
+
 ## What a tab lacks, and what stands in
 
 - **Threads and processes.** `install_shims` replaces `ThreadPoolExecutor`/`ProcessPoolExecutor`

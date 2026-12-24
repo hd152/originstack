@@ -1,0 +1,19 @@
+/* Check a picture (check-picture.html); the drop box and fields come from stack.css */
+.cu-findings { max-width: 760px; }
+.cu-findings:empty { display: none; }
+.cu-findings h2 { margin: 28px 0 0; outline: none; }
+.cu-findings h3 { font-size: 1.25rem; line-height: 1.35; margin: 0 0 6px; }
+.cu-findings h3.cu-h { margin-top: 30px; }
+.cu-findings ol { list-style: none; margin: 14px 0 0; padding: 0; }
+.cu-findings ol > li { padding: 22px 0; border-top: 1px solid var(--line); }
+.cu-findings figure { margin: 14px 0 0; }
+.cu-findings img { display: block; max-width: 100%; height: auto; border-radius: 4px; }
+.cu-findings figcaption { margin-top: 6px; font-family: var(--display); font-size: .95rem; color: var(--slate); }
+.cu-findings ul { margin: 8px 0 0; padding-left: 1.3em; }
+.cu-findings ul li { margin: 5px 0; }
+.cu-findings .cu-good li::marker { content: "✓  "; color: var(--oiii); }
+.cu-findings .cu-dim { color: var(--slate); font-size: 1rem; }
+.cu-fix { color: var(--ha-dark); margin: 0 0 6px; }
+.cu-choices { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; margin-top: 22px; }
+.cu-choices .bs-field select { min-width: 12rem; }
+#save { margin-top: 24px; }
