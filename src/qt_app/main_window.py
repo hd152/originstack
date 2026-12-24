@@ -344,6 +344,7 @@ class MainWindow(QMainWindow):
         self.vsplit = QSplitter(Qt.Orientation.Vertical)
         self.vsplit.setChildrenCollapsible(False)
         self.form = SetupForm(self.model)
+        self.form.mpc_guide.clicked.connect(self.open_mpc_guide)
         self.setup_scroll = QScrollArea()
         self.setup_scroll.setWidgetResizable(True)
         self.setup_scroll.setWidget(self.form)
@@ -777,6 +778,7 @@ class MainWindow(QMainWindow):
 
         help_menu = bar.addMenu(_('&Help'))
         help_menu.addAction(_('Keyboard shortcuts'), lambda: ShortcutsDialog(self).exec())
+        help_menu.addAction(_('Reporting asteroids: how to start…'), self.open_mpc_guide)
         help_menu.addAction(_('Report a problem…'), self._report_menu)
         help_menu.addAction(_('Support OriginStack'), self._open_support)
         help_menu.addSeparator()
@@ -788,6 +790,11 @@ class MainWindow(QMainWindow):
         dlg = CameraDialog(self, first_run=first_run)
         dlg.finished.connect(lambda _r: self.form.apply_camera())
         dlg.open()
+
+    def open_mpc_guide(self) -> None:
+        """Asteroid positions to the Minor Planet Center: the first-time guide."""
+        from src.qt_app.mpc_dialog import MpcDialog
+        MpcDialog(self.model, self).open()
 
     def open_spectrum(self) -> None:
         """The *Star spectrum* window: frames taken through a grating (``src/spectrum_cli.py``)."""

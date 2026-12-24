@@ -593,6 +593,9 @@ class SetupForm(QWidget):
             self.fields[dest] = fv
             row += fv.rows_used
         lay.addWidget(fields)
+        # opened by the main window (mpc_dialog)
+        self.mpc_guide = set_role(ClickableLabel(_('Reporting asteroids: how to start…')), 'link')
+        lay.addWidget(self.mpc_guide)
         return host
 
     # ── the window's own options, the output section, live stacking ─────
@@ -680,6 +683,7 @@ class SetupForm(QWidget):
         shown = self.model.science_fields()
         for dest in _SCIENCE_FIELDS:
             self.fields[dest].set_visible(dest in shown)
+        self.mpc_guide.setVisible('mpc_observer' in shown)
 
     def schedule_rescan(self) -> None:
         """Scan the folder once typing pauses."""

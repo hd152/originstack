@@ -45,6 +45,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from src.mpc_report import MIN_REPORTED
 from src.utils import safe_print
 
 _log = logging.getLogger("originstack")
@@ -567,6 +568,13 @@ def mpc_telescope(args) -> Optional[Dict[str, Any]]:
     return dict(tel) if tel else None
 
 
+def mpc_times_ok(args) -> bool:
+    """False for a camera whose frame times cannot be reported: DWARF headers hold the phone's
+    local time, with no zone, at the *end* of the exposure (dev-notes/camera-profile.md)."""
+    cam = getattr(args, '_camera', None) or {}
+    return not str(cam.get('model') or '').upper().startswith('DWARF')
+
+
 def _sig2(x: float) -> str:
     """An uncertainty with two significant figures (ADES: more than two may be rejected)."""
     x = min(max(float(x), 1e-4), 99.0)
@@ -580,14 +588,16 @@ def _decimals(sigma: float, lo: int, hi: int) -> int:
 
 
 def write_ades_psv(path: str, movers: List[Dict[str, Any]], mpc_code: Optional[str],
-                   observer: str, measurer: Optional[str], telescope: Dict[str, Any]) -> None:
+                   observer: str, measurer: Optional[str], telescope: Dict[str, Any],
+                   site: Optional[str] = None) -> None:
     """An MPC ADES (version 2022, what the IAU schema accepts) PSV report of the movers'
     measured positions.
 
     ``observer`` is the submitter and observer, ``measurer`` (default: the observer) the
     measurer, in the MPC's "initials + surname" form. ``telescope``: ``design``,
     ``aperture_m``, ``detector`` and optionally ``f_ratio`` (camera profile). Without
-    ``mpc_code`` the code is ``XXX``, the MPC's placeholder for an observatory-code request.
+    ``mpc_code`` the code is ``XXX``, the MPC's placeholder for an observatory-code request;
+    ``site`` is the site comment such a request must hold (``mpc_report.site_line``).
     Precision follows the ADES rules: uncertainties to two significant figures, positions
     and magnitudes to about one digit beyond them; ``mode`` CMO (CMOS), note K (stacked)."""
     code = (mpc_code or 'XXX').strip().upper()[:4]
@@ -611,7 +621,9 @@ def write_ades_psv(path: str, movers: List[Dict[str, Any]], mpc_code: Optional[s
     lines += ["# software", "! astrometry OriginStack", "! objectDetection OriginStack",
               "# comment",
               "! line Positions measured on stacks along each track (note K); Gaia DR3 reference."]
-    if code == 'XXX':
+    if site:
+        lines.append(f"! line {site}")
+    elif code == 'XXX':
         # ADES comment lines hold at most 100 characters
         lines += ["! line XXX: for an observatory-code request, add the site line the MPC asks for",
                   "! line (Long., Lat., Alt., source) and report numbered NEOs only."]
@@ -1182,6 +1194,8 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
             'identified': (f"{ident['number']} {ident['name']}".strip() if ident and ident.get('number')
                            else (ident['name'] if ident else None)),
             'number': ident.get('number') if ident else None,
+            'class': ident.get('class') if ident else None,
+            'v_mag': ident.get('v_mag') if ident else None,
             'designation': ident['name'] if ident and not ident.get('number') else None,
             'trk_sub': f"OS{(mid or datetime(2000, 1, 1)).strftime('%y%j')[-4:]}{k:02d}",
             'observations': (segment_observations(
@@ -1196,19 +1210,27 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
     obs_movers = [m for m in movers if m['observations']]
     if movers and not obs_movers:
         notes.append(f"no MPC report: no track reached SNR {MPC_MIN_SNR:g} on its segment stacks")
-    if obs_movers:
-        for m in obs_movers:
+    # one object with a single position makes the MPC reject the whole file
+    reportable = [m for m in obs_movers if len(m['observations']) >= MIN_REPORTED]
+    if obs_movers and not reportable:
+        notes.append("no MPC report: no track has two clear positions, and the MPC rejects a "
+                     "file with a single position of an object")
+    if reportable:
+        for m in reportable:
             m['remark'] = '' if m['identified'] else 'unidentified'
         observer = (getattr(args, 'mpc_observer', None) or '').strip()
         telescope = mpc_telescope(args)
-        if not observer:
+        if not mpc_times_ok(args):
+            notes.append("no MPC report written: this camera's frame times are local time at the "
+                         "end of each exposure, not the UTC the MPC needs")
+        elif not observer:
             notes.append("no MPC report written: give your name with --mpc-observer "
                          "(the MPC's \"initials + surname\" form)")
         elif telescope is None:
             notes.append("no MPC report written: the telescope of this camera is not known "
                          "(no camera profile with telescope details)")
         else:
-            mpc_report = (obs_movers, getattr(args, 'mpc_code', None), observer,
+            mpc_report = (reportable, getattr(args, 'mpc_code', None), observer,
                           (getattr(args, 'mpc_measurer', None) or '').strip() or None, telescope)
 
     target = getattr(args, '_inferred_target', None) or str(header.get('OBJECT', '') or '') or None
@@ -1225,6 +1247,7 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
         'method': _METHOD + (" " + " ".join(res_method_extra) if res_method_extra else "")
         + (_SURVEY_METHOD if survey_label else ""),
         'gaia_complete_g': complete_g, 'limiting_g': limit_mag,
+        'telescope': mpc_telescope(args), 'mpc_times_ok': mid is not None and mpc_times_ok(args),
     }
     res['summary'] = {
         'new': sum(1 for c in new_sources if c['class'] == 'new'),
@@ -1235,8 +1258,10 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
     }
     paths = []
     with open(stem + '_field_check.json', 'w', encoding='utf-8') as fh:
-        json.dump(dict(res, new_sources=[{k: v for k, v in c.items() if not k.startswith('_')}
-                                         for c in new_sources]),
+        # with the measured positions: src.mpc_report gathers them over several sessions
+        json.dump(dict(res, movers=movers,
+                       new_sources=[{k: v for k, v in c.items() if not k.startswith('_')}
+                                    for c in new_sources]),
                   fh, indent=2, default=_json_default)
     paths.append(stem + '_field_check.json')
     write_html(stem + '_field_check.html', res)
