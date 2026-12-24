@@ -7,7 +7,8 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
-- **Star spectra** (`python originstack.py spectrum -d FOLDER -o star.fits`): for raw frames taken with a
+- **Star spectra** (*File > Star spectrum…* in the desktop app, or
+  `python originstack.py spectrum -d FOLDER -o star.fits`): for raw frames taken with a
   grating such as a Star Analyser, or a prism, in front of a smart telescope. It finds the spectrum in every
   frame, measures it from the raw colour samples, combines the frames along the spectrum (a normal stack
   follows the turning field stars and smears it) and finds the wavelengths from a hot star's hydrogen

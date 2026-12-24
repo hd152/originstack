@@ -11,11 +11,13 @@ import logging
 import math
 import os
 from concurrent.futures import ThreadPoolExecutor
-from typing import List, Optional, Tuple
+from dataclasses import dataclass, field
+from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 
 from src import spectrum as sx
+from src.models import RunCancelled
 from src.utils import atomic_path, progress_bar, read_version, safe_print, write_fits
 
 _log = logging.getLogger("originstack")
@@ -92,7 +94,12 @@ def _choose(traces: List[sx.Trace], last: Optional[sx.Trace], near) -> sx.Trace:
     return min(traces, key=lambda t: t.distance(*near)) if near else traces[0]
 
 
-def _master_dark(frames: dict) -> Optional[np.ndarray]:
+def _check(cancel) -> None:
+    if cancel is not None and cancel.is_set():
+        raise RunCancelled("cancelled while measuring the spectrum")
+
+
+def _master_dark(frames: dict, say=safe_print) -> Optional[np.ndarray]:
     from src.frame_discovery import _frame_exptime, select_matching_darks
     from src.io_fits import make_master
     darks = select_matching_darks(frames['light'], frames['dark']) if frames['dark'] else []
@@ -100,31 +107,39 @@ def _master_dark(frames: dict) -> Optional[np.ndarray]:
     darks = [d for d in darks if exp is None or _frame_exptime(d) in (None, exp)]
     if not darks:
         if frames['dark']:
-            safe_print("  The darks do not match the frames' exposure and are not used")
+            say("  The darks do not match the frames' exposure and are not used")
         return None
-    safe_print(f"  Darks: {len(darks)}")
+    say(f"  Darks: {len(darks)}")
     return make_master(darks)
 
 
-def measure_frames(frames: dict, near=None, jobs: int = 0):
-    """Every frame's spectrum. Returns (list of (frame, Extracted), list of (name, why not))."""
+def measure_frames(frames: dict, near=None, jobs: int = 0, say=safe_print,
+                   progress: Optional[Callable[[int, int], None]] = None, cancel=None):
+    """Every frame's spectrum. Returns (list of (frame, Extracted), list of (name, why not)).
+    ``progress(done, total)`` replaces the console line; ``cancel``: an event that stops the work
+    between two frames (``RunCancelled``)."""
     from src.io_fits import load_frame, mono_reason
     lights = frames['light']
-    dark = _master_dark(frames)
+    dark = _master_dark(frames, say)
     jobs = jobs if jobs > 0 else min(6, max((os.cpu_count() or 2) // 2, 1))
     good, failed, pending = [], [], []
     last: Optional[sx.Trace] = None
     first: Optional[sx.Trace] = None
 
     def settle():
+        _check(cancel)
         f, job = pending.pop(0)
         try:
             good.append((f, job.result()))
         except sx.SpectrumError as e:
             failed.append((os.path.basename(f.path), str(e)))
 
-    with ThreadPoolExecutor(jobs) as pool:
-        for f in progress_bar(lights, desc='Spectra', unit='frame'):
+    pool = ThreadPoolExecutor(jobs)
+    try:
+        for i, f in enumerate(progress_bar(lights, desc='Spectra', unit='frame', disable=progress is not None)):
+            _check(cancel)
+            if progress is not None:
+                progress(i, len(lights))
             name = os.path.basename(f.path)
             try:
                 img, hdr = load_frame(f.path, replicate_mono=False)
@@ -158,6 +173,10 @@ def measure_frames(frames: dict, near=None, jobs: int = 0):
                 settle()
         while pending:
             settle()
+    finally:
+        pool.shutdown(cancel_futures=True)
+    if progress is not None:
+        progress(len(lights), len(lights))
     return good, failed
 
 
@@ -458,7 +477,30 @@ def _scale_text(sp: sx.Spectrum, cal: Optional[sx.Calibration], why: str) -> Lis
     return out
 
 
-def run(args) -> int:
+@dataclass
+class Result:
+    """What a run found and where it was saved."""
+    spectrum: sx.Spectrum
+    calibration: Optional[sx.Calibration]
+    lines: List[sx.Line]
+    n_total: int                                    # frames in the folder
+    left_out: List[Tuple[str, str]] = field(default_factory=list)       # name, why
+    fits_path: str = ''
+    csv_path: str = ''
+    chart_path: str = ''
+
+
+def output_paths(output: str) -> Tuple[str, str, str]:
+    """The FITS, CSV and PNG a run with this output writes."""
+    stem, ext = os.path.splitext(output)
+    if ext.lower() not in ('.fits', '.fit'):
+        stem, output = output, output + '.fits'
+    return output, stem + '.csv', stem + '.png'
+
+
+def run(args, say=safe_print, progress=None, cancel=None) -> Result:
+    """The whole run (also the desktop app's *Star spectrum* window). ``say`` takes the report's
+    lines. Nothing is written when it is cancelled."""
     from src.filter_sets import forced_mono
     from src.frame_discovery import _frame_exptime, discover_frames
     if not os.path.isdir(args.directory):
@@ -466,50 +508,50 @@ def run(args) -> int:
     near = _pair(args.near) if args.near else None
     with forced_mono(args.mono):
         frames = discover_frames(args.directory)
+        # an earlier result saved among the frames is a 1-D image, not a frame
+        frames['light'] = [f for f in frames['light'] if str(f.header.get('NAXIS', 2)) != '1']
         if not frames['light']:
             raise sx.SpectrumError(f"no raw frames in {args.directory}")
-        safe_print(f"  Frames: {len(frames['light'])}")
-        good, failed = measure_frames(frames, near, args.jobs)
+        say(f"  Frames: {len(frames['light'])}")
+        good, failed = measure_frames(frames, near, args.jobs, say, progress, cancel)
     if not good:
         raise sx.SpectrumError(f"no spectrum in any of the {len(failed)} frames; the first: {failed[0][1]}")
     sp = sx.combine([e for _, e in good])
     failed += [(os.path.basename(good[i][0].path), why) for i, why in sp.rejected]
     for name, why in failed[:8]:
-        safe_print(f"  Left out {name}: {why}")
+        say(f"  Left out {name}: {why}")
     if len(failed) > 8:
-        safe_print(f"  ... and {len(failed) - 8} more")
+        say(f"  ... and {len(failed) - 8} more")
     header = good[0][0].header
     out_of = {i for i, _ in sp.rejected}
     exposure = sum(_frame_exptime(f) or 0.0 for i, (f, _) in enumerate(good) if i not in out_of)
-    safe_print(f"  Combined {_frames(sp.n_frames)}; the spectrum is {sp.fwhm:.1f} px wide")
+    say(f"  Combined {_frames(sp.n_frames)}; the spectrum is {sp.fwhm:.1f} px wide")
     if sp.saturated > 0.03:
-        safe_print(f"  Warning: {100 * sp.saturated:.0f}% of the spectrum is overexposed, so its brightness and "
+        say(f"  Warning: {100 * sp.saturated:.0f}% of the spectrum is overexposed, so its brightness and "
                    f"line depths there are wrong. Use shorter exposures")
     cal, why = choose_calibration(sp, args, header)
     lines = sx.identify(sp, cal) if cal is not None and not cal.rough else []
     notes = _scale_text(sp, cal, why)
     for n in notes:
-        safe_print(f"  {n}")
+        say(f"  {n}")
     for ln in lines:
-        safe_print(f"    {ln.name:<24} {ln.nm:7.2f} nm, measured {ln.measured:7.2f}, "
+        say(f"    {ln.name:<24} {ln.nm:7.2f} nm, measured {ln.measured:7.2f}, "
                    f"{abs(ln.depth) * 100:3.0f}% {'emission' if ln.depth < 0 else 'deep'}")
-    stem = os.path.splitext(args.output)[0]
-    fits_path = args.output if args.output.lower().endswith(('.fits', '.fit')) else args.output + '.fits'
-    if fits_path == args.output + '.fits':
-        stem = args.output
+    fits_path, csv_path, chart_path = output_paths(args.output)
+    _check(cancel)
     os.makedirs(os.path.dirname(os.path.abspath(fits_path)), exist_ok=True)
     save_fits(fits_path, sp, cal, header, exposure)
-    save_csv(stem + '.csv', sp, cal)
+    save_csv(csv_path, sp, cal)
     date = str(header.get('DATE-OBS') or '')[:10]
     parts = [p for p in (date, _frames(sp.n_frames), f"{exposure:g} s in all" if exposure else '',
                          str(header.get('TELESCOP') or header.get('INSTRUME') or '')) if p]
     img = draw_chart(sp, cal, lines, f"Spectrum of {header.get('OBJECT') or 'a star'}", ', '.join(parts),
                      '. '.join(n.split(': ')[0] if n.startswith('ROUGH') else n for n in notes))
-    with atomic_path(stem + '.png') as tmp:
+    with atomic_path(chart_path) as tmp:
         img.save(tmp, format='PNG')
-    for p in (fits_path, stem + '.csv', stem + '.png'):
-        safe_print(f"  Saved {p}")
-    return 0
+    for p in (fits_path, csv_path, chart_path):
+        say(f"  Saved {p}")
+    return Result(sp, cal, lines, len(frames['light']), failed, fits_path, csv_path, chart_path)
 
 
 def run_spectrum_cli(argv=None) -> int:
@@ -517,7 +559,8 @@ def run_spectrum_cli(argv=None) -> int:
     args = p.parse_args(argv)
     safe_print("Star spectrum")
     try:
-        return run(args)
+        run(args)
+        return 0
     except sx.SpectrumError as e:
         safe_print(f"  Error: {e}")
         return 1
