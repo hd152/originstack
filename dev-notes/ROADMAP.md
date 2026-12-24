@@ -251,6 +251,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   submission with the site line; its file passes the ADES tools, tried on made-up positions only.
   Open: DWARF's end-of-exposure `DATE-OBS`, and a comet (`--comet-mode`) report. **code**, M.
 
+- Star spectra from grating frames (PR #574, experimental, [star-spectrum](star-spectrum.md)): raw frames from a
+  real grating are needed before the label can go (**users**, S). Then: naming lines by clicking in the window,
+  flats, flux calibration. **code**, M.
+
 ## 7. Project and community
 
 - Pin the sample session and the website's "other cameras" page as the first thing a new user sees; track

@@ -42,6 +42,11 @@ python originstack.py -d tonight/ -o m51_v2.fits --merge m51.fits
 # Prefer a GUI? python desktop_app.py opens a native window with live
 # progress, log, and an interactive preview instead of the command line.
 
+# Star spectrum from raw frames taken through a grating (experimental):
+# a hot white star first, then others of the same night calibrated from it
+python originstack.py spectrum -d vega_frames/ -o vega.fits
+python originstack.py spectrum -d arcturus_frames/ -o arcturus.fits --reference vega.fits
+
 # Clean up a collection: flag poor lights (dry run, then apply)
 python originstack.py --quality-sweep -d collection/
 python originstack.py --quality-sweep -d collection/ --apply     # renames to *.fits.rejected

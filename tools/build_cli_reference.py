@@ -2,7 +2,8 @@
 
 ``docs/command-line.html`` lists every option of ``originstack.py`` (from
 ``cli.build_parser()``) and of the ``combine`` subcommand (from
-``channel_combine.build_combine_parser()``): flags, value, choices, default and
+``channel_combine.build_combine_parser()``) and the ``spectrum`` subcommand (from
+``spectrum_cli.build_spectrum_parser()``): flags, value, choices, default and
 the help text, grouped as ``--help`` groups them. Hidden options (removed flags
 kept for old command lines) are left out. Because the page is generated, changing
 an option's help in the code changes the page; ``tests/test_cli_reference.py``
@@ -185,11 +186,13 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
 def render() -> str:
     from src.channel_combine import build_combine_parser
     from src.cli import build_parser
+    from src.spectrum_cli import build_spectrum_parser
     from src.utils import read_version
     main_sections = _sections(build_parser(), 'opt-')
     combine_sections = _sections(build_combine_parser(), 'combine-')
     toc = [f'      <a href="#{gid}">{html.escape(title)}</a>' for gid, title, _ in main_sections]
     toc.append('      <a href="#combine">combine</a>')
+    toc.append('      <a href="#spectrum">spectrum</a>')
     blocks = []
     for gid, title, body in main_sections:
         blocks.append(f'<section id="{gid}" class="optgroup">\n  <div class="wrap">\n    <h2>{html.escape(title)}</h2>\n'
@@ -202,6 +205,12 @@ def render() -> str:
                   '    <p class="intro measure">Combines separately stacked channel images (LRGB or narrowband) into one colour image: '
                   '<code>python originstack.py combine [options]</code>.</p>\n'
                   + '\n'.join(combine_body) + '\n  </div>\n</section>')
+    spectrum_body = '\n'.join(body for _, _, body in _sections(build_spectrum_parser(), 'spectrum-'))
+    blocks.append('<section id="spectrum" class="optgroup">\n  <div class="wrap">\n    <h2>The <code>spectrum</code> subcommand</h2>\n'
+                  '    <p class="intro measure">Measures a star\'s spectrum from frames taken through a grating or prism: '
+                  '<code>python originstack.py spectrum -d FOLDER -o star.fits</code>. Experimental: '
+                  'not yet tested on raw frames from a real grating. <a href="advanced.html#spectra">How it works</a>.</p>\n'
+                  f'    <dl class="opts">\n{spectrum_body}\n    </dl>\n  </div>\n</section>')
     return TEMPLATE.format(version=html.escape(read_version()), toc='\n'.join(toc),
                            sections='\n'.join(blocks))
 

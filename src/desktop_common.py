@@ -46,6 +46,7 @@ _FIELD_LABELS = {
     'animate': N_('Animation of what moved'),
     'imagemm': N_('Multi-frame restoration'),
     'imagemm_scale': N_('Restore at twice the resolution'),
+    'checkup': N_('Image check-up'),
     'detail_check': N_('Real-detail check'),
     'field_check': N_('Field check: what changed?'),
     'transient_detect': N_('Compare with an earlier stack'),
@@ -196,7 +197,7 @@ _SCIENCE_FIELDS = ['photometry_target', 'aavso_report', 'aavso_star', 'aavso_obs
 # opened for post-processing alone.
 _STACKING_ONLY_DESTS = {'target_type', 'comet_mode', 'preset', 'from_stack', 'gas_layers', 'gas_with'}
 # Read only for the finished picture: used in Science mode when that is asked for too.
-_PICTURE_DESTS = {'denoiser', 'deconvolve_mode', 'imagemm', 'imagemm_scale', 'detail_check',
+_PICTURE_DESTS = {'denoiser', 'deconvolve_mode', 'imagemm', 'imagemm_scale', 'detail_check', 'checkup',
                   'uncertainty_propagate', 'hdr_combine', 'remove_stars', 'nn_uncertainty'}
 
 # Fields the cards and run mode set; not counted as "changed" settings.
