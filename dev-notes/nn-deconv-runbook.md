@@ -1216,3 +1216,30 @@ run time on `nn_denoise.denoise_z`). Branch `research/prior-quality-admm`.
 - Decision (2026-12-15): not shipped, dropped. Ties v4.1 on error and data consistency, 10% wider
   stars, 26% more invented peaks, 5x slower, and in the pixel-scale case it was built for the
   measured PSF does not help (the fixed 2 px target does as well). The tool stays for the record.
+
+## 2026-12-23: fine-tune with Origin Mark II data (not shipped)
+
+Question: does training on the Mark II (Origin678C, IMX678) improve `--deconvolve nn` there?
+
+- Truth fetch: the PS1 cutout service now answers HTTP 400 to a FITS cutout without `imagename=`;
+  `tools/fetch_ps1_truth.py` sends it.
+- Bank: 17 Mark II sessions plus M81 (90 crops, 87 used, 2086 patches; all from one telescope) and 20
+  Origin178 sessions (60 crops, 55 used, 1318 patches), one colour matrix per camera. No reserved session.
+- Training: from v4.1, 15000 steps, lr 3e-4, 29 min on a GTX 1650 Ti; validation 0.383 at step 1000,
+  best 0.300 at step 9000 (kept). One run, one seed.
+- Test: targets not in the bank, 5 crops each, crops with colour scatter > 0.25 dex left out.
+  Shipped call at blend 0.75, medians over crops, v4.1 -> new (crops where the new value is lower):
+
+| | crops | error / input | star width / truth | invented peaks per Mpx |
+|---|---|---|---|---|
+| Mark II (NGC 7023, 6946, 891) | 14 | 0.891 -> 0.821 (12) | 1.338 -> 1.352 (9) | 39 -> 51 (4) |
+| Origin178 (Iris, NGC 6946, Omega, Pleiades, Sunflower) | 21 | 0.815 -> 0.798 (18) | 1.381 -> 1.340 (19) | 95 -> 127 (0) |
+
+- A lower blend does not buy the peaks back: at 0.65 the invented peaks stay at 57 / 127 and the
+  stars are wider than v4.1's on both cameras (1.540 / 1.415).
+- Decision: not shipped. The rule set beforehand was lower error and width on Mark II with no more
+  false peaks, and Origin178 no worse on any of them. Error passes; false peaks fail on both cameras.
+- v4.1 on Mark II as it stands: stars about half the input width and no more invented peaks than the
+  denoiser alone (84 against 82, 19 crops with M81), but less error reduction (11% against 18%) than on
+  Origin178. Weakest on wide stars (NGC 891, 6.3 px stack: 1.70 x truth).
+- Not checked: whether some of the "invented" peaks are real faint sources below the truth's threshold.
