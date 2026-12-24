@@ -5,8 +5,9 @@ worth fixing, each with its measurement and one plain fix. No score. Plan of 202
 
 1. Command line, raw sessions and linear stacks: built.
 2. JPEG/PNG path, wording, fault-injection tests: built.
-3. Browser page, desktop tab, eight languages: **not built**. The report's words are still English
-   strings in `src/checkup.py`; settle the wording before translating it.
+3. Desktop window (`qt_app/checkup_dialog.py`, 2026-12-24): built, its buttons and labels in all eight
+   languages. Browser page: **not built**. The findings are still English strings in `src/checkup.py`;
+   settle the wording before translating it.
 4. Comparing the advice with what experienced imagers said on real posts (only pictures whose owners
    agree): not started.
 
@@ -18,6 +19,13 @@ worth fixing, each with its measurement and one plain fix. No score. Plan of 202
 - `checkup.py`: `LIMITS`, `FAMILY_LIMITS`, one `check_*` per check, each returning a `Result`
   (`problem`, `good`, or `unknown` with the reason). `level` is 1 at the limit and +1 per doubling.
 - `checkup_report.py`: the page (self-contained, no scripts) and the JSON.
+- Desktop: *File > Check a picture…*, *Check this picture* in the share bar (`load_run_picture`: the JPEG
+  plus the linear stack beside it, without the detail and night checks, which need the run), and the
+  report a run with `checkup` on wrote (`MainWindow._open_run_checkup`). The window writes nothing until
+  *Save report…*. With the linear stack of a solved field the Gaia lookup is the slow part: 12 and 35 s
+  measured on Dumbbell, against 2-3 s for a picture alone.
+- `checkup._network` puts the offline setting back afterwards: the desktop window's process also checks
+  for updates.
 - From a run with both a stack and a picture, star shape and colour are read from the linear stack;
   background, clipping, tint and bloat from the picture.
 - Directions are those of the picture in the report. Files that store the bottom row first (Siril:

@@ -23,7 +23,9 @@ match the `VERSION` file and `v*` git tags.
   frames, which it stacks first. It checks star shape across the field, background gradient and tint, noise,
   clipping, star colours against Gaia (linear stacks) and swollen stars. On raw frames it also checks how the
   night went and whether the fine detail is real. `--checkup` adds the report to a normal run. The
-  measurements are behind a fold and in `<name>_checkup.json`. Nothing is uploaded.
+  measurements are behind a fold and in `<name>_checkup.json`. Nothing is uploaded. In the desktop app: *File > Check a picture…* takes a picture
+  from any program, *Check this picture* under a finished picture checks that one, and a run with the
+  *Image check-up* box on opens its report at the end. The findings are in English for now.
 - Desktop app: a **Finish** tab under the picture, for the last touches that used to need another program:
   detail at three sizes, a curve for brightness and one each for red, green and blue, saturation, and
   six single colours. The picture follows live; zoomed in, the part in view is shown at its real pixels.
