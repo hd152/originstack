@@ -33,10 +33,34 @@ python -m pytest -q                            # tests must pass
 python -m ruff check .                         # style
 python tools/lint_conventions.py               # project-specific conventions
 python tools/lint_conventions.py --git origin/main   # diff-scoped checks (print noise, Cargo bump)
+
+python -m pytest -q -n auto                    # parallel, ~3x faster (breaks --pdb and -s)
+python -m pytest tests/test_core.py::test_calculate_shift_recovery -v   # one test
+
+# CI smoke test (generates synthetic data, then stacks it)
+python tools/create_synthetic.py
+python originstack.py -d synthetic_data -o ci_synthetic_stack.fits \
+  --debayer-method malvar --white-balance grayworld --stack-method median
 ```
 
 All four are gated in CI. `tools/lint_conventions.py` explains each rule (OS001–OS007) when it fires —
 read the message rather than working around it.
+
+## Profiling
+
+`tools/profile_stack.py` runs a stack command under an optional profiler and saves the exact command and
+environment beside the profile. Scalene comes with `requirements-dev.txt`; NVIDIA Nsight Systems is
+installed separately and is useful for CUDA runs:
+
+```powershell
+python tools\profile_stack.py --profiler scalene -- -d lights -o profiled.fits -j 4
+python tools\profile_stack.py --profiler nsight -- -d lights -o profiled.fits --gpu-coadd
+python tools\profile_stack.py --profiler both --output-dir profiling -- -d lights -o profiled.fits
+```
+
+Scalene reports Python CPU time and allocations in `profiling\scalene.html`. Nsight Systems writes a
+`.nsys-rep` capture with the `cuda` and `osrt` traces, child worker processes included. Neither is
+used by normal runs or CI. Profile with nothing else running: timings move by up to 40%.
 
 ## Conventions
 

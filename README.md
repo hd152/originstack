@@ -277,7 +277,7 @@ Opt-in variants of the chain: `--starless-process` runs the denoisers and local 
 Eight built-in presets set a group of parameters at once (any flag you pass still wins). `--auto` (on by default) then tunes the rest for the detected target, so a preset is rarely needed:
 
 ```bash
---preset galaxy       # sigma-clip, deconvolution, star reduction, stronger GHS stretch
+--preset galaxy       # sigma-clip, wavelet + bilateral, deconvolution, star reduction, stronger GHS stretch
 --preset nebula       # sigma-clip 2.5, wavelet + ACDNR denoising, stronger GHS stretch
 --preset narrowband   # tuned for Ha/OIII/SII: tighter rejection, no chroma NR
 --preset starfield    # no star reduction or local contrast, gentle stretch
@@ -772,110 +772,17 @@ Each subfolder is stacked on its own (Phases 1–3), then the panels are resampl
 
 ## Post-Processing Default Flags
 
-Most post-processing is **on by default**. Here are the disable flags:
-
-| Feature | Default | Disable with |
-|---------|---------|-------------|
-| Background extraction (DBE) | ✅ on | `--no-background-extraction` |
-| Proper image coaddition | ✅ on | `--no-proper-coadd` |
-| Luma denoising (wavelet, or the learned deconvolver under `--auto`, see below) | ✅ on | `--denoiser none` |
-| Chroma noise reduction | ✅ on | `--no-chroma-nr` |
-| Star reduction | ✅ on | `--no-star-reduce` |
-| Colour calibration against Gaia (online, needs a sky position) | ✅ on | `--no-color-calibrate` |
-| Colour-preserving stretch | ✅ on | `--stretch-color channel` |
-| Star removal (writes a `_starless.fits` sidecar and a `_starless.jpg` picture; main output keeps stars) | ❌ off | `--remove-stars` |
-| ↳ learned star removal instead of the inpaint (sidecar = starless linear stack; galaxy nuclei are removed as stars) | ❌ off | `--remove-stars-method nn` |
-| Local contrast enhancement | ✅ on | `--no-local-contrast` |
-| Chromatic aberration correction | ✅ on | `--no-ca-correction` |
-| Cosmic ray rejection | auto | `--cosmic-ray-rejection` / `--no-cosmic-ray-rejection` (auto-skipped on deep rejection stacks) |
-| Quality filtering | ✅ on | `--no-quality-filter` |
-| Affine registration | ✅ on | `--no-affine` |
-| Elastic local registration (keeps the common crop: no full-field extension where a field is fitted) | ✅ where it helps | `--no-elastic-registration`, `--elastic-registration` (always) |
-| Session distortion model (runs where elastic registration does not) | ✅ on | `--no-distortion-model` |
-| Local normalization (per-frame background match before the rejection combine) | ✅ where frame gradients differ | `--no-local-normalize`, `--local-normalize` (always) |
-| Primary denoiser choice | auto (wavelet) | `--denoiser {wavelet,acdnr,bilateral,aniso,nn,none}` |
-| Learned deconvolution in place of the wavelet denoiser (under `--auto`: Origin data and galaxies; other cameras only when the stack passes its star checks) | ✅ on | `--deconvolve off`, or pick a `--denoiser` |
-| Other deconvolution | ❌ off | `--deconvolve {rl,rl-sv,tv,sparse,survey}` |
+Most post-processing is **on by default**: background extraction, proper image coaddition, denoising (or the learned deconvolver under `--auto`), chroma noise reduction, star reduction, Gaia colour calibration, local contrast and a colour-preserving stretch. Each has a `--no-...` flag, and the opt-in steps have their own; both lists are in the [quick reference](QUICK_REFERENCE.md#post-processing-default-flags).
 
 ---
 
-## CLI Reference (Abridged)
+## CLI Reference
 
 ```
 python originstack.py -d <dir> -o <output.fits> [options]
 ```
 
-| Flag | Description |
-|------|-------------|
-| `-d, --directory` | Input directory (required unless `--from-stack`) |
-| `-o, --output` | Output FITS path, or a folder to write `<session>_stacked.fits` into (default: `<session>_stacked.fits` in the current folder) |
-| `--preset NAME` | Apply named preset (quick, quality, galaxy, nebula, narrowband, starfield, planetary, lunar) |
-| `--config PATH` | Load parameters from TOML file |
-| `--no-auto` | Disable the auto advisor (on by default; tunes settings for the target the session, header or folder names) |
-| `--target-type TYPE` | Tell `--auto` what you imaged: galaxy, emission_nebula, reflection_nebula, planetary_nebula, globular_cluster, star_field, wide_field |
-| `--stack-method METHOD` | Stacking algorithm (auto, mean, median, sigma_clip, percentile, esd, winsorized, linear_fit, ivw, wavelet) |
-| `--debayer-method METHOD` | Debayer algorithm: rcd (default), malvar, menon2007 |
-| `--white-balance METHOD` | White balance (grayworld, whitepatch, none) |
-| `--bg-method METHOD` | Background extraction (dbe, mesh, wavelet, plane) |
-| `--drizzle-scale N` | Super-resolution scale (1.0 = off, 2.0 = 2×) |
-| `--no-elastic-registration` | Never use the local (non-rigid) displacement correction on top of the global affine (by default used where it helps) |
-| `--no-distortion-model` | Turn off the session-wide radial distortion model (on by default; not run where elastic registration fits a field) |
-| `--no-local-normalize` | Never use the per-frame background match before the rejection combine (by default used where the frames' gradients differ) |
-| `--transparency-min 0-1` | Drop frames whose relative transparency is below this (0 = report only) |
-| `--banding-removal` | Remove row/column banding from each calibrated frame (off by default) |
-| `--cfa-drizzle` | Bayer-aware drizzle of the measured samples (opt-in; for undersampled data) |
-| `--full-field FRAC` | Keep the area at least this share of the frames cover (default 0.5; 0 = only what every frame covers) |
-| `--trail-reject` / `--outlier-masks` | Remove satellite and aircraft trails per frame / mask whole outlier regions before the combine |
-| `--imagemm N` | Joint multi-frame restoration beside the stack (`--imagemm-scale 2`: finer pixel grid) |
-| `--planetary-align {off,frame,multipoint}` | Lucky-imaging stacker for SER / uncompressed AVI video (`--planetary-keep`, `--planetary-derotate`, `--planetary-surface`, `--video-bayer`) |
-| `--mono` / `--no-filter-combine` | Read single-channel frames as greyscale whatever their headers say / keep only the per-filter stacks |
-| `--exclude-frames NAMES` | Leave these light frames out (comma-separated file names) |
-| `--noise-validate` | Odd/even half-stacks: measured noise map + repeatable-structure map |
-| `--moving-objects[-stack]` | Find asteroid-like movers; optionally stack along each track |
-| `--checkup` | Write `<output>_checkup.html`: the three things most worth fixing (turns on `--session-report` and `--detail-check`) |
-| `--session-report` | Write `<output>_session.png` / `.csv` diagnostics |
-| `--photometry` / `--photometry-timeseries` | Calibrated star catalogue of the stack / light curves from every sub (`--photometry-bayer`, `--lightcurve-detrend`) |
-| `--lightcurve-analysis` | Period + transit analysis of `--photometry-timeseries` light curves |
-| `--double-star auto\|RA,DEC` | Position angle, separation and magnitude difference of a double star |
-| `--transient-detect REF.fits` | Compare with an earlier stack of the same field and list what changed |
-| `--aavso-report` | AAVSO Extended Format report of the target's light curve (`--aavso-star`, `--aavso-obscode`, `--aavso-bin`) |
-| `--denoiser NAME` | Primary luma denoiser (auto — wavelet unless overridden; under `--auto` the learned deconvolver often takes its place —, wavelet, acdnr, bilateral, aniso, nn, none; `curvelet` is an alias for `wavelet`) |
-| `--wavelet-protect 0-1` | Structure protection for the wavelet denoiser (default 0.6; 0 = plain BayesShrink) |
-| `--starless-process` | Denoise / local-contrast / deconvolve a starless copy, add the stars back untouched |
-| `--layered-stretch` | Preview stretch points taken from a starless copy (preview JPEG only) |
-| `--deconvolve {off,rl,rl-sv,tv,sparse,nn,survey}` | Richardson-Lucy (global or spatially-variant), TV, sparse-wavelet, the learned deconvolver (`nn`), or `survey`: `nn` fused with the field's Pan-STARRS image (opt-in, downloads; part of the detail comes from the survey) |
-| `--nn-deconv-blend FRAC` | With `--deconvolve nn`: share (0-1) of the deconvolver kept, the rest the neural denoiser (default automatic: 0.75, galaxies 0.35 under `--auto`) |
-| `--plate-solve` | Plate solve (built-in local Gaia solver by default; `--plate-solver` picks ASTAP/astrometry.net) |
-| `--from-stack STACK.fits` | Re-run post-processing only, on an earlier run's linear stack |
-| `--look FILE` | Make the picture with a look saved in the desktop app: its stretch, detail, curves and colour |
-| `--linear-only` | Stop at the linear stack, for finishing in Siril or PixInsight: no post-processing (the output FITS is the same either way) and a plain preview. `--from-stack` can post-process it later |
-| `--spike-reject` | Remove cosmic-ray / hot-pixel spikes on the raw mosaic before debayering (cheap; `--auto` turns it on for < 20 frames, mean stacking or drizzle) |
-| `--frame-store {auto,ram,disk}` | Keep per-session frame arrays in RAM when there is room (auto), always (ram), or in temp files (disk) |
-| `--aligned-stack {half,full}` | How the aligned frames are held before the combine: `half` (default) as 16-bit floats relative to each frame's sky level -- half the memory and half the disk traffic, rounding thousands of times below the noise; `full` as 32-bit floats, as in earlier releases. Other stack methods, `--local-normalize`, `--moving-objects` and `--gpu-coadd` always use 32-bit |
-| `--compress-phase1` / `--no-compress-phase1` | Phase 1 frames that do not fit the safe RAM budget go to temp files; they are compressed automatically only when they exceed 1.5x the available RAM (uncompressed temp files would thrash the page cache) or the temp disk cannot hold them uncompressed. Either flag forces compression on or off |
-| `--no-wcs-refine` | Keep the session `info.json` WCS as mapped onto the stack, without the Gaia refinement |
-| `--gpu-phase1 {auto,on,off}` | With `--use-gpu`: run Phase 1 on the GPU or the CPU pool (auto picks) |
-| `--comet-mode` | Also stack on the comet nucleus (`<output>_comet.fits`, `<output>_comet_blended.fits`); on automatically when the target is a comet designation (`C/2025 R2`, `12P/...`, `3I/ATLAS`), `--no-comet-mode` turns it off |
-| `--offline` | Make no network requests at all |
-| `--no-proper-coadd` | Plain combine only, without proper image coaddition |
-| `--hdr-combine PATH` | Blend short-exposure stack for HDR |
-| `--mosaic` | Stitch per-subfolder panel stacks into one mosaic (also detected automatically) |
-| `--merge STACK.fits [...]` | Incremental stacking: fold previous linear stacks into this run |
-| `--gas-layers` | Regular and dual-band sessions of one target into one picture with hydrogen and oxygen brought out |
-| `--gas-with STACK.fits [...]` | The same with stacks that are already finished, alone or together with `-d` |
-| `--gas-strength K` | How much of the gas light is added (default 5; also with `--from-stack`) |
-| `--quality-sweep [--apply]` | Recursively flag poor lights across a collection (dry-run by default) |
-| `--keep-checkpoint` | Save raw pre-post-processing stack for re-processing |
-| `--quality-report PATH` | Write per-frame quality metrics to CSV |
-| `--frame-report` | Write `<output>_frames.csv` / `.json`: per light, kept or rejected, the gate and plain reason, notes for outliers, key metrics incl. effective exposure `t_eff` (changes no result) |
-| `--dry-run` | Discover frames, show parameters, estimate resources — no processing |
-| `--health-check` | Analyse calibration and frames without stacking |
-| `--debug KIND[,..]` | Debug artefacts: registration, diagnostic, intermediates, masks |
-| `--use-gpu` | Enable CuPy GPU acceleration (bit-identical stack; RL deconvolution ~4x faster) |
-| `-j N, --parallel N` | Worker count (0 = auto-detect) |
-| `-v, --verbose` | Detailed per-frame output |
-
-Every flag with its full help text is on the [command-line page](https://originstack.site/command-line.html) (generated from the program, also printed by `--help`); [PROJECT_SPEC.md](PROJECT_SPEC.md) explains the features behind them.
+Every option with its full help text is on the [command-line page](https://originstack.site/command-line.html), generated from the program; `python originstack.py --help` prints the same. The defaults and the opt-in steps are in the [quick reference](QUICK_REFERENCE.md#post-processing-default-flags), and [PROJECT_SPEC.md](PROJECT_SPEC.md) explains each feature.
 
 ---
 
@@ -898,38 +805,7 @@ desktop app's saved `<stem>_config.toml` carry them too.
 
 ## Performance
 
-Measured end to end on real Celestron Origin data (2048×3056 frames, Windows 11, an 8-core / 16-thread CPU with 16 workers), comparing this release against the development build just before its optimisation work (same data, same config, same machine, run back to back):
-
-| Session | Before | Now |
-|---------|--------|-----|
-| Fireworks Galaxy, 148 × 10 s frames, single session | 3 min 50 s | 2 min 27 s – 2 min 40 s (**~1.5×**) |
-| Orion Nebula, 7 sessions (456 frames) combined hierarchically | 15 min 12 s | 8 min 16 s (**~1.8×**) |
-
-Where the time went on the Fireworks run:
-
-| Phase | Before | Now |
-|-------|--------|-----|
-| Phase 1 — load, calibrate, debayer, quality | 98 s | 51–52 s |
-| Phase 2 — registration | 41 s | 31–40 s |
-| Phase 3 — align + stack | 51 s | 26–33 s |
-| ↳ per-frame alignment (141 frames) | 30 s | 12–15 s |
-
-Drizzle (2×, 29 frames of the same session, Lanczos-3 kernel, just the accumulation loop):
-
-| Mode | Before | Now |
-|------|--------|-----|
-| Resample, `--drizzle-pixfrac 1.0` | 12 s | 11 s |
-| Resample, `--drizzle-pixfrac 0.7` | 49 s | 12 s (**~4×**) |
-| `--drizzle-method splat` (area-overlap drops, opt-in) | — | 2 s (**~6×** the resample loop) |
-
-Notes on reading these numbers:
-
-- The multi-session (hierarchical) win is mostly structural: Phase 4 used to run on every session's stack and then again on the combined one; it now runs once, on the combined stack.
-- Phase 4 on a 2× drizzle output (a 3780×5952 image) still takes roughly 10 minutes and dominates a drizzle run; it was not sped up.
-- Registration timing varies from run to run (31 s and 40 s on identical code), so treat it as unchanged.
-- The final stacks are not bit-for-bit reproducible between two runs of the same code (registration is not deterministic), so speed comparisons were made on timings, with each optimisation separately checked against the code it replaced.
-- Two later changes are not in the table above: debayer's G1/G2 gain and 2×2 green offsets are now measured once per session instead of on every frame (`--no-session-cfa-eq` restores the per-frame path), taking Debayer from ~1.26 s to ~0.45 s per frame under 16 workers; and the temporary frame memmaps are no longer flushed to disk just before being deleted. Together they cut a 158-frame run from 135 s to 126 s with a bit-identical stack.
-- Memory stays bounded: raw frames are loaded a few at a time, and the aligned frames move to temporary files when they would not fit in RAM with a fifth of it left free, so 500+ frame sessions run on the same machine (peak figures for three sessions are in the next section).
+Memory stays bounded: raw frames are loaded a few at a time, and the aligned frames move to temporary files when they would not fit in RAM with a fifth of it left free, so 500+ frame sessions run on an ordinary laptop. Times and peak memory for three real sessions are in the comparison below. Older before/after timings of the speed work are in [dev-notes/pipeline-notes.md](dev-notes/pipeline-notes.md#performance-history-moved-from-the-readme).
 
 ### Compared with Siril and DeepSkyStacker
 
@@ -973,33 +849,11 @@ Every Celestron Origin session folder also holds the telescope's own result, `Fi
 
 ### Native (Rust) acceleration
 
-[`ext/astro_native/`](ext/astro_native/) is an optional PyO3/maturin crate of 80+ hot-path kernels, each with a numpy fallback (absent module → pure-Python path). It covers the Phase-1 calibration/cosmic-ray/debayer hot paths, the Phase-2/3 warp + combine hot path, drizzle, background extraction, star detection, RANSAC, several denoisers, the photometry aperture loop, and PSF profile fitting. A representative sample:
+[`ext/astro_native/`](ext/astro_native/) is an optional PyO3/maturin crate of 80+ hot-path kernels, each with a numpy fallback (absent module → pure-Python path). It covers the Phase-1 calibration/cosmic-ray/debayer hot paths, the Phase-2/3 warp + combine hot path, drizzle, background extraction, star detection, RANSAC, several denoisers, the photometry aperture loop, and PSF profile fitting.
 
-| Kernel | Speedup vs numpy/scipy |
-|--------|------------------------|
-| `sigma_clip_combine` (default stack method) | ~37× |
-| `esd_combine` / `percentile_clip_combine` / `median_combine` | ~24× / ~13× / ~6× |
-| Fused patch-weighted + sigma-clip combine | ~100× |
-| Per-frame Lanczos-3 warp (alignment + drizzle resample) | ~5× / ~26× |
-| Malvar debayer | ~2× |
-| Phase 1 calibration (bias/dark/flat/finite check/clip, one pass) | ~4× single-thread (40 → 9 ms) |
-| Bayer hot-pixel repair / hot-pixel map replacement | ~25× / ~55× single-thread (715 → 29 ms / 666 → 12 ms) |
-| RGB hot-pixel repair (luma + median + MAD + replace, fused) | ~22× single-thread (1174 → 52 ms) |
-| Per-frame pre-gradient removal | ~40× (349 → 8 ms) |
-| Debayer stage as a whole (medians, G1/G2 + grid equalisation in place) | ~2.2× under 16 workers (2207 → 1002 ms/frame) |
-| L.A.Cosmic cosmic-ray rejection | ~2× under real parallel load |
-| Median filter (3×3 network / larger windows) | ~13× / ~26×; the 3×3 picks an AVX2 version at run time (a further ~1.7×) |
-| DBE surface fit + patch sampler | ~2.4× / ~31× |
-| Anisotropic diffusion | ~37× |
-| Batch aperture photometry (`--photometry` / `--photometry-timeseries`) | ~150× |
-| CFA drizzle frame splat (`--cfa-drizzle`) | ~15.7× (407 s → 26 s, 148 frames) |
-| White balance (default Phase 1 step, bit-identical to numpy) | ~6.9× single-thread |
-| Lanczos-3 warp of a rotated frame (alignment, drizzle) | ~5× vs the previous kernel (2187 → ~415 ms/frame), and Phase 3 now warps only the common crop |
-| Fused drizzle accumulate / area-overlap splat | ~1.4× (3.9× with pixfrac < 1) / ~6× |
+Stacking combines run about 6-100× faster than numpy, the Lanczos warp for alignment and drizzle 5-26×, and batch photometry about 150×; the per-kernel figures are in [dev-notes/native-kernels.md](dev-notes/native-kernels.md#speedup-summary-moved-from-the-readme).
 
 Most Phase 1 kernels are bit-identical to the numpy code they replace; the rotated Lanczos warp takes its weights from an interpolated table (99.985% of output values identical, the rest one ulp off). Speedups were measured single-threaded unless noted; under a full worker pool memory bandwidth, not arithmetic, is the limit, which is why the whole-stage figures are smaller than the single-kernel ones.
-
-See [dev-notes/native-kernels.md](dev-notes/native-kernels.md) for the full kernel-by-kernel notes.
 
 Build (needs a Rust toolchain + `pip install maturin`):
 
@@ -1032,92 +886,9 @@ An interrupted run resumes from its last checkpoint. With `--keep-checkpoint` th
 
 ---
 
-## Architecture Overview
+## Architecture and development
 
-The main modules (the full list is in [PROJECT_SPEC.md](PROJECT_SPEC.md#module-inventory)):
-
-```
-originstack.py                  ← thin backward-compatibility entry point
-└── src/
-    ├── cli.py                  ← argument parsing, process_directory(), main()
-    ├── pipeline.py             ← four-phase orchestrator (stack_target)
-    ├── frame_processor.py      ← Phase 1: parallel per-frame load/calibrate/quality
-    ├── registration.py         ← Phase 2: shift calculation, affine/RANSAC
-    ├── stacking.py             ← Phase 3: alignment, cropping, combine
-    ├── proper_coadd.py         ← Phase 3: proper image coaddition (default)
-    ├── full_field.py           ← Phase 3: the area outside the common crop
-    ├── frame_store.py          ← where the frame arrays live: RAM or temp files
-    ├── postprocess.py          ← Phase 4: up to 20-step post-processing chain
-    ├── debayer.py              ← Bayer demosaicing, hot pixels, white balance
-    ├── quality.py              ← star detection, FWHM, quality metrics
-    ├── background.py           ← DBE, mesh sky extraction, floor normalisation
-    ├── denoising.py            ← curvelet wavelet, bilateral, ACDNR, aniso, stretch
-    ├── nn_denoise.py           ← learned denoiser and deconvolver (--denoiser nn, --deconvolve nn)
-    ├── survey_fusion.py        ← survey-assisted deconvolution (--deconvolve survey, opt-in)
-    ├── psf_deconvolution.py    ← PSF estimation, Richardson-Lucy
-    ├── color_calibrate.py      ← colour calibration against Gaia
-    ├── photometry.py           ← aperture photometry (with photometry_timeseries.py)
-    ├── planetary.py            ← lucky-imaging stacker (--planetary-align)
-    ├── spectrum.py             ← star spectra from grating frames (with spectrum_cli.py)
-    ├── fits_file.py, wcs.py    ← FITS reader/writer and sky coordinates
-    ├── io_fits.py              ← frame loading (all formats), master frames, previews
-    ├── frame_discovery.py      ← automatic frame classification
-    ├── filter_sets.py          ← mono cameras and filter sets
-    ├── auto_settings.py        ← auto advisor: per-target settings (--auto)
-    ├── plate_solve.py          ← built-in Gaia solver, ASTAP, astrometry.net
-    ├── qt_app/                 ← the desktop app window (Qt / PySide6)
-    ├── desktop_app.py          ← the desktop launcher (starts `qt_app`)
-    ├── run_process.py          ← runs a desktop job in a process of its own
-    ├── stretch_editor.py       ← the stretch editor's numbers (histogram, tone curve, markers), look files
-    ├── finish.py               ← detail, curves and colour after the stretch (*Finish* tab, --look)
-    ├── desktop_control.py      ← desktop app: form schema, form → CLI args, run manager
-    ├── gpu_context.py          ← CPU/GPU abstraction (numpy ↔ cupy)
-    ├── models.py               ← Config, FrameInfo, ProcessingStats
-    ├── health_check.py         ← calibration analysis
-    └── utils.py                ← print helpers, formatting
-```
-
-See [PROJECT_SPEC.md](PROJECT_SPEC.md) for a detailed architecture and feature reference.
-
----
-
-## Testing
-
-```bash
-pip install -r requirements-dev.txt   # pytest, pytest-xdist, ruff
-pytest -q
-pytest -q -n auto                     # parallel, ~3x faster
-
-# Lint (both gated in CI)
-python -m ruff check .
-python tools/lint_conventions.py
-
-# Run a specific test
-pytest tests/test_core.py::test_calculate_shift_recovery -v
-
-# CI smoke test (generates synthetic data, then stacks it)
-python tools/create_synthetic.py
-python originstack.py -d synthetic_data -o ci_synthetic_stack.fits \
-  --debayer-method malvar --white-balance grayworld --stack-method median
-```
-
-### Profiling
-
-For development builds, `tools/profile_stack.py` runs the same stack command under an
-optional profiler and saves the exact command and environment metadata beside the
-profile. Install Scalene with `pip install -r requirements-dev.txt`. NVIDIA Nsight
-Systems is installed separately from NVIDIA and is useful for CUDA runs:
-
-```powershell
-python tools\profile_stack.py --profiler scalene -- -d lights -o profiled.fits -j 4
-python tools\profile_stack.py --profiler nsight -- -d lights -o profiled.fits --gpu-coadd
-python tools\profile_stack.py --profiler both --output-dir profiling -- -d lights -o profiled.fits
-```
-
-Scalene reports Python CPU time and allocations in `profiling\scalene.html`.
-Nsight Systems writes a `.nsys-rep` capture with the `cuda` and `osrt` traces and
-includes child worker processes. These tools are optional and are not used by normal
-runs or CI.
+A run goes through four phases: load and calibrate each frame, register, stack, then post-process. [docs/architecture.md](docs/architecture.md) draws the modules, [CLAUDE.md](CLAUDE.md#modules-src) lists every one, and [CONTRIBUTING.md](CONTRIBUTING.md) has the test, lint and profiling commands.
 
 ---
 
