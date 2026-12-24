@@ -31,8 +31,10 @@ match the `VERSION` file and `v*` git tags.
   one it reads the `*_field_check.json` files under a folder, shows what each asteroid still lacks and writes the
   request file for a code. Nothing is sent. The field check now keeps the measured positions (sessions stacked
   earlier must be stacked again to count), leaves an object with a single position out of the report, and makes
-  no report from DWARF frames, whose headers give local time at the end of the exposure. Not yet tried on a real
-  asteroid; the guide is in English only.
+  no report from DWARF frames, whose headers give local time at the end of the exposure. Early: in a
+  first test on four real asteroids (magnitude 15-16) the field check linked none of them by itself, so do not
+  count on it for faint ones yet, and check a "possible new source" against known asteroids. The guide is in
+  English only.
 - **Image check-up**: `python originstack.py checkup FILE` measures a picture from any program and writes a
   one-page report with the three things most worth fixing, each with a marked crop and one fix, then what is
   already good. It takes a linear stack (FITS, TIFF, XISF), a finished JPEG or PNG, or a folder of raw
