@@ -33,6 +33,7 @@ import io
 import json
 import logging
 import os
+import re
 import ssl
 import time
 import urllib.error
@@ -375,7 +376,7 @@ def _sexagesimal(text: str, hours: bool) -> float:
 
 def parse_skybot_text(text: str) -> List[Dict[str, Any]]:
     """Rows of a SkyBoT ``-mime=text`` cone search: name, number, class, ra/dec (deg), V
-    magnitude, position error (arcsec) and motion (arcsec/h) when ``-output=all``/``basic``.
+    magnitude, position error (arcsec), motion (arcsec/h) and distance (au) when ``-output=all``/``basic``.
 
     The answer is a ``#``-commented header naming the ``|``-separated columns (``# Num | Name |
     RA(h) | DE(deg) | Class | Mv | Err(arcsec) | d(arcsec) | dRA(arcsec/h) | ...``, checked
@@ -413,6 +414,7 @@ def parse_skybot_text(text: str) -> List[Dict[str, Any]]:
             'err_arcsec': num('Err(arcsec)'),
             'dra_arcsec_h': num('dRA(arcsec/h)'),
             'ddec_arcsec_h': num('dDEC(arcsec/h)'),
+            'dist_au': num('Dg(ua)'),
         })
     return rows
 
@@ -420,15 +422,21 @@ def parse_skybot_text(text: str) -> List[Dict[str, Any]]:
 def skybot_cone_search(ra_deg: float, dec_deg: float, radius_deg: float, epoch_jd: float,
                        timeout: float = 60.0) -> Optional[List[Dict[str, Any]]]:
     """Known solar-system objects inside a cone at an epoch (IMCCE SkyBoT), geocentric
-    positions. Returns a list (empty: none there) or None on failure."""
+    positions. Returns a list (empty: none there) or None on failure, which includes an answer
+    that holds no objects and does not say so (``# Flag: 0``): the service reports its own
+    errors with HTTP 200."""
     q = urllib.parse.urlencode({
         '-ep': f"{float(epoch_jd):.6f}", '-ra': f"{float(ra_deg):.6f}",
         '-dec': f"{float(dec_deg):.6f}", '-rd': f"{float(radius_deg):.5f}",
         '-mime': 'text', '-output': 'all', '-loc': '500', '-filter': '0',
         '-objFilter': '111', '-from': 'originstack'})
     try:
-        return parse_skybot_text(_http_get(f"{_SKYBOT_CONE}?{q}", timeout=timeout)
-                                 .decode('utf-8', 'replace'))
+        text = _http_get(f"{_SKYBOT_CONE}?{q}", timeout=timeout).decode('utf-8', 'replace')
+        rows = parse_skybot_text(text)
+        if not rows and not re.search(r'^#\s*Flag:\s*0\b', text, re.MULTILINE):
+            _log.debug("SkyBoT gave no usable answer: %s", text[:200])
+            return None
+        return rows
     except Exception as exc:
         _log.debug("SkyBoT query failed: %s", exc)
         return None

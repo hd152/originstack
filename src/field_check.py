@@ -524,15 +524,16 @@ def astrometric_rms_arcsec(det_xy: np.ndarray, det_snr: np.ndarray, gaia_xy: np.
 def segment_observations(segments: Sequence[Dict[str, Any]], core: Tuple[int, int], wcs,
                          t0: datetime, fwhm: float, apertures: Tuple[float, float, float],
                          scale_arcsec: float, astro_rms_arcsec: Optional[float],
-                         zp_g: Optional[float], kx: float, zp_err: float) -> List[Dict[str, Any]]:
+                         zp_g: Optional[float], kx: float, zp_err: float,
+                         min_snr: float = MPC_MIN_SNR) -> List[Dict[str, Any]]:
     """MPC observations of one track: a measured position (and G magnitude) per segment stack
-    whose detection reaches ``MPC_MIN_SNR``. ``t0`` is the UTC start of the session's first
+    whose detection reaches ``min_snr``. ``t0`` is the UTC start of the session's first
     frame; times are mid-exposure (the segment's mean frame start + half a frame's exposure).
     ``core`` offsets aligned-frame pixels onto the stack's grid."""
     out = []
     for seg in segments:
         m = measure_segment(seg['image'], fwhm, *apertures)
-        if m is None or m['snr'] < MPC_MIN_SNR:
+        if m is None or m['snr'] < min_snr:
             continue
         x = seg['x_pred'] + m['dx'] + core[1]
         y = seg['y_pred'] + m['dy'] + core[0]
@@ -553,6 +554,60 @@ def segment_observations(segments: Sequence[Dict[str, Any]], core: Tuple[int, in
                     'snr': m['snr'], 'mag': mag, 'rms_mag': rms_mag, 'n_frames': seg['n_frames'],
                     'exp_s': exp_s})
     return out
+
+
+FWHM_DISAGREE = 1.25    # the stack's measured star width against the frames' own
+
+
+def segment_apertures(gm, final: Sequence[Any]) -> Tuple[float, Tuple[float, float, float], bool]:
+    """(star FWHM, (aperture, ring inner, ring outer) radii, same as the zero point's) for
+    measuring segment stacks. The photometry's own, unless its star width is far above the
+    frames' (nebulosity does that: 18.5 px among 6.6 px stars on the Pleiades 2025-12-09, a
+    30 px aperture that no segment window holds); then radii from the frames' width, and no
+    magnitudes, since the zero point belongs to the other aperture."""
+    fw = [float((getattr(f, 'metrics', None) or {}).get('fwhm') or 0) for f in final]
+    fw = [v for v in fw if v > 0]
+    own = float(np.median(fw)) if fw else None
+    if own is None or float(gm.fwhm) <= FWHM_DISAGREE * own:
+        return float(gm.fwhm), (float(gm.ap_radius), float(gm.r_in), float(gm.r_out)), True
+    ap = max(3.0, float(round(1.6 * own)))              # photometry.match_gaia_field's rules
+    r_in = max(ap + 3.0, float(round(2.2 * own)))
+    return own, (ap, r_in, r_in + max(5.0, float(round(2.0 * own)))), False
+
+
+def _add_known(movers: List[Dict[str, Any]], sso: List[Dict[str, Any]], cut: Dict[str, Any],
+               core: Tuple[int, int], wcs, fwhm: float, apertures: Tuple[float, float, float],
+               scale: float, gaia_xy: np.ndarray, gaia_g: np.ndarray,
+               zp_g: Optional[float], kx: float, zp_err: float, astro_rms: Optional[float],
+               mid: datetime) -> None:
+    """Measure the known asteroids stacked along their predicted paths in Phase 3
+    (``known_asteroids``): each one seen joins ``movers``, and its ``sso`` record says so (or,
+    in ``why``, what kept it from being measured)."""
+    from src import known_asteroids as ka
+
+    def observe(segments, min_snr):
+        return segment_observations(segments, core, wcs, cut['t0'], fwhm, apertures, scale,
+                                    astro_rms, zp_g, kx, zp_err, min_snr)
+    by_name = {(o.get('number'), o['name']): o for o in sso}
+    for r in ka.measure(cut, observe, core, fwhm, scale, gaia_xy, gaia_g):
+        o = by_name.get((r['object'].get('number'), r['object']['name']))
+        if o is None or o.get('seen') == 'track':
+            continue
+        if not r['observations']:
+            o['why'] = r['why']
+            continue
+        k, t = len(movers) + 1, r['track']
+        o['seen'], o['track'] = 'track', k
+        x, y = float(t['x0'] + core[1]), float(t['y0'] + core[0])
+        ra, dec = (float(v[0]) for v in wcs.all_pix2world(np.array([x]), np.array([y]), 0))
+        movers.append({
+            'track': k, 'x': x, 'y': y, 'ra': ra, 'dec': dec,
+            'speed_arcsec_min': math.hypot(t['vx'], t['vy']) * scale, 'rms_px': None,
+            'n_frames': cut['n_frames'], 'guided': True,
+            'identified': f"{o.get('number') or ''} {o['name']}".strip(), 'number': o.get('number'),
+            'class': o.get('class'), 'v_mag': o.get('v_mag'),
+            'designation': None if o.get('number') else o['name'],
+            'trk_sub': f"OS{mid.strftime('%y%j')[-4:]}{k:02d}", 'observations': r['observations']})
 
 
 def mpc_telescope(args) -> Optional[Dict[str, Any]]:
@@ -856,8 +911,10 @@ def markers_for(res: Dict[str, Any], movers: Sequence[Dict[str, Any]]) -> List[D
         obs = m.get('observations') or []
         name = m.get('identified') or f"unidentified mover #{m['track']}"
         mk = {'x': m['x'], 'y': m['y'], 'kind': 'mover', 'label': name,
-              'detail': f"{name}: moving {m['speed_arcsec_min']:.2f}\"/min, seen in {m['n_frames']} "
-                        f"frames\n{pos(m['ra'], m['dec'])} at mid-session"
+              'detail': f"{name}: moving {m['speed_arcsec_min']:.2f}\"/min, "
+                        + ("measured on stacks along its predicted path" if m.get('guided')
+                           else f"seen in {m['n_frames']} frames")
+                        + f"\n{pos(m['ra'], m['dec'])} at mid-session"
                         + ("" if m.get('identified') else "\nnot a known object: check the MPC report")}
         if len(obs) >= 2:
             mk['track'] = [(o['x'], o['y']) for o in obs]
@@ -871,7 +928,8 @@ def markers_for(res: Dict[str, Any], movers: Sequence[Dict[str, Any]]) -> List[D
         short = {'too faint': ' (too faint)', 'not found': ' (not seen)'}.get(o.get('seen'), '')
         out.append({'x': o['x'], 'y': o['y'], 'kind': 'asteroid', 'label': f"{o['name']}{v}{short}",
                     'detail': f"known asteroid {o.get('number') or ''} {o['name']}{v} ({o.get('class', '')})"
-                              f"\npredicted position: {why.get(o.get('seen'), o.get('seen', ''))}"})
+                              f"\npredicted position: {why.get(o.get('seen'), o.get('seen', ''))}"
+                              + (f"\nnot measured: {o['why']}" if o.get('why') else "")})
     return out
 
 
@@ -890,7 +948,8 @@ def format_summary(res: Dict[str, Any]) -> str:
                      + (f"  [{v['vsx']}]" if v.get('vsx') else ""))
     for m in res['movers']:
         lines.append(f"    mover #{m['track']:<8} {m.get('identified') or 'unidentified'}  "
-                     f"{m['speed_arcsec_min']:.2f}\"/min  RA {m['ra']:.5f} Dec {m['dec']:+.5f}")
+                     f"{m['speed_arcsec_min']:.2f}\"/min  RA {m['ra']:.5f} Dec {m['dec']:+.5f}"
+                     + ("  (along its predicted path)" if m.get('guided') else ""))
     for n in res['notes']:
         lines.append(f"    note: {n}")
     return "\n".join(lines)
@@ -908,8 +967,11 @@ _METHOD = ("Stars matched to Gaia DR3 were photometered on the linear stack (ape
            "magnitude the Gaia query was complete to, shaped like the field's stars, clear of "
            "bright-star halos and present in both odd/even half-stacks; each was then looked up in "
            "Pan-STARRS DR1 and SIMBAD and compared with a survey cutout (CDS hips2fits). Moving "
-           "objects are straight constant-speed tracks through the aligned frames; known objects "
-           "come from IMCCE SkyBoT (geocentric, matched within 15 arcsec).")
+           "objects are straight constant-speed tracks through the aligned frames, and known "
+           "asteroids to V 18 measured on stacks along the path IMCCE SkyBoT predicts: one is listed "
+           "when it lies within 3 arcsec of its prediction and moves with it through the session. "
+           "SkyBoT's positions are geocentric; they are shifted to the observing site when the "
+           "session records it.")
 _SURVEY_METHOD = (" With a Pan-STARRS1 g image of the whole field (north of Dec -30), new sources were "
                   "found differently: smooth light (sky, a galaxy's disk) was removed from the stack's "
                   "G channel and from the survey image, and every source at SNR >= 10 that is not a "
@@ -1166,8 +1228,14 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
     sso = []
     limit_mag = stack_depth(det_mag, det_snr)
     if mid is not None:
+        from src import known_asteroids as ka
         from src.net_query import skybot_cone_search
-        objs = skybot_cone_search(ra0, dec0, radius, julian_date(mid))
+        site = ka.observing_site(args)
+        got = ka.result(args, 30.0)              # asked for as the run began
+        if got is None:
+            again = skybot_cone_search(ra0, dec0, radius, julian_date(mid))
+            got = (mid, again) if again is not None else None
+        objs = ka.at_time(got[1], got[0], mid, site) if got is not None else None
         if objs is None:
             notes.append("SkyBoT (known asteroids) could not be queried")
         else:
@@ -1180,6 +1248,8 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
     astro_rms = (astrometric_rms_arcsec(det_xy, det_snr, gaia_xy, scale, float(gm.fwhm))
                  if tracks else None)
     zp_err = float(phot['fit'].get('G', {}).get('zp_err') or 0.0)
+    seg_fwhm, seg_ap, same_ap = segment_apertures(gm, final)
+    seg_zp = zp_g if same_ap else None
     for k, t in enumerate(tracks, 1):
         x, y = float(tracks_xy[k - 1, 0]), float(tracks_xy[k - 1, 1])
         try:
@@ -1199,10 +1269,32 @@ def run_field_check(linear: np.ndarray, header, args, output_path: str, final: S
             'designation': ident['name'] if ident and not ident.get('number') else None,
             'trk_sub': f"OS{(mid or datetime(2000, 1, 1)).strftime('%y%j')[-4:]}{k:02d}",
             'observations': (segment_observations(
-                segments[k - 1] if k - 1 < len(segments) else [], core, wcs, t0, float(gm.fwhm),
-                (float(gm.ap_radius), float(gm.r_in), float(gm.r_out)), scale, astro_rms,
-                zp_g, kx, zp_err) if t0 is not None else []),
+                segments[k - 1] if k - 1 < len(segments) else [], core, wcs, t0, seg_fwhm,
+                seg_ap, scale, astro_rms, seg_zp, kx, zp_err) if t0 is not None else []),
         })
+    if sso and getattr(args, '_known_tracks', None):
+        # known asteroids the blind search did not link, measured along their predicted paths
+        try:
+            _add_known(movers, sso, args._known_tracks, core, wcs, seg_fwhm, seg_ap, scale,
+                       gaia_xy, gaia_g, seg_zp, kx, zp_err,
+                       astrometric_rms_arcsec(det_xy, det_snr, gaia_xy, scale, float(gm.fwhm)), mid)
+        except Exception as exc:
+            notes.append("the known asteroids could not be measured along their paths")
+            _log.debug("known asteroids not measured: %s", exc, exc_info=True)
+    if sso and new_sources:
+        from src import known_asteroids as ka
+        span_h = (max(times) - min(times)).total_seconds() / 3600.0
+        kept = []
+        for c in new_sources:
+            o = ka.explained_by(c, sso, span_h, scale, float(gm.fwhm))
+            if o is None:
+                kept.append(c)
+                continue
+            notes.append(f"the source at RA {c['ra']:.5f} Dec {c['dec']:+.5f} is asteroid "
+                         f"{((o.get('number') or '') + ' ' + o['name']).strip()} (V {o['v_mag']:.1f}), "
+                         "not a new source")
+        counts['known_asteroids'] = len(new_sources) - len(kept)
+        new_sources = kept
 
     # the MPC report: decided here so its notes reach the JSON and HTML written below
     stem = os.path.splitext(output_path)[0]
