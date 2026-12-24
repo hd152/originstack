@@ -1195,7 +1195,7 @@
  "toward the top": "naar boven toe",
  "toward the top left": "naar linksboven toe",
  "toward the top right": "naar rechtsboven toe",
- "up and down": "op en neer",
+ "up and down": "verticaal",
  "{n} of {total} frames were too poor to use.": "{n} van de {total} frames waren te slecht om te gebruiken.",
  "{percent}% of the finest detail shows in only one half of your frames, so processing probably made it.": "{percent}% van het fijnste detail is maar in één helft van je frames te zien, dus de bewerking heeft het waarschijnlijk gemaakt.",
  "{percent}% of the picture is pure black. Faint detail there is lost, and the sky looks cut out.": "{percent}% van de foto is zuiver zwart. Zwakke details daar zijn weg, en de hemel lijkt uitgeknipt.",
@@ -1205,5 +1205,6 @@
  "{name}: a JPEG or PNG is always a finished picture": "{name}: een JPEG of PNG is altijd een afgewerkte foto",
  "{name}: not a FITS, TIFF, XISF, JPEG or PNG file": "{name}: geen FITS-, TIFF-, XISF-, JPEG- of PNG-bestand",
  "{name}: too small to check ({width} x {height} pixels)": "{name}: te klein om te controleren ({width} x {height} pixels)",
- "{name}: the image holds no numbers": "{name}: de afbeelding bevat geen getallen"
+ "{name}: the image holds no numbers": "{name}: de afbeelding bevat geen getallen",
+ "Only the desktop app compares them with the Gaia catalogue.": "Alleen de desktop-app vergelijkt ze met de Gaia-catalogus."
 }

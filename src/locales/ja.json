@@ -1205,5 +1205,6 @@
  "{name}: a JPEG or PNG is always a finished picture": "{name}: JPEGとPNGは常に仕上げ済みの画像として扱います",
  "{name}: not a FITS, TIFF, XISF, JPEG or PNG file": "{name}: FITS、TIFF、XISF、JPEG、PNGのファイルではありません",
  "{name}: too small to check ({width} x {height} pixels)": "{name}: 小さすぎてチェックできません（{width} x {height} ピクセル）",
- "{name}: the image holds no numbers": "{name}: 画像に数値が入っていません"
+ "{name}: the image holds no numbers": "{name}: 画像に数値が入っていません",
+ "Only the desktop app compares them with the Gaia catalogue.": "星の色を Gaia カタログと比べられるのはデスクトップアプリだけです。"
 }

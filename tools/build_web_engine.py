@@ -17,6 +17,12 @@ reads first so a browser never keeps a stale zip.
 
     python tools/build_web_engine.py --wheel dist-wasm/astro_native-0.74.0-cp310-abi3-emscripten_5_0_3_wasm32.whl
     python tools/build_web_engine.py --check      # the committed engine still matches src/
+    python tools/build_web_engine.py --checkup    # the picture check-up's own engine, see below
+
+originstack.site/check-picture.html has a smaller engine, originstack-checkup.zip + checkup.json:
+the Python files without the network weights and example pictures, and of the translations only the
+check-up's sentences, plus tifffile. No Rust kernels. It does not wait for a release: rebuild it whenever
+src/checkup*.py or its sentences change.
 
 The committed engine follows releases, as the desktop downloads do: rebuild it on the release
 branch after bumping VERSION (``--keep-native`` reuses the Rust kernels in the committed zip;
@@ -43,6 +49,10 @@ OUT_DIR = ROOT / 'docs' / 'browser' / 'engine'
 ZIP_NAME = 'originstack-web.zip'
 # Parts of the engine a browser run never reads (the desktop window's translations).
 SKIP_PREFIXES = ('src/locales/',)
+CHECKUP_ZIP = 'originstack-checkup.zip'
+CHECKUP_MANIFEST = 'checkup.json'
+_CHECKUP_SKIP = re.compile(r'src/data/(?!camera_profiles/)|src/locales/')
+_TEXT = ('.py', '.json', '.md', '.txt', '.toml')
 # A fixed time on every entry, so the same files give the same zip.
 _ZIP_TIME = (2020, 1, 1, 0, 0, 0)
 
@@ -53,6 +63,88 @@ def python_files(root: Path = ROOT):
         if name.startswith(SKIP_PREFIXES):
             continue
         yield path, name
+
+
+def _content(path: Path) -> bytes:
+    """The file as committed: a Windows checkout may have CRLF line ends in text files."""
+    data = path.read_bytes()
+    return data.replace(b'\r\n', b'\n') if path.suffix in _TEXT or not path.suffix else data
+
+
+def tifffile_members(root: Path = ROOT):
+    """(name, bytes) of the installed ``tifffile`` (BSD, pure Python), which Pyodide does not carry.
+    Only the version the releases are built with (packaging/constraints.txt), so the zip is the same
+    wherever it is built."""
+    from importlib.metadata import distribution
+    want = re.search(r'^tifffile==(\S+)', (root / 'packaging' / 'constraints.txt').read_text(encoding='utf-8'), re.M)[1]
+    dist = distribution('tifffile')
+    if dist.version != want:
+        raise SystemExit(f'tifffile {dist.version} is installed; the engine needs {want}')
+    names = {'tifffile/__init__.py', 'tifffile/tifffile.py', 'tifffile/_imagecodecs.py'}
+    for f in dist.files:
+        name = f.as_posix()
+        if name in names:
+            yield name, _content(Path(f.locate()))
+        elif name.endswith('/LICENSE'):
+            yield 'tifffile/LICENSE', _content(Path(f.locate()))
+
+
+def checkup_catalogs(root: Path = ROOT):
+    """(name, bytes) of the translations, cut down to the check-up's own sentences."""
+    from i18n_strings import _literal_calls
+    keys = {k for f in ('checkup.py', 'checkup_report.py', 'browser_run.py')
+            for k in _literal_calls(root / 'src' / f)}
+    for path in sorted((root / 'src' / 'locales').glob('*.json')):
+        catalog = json.loads(path.read_text(encoding='utf-8'))
+        kept = {k: v for k, v in catalog.items() if k in keys}
+        yield f'src/locales/{path.name}', json.dumps(kept, ensure_ascii=False).encode('utf-8')
+
+
+def checkup_members(root: Path = ROOT):
+    """(name, bytes) of the picture check-up's engine."""
+    for path, name in engine_files(root):
+        if not _CHECKUP_SKIP.match(name):
+            yield name, _content(path)
+    yield from tifffile_members(root)
+    yield from checkup_catalogs(root)
+
+
+def _zip(members) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for name, data in members:
+            info = zipfile.ZipInfo(name, _ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(info, data)
+    return buf.getvalue()
+
+
+def build_checkup(out_dir: Path = OUT_DIR, root: Path = ROOT) -> dict:
+    data = _zip(sorted(checkup_members(root)))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / CHECKUP_ZIP).write_bytes(data)
+    manifest = {'name': 'originstack-checkup', 'version': (root / 'VERSION').read_text(encoding='utf-8').strip(),
+                'file': CHECKUP_ZIP, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    (out_dir / CHECKUP_MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\n')
+    return manifest
+
+
+def check_checkup(out_dir: Path = OUT_DIR, root: Path = ROOT) -> list:
+    """Problems with the committed check-up engine: empty when it holds today's check-up. The rest
+    of ``src/`` may be newer; contents are compared, since zlib versions pack them differently."""
+    data = (out_dir / CHECKUP_ZIP).read_bytes()
+    manifest = json.loads((out_dir / CHECKUP_MANIFEST).read_text(encoding='utf-8'))
+    problems = []
+    if hashlib.sha256(data).hexdigest() != manifest.get('sha256'):
+        problems.append(f'{CHECKUP_MANIFEST} does not describe the committed zip')
+    own = [(f'src/{p.name}', _content(p)) for p in
+           [*sorted((root / 'src').glob('checkup*.py')), root / 'src' / 'browser_run.py']]
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        names = set(zf.namelist())
+        problems += [f'{name} is out of date in {CHECKUP_ZIP}: run python tools/build_web_engine.py --checkup'
+                     for name, want in [*own, *checkup_catalogs(root)]
+                     if name not in names or zf.read(name) != want]
+    return problems
 
 
 def native_members_from_zip(zf: zipfile.ZipFile):
@@ -75,17 +167,8 @@ def _committed_manifest(out_dir: Path) -> dict:
 
 
 def build_bytes(native: list | None, root: Path = ROOT) -> bytes:
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-        for path, name in sorted(python_files(root), key=lambda t: t[1]):
-            info = zipfile.ZipInfo(name, _ZIP_TIME)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            zf.writestr(info, path.read_bytes())
-        for name, data in sorted(native or []):
-            info = zipfile.ZipInfo(name, _ZIP_TIME)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            zf.writestr(info, data)
-    return buf.getvalue()
+    files = [(name, path.read_bytes()) for path, name in sorted(python_files(root), key=lambda t: t[1])]
+    return _zip(files + sorted(native or []))
 
 
 def committed_native(out_dir: Path = OUT_DIR) -> list | None:
@@ -166,14 +249,21 @@ def main(argv=None) -> int:
     ap.add_argument('--keep-native', action='store_true',
                     help='reuse the Rust kernels in the committed engine')
     ap.add_argument('--check', action='store_true',
-                    help='only check that the committed engine matches src/')
+                    help='only check that the committed engine matches src/ '
+                         "(with --checkup: the check-up's own files)")
+    ap.add_argument('--checkup', action='store_true',
+                    help="build only the picture check-up's engine")
     ap.add_argument('--out', type=Path, default=OUT_DIR, help='output folder')
     a = ap.parse_args(argv)
     if a.check:
-        problems = check(a.out)
+        problems = check_checkup(a.out) if a.checkup else check(a.out)
         for p in problems:
             print(p)
         return 1 if problems else 0
+    if a.checkup:
+        m = build_checkup(a.out)
+        print(f"{a.out / CHECKUP_ZIP}: {m['size'] / 1e6:.1f} MB, OriginStack {m['version']}")
+        return 0
     m = build(a.wheel, a.keep_native, a.out)
     print(f"{a.out / ZIP_NAME}: {m['size'] / 1e6:.1f} MB, OriginStack {m['version']}, "
           f"native {m['native'] or 'none (numpy only)'}")

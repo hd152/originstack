@@ -1205,5 +1205,6 @@
  "{name}: a JPEG or PNG is always a finished picture": "{name}：JPEG 或 PNG 始终是已完成的图片",
  "{name}: not a FITS, TIFF, XISF, JPEG or PNG file": "{name}：不是 FITS、TIFF、XISF、JPEG 或 PNG 文件",
  "{name}: too small to check ({width} x {height} pixels)": "{name}：太小，无法检查（{width} x {height} 像素）",
- "{name}: the image holds no numbers": "{name}：图片中没有数值"
+ "{name}: the image holds no numbers": "{name}：图片中没有数值",
+ "Only the desktop app compares them with the Gaia catalogue.": "只有桌面应用会将其与 Gaia 星表比较。"
 }

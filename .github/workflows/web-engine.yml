@@ -14,7 +14,9 @@ on:
       - 'ext/astro_native/**'
       - 'docs/browser/**'
       - 'docs/stack-in-browser.html'
+      - 'docs/check-picture.html'
       - 'src/browser_run.py'
+      - 'src/checkup*.py'
       - 'src/frame_store.py'
       - 'tools/build_web_engine.py'
       - 'tools/build_wasm_native.sh'
@@ -55,6 +57,12 @@ jobs:
           cd ..
           cp tools/browser_smoke.mjs smoke/
           node smoke/browser_smoke.mjs --root . --frames synthetic_data --out smoke-out --chrome default
+
+      - name: Check a picture in headless Chrome
+        run: |
+          python -m pip install "$(grep '^tifffile==' packaging/constraints.txt)"
+          python tools/build_web_engine.py --checkup
+          node smoke/browser_smoke.mjs --root . --picture docs/img/vs-m101-origin-full.jpg --out smoke-out --chrome default
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
