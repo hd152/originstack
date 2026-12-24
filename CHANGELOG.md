@@ -83,8 +83,9 @@ match the `VERSION` file and `v*` git tags.
 - Website: step-by-step guides with screenshots for the Finish tab, the picture check-up, gas layers, reporting
   asteroids, star spectra, solar eclipse photos and stacking in the browser. The desktop app guide shows the
   shorter Setup form, and the command-line reference lists the `checkup` and `eclipse` commands.
-- Website: drawings on the home page, the documentation cards, the telescope guides and the new guides
-  (`tools/build_site_art.py`; no words in them, so every language uses the same files).
+- Website: drawings on the home page (the download section too), the documentation cards, the telescope
+  guides and the new guides (`tools/build_site_art.py`; no words in them, so every language uses the same
+  files).
 
 ### Changed
 - Pictures of faint nebulae that fill the frame: far fewer stars turn into flat white dots, and

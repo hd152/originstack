@@ -269,12 +269,14 @@
     <p class="chooser-output" id="chooser-output">Microsoft Store 版がいちばん簡単な始め方です。警告なしでインストールできます。</p>
     <div class="get">
       <div>
+        <img class="art" src="../img/art/install-windows.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Windows インストーラー</h3>
         <p>Windows 10/11 向けの無料スタッキングソフトです。<a data-goatcounter-click="download-list-win" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">Windows インストーラーをダウンロード</a>して実行してください。ユーザー単位でインストールされ、スタートメニューに項目が追加され、アンインストーラーも利用できます。Python は不要です。</p>
         <p>インストールせずに使いたい場合は、<a data-goatcounter-click="download-list-win-portable" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-windows-x64-portable.exe">ポータブル版 exe をダウンロード</a>してください。任意のフォルダーや USB メモリーから実行できる単一ファイルです。起動時に毎回展開するため、インストール版より数秒遅く開きます。</p>
         <p>ZIP 版を使う場合は、<a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">最新リリース</a>からダウンロードしてください。先に「すべて展開」を選び、展開したフォルダーから OriginStack.exe を実行します。ZIP 内から直接実行することはできません。</p>
       </div>
       <div id="mac">
+        <img class="art" src="../img/art/install-mac.svg" width="480" height="240" loading="lazy" alt="">
         <h3>macOS アプリ</h3>
         <p><a data-goatcounter-click="download-list-mac-arm64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-arm64.zip">Apple silicon 版</a>（M1 以降、macOS 14 以降が必要）または<a data-goatcounter-click="download-list-mac-x86_64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-x86_64.zip">Intel Mac 版</a>をダウンロードしてください。ZIP を開き、OriginStack を「アプリケーション」にドラッグします。Python は不要です。</p>
         <p>アプリはまだ Apple の署名を受けていないため、初回起動時に macOS がブロックします。OriginStack を Control キーを押しながらクリックして「開く」を選び、もう一度「開く」を選んでください。macOS 15 以降では、一度開こうとした後、「システム設定」の「プライバシーとセキュリティ」で「このまま開く」を選んでください。または、ターミナルでダウンロードのフラグを解除します：</p>
@@ -282,6 +284,7 @@
         <p>Mac 版は Windows 版に比べて実際の使用実績がまだ少なめです。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/install-linux.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Linux バンドル</h3>
         <p><a data-goatcounter-click="download-list-linux" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-linux-x64.tar.gz">Linux バンドルをダウンロード</a>し、展開してインストーラーを実行してください。ユーザー単位でインストールされ、アプリケーションメニューに項目が追加されます。Python も root 権限も不要です。</p>
 <pre>tar xzf OriginStack-*-linux-x64.tar.gz
@@ -290,11 +293,13 @@ cd OriginStack-*-linux-x64
         <p>glibc 2.35 以降（Ubuntu 22.04、Debian 12、Fedora 36 以降）が必要で、Windows 版に比べて実際の使用実績はまだ少なめです。削除するには <code>./install.sh --uninstall</code> を実行してください。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/reads.svg" width="480" height="240" loading="lazy" alt="">
         <h3>対応形式</h3>
         <p>Celestron Origin の生ファイル（各セッションフォルダ内の FITS フレームと、その <code>info.json</code>）、およびカラーカメラの FITS、カメラ RAW（Canon、Nikon、Sony など。rawpy が必要）、TIFF、XISF のフレーム。惑星撮影用に SER 動画にも対応しています。1つのフォルダに複数の形式を自由に混在できます。</p>
         <p>完全にオフラインで使いたい場合は、<code>--offline</code> を指定するか、アプリでチェックを入れてください。OriginStack はネットワーク接続を一切行いません。</p>
       </div>
       <div id="no-gen-ai">
+        <img class="art" src="../img/art/no-cloud.svg" width="480" height="240" loading="lazy" alt="">
         <h3>生成AIは使わず、クラウドも使いません</h3>
         <p>OriginStack は画像を AI サービスに送ることはなく、画像の内容を生成したり作り出したりすることもありません。処理はこのプロジェクトのために書かれた、文書化された古典的な信号処理で、キャリブレーションや位置合わせから背景除去、ノイズ低減まで、すべてソースコードで確認できます。ほかの天文ソフトウェアもアカウントもクラウドサービスも不要で、使うのは一般的なオープンソースの科学計算ライブラリだけです。</p>
         <p>一部のオプション手順は、お使いのコンピューター上で動作する小さなニューラルネットワークを使います。<code>--denoiser nn</code> と <code>--deconvolve nn</code> は実際の Celestron Origin のセッションで学習し（後者は同じ空のより鮮明なサーベイ画像も使って学習）、独立したスタックと照合して、データにない星やディテールを加えないことを確認済みです。自動設定では Origin のセッションに後者を使い、他のカメラではスタックが星像の検査に合格した場合に使います。<code>--deconvolve off</code> で無効にできます。<code>--remove-stars-method nn</code> は星を取り除いた画像を別ファイルに書き出します。1 つだけ性質の異なるオプションがあります。<code>--deconvolve survey</code> はディテールの一部を同じ視野の Pan-STARRS 画像から取り込みます。指定しない限り無効で、出力ファイルにもその旨が記録されます。<a href="../how-it-works.html#learned">仕組み</a>。</p>

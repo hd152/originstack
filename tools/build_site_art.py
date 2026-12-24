@@ -467,6 +467,59 @@ def share():
             + dot(362, 120, 13, TEAL) + dot(418, 80, 13, TEAL) + dot(418, 160, 13, TEAL))
 
 
+def _down(cx, cy, r):
+    return dot(cx, cy, r, TEAL) + line([(cx, cy - r * .5), (cx, cy + r * .4)], '#fff', r * .2) + line(
+        [(cx - r * .38, cy + r * .05), (cx, cy + r * .45), (cx + r * .38, cy + r * .05)], '#fff', r * .2)
+
+
+def _little_app(x, y, w, h):
+    return picture(x, y, w, h, stars(x, y, w, h, 16, 181) + galaxy(x + w / 2, y + h / 2, h * .36), EDGE, 2)
+
+
+def install_windows():
+    """A desktop monitor: window buttons on the right, a task bar with its icons in the middle."""
+    buttons = (line([(302, 58), (310, 58)], PALE, 2) + f'<rect x="318" y="54" width="8" height="8" fill="none" stroke="{PALE}" stroke-width="2"/>'
+               + line([(334, 54), (342, 62)], PALE, 2) + line([(342, 54), (334, 62)], PALE, 2))
+    return (rect(98, 22, 284, 166, '#1d3563', '#8a9ab4', 8) + rect(222, 188, 36, 20, '#8a9ab4', '#8a9ab4', 0) + rect(182, 206, 116, 10, '#8a9ab4', '#8a9ab4', 4)
+            + rect(128, 44, 224, 108, '#0f182b', EDGE, 4) + buttons + _little_app(140, 72, 200, 70)
+            + '<rect x="100" y="164" width="280" height="22" fill="#0b1220"/>'
+            + ''.join(f'<rect x="{x}" y="169" width="12" height="12" rx="2" fill="{c}"/>' for x, c in ((194, BLUE), (214, PALE), (234, AMBER), (254, RED), (274, TEAL)))
+            + _down(372, 180, 26))
+
+
+def install_mac():
+    """A laptop: menu bar on top, round window buttons on the left, a dock below."""
+    return (rect(108, 22, 264, 168, '#2a3f6e', '#aab7c9', 10) + '<path d="M78 194 H402 l-14 16 H92 z" fill="#aab7c9"/>'
+            + '<rect x="110" y="24" width="260" height="12" fill="#dbe5f3" opacity=".85"/>' + window(142, 46, 196, 104, _little_app(154, 78, 172, 62))
+            + '<rect x="172" y="160" width="136" height="24" rx="8" fill="#dbe5f3" opacity=".35"/>'
+            + ''.join(f'<rect x="{x}" y="164" width="16" height="16" rx="5" fill="{c}"/>' for x, c in ((180, BLUE), (202, TEAL), (224, RED), (246, AMBER), (268, PALE)))
+            + _down(372, 180, 26))
+
+
+def install_linux():
+    """A terminal beside the app it installs."""
+    return (window(44, 34, 214, 156, line([(62, 76), (72, 85), (62, 94)], TEAL, 4) + bars(84, 82, (128,), PALE)
+                   + line([(62, 104), (72, 113), (62, 122)], TEAL, 4) + bars(84, 110, (96,), PALE)
+                   + line([(62, 132), (72, 141), (62, 150)], TEAL, 4) + bars(84, 138, (70,), PALE) + '<rect x="162" y="133" width="9" height="16" fill="#dbe5f3"/>')
+            + window(222, 74, 214, 134, _little_app(234, 108, 190, 88)) + _down(436, 60, 26))
+
+
+def reads():
+    """Frames of several kinds going into one picture."""
+    def file(x, y, colour):
+        return (f'<path d="M{x} {y} h44 l18 18 v58 h-62 z" fill="#eef2f6" stroke="#b9c5d4" stroke-width="2"/><path d="M{x + 44} {y} v18 h18 z" fill="#b9c5d4"/>'
+                f'<rect x="{x}" y="{y + 48}" width="62" height="18" fill="{colour}"/>' + dot(x + 22, y + 26, 5, '#56667c') + dot(x + 38, y + 36, 3, '#56667c'))
+    return (''.join(file(x, y, c) for x, y, c in ((34, 30, RED), (112, 30, TEAL), (34, 130, AMBER), (112, 130, BLUE)))
+            + arrow(200, 120, 48) + picture(276, 54, 172, 132, stars(276, 54, 172, 132, 26, 191) + galaxy(362, 120, 54), '#fff', 5))
+
+
+def no_cloud():
+    """The work stays on the computer: a laptop with a tick, a cloud crossed out."""
+    return (rect(48, 62, 206, 124, '#0f182b', '#8a9ab4', 8) + '<path d="M24 190 H278 l-14 14 H38 z" fill="#8a9ab4"/>' + _little_app(62, 76, 178, 96) + tick(250, 66, 20)
+            + '<path d="M340 152 a30 30 0 0 1 2 -60 a42 42 0 0 1 78 -8 a34 34 0 0 1 8 68 z" fill="#33435f" stroke="#8a9ab4" stroke-width="3"/>'
+            + line([(326, 172), (440, 60)], RED, 8))
+
+
 def every_frame():
     return (frames(188, 22, 5, _frame_noisy, 170, 116, 18) + '<g transform="translate(-138 34) scale(.95)">' + telescope_seestar() + '</g>')
 
@@ -484,7 +537,8 @@ ART: Dict[str, Callable[[], str]] = {
     'gas': gas, 'gas-plain': gas_plain, 'gas-filtered': gas_filtered, 'gas-both': gas_both, 'trail': trail, 'file-check': file_check,
     'send': send, 'grating': grating, 'streak': streak, 'chart': chart, 'spectrum': spectrum, 'exposures': exposures, 'eclipse': eclipse,
     'pipeline': pipeline, 'seeing': seeing, 'advanced': gears_of_nights, 'whitepaper': paper_one, 'papers': papers, 'compare': compare,
-    'terminal': terminal, 'new': new, 'versus': versus, 'share': share, 'every-frame': every_frame, 'cards': cards,
+    'terminal': terminal, 'new': new, 'versus': versus, 'share': share, 'every-frame': every_frame, 'install-windows': install_windows,
+    'install-mac': install_mac, 'install-linux': install_linux, 'reads': reads, 'no-cloud': no_cloud, 'cards': cards,
 }
 
 
