@@ -141,6 +141,7 @@ class MainWindow(QMainWindow):
         self._shown_log_lines = 0
         self._last_run_status = 'idle'
         self.taskbar = TaskbarProgress()
+        self._spectrum: Optional[Any] = None    # the Star spectrum window, once opened
         self._last_snap: Optional[Dict[str, Any]] = None
         self._named_cache: List[Dict[str, Any]] = []
         self._pinned_frame: Optional[str] = None
@@ -725,6 +726,7 @@ class MainWindow(QMainWindow):
         act.setShortcut(QKeySequence('Ctrl+O'))
         act = file_menu.addAction(_('Open a stacked image…'), self._choose_stack)
         act.setShortcut(QKeySequence('Ctrl+Shift+O'))
+        file_menu.addAction(_('Star spectrum…'), self.open_spectrum)
         self.recent_menu = file_menu.addMenu(_('Recent folders'))
         self._refresh_recent_menu()
         file_menu.addSeparator()
@@ -773,6 +775,16 @@ class MainWindow(QMainWindow):
         dlg = CameraDialog(self, first_run=first_run)
         dlg.finished.connect(lambda _r: self.form.apply_camera())
         dlg.open()
+
+    def open_spectrum(self) -> None:
+        """The *Star spectrum* window: frames taken through a grating (``src/spectrum_cli.py``)."""
+        if self._spectrum is None:
+            from src.qt_app.spectrum_dialog import SpectrumDialog
+            self._spectrum = SpectrumDialog(self, busy=self.rm.is_running)
+        self._spectrum.suggest_folder(str(self.model.get('directory') or '').strip())
+        self._spectrum.show()
+        self._spectrum.raise_()
+        self._spectrum.activateWindow()
 
     def _about(self) -> None:
         from src.utils import read_version
@@ -1171,6 +1183,8 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self.post.close_compare()
+        if self._spectrum is not None:
+            self._spectrum.stop(wait=3.0)
         self._save_state()
         event.accept()
 

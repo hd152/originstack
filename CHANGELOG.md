@@ -7,6 +7,16 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Star spectra** (*File > Star spectrum…* in the desktop app, or
+  `python originstack.py spectrum -d FOLDER -o star.fits`): for raw frames taken with a
+  grating such as a Star Analyser, or a prism, in front of a smart telescope. It finds the spectrum in every
+  frame, measures it from the raw colour samples, combines the frames along the spectrum (a normal stack
+  follows the turning field stars and smears it) and finds the wavelengths from a hot star's hydrogen
+  lines, also when the star itself is outside the frame. Other stars take their wavelengths from a hot
+  star measured the same night (`--reference`). Writes a labelled chart, a CSV table and a 1-D FITS
+  spectrum. When the lines do not settle the wavelengths it says so and shows a rough scale from the
+  sensor's colours. Not flux calibrated. Tested on simulated frames and on one published Seestar S30 Pro
+  picture of Vega, not yet on raw frames from a real grating.
 - **Image check-up**: `python originstack.py checkup FILE` measures a picture from any program and writes a
   one-page report with the three things most worth fixing, each with a marked crop and one fix, then what is
   already good. It takes a linear stack (FITS, TIFF, XISF), a finished JPEG or PNG, or a folder of raw

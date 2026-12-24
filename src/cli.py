@@ -4422,6 +4422,9 @@ def main():
         from src.channel_combine import run_combine_cli
         run_combine_cli(sys.argv[2:])
         return
+    if len(sys.argv) > 1 and sys.argv[1] == 'spectrum':
+        from src.spectrum_cli import run_spectrum_cli
+        sys.exit(run_spectrum_cli(sys.argv[2:]))
     # 'checkup FILE' does its work here; 'checkup FOLDER' becomes a normal run with --checkup
     if len(sys.argv) > 1 and sys.argv[1] == 'checkup':
         from src.checkup import run_checkup_cli
