@@ -96,6 +96,40 @@ fallback describe the code before this.
 - `observing_geometry.altaz` precesses J2000 to the date and leaves out nutation and aberration: within
   0.02 deg of astropy. The packaged app used to run the fallback without precession.
 
+## Known asteroids along their predicted paths (2026-12-24)
+
+`src/known_asteroids.py`, `--field-check`. First test of the MPC report on real data: the blind search
+(`moving_objects.py`) linked none of the asteroids JPL puts in six Origin sessions, because it needs 5 sigma in single
+20-30 s frames and 2 FWHM of motion (1658 Innes, V 15.3: 5 sigma in 8 of 80 frames).
+
+- SkyBoT is asked as the run starts (15-40 s an answer; it reports errors with HTTP 200, and one field with ~100
+  objects came back empty once, so an empty answer is asked again).
+- The aligned frames are gone when the run settles its WCS, so `pipeline._track_known_asteroids` solves the common
+  crop on copies inside Phase 3 and cuts 81 px windows along each path: whole session, thirds, halves (~1-3 s).
+- Seen = whole-session SNR >= 8 within 3" of the prediction, and two parts at SNR >= 5 whose offsets fit "moving
+  with the prediction" better than "standing still".
+- Results against JPL Horizons (topocentric):
+
+| Session | Asteroid | Result |
+|---|---|---|
+| Eyes Galaxies 2026-03-19 | 1658 Innes V 15.3 | 3 positions, 0.3-0.5" |
+| Pleiades 2025-12-09 | 4039 Souseki V 15.6 | 2 positions, 0.6-0.8" |
+| Pleiades 2025-12-09 | 11978 Makotomasako V 15.7 | 2 positions, 0.7" |
+| Pleiades 2025-12-15 | 3372 Bratijchuk V 15.5 | 3 positions, 0.3-0.8" |
+| Crab 2026-03-12 | 1269 Rollandia V 15.1 | refused: a star's light could pull it 1.5" (measured, it lay within 0.2" of SkyBoT) |
+| Flaming Star 2026-03-07 | 2315 Czechoslovakia V 16.0 | refused: a star beside its path |
+| Sombrero 2026-03-14 | 5481 Kiuchi V 16.4 | too faint (8 px stars) |
+
+- False alarms on the same frames: 0 of 600 made-up paths on random sky, 0 of 300 laid over real stars with the star
+  list hidden. A fixed 2.5" limit let 6 of those 300 through where the motion was only 7 px; half the offset a fixed
+  source would show does not.
+- `photometry.match_gaia_field` measures the stars far too wide on nebulosity (Pleiades 18.5 px against 6.6 px
+  in the frames: a 30 px aperture). `field_check.segment_apertures` works around it for asteroids only; photometry
+  still uses that aperture.
+- Hot pixels: a track narrower than 0.6 of the stars' width is dropped (the real one 0.51, Innes 0.83, real stars
+  0.71-1.16). Centre the windows on the smoothed peak: on the brightest raw pixel Innes came out as narrow as a hot
+  pixel, because noise spikes line up.
+
 ## Detail moved out of CLAUDE.md
 
 Full text of entries trimmed from CLAUDE.md (2026-11), unchanged.

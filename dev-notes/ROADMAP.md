@@ -242,9 +242,11 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   `--mpc-observer` (PR #409, merged 2026-12-15): per track up to three positions measured on stacks
   along its motion (note K), mid-exposure times, per-position uncertainties (centroid + the field's
   Gaia scatter), Gaia G magnitudes, telescope from the camera profile. Passes the IAU ADES tools
-  (`psvtoxml` + `valsubmit`). No positive real-data check yet (no session on hand has a bright, linked
-  asteroid) and not yet tried on the MPC (needs an observatory code: 10 numbered NEOs > mag 16 on two
-  nights). The observatory-code request (`mpc_report.py`, desktop
+  (`psvtoxml` + `valsubmit`). Checked on real asteroids 2026-12-24: the blind search
+  linked none of seven (V 15-16), so known ones are now stacked along SkyBoT's paths (`known_asteroids.py`,
+  [module-notes](module-notes.md#known-asteroids-along-their-predicted-paths-2026-12-24)): four of seven,
+  0.3-0.8" from JPL. Not yet tried on the MPC (needs an observatory code: 10 numbered NEOs > mag 16 on two
+  nights), and no near-Earth asteroid measured yet. The observatory-code request (`mpc_report.py`, desktop
   guide `mpc_dialog.py`, 2026-12-24) gathers both nights of ten numbered NEAs into one `XXX`
   submission with the site line; its file passes the ADES tools, tried on made-up positions only.
   Open: DWARF's end-of-exposure `DATE-OBS`, and a comet (`--comet-mode`) report. **code**, M.

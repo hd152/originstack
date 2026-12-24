@@ -242,6 +242,75 @@ def find_tracks(det: np.ndarray, shape: Tuple[int, int], span_min: float, fwhm: 
     return tracks
 
 
+EDGE_FWHM = 4.0             # no candidates this close to the frame's edge
+SHARP_FRACTION = 0.6        # of the stars' width; a track narrower than this is no light from the sky
+_SHARP_HALF = 8
+
+
+def _peak_width(cuts: List[np.ndarray], fwhm: float) -> Optional[float]:
+    """Width (px) of a source from windows about it, stacked: the area above half the stack's
+    peak, as a diameter.
+
+    Each window is centred on the peak of its *smoothed* copy and scaled to that peak. The
+    brightest raw pixel would not do: for a source faint in one frame it is a noise spike, the
+    spikes line up, and a real asteroid (1658 Innes, ~6 sigma a frame) came out as narrow as a
+    hot pixel."""
+    h, out = _SHARP_HALF, []
+    for c in cuts:
+        m = c.shape[0] // 2
+        sm = _gaussian_blur(np.ascontiguousarray(c, dtype=np.float32), max(fwhm / 2.355, 0.8))
+        iy, ix = np.unravel_index(int(np.argmax(sm[m - 2:m + 3, m - 2:m + 3])), (5, 5))
+        y, x = m - 2 + iy, m - 2 + ix
+        w = c[y - h:y + h + 1, x - h:x + h + 1]
+        peak = float(sm[y, x] - np.median(sm))
+        if peak > 0:
+            out.append((w - np.median(w)) / peak)
+    if len(out) < 5:
+        return None
+    zoom = 4
+    prof = ndimage.zoom(np.mean(np.stack(out), axis=0), zoom, order=1)
+    n = prof.shape[0] // 2
+    core = prof[n - 2 * zoom:n + 2 * zoom + 1, n - 2 * zoom:n + 2 * zoom + 1]
+    iy, ix = np.unravel_index(int(np.argmax(core)), core.shape)
+    lab, _ = ndimage.label(prof > 0.5 * core[iy, ix])
+    inside = lab == lab[n - 2 * zoom + iy, n - 2 * zoom + ix]
+    return 2.0 * float(np.sqrt(np.count_nonzero(inside) / np.pi)) / zoom
+
+
+def sharper_than_stars(frames: np.ndarray, ref_lum: np.ndarray, track: Dict[str, Any], sources,
+                       fwhm: float, max_cuts: int = 40) -> bool:
+    """True when a track's source is much narrower than the stars of the same frames: a hot
+    pixel, which the alignment carries across the stack along a straight line as the field
+    drifts over the sensor (Eyes Galaxies 2026-03-19: one linked in 41 of 80 frames, 3 px wide
+    among 5.6 px stars). Undecidable (few stars) is False."""
+    H, W = ref_lum.shape
+    r = _SHARP_HALF + 3
+
+    def cut(j, x, y, minus_ref):
+        ix, iy = int(round(x)), int(round(y))
+        if not (r <= ix < W - r and r <= iy < H - r):
+            return None
+        s = (slice(iy - r, iy + r + 1), slice(ix - r, ix + r + 1))
+        c = _lum(np.asarray(frames[j, s[0], s[1]], dtype=np.float32))
+        return c - ref_lum[s] if minus_ref else c
+    det = track['detections']
+    det = det[np.linspace(0, len(det) - 1, min(len(det), max_cuts)).astype(int)]
+    own = [c for d in det if (c := cut(int(d[0]), d[2], d[3], True)) is not None]
+    if sources is None or len(sources) < 5:
+        return False
+    # stars of middling brightness: clear in one frame, not clipped
+    flux = np.asarray(sources['flux'], dtype=np.float64)
+    pick = np.argsort(flux)[::-1][len(flux) // 20:][:max_cuts]
+    xs, ys = np.asarray(sources['xcentroid'], float)[pick], np.asarray(sources['ycentroid'], float)[pick]
+    stars = [c for k, (x, y) in enumerate(zip(xs, ys))
+             if (c := cut(int(det[k % len(det)][0]), x, y, False)) is not None]
+    w_own, w_star = _peak_width(own, fwhm), _peak_width(stars, fwhm)
+    if w_own is None or w_star is None:
+        return False
+    track['width_px'], track['star_width_px'] = w_own, w_star
+    return w_own < SHARP_FRACTION * w_star
+
+
 def _track_windows(frames: np.ndarray, times_min: np.ndarray, track: Dict[str, Any],
                    idx: Sequence[int], half: int) -> Tuple[List[int], List[np.ndarray]]:
     """Each listed frame's ``2*half+1`` window centred on the object's predicted position at
@@ -337,11 +406,27 @@ def find_moving_objects(frames: np.ndarray, times_min: np.ndarray, reference: np
         except Exception:
             sources = None
     mask = star_mask(ref_lum, sources, fwhm)
+    # the frames' own edges leave residuals that creep with the drift: three false tracks in two
+    # sessions (2026-12-24), all within 16 px of the crop's edge
+    b = int(np.ceil(EDGE_FWHM * fwhm))
+    mask[:b] = mask[-b:] = True
+    mask[:, :b] = mask[:, -b:] = True
     times_min = np.asarray(times_min, dtype=float)
     det = collect_detections(frames, times_min, ref_lum, fwhm, threshold, mask)
     span = float(times_min.max() - times_min.min())
-    tracks = find_tracks(det, ref_lum.shape, span, fwhm, frames.shape[0], max_speed=max_speed)
-    return {'tracks': tracks, 'detections': det, 'n_frames': int(frames.shape[0]),
+    tracks: List[Dict[str, Any]] = []
+    pool, n_sharp = det, 0
+    for _ in range(4):
+        tracks = find_tracks(pool, ref_lum.shape, span, fwhm, frames.shape[0], max_speed=max_speed)
+        sharp = [t for t in tracks if sharper_than_stars(frames, ref_lum, t, sources, fwhm)]
+        if not sharp:
+            break
+        # hot pixels: search again without them, or they use up the places for real movers
+        n_sharp += len(sharp)
+        gone = {tuple(d) for t in sharp for d in t['detections']}
+        pool = pool[[tuple(d) not in gone for d in pool]]
+        tracks = [t for t in tracks if not any(t is s for s in sharp)]
+    return {'tracks': tracks, 'detections': det, 'n_sharp': n_sharp, 'n_frames': int(frames.shape[0]),
             'span_min': span, 'masked_fraction': float(mask.mean())}
 
 
@@ -366,6 +451,9 @@ def format_summary(result: Dict[str, Any]) -> str:
             f"{result['n_frames']} frames over {result['span_min']:.0f} min -> "
             f"{len(tr)} linked track(s)")
     lines = [head]
+    if result.get('n_sharp'):
+        lines.append(f"    {result['n_sharp']} track(s) left out: narrower than the stars, so a hot "
+                     "pixel carried along by the alignment")
     for k, t in enumerate(tr, 1):
         lines.append(f"    #{k}: {t['n_frames']} frames, {t['speed_px_per_min']:.3f} px/min "
                      f"toward {t['direction_deg']:+.0f} deg, mean SNR {t['mean_snr']:.1f}, "
