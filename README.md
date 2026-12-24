@@ -488,6 +488,27 @@ python originstack.py -d frames/ -o jupiter.fits \
   -v
 ```
 
+### Star spectra (a grating or prism in front of the telescope)
+
+```bash
+# A hot white star first (Vega, Sirius, Altair): its hydrogen lines set the wavelengths
+python originstack.py spectrum -d vega_frames/ -o vega.fits
+
+# Then any other star, same night, grating not touched
+python originstack.py spectrum -d arcturus_frames/ -o arcturus.fits --reference vega.fits
+```
+
+In the desktop app: *File > Star spectrum…*. For raw frames taken with a Star Analyser or similar grating. The star itself need not be in the frame. Use
+the raw frames, not the telescope's own stack: a stack follows the turning field stars, while the spectrum keeps
+its direction on the sensor. Writes a chart with the lines labelled (`.png`), a table (`.csv`) and a 1-D FITS
+spectrum. If the wavelengths cannot be settled it says so and shows a rough scale from the sensor's colours.
+
+- Keep exposures short enough that the spectrum is not overexposed; the program warns when it is.
+- For a prism, or lines you recognise yourself (command line only), give their positions from the `.csv`: `--line H-alpha=1203`.
+- A narrow bright spike with no label is usually a field star lying on the spectrum.
+- The brightness is what the sensor recorded, not flux calibrated, and flats are not applied.
+- Tested on simulated frames and one published Seestar S30 Pro picture of Vega, not yet on raw frames from a real grating.
+
 ### Star field / open cluster (e.g., Pleiades, double cluster)
 
 ```bash
