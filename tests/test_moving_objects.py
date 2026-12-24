@@ -225,3 +225,26 @@ def test_frame_exptimes():
             self.header = h
     assert frame_exptimes_s([F({'EXPTIME': 10}), F({}), F({'EXPTIME': 'x'})]) == [10.0, None, None]
 
+
+
+def test_a_hot_pixel_carried_by_the_alignment_is_not_a_mover():
+    """A hot pixel walks through the aligned frames as the field drifts over the sensor: a
+    straight track, 1-3 px wide among wider stars. The real mover beside it stays."""
+    frames, t, (_x0, _y0, v) = _scene(hot_pixel=False)
+    ref = _reference(frames)
+    for j in range(len(t)):
+        x, y = int(round(250 - 1.1 * t[j])), int(round(60 + 0.8 * t[j]))
+        frames[j, y, x - 1:x + 2] += np.array([250, 500, 250], np.float32)[:, None]
+    res = find_moving_objects(frames, t, ref, fwhm=4.2)
+    assert res['n_sharp'] == 1 and 'hot pixel' in format_summary(res)
+    trk, = res['tracks']
+    assert abs(trk['vx'] - v[0]) < 0.03 and abs(trk['vy'] - v[1]) < 0.03
+    assert trk['width_px'] > 0.7 * trk['star_width_px']
+
+
+def test_a_mover_faint_in_each_frame_is_not_taken_for_a_hot_pixel():
+    """At ~6 sigma a frame the brightest pixel is noise; the width must not follow it."""
+    for seed in range(4):
+        frames, t, _ = _scene(amp=30.0, seed=seed, hot_pixel=False)
+        res = find_moving_objects(frames, t, _reference(frames), fwhm=4.2, threshold=4.0)
+        assert res['n_sharp'] == 0

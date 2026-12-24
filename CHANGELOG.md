@@ -9,6 +9,22 @@ match the `VERSION` file and `v*` git tags.
 ### Fixed
 - The neural-network step of the finishing phase reports its progress (desktop app, browser version and the
   Android app). It is the longest single step, and on a phone the run looked hung for most of a minute.
+### Changed
+- **The field check finds known asteroids by itself** (`--field-check`). It now stacks the frames along the path
+  each known asteroid down to magnitude 18 is predicted to take and measures it there, so one too faint for a
+  single frame counts too. On six Origin sessions it measured four of seven asteroids of magnitude 15-16, each
+  position 0.3-0.8" from JPL's prediction; two others passed too close to a star and one was too faint. For an
+  asteroid it could not measure, the *Findings* mark says why. The site the session records is used on your
+  computer only and is not sent.
+
+### Fixed
+- Field check: a known asteroid is no longer listed as a "possible new source".
+- Field check and `--moving-objects`: a hot pixel that drifts through the aligned frames, and leftovers at the
+  frame's edge, are no longer reported as moving objects.
+- Field check: where nebulosity made the stars look several times wider than they are, no moving object could be
+  measured. The frames' own star width is used there, and the report leaves the magnitude out.
+- Field check: an error from the SkyBoT asteroid service was read as "no asteroids in the field". It is asked
+  again, and the check says so when it stays unreachable.
 
 ## [2.34.0] - 2026-12-24
 

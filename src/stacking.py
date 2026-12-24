@@ -1947,6 +1947,7 @@ def run_stacking_phase(
     sigma_out: Optional[dict] = None,
     phase_timings: Optional[dict] = None,
     imagemm_output: Optional[str] = None,
+    track_known: Optional[Any] = None,
 ) -> Tuple[np.ndarray, np.ndarray, int, int, int, int]:
     """Align and combine frames into a stacked image.
 
@@ -1960,6 +1961,9 @@ def run_stacking_phase(
 
     ``imagemm_output``: the stack this call makes (``--imagemm`` names its side file after it);
     ``None`` (the comet stack) writes no ImageMM restoration.
+
+    ``track_known``: called as ``track_known(aligned frames, stack, top, left)`` after the
+    moving-object search, while the aligned frames exist (``--field-check``).
 
     ``psf``: the raw estimated PSF array (not the tap table), used by
     ``iterative_back_projection`` when ``args.super_res_iters > 0``.
@@ -2540,6 +2544,16 @@ def run_stacking_phase(
                 safe_print(f"  Moving-object search ({time.time() - _t_mo:.1f}s)")
             except Exception as _moe:
                 safe_print(f"  WARNING: moving-object search failed: {_moe}")
+            try:
+                if track_known is not None:
+                    _t_known = time.time()
+                    track_known(mem_aligned, stacked, top, left)
+                    safe_print(f"  Known asteroids followed ({time.time() - _t_known:.1f}s)")
+            except RunCancelled:
+                raise
+            except Exception as _kae:
+                safe_print(f"  WARNING: known asteroids not followed: {_kae}")
+                _log.debug("known asteroids not followed", exc_info=True)
             finally:
                 _phase_timings['moving_objects'] = time.perf_counter() - _t_moving_objects
 

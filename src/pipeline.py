@@ -805,7 +805,7 @@ def _stack_wcs_in_header(args, header) -> bool:
 
 def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
                       shifts: List, transforms: List, top: int, left: int,
-                      stacked_linear: np.ndarray) -> None:
+                      stacked_linear: np.ndarray, quiet: bool = False) -> None:
     """Put a correct WCS for the stack on ``args._stack_wcs`` (header cards).
 
     The info.json WCS describes the session's first sub; the stack is on the
@@ -878,12 +878,30 @@ def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
                          if k not in ('PLTSOLVD', 'PLTSOLVR')}
                 how = (f"refined against Gaia ({hdr.get('PLTNSTAR')} stars, "
                        f"rms {hdr.get('PLTRMS')} px)")
-            elif _session_wcs_misses_stars(lum, hdr, si):
+            elif _session_wcs_misses_stars(lum, hdr, si, quiet=quiet):
                 return
         args._stack_wcs = cards
-        safe_print(f"  WCS: {source} {how}")
+        if not quiet:
+            safe_print(f"  WCS: {source} {how}")
     except Exception as e:
         _log.debug("settling the stack WCS failed: %s", e)
+
+
+def _track_known_asteroids(args, lights: List[FrameInfo], final: List[FrameInfo], shifts: List,
+                           transforms: List, frames: np.ndarray, core: np.ndarray,
+                           top: int, left: int) -> None:
+    """``--field-check``: stack the aligned ``frames`` along the known asteroids' predicted
+    paths, onto ``args._known_tracks``. Runs inside Phase 3, before the run's own
+    ``_settle_stack_wcs``, so the common crop (``core``) is solved here on copies: a WCS
+    rejected here must not change what the run itself decides."""
+    from src import known_asteroids
+    probe = copy.copy(args)
+    probe._session_info = copy.copy(getattr(args, '_session_info', None))
+    probe._stack_wcs = None
+    _settle_stack_wcs(probe, lights, final, shifts, transforms, top, left, core, quiet=True)
+    if not getattr(probe, '_stack_wcs', None):
+        return
+    args._known_tracks = known_asteroids.cut_tracks(args, frames, final, _stack_wcs_header(probe))
 
 
 # Below this local_solve.header_wcs_agreement an unrefined session solve is for another part
@@ -892,7 +910,7 @@ def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
 SESSION_WCS_MIN_AGREEMENT = 0.2
 
 
-def _session_wcs_misses_stars(lum: np.ndarray, hdr, si) -> bool:
+def _session_wcs_misses_stars(lum: np.ndarray, hdr, si, quiet: bool = False) -> bool:
     """True (and the session WCS rejected on *si*) when the info.json solve, which the local
     solver could not refine, does not put the stack's bright stars on Gaia stars. Without the
     check every WCS step ran on the wrong sky: colour calibration fitted chance matches and
@@ -903,6 +921,8 @@ def _session_wcs_misses_stars(lum: np.ndarray, hdr, si) -> bool:
     if agree is None or agree >= SESSION_WCS_MIN_AGREEMENT:
         return False
     si.wcs_rejected = True
+    if quiet:
+        return True
     safe_print(f"  WARNING: the session's own plate solve (info.json) does not match the stars: "
                f"no shift of up to {WCS_CHECK_MAX_SHIFT_PX:.0f} px puts more than {agree:.0%} of "
                "the brightest on a Gaia star. "
@@ -1125,6 +1145,12 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
     args._want_halves = bool(getattr(args, 'detail_check', False)
                              or getattr(args, 'field_check', False))
     args._want_movers = bool(getattr(args, 'field_check', False))
+    # --field-check: the field's known asteroids, asked for now (SkyBoT takes ~40 s) and
+    # stacked along their predicted paths at the end of Phase 3 (src/known_asteroids.py)
+    args._asteroid_query = args._known_tracks = None
+    if getattr(args, 'field_check', False):
+        from src import known_asteroids
+        known_asteroids.start(args, lights)
     # --animate: Phase 3 keeps time-binned groups of the aligned frames (args._anim); the
     # comet's track (args._comet_info) or a mover track says where to look.
     args._anim = None
@@ -1642,7 +1668,10 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                 psf=psf_estimate,
                 sigma_out=_sigma_out,
                 imagemm_output=output_path,
-                phase_timings=phase3_timings)
+                phase_timings=phase3_timings,
+                track_known=(lambda frames, core, r0, c0: _track_known_asteroids(
+                    args, lights, final, shifts, transforms, frames, core, r0, c0))
+                if getattr(args, '_asteroid_query', None) is not None else None)
 
             if getattr(args, 'full_field', None):
                 _t_full_field = time.perf_counter()
