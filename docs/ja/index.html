@@ -129,12 +129,12 @@
   <div class="wrap">
     <h2>お使いの望遠鏡を選ぶ</h2>
     <p class="intro measure">各ガイドでは、望遠鏡やカメラからどのフォルダーをコピーし、どうスタックするかを順を追って説明します。</p>
-    <div class="hub">
-      <a href="stack-celestron-origin.html"><h3>Celestron Origin</h3><p>セッションフォルダー、Origin 自身のキャリブレーションフレーム、モザイク、複数夜。</p></a>
-      <a href="../stack-seestar.html"><h3>ZWO Seestar</h3><p>S50 と S50 Pro：すべてのフレームを保存し、_sub フォルダーをスタックします。</p></a>
-      <a href="../stack-dwarf.html"><h3>DWARF</h3><p>DWARF mini と DWARF 3。望遠鏡自身のダーク、フラット、バイアスを使います。</p></a>
-      <a href="../other-cameras.html#folder"><h3>一眼レフまたはミラーレスカメラ</h3><p>Canon、Nikon、Sony などの RAW フレーム。ご自身のキャリブレーションフレームと一緒に使います。</p></a>
-      <a href="../other-cameras.html"><h3>天体用カメラ</h3><p>ZWO、QHY、Player One などの FITS フレーム。カラー、またはフィルター付きのモノクロ。</p></a>
+    <div class="hub five">
+      <a href="stack-celestron-origin.html"><img class="art" src="../img/art/origin.svg" width="480" height="240" loading="lazy" alt=""><h3>Celestron Origin</h3><p>セッションフォルダー、Origin 自身のキャリブレーションフレーム、モザイク、複数夜。</p></a>
+      <a href="../stack-seestar.html"><img class="art" src="../img/art/seestar.svg" width="480" height="240" loading="lazy" alt=""><h3>ZWO Seestar</h3><p>S50 と S50 Pro：すべてのフレームを保存し、_sub フォルダーをスタックします。</p></a>
+      <a href="../stack-dwarf.html"><img class="art" src="../img/art/dwarf.svg" width="480" height="240" loading="lazy" alt=""><h3>DWARF</h3><p>DWARF mini と DWARF 3。望遠鏡自身のダーク、フラット、バイアスを使います。</p></a>
+      <a href="../other-cameras.html#folder"><img class="art" src="../img/art/dslr.svg" width="480" height="240" loading="lazy" alt=""><h3>一眼レフまたはミラーレスカメラ</h3><p>Canon、Nikon、Sony などの RAW フレーム。ご自身のキャリブレーションフレームと一緒に使います。</p></a>
+      <a href="../other-cameras.html"><img class="art" src="../img/art/astro-camera.svg" width="480" height="240" loading="lazy" alt=""><h3>天体用カメラ</h3><p>ZWO、QHY、Player One などの FITS フレーム。カラー、またはフィルター付きのモノクロ。</p></a>
     </div>
   </div>
 </section>
@@ -145,14 +145,17 @@
     <p class="intro measure">画像処理の知識は要りません。フォルダを選べれば使えます。</p>
     <div class="phases">
       <div>
+        <img class="art" src="../img/art/folder.svg" width="480" height="240" loading="lazy" alt="">
         <h3>1. フォルダを選ぶ</h3>
         <p>望遠鏡やカメラが保存したフォルダを選びます。OriginStack がフレーム数を数え、何を撮影したかを判断します。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/start.svg" width="480" height="240" loading="lazy" alt="">
         <h3>2. スタートを押す</h3>
         <p>数百枚の短くノイズの多い露出を 1 枚のきれいな画像にまとめ、仕上げまで行います。一晩分のフレームは、普通のノートパソコンで 2 分ほどです。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/picture.svg" width="480" height="240" loading="lazy" alt="">
         <h3>3. 画像を受け取る</h3>
         <p>共有できる完成した JPEG と、ほかのソフトで編集したい場合のための未処理の合成画像が得られます。</p>
       </div>
@@ -167,26 +170,32 @@
     <p class="intro measure">ほかのソフトはスタックで止まるか、仕上げは自分でやるための道具箱を渡すだけです。OriginStack ではスタックは道のりの半分にすぎません。下の仕上げ工程が同じワンクリックの中で、この順番で、認識した天体の種類に合わせて実行されます。どの工程もオフにでき、ほかのソフトで仕上げたい人のためにリニアなスタックも保存されます。</p>
     <div class="phases">
       <div>
+        <img class="art" src="../img/art/star-colour.svg" width="480" height="240" loading="lazy" alt="">
         <h3>星から色を決める</h3>
         <p>画像内の星を Gaia カタログと照合し、既知の色から色合いを決めるので、太陽に似た星は白く写ります。手動のホワイトバランスは不要です。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/gradient.svg" width="480" height="240" loading="lazy" alt="">
         <h3>かぶりを除去</h3>
         <p>光害、月明かり、周辺減光は、画面に明るさの傾きを残します。天体の周りの空に背景モデルを当てはめて差し引きます。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/clean-sky.svg" width="480" height="240" loading="lazy" alt="">
         <h3>きれいでニュートラルな空</h3>
         <p>残ったホットピクセルや色ノイズを取り除き、色かぶりのない均一でニュートラルな黒い空に整えます。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/denoise.svg" width="480" height="240" loading="lazy" alt="">
         <h3>ノイズは減らし、ディテールは残す</h3>
         <p>フィラメントや渦巻腕を保護するウェーブレットノイズ除去。Origin のセッションでは、実際の Origin セッションで学習した小さなニューラルネットワークが、シーイングによるぼけの補正とノイズ除去を一度に行います。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/tighten.svg" width="480" height="240" loading="lazy" alt="">
         <h3>星を引き締め、構造を際立たせる</h3>
         <p>星を色を失わずに小さくして天体を埋もれさせず、天体の中くらいのスケールのディテールをノイズに対して浮かび上がらせます。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/stretch.svg" width="480" height="240" loading="lazy" alt="">
         <h3>強調処理をして、すぐ共有できる形に</h3>
         <p>淡い光を持ち上げつつ明るい中心部を飛ばさない強調処理で、完成した JPEG が得られます。アプリでは、処理をやり直さずに 10 種類のほかの強調処理を後から試せます。</p>
       </div>

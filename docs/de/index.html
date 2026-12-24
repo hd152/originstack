@@ -131,12 +131,12 @@
   <div class="wrap">
     <h2>Wählen Sie Ihr Teleskop</h2>
     <p class="intro measure">Jede Anleitung zeigt, welchen Ordner Sie von Ihrem Teleskop oder Ihrer Kamera kopieren und wie Sie ihn Schritt für Schritt stacken.</p>
-    <div class="hub">
-      <a href="stack-celestron-origin.html"><h3>Celestron Origin</h3><p>Session-Ordner, die eigenen Kalibrierframes des Origin, Mosaike und mehrere Nächte.</p></a>
-      <a href="../stack-seestar.html"><h3>ZWO Seestar</h3><p>S50 und S50 Pro: jeden Frame speichern und den _sub-Ordner stacken.</p></a>
-      <a href="../stack-dwarf.html"><h3>DWARF</h3><p>DWARF mini und DWARF 3, mit den eigenen Darks, Flats und Bias des Teleskops.</p></a>
-      <a href="../other-cameras.html#folder"><h3>DSLR oder spiegellose Kamera</h3><p>RAW-Frames von Canon, Nikon, Sony und anderen, mit Ihren eigenen Kalibrierframes.</p></a>
-      <a href="../other-cameras.html"><h3>Astronomiekamera</h3><p>FITS-Frames von ZWO, QHY, Player One und anderen, in Farbe oder mono mit Filtern.</p></a>
+    <div class="hub five">
+      <a href="stack-celestron-origin.html"><img class="art" src="../img/art/origin.svg" width="480" height="240" loading="lazy" alt=""><h3>Celestron Origin</h3><p>Session-Ordner, die eigenen Kalibrierframes des Origin, Mosaike und mehrere Nächte.</p></a>
+      <a href="../stack-seestar.html"><img class="art" src="../img/art/seestar.svg" width="480" height="240" loading="lazy" alt=""><h3>ZWO Seestar</h3><p>S50 und S50 Pro: jeden Frame speichern und den _sub-Ordner stacken.</p></a>
+      <a href="../stack-dwarf.html"><img class="art" src="../img/art/dwarf.svg" width="480" height="240" loading="lazy" alt=""><h3>DWARF</h3><p>DWARF mini und DWARF 3, mit den eigenen Darks, Flats und Bias des Teleskops.</p></a>
+      <a href="../other-cameras.html#folder"><img class="art" src="../img/art/dslr.svg" width="480" height="240" loading="lazy" alt=""><h3>DSLR oder spiegellose Kamera</h3><p>RAW-Frames von Canon, Nikon, Sony und anderen, mit Ihren eigenen Kalibrierframes.</p></a>
+      <a href="../other-cameras.html"><img class="art" src="../img/art/astro-camera.svg" width="480" height="240" loading="lazy" alt=""><h3>Astronomiekamera</h3><p>FITS-Frames von ZWO, QHY, Player One und anderen, in Farbe oder mono mit Filtern.</p></a>
     </div>
   </div>
 </section>
@@ -147,14 +147,17 @@
     <p class="intro measure">Sie müssen nichts über Bildverarbeitung wissen. Wenn Sie einen Ordner auswählen können, können Sie es benutzen.</p>
     <div class="phases">
       <div>
+        <img class="art" src="../img/art/folder.svg" width="480" height="240" loading="lazy" alt="">
         <h3>1. Ordner auswählen</h3>
         <p>Wählen Sie den Ordner, den Ihr Teleskop oder Ihre Kamera gespeichert hat. OriginStack zählt die Frames und erkennt, was Sie fotografiert haben.</p>
       </div>
       <div>
+        <img class="art" src="../img/art/start.svg" width="480" height="240" loading="lazy" alt="">
         <h3>2. Start drücken</h3>
         <p>Es verbindet Hunderte kurzer, verrauschter Aufnahmen zu einem sauberen Bild und vollendet es dann für Sie. Eine Nacht voller Frames dauert auf einem normalen Laptop etwa zwei Minuten.</p>
       </div>
       <div>
+        <img class="art" src="../img/art/picture.svg" width="480" height="240" loading="lazy" alt="">
         <h3>3. Ihr Bild erhalten</h3>
         <p>Sie erhalten ein fertiges JPEG zum Teilen sowie das unbearbeitete kombinierte Bild, falls Sie es anderswo weiter bearbeiten möchten.</p>
       </div>
@@ -169,26 +172,32 @@
     <p class="intro measure">Andere Programme hören beim Stack auf oder geben Ihnen einen Werkzeugkasten, mit dem Sie das Bild selbst fertigstellen. Bei OriginStack ist der Stack erst die halbe Strecke: Die folgenden Bearbeitungsschritte laufen im selben Klick, in dieser Reihenfolge, abgestimmt auf die erkannte Art des Objekts. Jeder lässt sich abschalten, und der lineare Stack wird ebenfalls gespeichert, für alle, die das Bild anderswo fertigstellen möchten.</p>
     <div class="phases">
       <div>
+        <img class="art" src="../img/art/star-colour.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Farbe aus den Sternen</h3>
         <p>Die Sterne im Bild werden mit dem Gaia-Katalog abgeglichen und die Farben anhand ihrer bekannten Farben gesetzt, sodass ein sonnenähnlicher Stern weiß erscheint. Kein manueller Weißabgleich.</p>
       </div>
       <div>
+        <img class="art" src="../img/art/gradient.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Gradienten entfernt</h3>
         <p>Lichtverschmutzung, Mondlicht und Vignettierung hinterlassen ein Helligkeitsgefälle über das Bild. Ein Hintergrundmodell wird an den Himmel um das Objekt angepasst und abgezogen.</p>
       </div>
       <div>
+        <img class="art" src="../img/art/clean-sky.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Ein sauberer, neutraler Himmel</h3>
         <p>Verbliebene Hotpixel und farbige Sprenkel werden entfernt, und der Himmel wird auf ein gleichmäßiges, neutrales Schwarz gesetzt statt eines farbstichigen.</p>
       </div>
       <div>
+        <img class="art" src="../img/art/denoise.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Weniger Rauschen, Details bleiben</h3>
         <p>Ein Wavelet-Entrauscher, der Filamente und Spiralarme schützt. Bei Origin-Sessions schärft ein kleines neuronales Netz, das mit echten Origin-Sessions trainiert wurde, die Seeing-Unschärfe und entfernt das Rauschen in einem Schritt.</p>
       </div>
       <div>
+        <img class="art" src="../img/art/tighten.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Kleinere Sterne, mehr Struktur</h3>
         <p>Sterne werden verkleinert, ohne ihre Farbe zu verlieren, damit sie das Objekt nicht überdecken, und Details mittlerer Größe im Objekt werden gegenüber dem Rauschen hervorgehoben.</p>
       </div>
       <div>
+        <img class="art" src="../img/art/stretch.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Gestreckt und bereit zum Teilen</h3>
         <p>Eine Streckung, die schwaches Licht anhebt, ohne helle Kerne ausbrennen zu lassen, liefert das fertige JPEG. In der App können Sie danach eine von zehn anderen Streckungen ausprobieren, ohne neu zu rechnen.</p>
       </div>

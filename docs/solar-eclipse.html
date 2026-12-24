@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merge total solar eclipse photos into one corona picture | OriginStack</title>
+<meta name="description" content="How to merge bracketed photos of a total solar eclipse with OriginStack: which photos to use, one click in the desktop app, what the result is and what it cannot do yet.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/solar-eclipse.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/solar-eclipse.html">
+<meta property="og:title" content="Merge total solar eclipse photos into one corona picture | OriginStack">
+<meta property="og:description" content="How to merge bracketed photos of a total solar eclipse with OriginStack: which photos to use, one click in the desktop app, what the result is and what it cannot do yet.">
+<meta property="og:image" content="https://originstack.site/img/eclipse-merge.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Merge photos of a total solar eclipse</h1>
+    <p class="lede">The corona is far too bright near the Sun and too faint further out for one exposure. Photographers take a series from short to long, and OriginStack merges it into one picture that holds both. It comes with the release after 2.33. It is an early version: its accuracy has been measured on simulated photos only.</p>
+    <p class="toc">
+      <a href="#photos">Which photos</a>
+      <a href="#steps">Step by step</a>
+      <a href="#result">What you get</a>
+      <a href="#cli">Command line</a>
+      <a href="#notes">Good to know</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="glance">
+  <div class="wrap">
+    <h2>In short</h2>
+    <ol class="camera-flow three" aria-label="In short">
+      <li><img class="art" src="img/art/exposures.svg" width="480" height="240" loading="lazy" alt=""><strong>Take short and long exposures</strong><p>Short for the bright inner corona, long for the faint outer part.</p></li>
+      <li><img class="art" src="img/art/folder.svg" width="480" height="240" loading="lazy" alt=""><strong>Choose the folder</strong><p>The app sorts and aligns the photos.</p></li>
+      <li><img class="art" src="img/art/eclipse.svg" width="480" height="240" loading="lazy" alt=""><strong>Get one corona</strong><p>Bright and faint parts together.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="photos">
+  <div class="wrap">
+    <h2>Which photos</h2>
+    <dl class="feat">
+      <div><dt>Photos of totality</dt>
+        <dd><p>Taken without a solar filter, while the Sun was completely covered. Partial phases, and photos in which too much of the Moon's edge is dark, are left out by themselves.</p></dd></div>
+      <div><dt>Several exposure times</dt>
+        <dd><p>A series from short to long, once or several times over. The series in the example below runs from 1/1000 s to 4 s.</p></dd></div>
+      <div><dt>RAW, TIFF or JPEG</dt>
+        <dd><p>RAW is best. Most Fujifilm cameras have an X-Trans sensor, which is not supported: export TIFFs instead.</p></dd></div>
+      <div><dt>With their details</dt>
+        <dd><p>Exposure time, ISO and capture time are read from the files, so use the originals, not copies saved by a messenger or an editor.</p></dd></div>
+      <div><dt>A tripod is enough</dt>
+        <dd><p>The app lines the photos up on the corona itself and takes out the drift and the turning of the sky. Keep the same lens and zoom.</p></dd></div>
+    </dl>
+    <p class="plain measure"><strong>Protect your eyes and your camera.</strong> Outside totality, look at and photograph the Sun only through a proper solar filter.</p>
+  </div>
+</section>
+
+<section id="steps">
+  <div class="wrap">
+    <h2>Step by step</h2>
+    <dl class="feat">
+      <div><dt>1. Put the photos in one folder</dt>
+        <dd><p>Only the photos of totality, if you can. Others are skipped, with the reason.</p></dd></div>
+      <div><dt>2. Choose it<code>File &gt; Merge solar eclipse photos</code></dt>
+        <dd><p>There is also a button on the empty picture when the app opens. Merging starts at once: none of the settings on the left apply.</p></dd></div>
+      <div><dt>3. Read the summary</dt>
+        <dd><p><em>This run</em> lists how many photos were merged, the range of exposures, and every photo left out and why.</p></dd></div>
+    </dl>
+    <figure class="shot-wide">
+      <picture><source type="image/webp" srcset="img/eclipse-merge-800.webp 800w, img/eclipse-merge-1200.webp 1200w, img/eclipse-merge-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/eclipse-merge.png" width="1600" height="1100" loading="lazy" alt="The OriginStack window after merging: the corona with fine streamers around the black Moon in the preview, and under it This run: 13 photos merged in 2 brackets, exposures 1/1000 to 4 s, two photos left out with the reasons, and the saved file."></picture>
+      <figcaption>Thirteen <strong>simulated</strong> photos in two series. Two more were left out: one showed no eclipsed Sun, one was brighter than its exposure allows, as at the diamond ring.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="result">
+  <div class="wrap">
+    <h2>What you get</h2>
+    <dl class="feat">
+      <div><dt>A linear picture<code>FOLDER_corona.fits</code></dt>
+        <dd><p>Saved beside the folder with your photos. It holds the full brightness range of the corona, for further work in the program you like. An earlier result is never overwritten.</p></dd></div>
+      <div><dt>A preview<code>FOLDER_corona.jpg</code></dt>
+        <dd><p>The same picture with its brightness squeezed into what a screen can show.</p></dd></div>
+      <div><dt>Not yet</dt>
+        <dd><p>The filters that bring out the fine streamers of the corona are still being built. The stretch editor and the finishing steps are made for star fields and do not apply here.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="cli">
+  <div class="wrap">
+    <h2>Command line</h2>
+    <dl class="feat">
+      <div><dt>Merge a folder</dt>
+        <dd><p><code>python originstack.py eclipse photos/ -o corona.fits -v</code>. <code>-v</code> lists every photo.</p></dd></div>
+      <div><dt>A wider or tighter picture<code>--field</code></dt>
+        <dd><p>How far the picture reaches from the Sun, in Moon radii. The default is 4.</p></dd></div>
+    </dl>
+    <p class="plain measure">All options are in the <a href="command-line.html#eclipse">reference</a>.</p>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <dl class="feat">
+      <div><dt>Practise before the day</dt>
+        <dd><p>The next total eclipse is on 2 August 2027, over southern Spain, North Africa and the Middle East. If you have photos from an earlier one, try them now.</p></dd></div>
+      <div><dt>How exact it is</dt>
+        <dd><p>On simulated photos the Sun was placed to about a hundredth of a pixel, and the corona's brightness came out within 0.5%. Real photos have blur, thin cloud and lens glare that the simulation does not.</p></dd></div>
+      <div><dt>Tell us how it goes</dt>
+        <dd><p>If your photos do not merge, <a href="https://github.com/hd152/originstack/issues">report it</a> with the text under <em>This run</em>.</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a href="desktop-app.html">The desktop app</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

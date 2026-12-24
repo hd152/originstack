@@ -44,7 +44,9 @@ ENGLISH_ONLY = ['advanced.html', 'how-it-works.html', 'how-it-works-background.h
                 'whats-new.html', 'command-line.html', 'compare.html',
                 'origin-vs-originstack.html', 'how-it-works-phase4.html', 'sample-sessions.html',
                 'whitepaper.html', 'stack-seestar.html', 'stack-dwarf.html', 'papers.html',
-                'project-status.html', 'siril.html', 'stack-in-browser.html']
+                'project-status.html', 'siril.html', 'stack-in-browser.html',
+                'finish-a-picture.html', 'picture-check-up.html', 'gas-layers.html',
+                'report-asteroids.html', 'star-spectrum.html', 'solar-eclipse.html']
 
 # catalog code, folder, hreflang / html lang, og:locale, own name
 LANGS = [

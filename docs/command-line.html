@@ -49,6 +49,8 @@
       <a href="#opt-diagnostics-debugging">Diagnostics &amp; debugging</a>
       <a href="#combine">combine</a>
       <a href="#spectrum">spectrum</a>
+      <a href="#checkup">checkup</a>
+      <a href="#eclipse">eclipse</a>
     </p>
   </div>
 </header>
@@ -658,6 +660,46 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
       <div id="spectrum-jobs"><dt><code>-j</code>, <code>--jobs</code> <var>N</var></dt>
         <dd><p>Frames measured at once (default: 0, automatic)</p>
           <p class="meta">Default: <code>0</code></p></dd></div>
+    </dl>
+  </div>
+</section>
+<section id="checkup" class="optgroup">
+  <div class="wrap">
+    <h2>The <code>checkup</code> subcommand</h2>
+    <p class="intro measure">Measures a picture from any program and names the three things most worth fixing: <code>python originstack.py checkup picture.jpg</code>. <a href="picture-check-up.html">How to read the report</a>.</p>
+    <dl class="opts">
+      <div id="checkup-path"><dt> <var>PATH</var></dt>
+        <dd><p>A linear stack (FITS, TIFF, XISF), a finished picture (JPEG, PNG), or a folder of raw frames, which is stacked first</p>
+          <p class="meta">Required</p></dd></div>
+      <div id="checkup-output"><dt><code>-o</code>, <code>--output</code> <var>OUTPUT</var></dt>
+        <dd><p>Report file (default: &lt;name&gt;_checkup.html beside the image). For a folder: the stack to write</p></dd></div>
+      <div id="checkup-kind"><dt><code>--kind</code></dt>
+        <dd><p>Whether the file is a linear stack or a finished picture (default: work it out)</p>
+          <p class="meta">Choices: <code>auto</code>, <code>linear</code>, <code>finished</code> &middot; Default: <code>auto</code></p></dd></div>
+      <div id="checkup-telescope"><dt><code>--telescope</code></dt>
+        <dd><p>The telescope, for the limits and the advice (default: from the file)</p>
+          <p class="meta">Choices: <code>auto</code>, <code>origin</code>, <code>seestar</code>, <code>dwarf</code>, <code>other</code> &middot; Default: <code>auto</code></p></dd></div>
+      <div id="checkup-offline"><dt><code>--offline</code></dt>
+        <dd><p>No network: star colours are compared with Gaia only if the stars are cached</p></dd></div>
+    </dl>
+  </div>
+</section>
+<section id="eclipse" class="optgroup">
+  <div class="wrap">
+    <h2>The <code>eclipse</code> subcommand</h2>
+    <p class="intro measure">Merges photos of a total solar eclipse, taken at several exposure times, into one linear picture of the corona: <code>python originstack.py eclipse photos/ -o corona.fits</code>. <a href="solar-eclipse.html">Which photos to use</a>.</p>
+    <dl class="opts">
+      <div id="eclipse-photos"><dt> <var>PHOTOS ...</var></dt>
+        <dd><p>photos of totality (RAW, TIFF or JPEG), or folders of them</p>
+          <p class="meta">Required</p></dd></div>
+      <div id="eclipse-output"><dt><code>-o</code>, <code>--output</code> <var>FILE.fits</var></dt>
+        <dd><p>linear output; a preview JPEG is written beside it (default: corona.fits)</p>
+          <p class="meta">Default: <code>corona.fits</code></p></dd></div>
+      <div id="eclipse-field"><dt><code>--field</code> <var>RADII</var></dt>
+        <dd><p>how far the picture reaches from the Sun, in Moon radii (default: 4)</p>
+          <p class="meta">Default: <code>4.0</code></p></dd></div>
+      <div id="eclipse-verbose"><dt><code>-v</code>, <code>--verbose</code></dt>
+        <dd><p>list every photo</p></dd></div>
     </dl>
   </div>
 </section>
