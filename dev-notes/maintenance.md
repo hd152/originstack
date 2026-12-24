@@ -60,6 +60,9 @@ blotchy panels; no other complete mosaic was on the drive.
    copies the best-scoring light of each of 45 time bins, with the session's dark, flat, bias and
    `info.json`, and removes the location, airmass, session id and camera serial (it re-reads its
    output and fails if anything is left).
+   A DWARF session: add `--calibration CALI_FRAME` (copied beside OUT, telephoto files only); the
+   telescope's network address (`MACADDR`, in every DWARF header) is removed too. `--first N` /
+   `--last N` choose from one end of the session, so a with/without-filter pair lies close in time.
 3. **Check.** `python tools/check_samples.py SAMPLES_DIR` stacks every session and compares it with
    `tools/data/samples_baseline.json` (frames accepted, target type, light time, star width, noise).
    A difference needs a look, not necessarily a fix; `--update` accepts new values.
