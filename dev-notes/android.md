@@ -34,6 +34,41 @@ tools/build_android_wheels.sh OUT_DIR             # in WSL; then copy OUT_DIR/*.
 cd android && ./gradlew :app:assembleDebug        # -Pabis=arm64-v8a for a phone-only APK
 ```
 
+## CI and signing
+
+`.github/workflows/android.yml` runs on PRs that touch the app, on `v*` tags and by hand. It builds the
+wheels (one job per package and ABI, cached until `build_android_wheels.sh` changes), the kernels and the
+APK, and stacks the synthetic session with that APK in an Android 16 emulator with 16 KB pages
+(`tools/android_smoke.sh`). The unsigned APK is the workflow artifact `android-unsigned`.
+
+The `sign` job runs on tags and on manual runs from `main` only, apart from Gradle and pip, so that
+their code never sees the key. Without a key it warns and leaves the APK unsigned.
+
+**The key.** Android installs an update only when it is signed with the same key as the installed app. If
+the key is lost, everyone has to uninstall (which deletes their pictures in the app) to get the next version;
+if it leaks, others can sign "updates". Make it once, on your own computer, and keep the file and its password
+in two safe places outside the repository:
+
+```powershell
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -storetype PKCS12 `
+  -keystore originstack-android.p12 -alias originstack -keyalg RSA -keysize 4096 -validity 10950 `
+  -dname "CN=OriginStack"
+```
+
+Make the environment `android-signing` first (Settings > Environments) and limit its deployment branches and
+tags to `main` and `v*`: without that limit, a workflow edited on any branch of this repository could read the
+key. Then, in PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("originstack-android.p12")) |
+  gh secret set ANDROID_KEYSTORE_B64 --env android-signing
+gh secret set ANDROID_KEYSTORE_PASSWORD --env android-signing      # asks for it
+```
+
+**Publishing.** A tag attaches the signed APK to the release (`OriginStack-X.Y.Z-android.apk`, its `.sha256`,
+and `OriginStack-android.apk` for the website) only while the repository variable `ANDROID_PUBLISH` is `true`:
+`gh variable set ANDROID_PUBLISH --body true`. Until then it is the workflow artifact `android-signed`.
+
 ## Python 3.14 and our own SciPy
 
 NumPy publishes Android wheels from 2.6.0rc1 on, for Python 3.14; SciPy and Pillow publish none,
@@ -76,4 +111,4 @@ can be written back.
 - Long sessions (only 26 frames were run).
 - RAW camera files (no rawpy wheel), and planetary, photometry and mosaic runs.
 - Translations: the texts are in `res/values/strings.xml`, English only.
-- Signing, a release build, CI.
+- The signing key itself, and the decision to publish (below).

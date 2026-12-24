@@ -4,6 +4,7 @@
 # downloads and 15 GB of disk.
 #
 #   tools/build_android_wheels.sh OUT_DIR [scipy] [pillow]      (default: both)
+#   ABIS=arm64_v8a tools/build_android_wheels.sh ...            (default: arm64_v8a x86_64)
 #
 # Copy the wheels into android/app/wheels, beside tools/build_android_native.py's.
 #
@@ -22,7 +23,8 @@ set -euo pipefail
 OUT="$(realpath -m "${1:?usage: build_android_wheels.sh OUT_DIR [scipy] [pillow]}")"; shift
 WHAT="${*:-scipy pillow}"
 WORK="${WORK:-/var/tmp/originstack-android}"
-JOBS="${JOBS:-$(($(nproc) / 2))}"           # per ABI; both are built at once
+ABIS="${ABIS:-arm64_v8a x86_64}"
+JOBS="${JOBS:-$(($(nproc) / 2))}"           # per ABI; they are built at once
 API=26                                      # android/app/build.gradle.kts minSdk
 NUMPY=2.6.0rc1                              # android/app/build.gradle.kts
 MESON=1.12.0
@@ -144,7 +146,7 @@ pillow() {
 failed=0
 for what in $WHAT; do
   pids=()
-  for abi in arm64_v8a x86_64; do
+  for abi in $ABIS; do
     # a fresh shell: `set -e` is off inside a function whose status is tested
     ( set -e; "$what" "$abi" ) > "$what-$abi.log" 2>&1 & pids+=($!)
   done
