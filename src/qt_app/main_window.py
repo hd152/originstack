@@ -60,7 +60,7 @@ from src.qt_app.post_panel import PostProcessPanel
 from src.qt_app.results_panel import ResultsPanel
 from src.qt_app.setup_form import SetupForm
 from src.qt_app.share_bar import ShareBar
-from src.qt_app.stretch_panel import StretchEditor
+from src.qt_app.stretch_panel import FULL_DIM, StretchEditor
 from src.qt_app.taskbar import ERROR, PAUSED, TaskbarProgress
 from src.qt_app.viewer import PreviewPane
 from src.qt_app.widgets import (
@@ -71,6 +71,7 @@ from src.qt_app.widgets import (
     repolish,
     set_role,
 )
+from src.stretch_editor import step_for
 
 POLL_MS = 150
 _FRAME_COLS = ('frame', 'score', 'snr', 'stars', 'fwhm')
@@ -571,6 +572,8 @@ class MainWindow(QMainWindow):
         self.editor = StretchEditor(self.ui, self.rm, self.form.field_choices('stretch'),
                                     self.form.field_choices('stretch_color'))
         self.editor.live_image.connect(self._show_live)
+        self.editor.live_part.connect(self.preview.show_part)
+        self.editor.visible_box = self._enlarged_box
         self.editor.image_ready.connect(self._show_final)
         self.editor.leave_compare.connect(lambda: self.compare_box.setChecked(False))
         self.editor.availability_changed.connect(self._on_editor_availability)
@@ -644,6 +647,7 @@ class MainWindow(QMainWindow):
         summary_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._tab_index = {}
         for key, widget, title in (('stretch', self.editor, _('Stretch and levels')),
+                                   ('finish', self.editor.finish, _('Finish')),
                                    ('steps', self.post, _('Post-processing steps')),
                                    ('frames', self.frames_group, _('Frames')),
                                    ('results', self.results, _('Measurements')),
@@ -1441,13 +1445,22 @@ class MainWindow(QMainWindow):
         self._show_picture(data, 'live', caption)
         self._on_detail_wanted()                    # zoomed in: sharpen once the editing pauses
 
+    def _enlarged_box(self):
+        """The part of the final picture in view where the editor's reduced copy would show blurred:
+        the editor renders that much of it at full size (``ImageView.visible_box``)."""
+        size = self.ui.final_size()
+        if self.preview.current_slug not in ('final', 'live') or size is None:
+            return None
+        step = step_for(size, FULL_DIM)
+        return self.preview.view.visible_box(step, 1_600_000) if step > 1 else None
+
     def _on_editor_availability(self, available: bool) -> None:
         if available:
             self.tools.setCurrentIndex(self._tab_index['stretch'])
 
     def _sync_tabs(self) -> None:
         """Show the tool tabs that have something to show; none at all hides the tool area."""
-        shown = {'stretch': self.editor.available,
+        shown = {'stretch': self.editor.available, 'finish': self.editor.available,
                  'steps': not self.post.pp_group.isHidden() and self.editor.available,
                  'frames': self._frames_visible or self._reviewing,
                  'results': self.results.available,

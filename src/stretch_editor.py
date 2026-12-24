@@ -9,17 +9,28 @@ The editor renders a point-sampled reduction of the final image (every f-th pixe
 average): the stretch takes its black and white points from the noise and the brightest
 percentiles, and averaging would shrink both, so the reduction must keep the full image's
 statistics for the preview to match what *Apply* writes.
+
+A picture's settings can be kept in a look file (``write_look``, ``read_look``) and used by a
+later run (``--look``).
 """
 from __future__ import annotations
 
+import functools
+import json
+import logging
+import math
+import os
 from typing import Dict, Optional, Tuple
 
 import numpy as np
 
+_log = logging.getLogger("originstack")
+
 # Settings the editor changes, in the order the panel lists them.
 PARAM_KEYS = ('ghs_b', 'ghs_sp', 'ghs_hp', 'black_sigma', 'white_pct', 'temperature')
-# Keys of the stretch kwargs the user can change (the editor's, plus which stretch and colour mode).
-STRETCH_KEYS = ('stretch', 'color', 'nebula_auto') + PARAM_KEYS
+# Keys of the stretch kwargs the user can change (the editor's, plus which stretch and colour mode,
+# and the finishing after the stretch, ``src/finish.py``).
+STRETCH_KEYS = ('stretch', 'color', 'nebula_auto', 'finish') + PARAM_KEYS
 
 # name: (minimum, maximum, step, decimals, label); labels are translated where shown.
 PARAM_RANGES: Dict[str, Tuple[float, float, float, int]] = {
@@ -31,7 +42,7 @@ PARAM_RANGES: Dict[str, Tuple[float, float, float, int]] = {
     'temperature': (-100.0, 100.0, 1.0, 0),     # mireds from the calibrated white, + warmer
 }
 PARAM_DEFAULTS = {'ghs_b': 8.0, 'ghs_sp': 0.15, 'ghs_hp': 0.95, 'black_sigma': 0.0, 'white_pct': None,
-                  'temperature': 0.0, 'nebula_auto': True}
+                  'temperature': 0.0, 'nebula_auto': True, 'finish': None}
 # What the White point slider shows for None, automatic, until a render says what was used.
 WHITE_PCT_SHOWN = 99.5
 
@@ -48,6 +59,11 @@ _CONTROLS = {
 }
 
 
+STRETCHES = ('linear', 'arcsinh', 'ghs', 'masked', 'multiscale', 'seti', 'noisefloor', 'oklab',
+             'clahe', 'object')
+COLOURS = ('preserve', 'channel')
+
+
 def controls_for(stretch: str) -> Tuple[str, ...]:
     """The settings the ``stretch`` responds to (the others would change nothing)."""
     if stretch in GHS_FAMILY:
@@ -56,12 +72,15 @@ def controls_for(stretch: str) -> Tuple[str, ...]:
 
 
 def clamp_params(params: Dict[str, float]) -> Dict[str, float]:
-    """Only known settings, each held inside its range (``nebula_auto`` is a switch, and a
-    ``white_pct`` of None stays None: automatic)."""
+    """Only known settings, each held inside its range (``nebula_auto`` is a switch, a
+    ``white_pct`` of None stays None: automatic, and ``finish`` is a ``finish.clean`` state)."""
+    from src.finish import clean
     out = {}
     for k, v in params.items():
         if k == 'nebula_auto':
             out[k] = bool(v)
+        elif k == 'finish':
+            out[k] = clean(v)
         elif k == 'white_pct' and v is None:
             out[k] = None
         elif k in PARAM_RANGES:
@@ -93,14 +112,17 @@ def sky_of(lum: np.ndarray, noise_scale: float = 1.0,
     return med, scaled / float(noise_scale)
 
 
+def step_for(shape, max_dim: int) -> int:
+    """The n of "every n-th pixel" that brings the long side to at most ``max_dim``."""
+    return max(1, -(-max(shape[0], shape[1]) // max(1, int(max_dim))))
+
+
 def subsample(rgb: np.ndarray, max_dim: int) -> np.ndarray:
     """Every f-th pixel so the long side is at most ``max_dim`` (see the module note on why
     not an average). Contiguous copy; the array itself when no reduction is needed."""
     a = np.asarray(rgb)
-    f = -(-max(a.shape[0], a.shape[1]) // max(1, int(max_dim)))
-    if f <= 1:
-        return a
-    return np.ascontiguousarray(a[::f, ::f])
+    f = step_for(a.shape, max_dim)
+    return a if f == 1 else np.ascontiguousarray(a[::f, ::f])
 
 
 def linear_histogram(rgb: np.ndarray, lum: np.ndarray, med: float, sigma: float,
@@ -202,3 +224,71 @@ def kw_for_render(kw: dict, params: Optional[Dict[str, float]] = None,
         out.update(clamp_params(params))
     out.setdefault('white_pct', PARAM_DEFAULTS['white_pct'])
     return out
+
+
+# ── look files: the settings of a finished picture, for --look ───────
+
+
+def write_look(path: str, kw: dict) -> None:
+    """Save the stretch and finishing in ``kw`` (what made a picture) as JSON."""
+    from src.utils import atomic_path
+    look = {'look': 1, **{k: kw[k] for k in STRETCH_KEYS if k in kw}}
+    with atomic_path(path) as tmp, open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(look, f, indent=1)
+        f.write('\n')
+
+
+def read_look(path: str) -> dict:
+    """The settings in a look file, held inside their ranges; a file may name only some of
+    them. ``OSError`` or ``ValueError`` (what is wrong with it) when it cannot be used."""
+    from src.finish import CURVES, SLIDERS
+    with open(path, encoding='utf-8') as f:
+        try:
+            data = json.load(f)
+        except ValueError as e:
+            raise ValueError(f'not a look file: {e}') from None
+    if not isinstance(data, dict):
+        raise ValueError('not a look file')
+    out: dict = {}
+    for key, known in (('stretch', STRETCHES), ('color', COLOURS)):
+        if key in data:
+            if data[key] not in known:
+                raise ValueError(f"{key} is {data[key]!r}, not one of {', '.join(known)}")
+            out[key] = data[key]
+    for key in PARAM_KEYS:
+        v = data.get(key)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)):
+            raise ValueError(f'{key} is {v!r}, not a number')
+    out.update(clamp_params({k: v for k, v in data.items() if k in STRETCH_KEYS
+                             and k not in out and (v is not None or k in ('white_pct', 'finish'))}))
+    if not out:
+        raise ValueError('no stretch or finishing settings in it')
+    finish = data.get('finish')
+    finish = finish if isinstance(finish, dict) else {}
+    curves = finish.get('curves')
+    strange = [k for k in data if k not in STRETCH_KEYS and k != 'look'] \
+        + [k for k in finish if k not in SLIDERS + ('protect', 'curves')] \
+        + [k for k in (curves if isinstance(curves, dict) else ()) if k not in CURVES]
+    if strange:                                  # a typing mistake would otherwise go unseen
+        _log.warning("look file %s: unknown settings left out: %s", path, ', '.join(map(str, strange)))
+    return out
+
+
+@functools.lru_cache(maxsize=4)
+def _look_at(path: str, _stamp) -> dict:
+    try:
+        return read_look(path)
+    except (OSError, ValueError) as e:
+        from src.utils import safe_print
+        safe_print(f"  WARNING: look file {path} not used ({e})")
+        return {}
+
+
+def look_settings(path: str) -> dict:
+    """``read_look`` for a run: a file that cannot be used costs one warning, not the picture.
+    Read once while it does not change (every preview of a run asks)."""
+    try:
+        stamp = os.stat(path).st_mtime_ns
+    except OSError:
+        stamp = None
+    return dict(_look_at(path, stamp))

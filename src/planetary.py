@@ -1258,10 +1258,12 @@ def sharpen_preview(rgb: np.ndarray, amount: float = 1.5) -> np.ndarray:
     return rgb + amount * (rgb - g1) + 0.6 * amount * (g1 - g2)
 
 
-def render_preview(rgb: np.ndarray, sharpen: bool = True, surface: bool = False) -> np.ndarray:
+def render_preview(rgb: np.ndarray, sharpen: bool = True, surface: bool = False,
+                   finish: Optional[dict] = None) -> np.ndarray:
     """8-bit display image: sky to black, the disk's bright end to white, gamma 1/1.2.
     ``surface``: the black point at the darkest 0.5%, not the darkest 10%, so a
-    frame-filling Moon keeps its dark maria."""
+    frame-filling Moon keeps its dark maria. ``finish``: detail, curves and colour of a
+    saved look (``src/finish.py``)."""
     img = sharpen_preview(rgb) if sharpen else rgb
     lum = rgb.mean(axis=2)
     black = float(np.percentile(lum, 0.5 if surface else 10))
@@ -1269,6 +1271,9 @@ def render_preview(rgb: np.ndarray, sharpen: bool = True, surface: bool = False)
     if white <= black:
         white = black + 1.0
     x = np.clip((img - black) / (white - black), 0, 1) ** (1 / 1.2)
+    if finish:
+        from src.finish import apply_finish
+        x = apply_finish(x.astype(np.float32), finish)
     return (x * 255 + 0.5).astype(np.uint8)
 
 
@@ -1375,7 +1380,11 @@ def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -
         _log.debug("planetary: no version for header", exc_info=True)
     write_fits(fits.PrimaryHDU(np.transpose(rgb, (2, 0, 1)).astype(np.float32), header=hdr), output)
     from PIL import Image
-    Image.fromarray(render_preview(rgb, surface=res.surface)).save(
+    finish = None
+    if args is not None and getattr(args, 'look', None):   # its stretch is for the deep sky
+        from src.stretch_editor import look_settings
+        finish = look_settings(args.look).get('finish')
+    Image.fromarray(render_preview(rgb, surface=res.surface, finish=finish)).save(
         os.path.splitext(output)[0] + '.jpg', quality=92)
     if args is not None and getattr(args, 'share_card', False):
         try:

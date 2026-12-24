@@ -478,7 +478,11 @@ class _FakeUI:
 
     # the stretch editor
     state = {'stretch': 'ghs', 'color': 'preserve', 'ghs_b': 8.0, 'ghs_sp': 0.15, 'ghs_hp': 0.95,
-             'black_sigma': 0.0, 'white_pct': None, 'nebula_auto': True}
+             'black_sigma': 0.0, 'white_pct': None, 'nebula_auto': True, 'finish': None}
+    prepared = 0
+
+    def prepare_finish(self):
+        self.prepared += 1
 
     def stretch_state(self):
         return dict(self.state)
@@ -498,7 +502,7 @@ class _FakeUI:
                 'kw': {'white_pct': (params or {}).get('white_pct')},
                 'effective': {'ghs_b': 14.0, 'ghs_sp': 0.0, 'lifted': lifted, 'white_pct': 99.97
                               if (params or {}).get('white_pct') is None else params['white_pct']},
-                'lum': lum, 'med': 0.0, 'sigma': 0.1}
+                'lum': lum, 'med': 0.0, 'sigma': 0.1, 'curve_hist': counts}
 
 
 class _FakeRM:
@@ -1824,6 +1828,195 @@ class TestFullSize:
         assert asked
 
 
+class TestCurveView:
+    @pytest.fixture
+    def curve(self, qapp):
+        from src.qt_app.finish_panel import CurveView
+        c = CurveView()
+        c.resize(276, 216)                       # a plot of 260 x 200
+        c.show()
+        c.seen = []
+        c.changed.connect(lambda: c.seen.append([list(p) for p in c.points[c.channel]]))
+        return c
+
+    @staticmethod
+    def _drag(curve, x0, y0, x1, y1):
+        from PySide6.QtCore import QEvent
+        curve.mousePressEvent(_mouse_ev(QEvent.Type.MouseButtonPress, curve._at(x0, y0)))
+        curve.mouseMoveEvent(_mouse_ev(QEvent.Type.MouseMove, curve._at(x1, y1)))
+        curve.mouseReleaseEvent(_mouse_ev(QEvent.Type.MouseButtonRelease, curve._at(x1, y1)))
+
+    @staticmethod
+    def _key(curve, key, modifiers=None):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        curve.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, key, modifiers or Qt.KeyboardModifier.NoModifier))
+
+    def test_a_click_adds_a_point_and_dragging_moves_it(self, curve):
+        drags = []
+        curve.drag_started.connect(lambda: drags.append('start'))
+        curve.drag_finished.connect(lambda: drags.append('end'))
+        assert curve.curves() == {}
+        self._drag(curve, 0.5, 0.5, 0.5, 0.7)
+        assert curve.curves() == {'lum': [[0.0, 0.0], [0.5, 0.7], [1.0, 1.0]]}
+        assert drags == ['start', 'end'] and len(curve.seen) == 2
+        self._drag(curve, 0.5, 0.7, 0.4, 0.3)                    # the same point again, not a new one
+        assert curve.curves()['lum'][1] == [0.4, 0.3] and len(curve.points['lum']) == 3
+        curve.grab()                                             # it paints with a point chosen
+
+    def test_a_point_stops_before_its_neighbours_and_at_the_edge(self, curve):
+        self._drag(curve, 0.3, 0.3, 0.3, 0.4)
+        self._drag(curve, 0.6, 0.6, 0.1, 1.4)
+        (x0, _y0), (x1, y1) = curve.points['lum'][1:3]
+        assert x0 < x1 < x0 + 0.01 and y1 == 1.0
+
+    def test_right_click_and_double_click_take_a_point_away(self, curve):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QMouseEvent
+        self._drag(curve, 0.5, 0.5, 0.5, 0.7)
+        at, right = curve._at(0.5, 0.7), Qt.MouseButton.RightButton
+        curve.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, at, at, right, right,
+                                          Qt.KeyboardModifier.NoModifier))
+        assert curve.curves() == {}
+        self._drag(curve, 0.5, 0.5, 0.5, 0.7)
+        curve.mouseDoubleClickEvent(_mouse_ev(QEvent.Type.MouseButtonDblClick, curve._at(0.5, 0.7)))
+        assert curve.curves() == {}
+        self._drag(curve, 0.0, 0.0, 0.2, 0.0)                    # an end point goes back to its corner
+        assert curve.points['lum'][0] == [0.2, 0.0]
+        curve.remove(0)
+        assert curve.curves() == {}
+
+    def test_the_keyboard_alone_is_enough(self, curve):
+        from PySide6.QtCore import Qt
+        self._drag(curve, 0.5, 0.5, 0.5, 0.5)
+        self._key(curve, Qt.Key.Key_Up)
+        self._key(curve, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
+        x, y = curve.points['lum'][1]
+        assert y == pytest.approx(0.5 + 1 / 255, abs=1e-3) and x == pytest.approx(0.5 + 10 / 255, abs=1e-3)
+        self._key(curve, Qt.Key.Key_PageUp)
+        assert curve.chosen == 2
+        self._key(curve, Qt.Key.Key_PageDown)
+        self._key(curve, Qt.Key.Key_Delete)
+        assert curve.curves() == {}
+
+    def test_each_colour_has_its_own_curve_and_the_readout_says_input_and_output(self, curve):
+        curve.set_channel('red')
+        self._drag(curve, 0.5, 0.5, 0.5, 0.75)
+        assert set(curve.curves()) == {'red'} and curve.bent('red') and not curve.bent('lum')
+        assert curve.readout() == '128 → 191' or curve.readout() == '127 → 191'
+        curve.straighten()
+        assert curve.curves() == {} and curve.seen[-1] == [[0.0, 0.0], [1.0, 1.0]]
+
+
+class TestFinishTab:
+    @staticmethod
+    def _step(editor):
+        editor._commit_timer.stop()
+        editor._commit()
+
+    def test_what_the_controls_say_is_what_was_loaded(self, editor):
+        state = {'fine': 20.0, 'hue_blue': -30.0, 'saturation': 15.0, 'protect': False,
+                 'curves': {'green': [[0.0, 0.0], [0.4, 0.5], [1.0, 1.0]]}}
+        edits = []
+        editor.finish.edited.connect(lambda: edits.append(1))
+        editor.finish.load(state)
+        assert editor.finish.state() == state and not edits
+        assert editor.finish.channel_btns['green'].text().endswith('•')
+        assert not editor.finish.channel_btns['red'].text().endswith('•')
+        editor.finish.load(None)
+        assert editor.finish.state() is None and editor.finish.protect_box.isChecked()
+
+    def test_a_slider_and_a_curve_reach_the_picture(self, qapp, editor):
+        editor.sync(_snap())
+        assert _wait(qapp, lambda: editor.finish.curve.hist is not None)
+        assert editor.ui.lives[-1][0]['finish'] is None
+        editor.finish.rows['medium'].slider.setValue(140)        # the middle is 100
+        assert _wait(qapp, lambda: editor.ui.lives[-1][0]['finish'] == {'medium': 40.0})
+        editor.finish.curve._add(0.5, 0.7)
+        editor.finish.curve.changed.emit()
+        assert _wait(qapp, lambda: (editor.ui.lives[-1][0]['finish'] or {}).get('curves') is not None)
+
+    def test_undo_goes_back_over_both_tabs(self, editor):
+        editor.sync(_snap())
+        editor.rows['ghs_b'].spin.setValue(12.0)
+        self._step(editor)
+        editor.finish.rows['saturation'].spin.setValue(30.0)
+        self._step(editor)
+        assert editor.finish.actions.undo_btn.isEnabled() and editor.undo_btn.isEnabled()
+        editor.finish.actions.undo_btn.click()
+        assert editor.finish.state() is None and editor.rows['ghs_b'].value() == 12.0
+        editor.finish.actions.undo_btn.click()
+        assert editor.rows['ghs_b'].value() == 8.0
+        editor.redo_btn.click()
+        editor.redo_btn.click()
+        assert editor.finish.state() == {'saturation': 30.0}
+
+    def test_each_tab_resets_its_own_half(self, editor):
+        editor.sync(_snap())
+        editor.rows['ghs_b'].spin.setValue(12.0)
+        editor.finish.rows['fine'].spin.setValue(30.0)
+        editor.reset_btn.click()
+        assert editor.rows['ghs_b'].value() == 8.0 and editor.finish.state() == {'fine': 30.0}
+        editor.rows['ghs_b'].spin.setValue(12.0)
+        editor.finish.actions.reset_btn.click()
+        assert editor.rows['ghs_b'].value() == 12.0 and editor.finish.state() is None
+
+    def test_a_double_click_goes_back_to_the_look_the_run_had(self, editor):
+        editor.ui.state = {**editor.ui.state, 'finish': {'saturation': 25.0}}
+        editor.sync(_snap())
+        row = editor.finish.rows['saturation']
+        assert row.value() == 25.0 and not row.mark.isVisibleTo(row)
+        row.spin.setValue(60.0)
+        assert row.mark.isVisibleTo(row)
+        row.slider.double_clicked.emit()
+        assert row.value() == 25.0
+
+    def test_a_saved_look_holds_the_finishing_and_an_older_one_leaves_it(self, editor, monkeypatch):
+        from PySide6.QtWidgets import QInputDialog
+        editor.sync(_snap())
+        editor.finish.rows['large'].spin.setValue(35.0)
+        monkeypatch.setattr(QInputDialog, 'getText', lambda *a, **k: ('Body', True))
+        editor.preset_save.click()
+        editor.finish.load(None)
+        editor.preset_combo.activated.emit(editor.preset_combo.currentIndex())
+        assert editor.finish.state() == {'large': 35.0}
+        editor.preset_delete.click()
+        editor.load_state({'stretch': 'arcsinh', 'color': 'preserve'})       # saved before there was any
+        assert editor.finish.state() == {'large': 35.0}
+
+    def test_apply_saves_it_from_either_tab(self, qapp, editor):
+        editor.sync(_snap())
+        editor.finish.rows['hue_red'].spin.setValue(45.0)
+        editor.finish.actions.apply_btn.click()
+        assert _wait(qapp, lambda: editor.ui.stretches)
+        assert editor.ui.stretches[0][2]['finish'] == {'hue_red': 45.0}
+        assert _wait(qapp, lambda: editor.finish.actions.status.text().startswith('Saved'))
+
+    def test_opening_the_tab_gets_the_full_picture_ready(self, qapp, editor):
+        editor.finish.show()
+        assert not editor.ui.prepared                            # nothing to finish yet
+        editor.finish.hide()
+        editor.sync(_snap())
+        editor.finish.show()
+        assert _wait(qapp, lambda: editor.ui.prepared == 1)
+
+    def test_the_part_in_view_is_asked_for_and_handed_on(self, qapp, editor):
+        orig, boxes, parts = editor.ui.live_stretch, [], []
+        piece = np.zeros((4, 5, 3), np.uint8)
+
+        def live(params=None, stretch=None, color=None, max_dim=1400, persist=True, box=None):
+            boxes.append(box)
+            return {**orig(params, stretch, color, max_dim, persist), 'part': box and (box[0], box[1], piece)}
+        editor.ui.live_stretch = live
+        editor.live_part.connect(lambda *a: parts.append(a))
+        editor.sync(_snap())
+        assert _wait(qapp, lambda: editor.levels.hist is not None) and not parts
+        editor.visible_box = lambda: (10, 20, 15, 24)
+        editor.finish.rows['fine'].spin.setValue(50.0)
+        assert _wait(qapp, lambda: parts)
+        assert parts[0][:2] == (10, 20) and parts[0][2] is piece and boxes[-1] == (10, 20, 15, 24)
+
+
 class TestMainWindowFullSize:
     @pytest.fixture
     def stack(self, win):
@@ -1849,6 +2042,33 @@ class TestMainWindowFullSize:
         # item_scale() is 1.0 for an empty view too: wait for the full-size picture itself
         assert _wait(qapp, lambda: win.preview.view.image_size() == (400, 300)
                      and win.preview.view.has_image() and win.preview.view.item_scale() == 1.0, 8.0)
+
+    def test_a_full_size_piece_lies_over_the_reduced_copy_until_the_next_picture(self, win, stack, monkeypatch):
+        view = win.preview.view
+        win._show_picture(win.ui.live_stretch(max_dim=100)['jpeg'], 'live', 'Live')
+        view._zoom_by(8.0)
+        assert win._enlarged_box() is None                       # the editor's copy is the full size
+        monkeypatch.setattr('src.qt_app.main_window.FULL_DIM', 100)
+        assert win._enlarged_box() == view.visible_box(4.0, 400 * 300)
+        assert view.visible_box(4.0, 100) is None                # more than that many pixels
+        assert view.visible_box(1e-3, 400 * 300) is None         # not enlarged on screen
+        x0, y0, x1, y1 = view.visible_box(4.0, 400 * 300)
+        assert 0 <= x0 < x1 <= 400 and 0 <= y0 < y1 <= 300 and (x1 - x0) * (y1 - y0) < 400 * 300
+        win.preview.show_part(x0, y0, np.full((y1 - y0, x1 - x0, 3), 200, np.uint8))
+        assert view._part is not None and (view._part.x(), view._part.y()) == (x0, y0)
+        win._show_picture(win.ui.live_stretch(max_dim=100)['jpeg'], 'live', 'Live')
+        assert view._part is None
+
+    def test_the_finish_tab_comes_with_the_picture(self, win, stack, qapp):
+        i = win._tab_index['finish']
+        win.editor.sync(_snap(path='x.jpg'))
+        win._sync_tabs()
+        assert win.tools.isTabVisible(i) and win.tools.tabText(i) == 'Finish'
+        win.tools.setCurrentIndex(i)
+        qapp.processEvents()
+        win.editor.finish.rows['saturation'].spin.setValue(50.0)
+        assert _wait(qapp, lambda: win.ui.stretch_state()['finish'] == {'saturation': 50.0}, 8.0)
+        assert _wait(qapp, lambda: win.preview.current_slug == 'live', 8.0)
 
     def test_a_picture_change_during_the_load_discards_it(self, win, stack, qapp):
         win._show_picture(win.ui.live_stretch(max_dim=100)['jpeg'], 'final', 'Final')

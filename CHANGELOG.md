@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- Desktop app: a **Finish** tab under the picture, for the last touches that used to need another program:
+  detail at three sizes, a curve for brightness and one each for red, green and blue, saturation, and
+  six single colours. The picture follows live; zoomed in, the part in view is shown at its real pixels.
+  Stars get no dark rings and noise is left mostly as it is, with no masks to make; a check box turns that off, for
+  the Moon, the Sun and planets. Every change can be undone, *Apply and save* writes the JPEG, and the
+  FITS files do not change.
+- *Apply and save* also keeps the settings, in `<output>_look.json`. `--look FILE` makes another picture
+  with them: the same stretch, detail, curves and colours.
 - **Stack in your browser** (originstack.site/stack-in-browser.html): choose a session folder and
   OriginStack's own stacker runs in the browser tab, with nothing to install and nothing uploaded.
   The frames are read from your disk as they are needed; during the run working copies sit in the
@@ -123,6 +131,8 @@ match the `VERSION` file and `v*` git tags.
   many stars agree with it, also in `--live` and `--stream`. On a DWARF mini's Rosette Nebula that turned 70
   degrees in 3 h 44 min, 715 of 757 frames are stacked instead of 446. The picture is the largest
   rectangle that at least half the frames cover (`--full-field 0.3` keeps more). Sessions that turn less are stacked as before.
+- Before and after of a post-processing step: both pictures now use the settings of the stretch editor. The one
+  worked out again was drawn with the run's own, so changed sliders showed up as a difference.
 - Good frames of a 12-bit camera under a dark sky, above all through a dual-band filter, are no longer
   rejected for "extremely low dynamic range" when they show stars.
 - A FITS frame on a file system that refuses memory mapping (a browser's folder of your files;

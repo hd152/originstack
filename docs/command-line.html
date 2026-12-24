@@ -380,6 +380,8 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
         <dd><p>Also write &lt;output&gt;_share.jpg: the finished picture with a caption strip under it (target, date, exposure, telescope, focal length, ISO or gain, filter and &quot;Processed with OriginStack&quot;), ready to post. The plain preview JPEG is unchanged.</p></dd></div>
       <div id="opt-share-text"><dt><code>--share-text</code> <var>TEXT</var></dt>
         <dd><p>With --share-card: a line of your own in the caption strip, such as your name or the sky conditions.</p></dd></div>
+      <div id="opt-look"><dt><code>--look</code> <var>FILE</var></dt>
+        <dd><p>Make the picture with a saved look: its stretch, detail, curves and colour. FILE is the &lt;output&gt;_look.json that Apply and save in the desktop app writes beside the picture. It replaces --stretch, --stretch-color, the GHS settings and the preview black point, including what --auto picks (planetary video takes only the finishing). Only the pictures change, never the FITS.</p></dd></div>
       <div id="opt-export"><dt><code>--export</code> <var>FMT[,FMT]</var></dt>
         <dd><p>Extra output formats alongside FITS: tiff (32-bit float), xisf (PixInsight), png (the preview JPEG&#x27;s image, lossless 8-bit), png16 (the preview as a 16-bit PNG, for further editing without banding). E.g. --export tiff,png16</p></dd></div>
       <div id="opt-plate-solve"><dt><code>--plate-solve</code></dt>

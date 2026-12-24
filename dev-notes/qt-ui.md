@@ -17,7 +17,8 @@ window used. The tkinter window was removed (it had been kept as `--tk` for one 
 | `form_model.py` | `FormModel(QObject)`: one value per argparse `dest`, the defaults, `read_form`, target cards / run mode as views over `target_type` / `comet_mode` / `preset`, folder scan, presets, "This run" text. No widgets: testable headless. |
 | `setup_form.py` | `SetupForm`, `GoalPicker`/`Card`, `FieldView` (one field = dot, label, input, Browse, reset, hint). Additional options: sidebar of groups, search, only-changed, expert toggle. Pages are shown/hidden, not stacked (a `QStackedWidget` is as tall as its tallest page). |
 | `viewer.py` | `ImageView` (`QGraphicsView`: wheel zoom about the pointer, drag pan, wipe painted in `paintEvent` over the second image), `HistogramView` (the displayed picture's 8-bit histogram), `PreviewPane`. |
-| `stretch_panel.py`, `levels.py` | The stretch editor (below). |
+| `stretch_panel.py`, `levels.py` | The stretch editor (below). `StretchPanel` also owns the *Finish* tab's panel and its render thread, undo steps and *Saved looks*. |
+| `finish_panel.py`, `param_row.py` | The *Finish* tab: `CurveView` (curves over a histogram; mouse and keyboard), `FinishPanel` (detail, curves, colour). `ParamRow` and `ActionRow` are the slider row and the Undo / Reset / *Apply and save* row both tabs use. |
 | `post_panel.py` | Phase 4 step boxes (debounced re-run, or *Update as I tick* off + *Apply*), starless view, before/after of one step in a dialog. |
 | `results_panel.py` | *Measurements* tab: `ResultsPanel` (stack and measurement choice, sortable `ResultTable`, `CurvePlot`). Reads the CSVs the run wrote (`src/measurements.py`, no toolkit) on a thread after a successful run; only files newer than the run's start. A row rings its star on the picture (`ImageView.set_pick`). |
 | `camera_dialog.py` | The first-run camera question (`qt_app.main` opens it when `camera_choice.asked()` is false; *File > My camera*). Closing or skipping it on first run stores `''`, so it is not asked again. The table, tips and `ORIGIN_ONLY_DESTS` live in toolkit-free `src/camera_choice.py` (scanned by `tools/i18n_strings.py`). The answer only changes Setup: `SetupForm.refresh_camera_label` (tip + guide link while no folder is chosen; the scan's camera note wins) and `refresh_visibility` (Origin-only fields hidden unless changed or searched for). It is never passed to a run: runs identify the camera from headers. |
@@ -96,6 +97,20 @@ A 3033 x 2017 stack renders at 1400 px in 0.36 s. To make that preview equal wha
 
 Local stretches (`masked`, `multiscale`, `clahe`) work on pixel neighbourhoods, so the live
 preview approximates them; *Apply and save* is exact.
+
+### The Finish tab
+
+What it computes, and why, is in [finish-editor](finish-editor.md). In the window:
+
+- Both tabs edit one state (`fs['kw']`, the finishing under `finish`), so Undo, Reset, hold-B, *Saved
+  looks* and *Apply and save* work on both at once and it does not matter which one is open.
+- Zoomed in past the reduced copy, `live_stretch(box=...)` also returns the visible part at full size
+  and `ImageView.set_part` lays it over the copy. It needs the full-size stretch, which the picture's own
+  full-size view leaves behind; until then the copy is shown.
+- What the detail sliders must know of the full picture takes about a second; it is worked out when the
+  tab is opened (`prepare_finish`).
+- Widest row sets the window's narrowest size: the channel buttons say R, G, B, and the check box has
+  a row of its own (617 px in English, 628 in German; 619 px are there in a 1300 px window).
 
 ### Polish batch (same week)
 
@@ -230,7 +245,6 @@ points above on the run options and on *This run* before a run.
   `StepSnapshots` is keyed by step name, so parameters would have to join the key, and the
   expensive steps (wavelet, NN) take seconds to minutes. The step boxes re-run from the earliest
   changed step's snapshot, which is what keeps cheap late steps fast.
-- Curves / per-channel levels after the stretch.
 - Taskbar/dock progress: Qt 6 dropped `QWinTaskbarButton`; it would need `ITaskbarList3` through ctypes (Windows) and a dock badge on macOS.
 - The starless view is not edited live (the editor stretches the stars-in image, or the layered
   stretch when the run has a starless layer).

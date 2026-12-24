@@ -24,6 +24,7 @@ _FIELD_LABELS = {
     'output': N_('Output'),
     'temp_dir': N_('Temp folder'),
     'live': N_('Live stacking'),
+    'look': N_('Saved look'),
     'parallel': N_('Workers'),
     'use_gpu': N_('Use GPU'),
     'trail_reject': N_('Trail rejection'),

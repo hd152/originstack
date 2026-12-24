@@ -33,6 +33,9 @@ python originstack.py -d lights/ -o stacked.fits --keep-checkpoint
 # Redo post-processing on an earlier run's linear stack (no light frames needed)
 python originstack.py --from-stack stacked.fits -o restyled.fits --stretch-color channel
 
+# The same with a look saved in the desktop app (stretch, detail, curves, colour)
+python originstack.py --from-stack stacked.fits -o restyled.fits --look stacked_look.json
+
 # Incremental stacking — fold a previous night's saved stack into this run
 python originstack.py -d tonight/ -o m51_v2.fits --merge m51.fits
 
@@ -169,6 +172,7 @@ Frame 003 likely had a focus adjustment or brief cloud. The quality filter rejec
 | Joint multi-frame restoration (`<output>_imagemm.fits`) | ❌ | `--imagemm 50` |
 | Planet, Moon and Sun video stacker (SER, uncompressed AVI) | auto for a folder of only planet video | `--planetary-align multipoint` |
 | Picture with a caption strip, to post | ❌ | `--share-card` |
+| Detail, curves and colour after the stretch | ❌ | *Finish* tab in the desktop app, then `--look <output>_look.json` |
 | Star catalogue / light curves | ❌ | `--photometry` / `--photometry-timeseries` |
 | Double-star measurement | ❌ | `--double-star auto` |
 | What changed in the field | ❌ | `--field-check`, or `--transient-detect REF.fits` against an earlier stack |

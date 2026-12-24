@@ -8,33 +8,38 @@ Rendering goes through ``UIEvents.live_stretch`` (a point-sampled reduction, see
 copy is rendered while a slider or marker is being dragged. Edits are kept in an undo history,
 double-clicking a slider (or its label) puts it back to the run's value, and holding **B** in
 the picture shows the stretch the run used.
+
+The editor also owns the controls of the *Finish* tab (``finish_panel.FinishPanel``, its
+``finish`` attribute, shown as a tab of its own): one state, one undo history, one save.
 """
 from __future__ import annotations
 
+import logging
 import os
 import threading
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
-    QDoubleSpinBox,
     QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
     QPushButton,
-    QSlider,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from src import stretch_editor as se
 from src.i18n import N_, _
+from src.qt_app.finish_panel import FinishPanel
 from src.qt_app.levels import LevelsView
-from src.qt_app.widgets import ClickableLabel, NoWheelComboBox, set_role
+from src.qt_app.param_row import ActionRow, ParamRow
+from src.qt_app.widgets import NoWheelComboBox, set_role
+
+_log = logging.getLogger("originstack")
 
 LIVE_DEBOUNCE_MS = 25
 COMMIT_MS = 450            # an edit burst this long after the last change is one undo step
@@ -68,123 +73,13 @@ class _Results(QObject):
     applied = Signal(str, object)
 
 
-class _ResetSlider(QSlider):
-    double_clicked = Signal()
-
-    def mouseDoubleClickEvent(self, event):
-        self.double_clicked.emit()
-        event.accept()
-
-
-class _ResetLabel(ClickableLabel):
-    double_clicked = Signal()
-
-    def mouseDoubleClickEvent(self, event):
-        self.double_clicked.emit()
-        event.accept()
-
-
-class ParamRow(QWidget):
-    """A label, a slider and a number box for one setting. ``edited`` fires only when the user
-    changes it; ``reset_requested`` on a double-click (or the reset mark, shown while the value
-    differs from the run's)."""
-
-    edited = Signal(str, float)
-    reset_requested = Signal(str)
-    drag_started = Signal()
-    drag_finished = Signal()
-
-    def __init__(self, key: str, parent=None):
-        super().__init__(parent)
-        self.key = key
-        lo, hi, step, decimals = se.PARAM_RANGES[key]
-        self._lo, self._step = lo, step
-        self._base: Optional[float] = None
-        label, tip = _PARAM_TEXT[key]
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        self.label = _ResetLabel(_(label))
-        self.label.setCursor(Qt.CursorShape.ArrowCursor)
-        self.label.setMinimumWidth(120)
-        self.label.setToolTip(_(tip) + '\n' + _('Double-click to go back to the run\'s value.'))
-        self.label.double_clicked.connect(lambda: self.reset_requested.emit(self.key))
-        lay.addWidget(self.label)
-        self.slider = _ResetSlider(Qt.Orientation.Horizontal)
-        self.slider.setRange(0, int(round((hi - lo) / step)))
-        self.slider.setToolTip(_(tip))
-        self.slider.setAccessibleName(_(label))
-        self.slider.double_clicked.connect(lambda: self.reset_requested.emit(self.key))
-        self.slider.sliderPressed.connect(self.drag_started.emit)
-        self.slider.sliderReleased.connect(self.drag_finished.emit)
-        lay.addWidget(self.slider, 1)
-        self.spin = QDoubleSpinBox()
-        self.spin.setRange(lo, hi)
-        self.spin.setSingleStep(step)
-        self.spin.setDecimals(decimals)
-        self.spin.setFixedWidth(76)
-        self.spin.setToolTip(_(tip))
-        self.spin.setAccessibleName(_(label))
-        lay.addWidget(self.spin)
-        self.mark = set_role(ClickableLabel('↺'), 'reset')
-        self.mark.setFixedWidth(16)
-        self.mark.setToolTip(_('Back to the run\'s value'))
-        self.mark.clicked.connect(lambda: self.reset_requested.emit(self.key))
-        self.mark.setVisible(False)
-        lay.addWidget(self.mark)
-        self.slider.valueChanged.connect(self._from_slider)
-        self.spin.valueChanged.connect(self._from_spin)
-        self._silent = False
-
-    def value(self) -> float:
-        return float(self.spin.value())
-
-    def set_base(self, v: Optional[float]) -> None:
-        self._base = v
-        self._update_mark()
-
-    def _update_mark(self) -> None:
-        differs = self._base is not None and abs(self.value() - self._base) > self._step / 2
-        self.mark.setVisible(bool(differs) and self.spin.isEnabled())
-
-    def set_value(self, v: float) -> None:
-        """Show ``v`` without reporting an edit."""
-        self._silent = True
-        try:
-            self.spin.setValue(v)
-            self.slider.setValue(int(round((self.spin.value() - self._lo) / self._step)))
-        finally:
-            self._silent = False
-        self._update_mark()
-
-    def _from_slider(self, i: int) -> None:
-        if self._silent:
-            return
-        self._silent = True
-        self.spin.setValue(self._lo + i * self._step)
-        self._silent = False
-        self._update_mark()
-        self.edited.emit(self.key, self.value())
-
-    def _from_spin(self, v: float) -> None:
-        if self._silent:
-            return
-        self._silent = True
-        self.slider.setValue(int(round((v - self._lo) / self._step)))
-        self._silent = False
-        self._update_mark()
-        self.edited.emit(self.key, self.value())
-
-    def set_active(self, on: bool) -> None:
-        for w in (self.label, self.slider, self.spin):
-            w.setEnabled(on)
-        self._update_mark()
-
-
 class StretchEditor(QWidget):
     """Controls and levels for the finished run's picture."""
 
     #: a live picture to show (jpeg bytes, caption)
     live_image = Signal(bytes, str)
+    #: a full-size piece of that picture, to lay over it: x, y, uint8 pixels
+    live_part = Signal(int, int, object)
     #: the saved picture (jpeg bytes, slug, caption)
     image_ready = Signal(bytes, str, str)
     #: the viewer should leave compare mode: the picture is about to change
@@ -210,6 +105,8 @@ class StretchEditor(QWidget):
         self._sticky = False                       # a Saved / failed message stays until the next edit
         self._last: Optional[dict] = None          # the newest live result
         self._base: Optional[dict] = None          # the run's settings (Reset, double-click, peek)
+        #: which part of the picture is on screen enlarged (x0, y0, x1, y1), or None; set by the window
+        self.visible_box: Callable[[], Optional[tuple]] = lambda: None
         self._shown_path: Optional[str] = None
         self._history: List[dict] = []
         self._hist_i = -1
@@ -242,10 +139,11 @@ class StretchEditor(QWidget):
         lay.addLayout(top)
 
         presets = QHBoxLayout()
-        presets.addWidget(set_role(QLabel(_('Saved stretches')), 'dim'))
+        presets.addWidget(set_role(QLabel(_('Saved looks')), 'dim'))
         self.preset_combo = NoWheelComboBox()
         self.preset_combo.setMinimumWidth(160)
-        self.preset_combo.setAccessibleName(_('Saved stretches'))
+        self.preset_combo.setAccessibleName(_('Saved looks'))
+        self.preset_combo.setToolTip(_('The stretch and the finishing, kept under a name.'))
         presets.addWidget(self.preset_combo)
         self.preset_save = QPushButton(_('Save as…'))
         self.preset_delete = QPushButton(_('Delete'))
@@ -260,7 +158,7 @@ class StretchEditor(QWidget):
         grid = QGridLayout()
         self.rows: Dict[str, ParamRow] = {}
         for i, key in enumerate(se.PARAM_KEYS):
-            row = ParamRow(key)
+            row = ParamRow(key, se.PARAM_RANGES[key], _PARAM_TEXT[key])
             row.edited.connect(self._on_param)
             row.reset_requested.connect(self._reset_param)
             row.drag_started.connect(lambda: self._set_dragging(True))
@@ -271,29 +169,23 @@ class StretchEditor(QWidget):
         grid.setColumnStretch(1, 1)
         lay.addLayout(grid)
 
-        bottom = QHBoxLayout()
-        self.undo_btn = QToolButton()
-        self.undo_btn.setText('↶')
-        self.undo_btn.setToolTip(_('Undo the last stretch change') + ' (Ctrl+Z)')
-        self.redo_btn = QToolButton()
-        self.redo_btn.setText('↷')
-        self.redo_btn.setToolTip(_('Redo it') + ' (Ctrl+Y)')
-        self.undo_btn.clicked.connect(self.undo)
-        self.redo_btn.clicked.connect(self.redo)
-        self.reset_btn = QPushButton(_('Reset'))
-        self.reset_btn.setToolTip(_('Back to the stretch this run used.'))
+        actions = ActionRow(_('Back to the stretch this run used.'))
+        lay.addLayout(actions)
+        self.undo_btn, self.redo_btn = actions.undo_btn, actions.redo_btn
+        self.reset_btn, self.apply_btn = actions.reset_btn, actions.apply_btn
+        self.status = actions.status
+        self.finish = FinishPanel()
+        self._rows = (actions, self.finish.actions)       # the same buttons under both tabs
+        for r in self._rows:
+            r.undo_btn.clicked.connect(self.undo)
+            r.redo_btn.clicked.connect(self.redo)
+            r.apply_btn.clicked.connect(self._on_apply)
         self.reset_btn.clicked.connect(self._on_reset)
-        self.apply_btn = QPushButton(_('Apply and save'))
-        set_role(self.apply_btn, 'accent')
-        self.apply_btn.setToolTip(_('Render at full size and rewrite the preview JPEG (and the '
-                                    'PNG exports).'))
-        self.apply_btn.clicked.connect(self._on_apply)
-        self.status = set_role(QLabel(''), 'dim')
-        self.status.setWordWrap(True)
-        for w in (self.undo_btn, self.redo_btn, self.reset_btn, self.apply_btn):
-            bottom.addWidget(w)
-        bottom.addWidget(self.status, 1)
-        lay.addLayout(bottom)
+        self.finish.actions.reset_btn.clicked.connect(self._on_reset_finish)
+        self.finish.edited.connect(self._on_edit)
+        self.finish.opened.connect(self._prepare_finish)
+        self.finish.drag_started.connect(lambda: self._set_dragging(True))
+        self.finish.drag_finished.connect(lambda: self._set_dragging(False))
 
         self._white_auto = True                      # the White point row is automatic
         self._white_used = se.WHITE_PCT_SHOWN        # the percentile the last render used
@@ -316,9 +208,10 @@ class StretchEditor(QWidget):
         self.levels.drag_started.connect(lambda: self._set_dragging(True))
         self.levels.drag_finished.connect(lambda: self._set_dragging(False))
         ctx = Qt.ShortcutContext.WidgetWithChildrenShortcut
-        QShortcut(QKeySequence('Ctrl+Z'), self, activated=self.undo, context=ctx)
-        QShortcut(QKeySequence('Ctrl+Y'), self, activated=self.redo, context=ctx)
-        QShortcut(QKeySequence('Ctrl+Shift+Z'), self, activated=self.redo, context=ctx)
+        for tab in (self, self.finish):
+            QShortcut(QKeySequence('Ctrl+Z'), tab, activated=self.undo, context=ctx)
+            QShortcut(QKeySequence('Ctrl+Y'), tab, activated=self.redo, context=ctx)
+            QShortcut(QKeySequence('Ctrl+Shift+Z'), tab, activated=self.redo, context=ctx)
         self._refresh_presets()
         self._update_active()
         self._update_history_buttons()
@@ -330,7 +223,12 @@ class StretchEditor(QWidget):
         if self._white_auto:
             out['white_pct'] = None
         out['nebula_auto'] = self.auto_box.isChecked()
+        out['finish'] = self.finish.state()
         return out
+
+    def _say(self, text: str) -> None:
+        for r in self._rows:
+            r.status.setText(text)
 
     def _show_param(self, key: str, value: Optional[float]) -> None:
         """Put ``value`` in the row of ``key``. None is the automatic white point: the row then
@@ -342,12 +240,14 @@ class StretchEditor(QWidget):
         self.rows[key].set_value(float(value))
 
     def state_now(self) -> dict:
-        """Everything the editor sets: the stretch, the colour mode and the parameters."""
+        """Everything the editor sets: the stretch, the colour mode, the parameters and the
+        finishing."""
         return {'stretch': self.stretch_combo.currentText(), 'color': self.color_combo.currentText(),
                 **self.params()}
 
     def load_state(self, state: dict) -> None:
-        """Show ``state`` (``UIEvents.stretch_state``) in the controls without rendering."""
+        """Show ``state`` (``UIEvents.stretch_state``) in the controls without rendering. One
+        without ``finish`` (saved before there was any) leaves the finishing as it is."""
         self.stretch_combo.setCurrentText(state.get('stretch', 'ghs'))
         self.color_combo.setCurrentText(state.get('color', 'preserve'))
         for k in self.rows:
@@ -355,6 +255,8 @@ class StretchEditor(QWidget):
         self.auto_box.blockSignals(True)
         self.auto_box.setChecked(bool(state.get('nebula_auto', True)))
         self.auto_box.blockSignals(False)
+        if 'finish' in state:
+            self.finish.load(state['finish'])
         self._update_active()
         self._update_labels()
 
@@ -391,7 +293,10 @@ class StretchEditor(QWidget):
             state = self.ui.stretch_state()
             if state is None:
                 return
+            state.setdefault('finish', None)
             self._base = dict(state)
+            self.finish.set_base(state['finish'])
+            self.finish.curve.set_hist(None)
             self._white_used = se.WHITE_PCT_SHOWN
             self.load_state(state)
             for k, row in self.rows.items():
@@ -399,7 +304,7 @@ class StretchEditor(QWidget):
             self._history = [self.state_now()]
             self._hist_i = 0
             self._update_history_buttons()
-            self.status.setText('')
+            self._say('')
             self._last = None
             self.available = True
             self.availability_changed.emit(True)
@@ -500,8 +405,9 @@ class StretchEditor(QWidget):
         self._update_history_buttons()
 
     def _update_history_buttons(self) -> None:
-        self.undo_btn.setEnabled(self._hist_i > 0)
-        self.redo_btn.setEnabled(0 <= self._hist_i < len(self._history) - 1)
+        for r in self._rows:
+            r.undo_btn.setEnabled(self._hist_i > 0)
+            r.redo_btn.setEnabled(0 <= self._hist_i < len(self._history) - 1)
 
     def _go_to(self, i: int) -> None:
         self._hist_i = max(0, min(i, len(self._history) - 1))
@@ -521,7 +427,7 @@ class StretchEditor(QWidget):
         if self.available and self._hist_i < len(self._history) - 1:
             self._go_to(self._hist_i + 1)
 
-    # ── saved stretches ─────────────────────────────────────────────────
+    # ── saved looks ─────────────────────────────────────────────────────
 
     @staticmethod
     def _presets() -> dict:
@@ -536,7 +442,7 @@ class StretchEditor(QWidget):
 
     def _save_preset(self) -> None:
         from src.desktop_control import save_app_setting
-        name, ok = QInputDialog.getText(self, _('Save stretch'), _('Name for this stretch:'),
+        name, ok = QInputDialog.getText(self, _('Save look'), _('Name for this look:'),
                                         text=self.preset_combo.currentText())
         name = name.strip()
         if ok and name:
@@ -559,12 +465,20 @@ class StretchEditor(QWidget):
             self._refresh_presets()
 
     def _on_reset(self) -> None:
+        """The run's stretch again; the finishing is the other tab's to reset."""
         state = self.ui.reset_stretch()
         if state is not None:
-            self.load_state(state)
-            self.leave_compare.emit()
-            self._commit()
-            self._request(show=True)
+            self._after_reset({**state, 'finish': self.finish.state()})
+
+    def _on_reset_finish(self) -> None:
+        if self._base is not None:
+            self._after_reset({**self.state_now(), 'finish': self._base.get('finish')})
+
+    def _after_reset(self, state: dict) -> None:
+        self.load_state(state)
+        self.leave_compare.emit()
+        self._commit()
+        self._request(show=True)
 
     # ── live rendering ──────────────────────────────────────────────────
 
@@ -583,12 +497,14 @@ class StretchEditor(QWidget):
             self.color_combo.currentText()
         max_dim = DRAG_DIM if self._dragging else FULL_DIM
         if show and not self._sticky:
-            self.status.setText(_('Rendering…'))
+            self._say(_('Rendering…'))
+        box = self.visible_box() if show else None
+        extra = {} if box is None else {'box': box}
 
         def bg() -> None:
             try:
-                self._res.live.emit(seq, 'ok', self.ui.live_stretch(params, stretch, color, max_dim),
-                                    show)
+                self._res.live.emit(seq, 'ok', self.ui.live_stretch(params, stretch, color, max_dim,
+                                                                    **extra), show)
             except Exception as e:
                 self._res.live.emit(seq, 'error', str(e), show)
         threading.Thread(target=bg, daemon=True).start()
@@ -615,10 +531,14 @@ class StretchEditor(QWidget):
                 sym = float(se.to_axis(xb + float(eff['ghs_sp']) * (xw - xb)))
             self.levels.set_data(value['hist'], value['curve'], m['black'], m['white'], sym)
             self.levels.set_lum(value.get('lum'), value.get('med', 0.0), value.get('sigma', 1.0))
+            self.finish.curve.set_hist(value.get('curve_hist'))
             lifted = self.auto_box.isChecked() and eff.get('lifted')
             used = se.controls_for(self.stretch_combo.currentText())
             self.levels.set_enabled_markers('black_sigma' in used, 'white_pct' in used,
                                             sym=('ghs_sp' in used) and not lifted)
+            reduced = _('Live preview is a reduced copy; Apply and save renders at full size.')
+            if not self._sticky and not self._pending:
+                self.finish.actions.status.setText(reduced)
             if self._sticky:
                 pass
             elif lifted:
@@ -626,13 +546,14 @@ class StretchEditor(QWidget):
                                       'nebula. Turn it off to set them yourself.',
                                       b=eff['ghs_b'], sp=eff['ghs_sp']))
             elif not self._pending:
-                self.status.setText(_('Live preview is a reduced copy; Apply and save renders at '
-                                      'full size.'))
+                self.status.setText(reduced)
             if show and not self._pending and not self._peeking:
                 self.leave_compare.emit()
                 self.live_image.emit(value['jpeg'], _('Final (live preview)'))
+                if value.get('part') is not None:
+                    self.live_part.emit(*value['part'])
         else:
-            self.status.setText(_('Preview failed: {error}', error=value))
+            self._say(_('Preview failed: {error}', error=value))
         if self._pending:
             self._pending = False
             self._request(show=False)
@@ -652,7 +573,7 @@ class StretchEditor(QWidget):
 
         def bg() -> None:
             try:
-                r = self.ui.live_stretch({k: base[k] for k in se.PARAM_KEYS + ('nebula_auto',)
+                r = self.ui.live_stretch({k: base[k] for k in se.PARAM_KEYS + ('nebula_auto', 'finish')
                                           if k in base}, base.get('stretch'), base.get('color'),
                                          FULL_DIM, persist=False)
                 self._res.peek.emit('ok', r['jpeg'])
@@ -664,6 +585,16 @@ class StretchEditor(QWidget):
         if status == 'ok' and self._peeking:
             self.live_image.emit(value, _('Final (as the run made it)'))
 
+    def _prepare_finish(self) -> None:
+        """The *Finish* tab was opened: have ready what its first slider would wait for."""
+        def bg() -> None:
+            try:
+                self.ui.prepare_finish()
+            except Exception:                # the slider will say what is wrong
+                _log.debug("finishing not prepared", exc_info=True)
+        if self.available and not self.rm.is_running():
+            threading.Thread(target=bg, daemon=True).start()
+
     # ── apply ───────────────────────────────────────────────────────────
 
     def _on_apply(self) -> None:
@@ -673,8 +604,9 @@ class StretchEditor(QWidget):
                                   self.params())
         self._commit_timer.stop()
         self._commit()
-        self.apply_btn.setEnabled(False)
-        self.status.setText(_('Rendering at full size…'))
+        for r in self._rows:
+            r.apply_btn.setEnabled(False)
+        self._say(_('Rendering at full size…'))
 
         def bg() -> None:
             try:
@@ -684,15 +616,16 @@ class StretchEditor(QWidget):
         threading.Thread(target=bg, daemon=True).start()
 
     def _on_applied(self, status: str, value) -> None:
-        self.apply_btn.setEnabled(True)
+        for r in self._rows:
+            r.apply_btn.setEnabled(True)
         if not self.available:
             return
         if status == 'ok':
             self._sticky = True
-            self.status.setText(_('Saved {name}', name=os.path.basename(self._shown_path or '')))
+            self._say(_('Saved {name}', name=os.path.basename(self._shown_path or '')))
             self.leave_compare.emit()
             self.image_ready.emit(value, 'final',
                                   _('Final ({stretch})', stretch=self.stretch_combo.currentText()))
         else:
             self._sticky = True
-            self.status.setText(_('Re-stretch failed: {error}', error=value))
+            self._say(_('Re-stretch failed: {error}', error=value))
