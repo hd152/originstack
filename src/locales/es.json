@@ -1021,5 +1021,6 @@
  "Measuring frame {n} of {total}…": "Midiendo la toma {n} de {total}…",
  "Combining the frames…": "Combinando las tomas…",
  "Cancelled. Nothing was saved.": "Cancelado. No se guardó nada.",
- "The spectrum could not be measured: {error}": "No se pudo medir el espectro: {error}"
+ "The spectrum could not be measured: {error}": "No se pudo medir el espectro: {error}",
+ "Experimental: tested on simulated frames and one published picture of Vega, not yet on raw frames from a real grating. Check the wavelengths before you rely on them.": "Experimental: probado con tomas simuladas y una imagen publicada de Vega, todavía no con tomas sin procesar de una red de difracción real. Compruebe las longitudes de onda antes de fiarse de ellas."
 }

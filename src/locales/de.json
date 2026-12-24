@@ -1021,5 +1021,6 @@
  "Measuring frame {n} of {total}…": "Bild {n} von {total} wird gemessen…",
  "Combining the frames…": "Bilder werden kombiniert…",
  "Cancelled. Nothing was saved.": "Abgebrochen. Es wurde nichts gespeichert.",
- "The spectrum could not be measured: {error}": "Das Spektrum konnte nicht gemessen werden: {error}"
+ "The spectrum could not be measured: {error}": "Das Spektrum konnte nicht gemessen werden: {error}",
+ "Experimental: tested on simulated frames and one published picture of Vega, not yet on raw frames from a real grating. Check the wavelengths before you rely on them.": "Experimentell: getestet mit simulierten Bildern und einem veröffentlichten Bild von Wega, noch nicht mit Rohbildern von einem echten Gitter. Prüfen Sie die Wellenlängen, bevor Sie sich auf sie verlassen."
 }

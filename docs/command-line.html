@@ -631,7 +631,7 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
 <section id="spectrum" class="optgroup">
   <div class="wrap">
     <h2>The <code>spectrum</code> subcommand</h2>
-    <p class="intro measure">Measures a star's spectrum from frames taken through a grating or prism: <code>python originstack.py spectrum -d FOLDER -o star.fits</code>.</p>
+    <p class="intro measure">Measures a star's spectrum from frames taken through a grating or prism: <code>python originstack.py spectrum -d FOLDER -o star.fits</code>. Experimental: not yet tested on raw frames from a real grating. <a href="advanced.html#spectra">How it works</a>.</p>
     <dl class="opts">
       <div id="spectrum-directory"><dt><code>-d</code>, <code>--directory</code> <var>DIR</var></dt>
         <dd><p>Folder with the raw frames (not the telescope&#x27;s own stack: it is aligned on the field stars, which smears the spectrum). Darks in it are used.</p>

@@ -115,6 +115,11 @@ def test_says_why_it_failed(qapp, dlg, tmp_path):
     assert 'no raw frames' in dlg.message.text() and not dlg.show_btn.isEnabled()
 
 
+def test_says_it_is_experimental(dlg):
+    assert dlg.experimental.text().startswith('Experimental')
+    assert not dlg.experimental.isHidden()
+
+
 def test_typed_output_name_is_kept(dlg, tmp_path):
     dlg.folder.setText(str(tmp_path / 'a'))
     dlg.output.setText(str(tmp_path / 'mine.fits'))

@@ -1021,5 +1021,6 @@
  "Measuring frame {n} of {total}…": "フレーム {n} / {total} を測定中…",
  "Combining the frames…": "フレームを合成中…",
  "Cancelled. Nothing was saved.": "キャンセルしました。何も保存されていません。",
- "The spectrum could not be measured: {error}": "スペクトルを測定できませんでした: {error}"
+ "The spectrum could not be measured: {error}": "スペクトルを測定できませんでした: {error}",
+ "Experimental: tested on simulated frames and one published picture of Vega, not yet on raw frames from a real grating. Check the wavelengths before you rely on them.": "実験的機能:シミュレーション画像と公開されているベガの画像1枚で確認済みですが、実際の回折格子で撮影した RAW フレームではまだ確認していません。波長は確かめてからお使いください。"
 }
