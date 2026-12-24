@@ -1120,6 +1120,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
     # target of the same run must not be read.
     args._halves = None
     args._halves_core = (0, 0)
+    args._checkup_night = args._checkup_detail = None        # --checkup: this run's own reports
     args._moving_result = None
     args._want_halves = bool(getattr(args, 'detail_check', False)
                              or getattr(args, 'field_check', False))
@@ -1772,6 +1773,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                                                n_rejected=stats.rejected_frames,
                                                shape_hw=(H, W))
                     if _sr is not None:
+                        args._checkup_night = _sr
                         safe_print("\n  Session report:")
                         for _ln in _sr['lines']:
                             safe_print(f"    {_ln}")
@@ -2022,8 +2024,9 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                            "stacks the halves do not follow) -- skipped")
             else:
                 from src.detail_check import run_detail_check
-                if run_detail_check(stacked, _dc_input, args, final, stats,
-                                    postprocess_stack, output_path) is not None:
+                args._checkup_detail = run_detail_check(stacked, _dc_input, args, final, stats,
+                                                        postprocess_stack, output_path)
+                if args._checkup_detail is not None:
                     safe_print(f"  Real-detail check ({format_time(time.time() - _dc_start)})")
         except RunCancelled:
             raise
@@ -2340,6 +2343,19 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
             safe_print("  Annotate: no WCS available (needs --plate-solve or a "
                        "session solve) -- skipping")
 
+    if getattr(args, 'checkup', False):
+        if _defer_phase4:
+            safe_print("  Image check-up: not on one session's part of a combined stack; check the "
+                       "finished stack with 'originstack.py checkup'")
+        else:
+            from src.checkup import checkup_after_run
+            from src.utils import header_get_first
+            args._checkup_exposure = header_get_first(final[0].header or {}, ("EXPTIME", "EXPOSURE"),
+                                                      cast=float) if final else None
+            args._checkup_rejected = {'kept': stats.accepted_frames, 'left out': stats.rejected_frames}
+            checkup_after_run(args, np.transpose(np.asarray(hdu.data, dtype=np.float32), (1, 2, 0)),
+                              '' if _linear_only else preview_path, hdu.header, output_path)
+
     crop_str = (f"(cropped {stats.cropped_pixels[0]}x{stats.cropped_pixels[1]} pixels)"
                 if stats.cropped_pixels else "(crop info not available)")
     print(f"  Output size: {out_h}x{out_w} {crop_str}")
@@ -2590,6 +2606,7 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     args._gas = load_layers(stack_path, header, stacked.shape,      # --gas-layers: added by Phase 4
                             None if header.get('COLCAL', False) else getattr(args, '_colcal_scales', None))
 
+    _checkup_linear = stacked.copy() if getattr(args, 'checkup', False) else None
     stats = ProcessingStats()
     # Background/sky steps are reused from this file while the stack and their
     # settings are unchanged (postprocess._early_cache_*)
@@ -2630,4 +2647,8 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     save_final_preview(result, preview_path, args, starless=starless)
     safe_print(f"  ✓ Preview: {os.path.basename(preview_path)} "
                f"(Phase 4 {format_time(stats.post_processing_time)})")
+    if _checkup_linear is not None:
+        from src.checkup import checkup_after_run
+        args._checkup_night = args._checkup_detail = args._checkup_rejected = None
+        checkup_after_run(args, _checkup_linear, preview_path, header, output_path)
     return result

@@ -292,6 +292,7 @@ Eight built-in presets set a group of parameters at once (any flag you pass stil
 - **Plate solving** built in, against a local Gaia DR3 index (no API key, works offline once the index covers the field), or via ASTAP / nova.astrometry.net — writes WCS to FITS header, identifies objects via SIMBAD
 - **Re-run post-processing only** (`--from-stack STACK.fits`) — Phase 4 on an earlier run's linear stack, with that run's saved settings; no light frames needed. Also takes a linear stack from elsewhere (the Origin's `FinalStackedMaster.tiff`, Siril, DeepSkyStacker, Seestar, StackingWizard: FITS, 16/32-bit TIFF, XISF), plate solved and tuned by `--auto` from the image itself
 - **Real-detail check** (`--detail-check`) — the odd and even half-stacks run through the same Phase 4; detail they do not reproduce is outlined (`<output>_detail_check.jpg`, and over the picture in the desktop app)
+- **Image check-up** (`python originstack.py checkup FILE`, or `--checkup` on a run) — reads a linear stack from any program, a finished JPEG or PNG, or a folder of raw frames, and writes a one-page report: the three things most worth fixing, each with a marked crop and one fix, then what is already good. No score. The image stays on your computer
 - **Field check** (`--field-check`, needs the network) — brightness changes against Gaia (VSX names), sources that are new or far brighter than a Pan-STARRS image of the field shows, on a galaxy too (a supernova), known asteroids from SkyBoT matched to the stack's movers, and an MPC ADES report of their positions, measured on stacks along each track with Gaia G magnitudes (written when you give `--mpc-observer "J. Smith"`; check it before sending, and get an observatory code first: the MPC wants 10 numbered NEOs on two nights under `XXX`); `<output>_field_check.html`
 - **Comparison with the Origin's own stack** (on by default when the session holds `FinalStackedMaster.tiff`; `--no-origin-compare`) — star width on the same stars and noise at star scale, `<output>_vs_origin.jpg`, and Compare entries in the desktop app
 - **Animation** (`--animate`) — a comet or asteroid moving past the stars, ~30 frames each averaging several subs, one stretch for all frames; `<output>_animation.webp` and `.gif`
@@ -570,6 +571,10 @@ python originstack.py -d lights/ -o stacked.fits \
 ### Session diagnostics and the optional analyses
 
 ```bash
+# What is most worth fixing in this picture? (FITS, TIFF, XISF, JPEG or PNG from any program)
+python originstack.py checkup picture.jpg
+python originstack.py checkup lights/          # raw frames: stacks them, then also checks the night
+
 # How did the night go? Drift, rotation, focus trend, transparency
 python originstack.py -d lights/ -o stacked.fits --session-report
 
@@ -821,6 +826,7 @@ python originstack.py -d <dir> -o <output.fits> [options]
 | `--exclude-frames NAMES` | Leave these light frames out (comma-separated file names) |
 | `--noise-validate` | Odd/even half-stacks: measured noise map + repeatable-structure map |
 | `--moving-objects[-stack]` | Find asteroid-like movers; optionally stack along each track |
+| `--checkup` | Write `<output>_checkup.html`: the three things most worth fixing (turns on `--session-report` and `--detail-check`) |
 | `--session-report` | Write `<output>_session.png` / `.csv` diagnostics |
 | `--photometry` / `--photometry-timeseries` | Calibrated star catalogue of the stack / light curves from every sub (`--photometry-bayer`, `--lightcurve-detrend`) |
 | `--lightcurve-analysis` | Period + transit analysis of `--photometry-timeseries` light curves |
@@ -1139,7 +1145,7 @@ OriginStack works entirely on your machine. It goes online in these cases only, 
 | SIMBAD lookup of the target | On a normal run, when the object name (from the session file, the FITS `OBJECT` header, or the folder name) is not in the built-in table. SIMBAD's TAP service first, then CDS Sesame (SIMBAD's name resolver), which also takes loose spellings such as `IC4756`. Sesame also gives the target's position when the frames have none and the instrument's plate scale is known (Vaonis Stellina), to plate-solve the first frame | The name string only |
 | Gaia star index tiles | `--plate-solve` (built-in solver), and on a normal run with a session `info.json` solve (to correct that WCS on the stack; `--no-wcs-refine` turns it off), for sky areas not yet in the local index; and, when a narrow field (under ~0.7°, e.g. a long-focus telescope) does not solve from the index, one deeper brightest-first Gaia cone around it | Sky coordinates of a 5°×5° tile, or of the field centre for the deeper cone; tiles and cones are cached, so each area is fetched once |
 | astrometry.net | `--plate-solve --plate-solver astrometry` (or `auto` when the built-in solver fails) | The image, to solve its position (needs your API key) |
-| Gaia / VizieR / SIMBAD catalogues | Colour calibration on a normal run with a sky position (`--no-color-calibrate` turns it off); `--photometry`, `--photometry-timeseries`, `--annotate`; `--halo-removal` with `halo_removal_method=psf` | Sky coordinates of the field. Gaia results are cached next to the star index (`gaia_cones/`), so the same field on another night or a `--from-stack` rerun is answered locally, also under `--offline`; `ORIGINSTACK_NO_GAIA_CACHE=1` turns that off |
+| Gaia / VizieR / SIMBAD catalogues | Colour calibration on a normal run with a sky position (`--no-color-calibrate` turns it off); `checkup` on a linear stack (star colours); `--photometry`, `--photometry-timeseries`, `--annotate`; `--halo-removal` with `halo_removal_method=psf` | Sky coordinates of the field. Gaia results are cached next to the star index (`gaia_cones/`), so the same field on another night or a `--from-stack` rerun is answered locally, also under `--offline`; `ORIGINSTACK_NO_GAIA_CACHE=1` turns that off |
 | Gaia DR4 galaxies and variable stars | Colour calibration, `--photometry`, `--photometry-timeseries` (known large-amplitude variables are not used as reference stars) and `--remove-stars-method nn` (catalogued galaxies are left in the starless image) | Sky coordinates of the field, two queries to Gaia's archive. Cached next to the star index (`gaia_dr4/`), also answered under `--offline` once cached; `ORIGINSTACK_NO_GAIA_DR4=1` turns them off |
 | H-alpha survey map (NASA LAMBDA) | `--config dbe_halpha_reference=true`, the first time only | Nothing — a plain download of one 12.6 MB all-sky file, kept next to the star index (`halpha/`); `ORIGINSTACK_HALPHA_MAP` points at a copy instead |
 | Dust survey map (NASA LAMBDA) | `--config dbe_dust_reference=true`, the first time only | Nothing — a plain download of one 50 MB all-sky file, kept next to the star index (`dust/`); `ORIGINSTACK_DUST_MAP` points at a copy instead |

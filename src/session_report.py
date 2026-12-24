@@ -390,5 +390,5 @@ def write_session_report(final: Sequence[Any], shifts: Sequence[Any], transforms
     except Exception as exc:
         _log.warning("session report: could not write %s: %s", csv_path, exc)
         csv_path = None
-    return {'lines': lines, 'tracking': trk, 'trends': trend,
+    return {'lines': lines, 'tracking': trk, 'trends': trend, 'table': tab,
             'png': png_path if ok_png else None, 'csv': csv_path}

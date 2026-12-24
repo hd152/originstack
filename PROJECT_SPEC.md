@@ -124,6 +124,7 @@ For installation, quick start, and common recipes, see [README.md](README.md).
 | `src/transient_crossmatch.py`, `src/transient_triage.py` | Catalogue labels per candidate; real/bogus score of a small CNN, run in numpy (`--transient-triage`) |
 | `src/field_check.py`, `src/survey_compare.py` | What changed in the field, with no reference image (`--field-check`), and its MPC ADES report — see feature 60 |
 | `src/detail_check.py` | Which detail the odd and even half-stacks confirm (`--detail-check`) — see feature 61 |
+| `src/checkup.py`, `src/checkup_measure.py`, `src/checkup_report.py` | Image check-up: what is most worth fixing in any picture (`checkup` subcommand, `--checkup`) |
 | `src/origin_compare.py`, `src/shared_stars.py` | Comparison with the Origin's own stack (`--no-origin-compare`); star width on the same stars of two stacks |
 | `src/animation.py` | Animation of a comet or asteroid (`--animate`) |
 | `src/share_card.py` | Captioned copy of the finished picture (`--share-card`) |
