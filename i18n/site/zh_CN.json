@@ -409,5 +409,12 @@
  "{name} is checked.": "{name} 检查完毕。",
  "This picture needs more memory than a browser tab has. Try a smaller copy, or the desktop app.": "这张图片需要的内存超过浏览器标签页的上限。请尝试较小的副本，或使用桌面应用。",
  "{name} is not a JPEG, PNG, FITS, TIFF or XISF file.": "{name} 不是 JPEG、PNG、FITS、TIFF 或 XISF 文件。",
- "This browser cannot run the check. Try a current Chrome, Edge, Firefox or Safari.": "此浏览器无法运行检查。请尝试最新版的 Chrome、Edge、Firefox 或 Safari。"
+ "This browser cannot run the check. Try a current Chrome, Edge, Firefox or Safari.": "此浏览器无法运行检查。请尝试最新版的 Chrome、Edge、Firefox 或 Safari。",
+ "Sample data": "示例数据",
+ "No frames of your own yet? These are real raw frames, free to download and stack.": "还没有自己的照片？这些是真实的原始帧，可免费下载并堆栈。",
+ "<a data-goatcounter-click=\"download-list-sample-origin\" class=\"btn primary\" href=\"https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip\">Celestron Origin sample (450 MB)</a>": "<a data-goatcounter-click=\"download-list-sample-origin\" class=\"btn primary\" href=\"https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip\">Celestron Origin 示例(450 MB)</a>",
+ "The Whirlpool Galaxy, 41 frames, with <a href=\"try-sample-data.html\">the steps and the result to expect</a>.": "涡状星系，41 帧，附有<a href=\"try-sample-data.html\">操作步骤和预期结果</a>。",
+ "<a data-goatcounter-click=\"download-list-sample-dwarf\" class=\"btn primary\" href=\"https://zenodo.org/records/25611533/files/rosette_dwarfmini_starter_45_Astro_45_HO.zip?download=1\">DWARF mini sample (205 MB)</a>": "<a data-goatcounter-click=\"download-list-sample-dwarf\" class=\"btn primary\" href=\"https://zenodo.org/records/25611533/files/rosette_dwarfmini_starter_45_Astro_45_HO.zip?download=1\">DWARF mini 示例(205 MB)</a>",
+ "The Rosette Nebula, 45 frames through the telescope's dual-band filter and 45 without it. Separating the hydrogen and oxygen light needs an OriginStack version newer than 2.33.0. <a href=\"sample-sessions.html#filter-pair\">About this set</a>.": "玫瑰星云，使用望远镜内置双窄带滤镜的 45 帧和不使用滤镜的 45 帧。分离氢和氧的光需要高于 2.33.0 的 OriginStack 版本。<a href=\"sample-sessions.html#filter-pair\">关于这组数据</a>。",
+ "Want more, or longer sessions? <a href=\"sample-sessions.html\">See all the sample sessions</a>.": "想要更多或更长的会话？<a href=\"sample-sessions.html\">查看所有示例会话</a>。"
 }

@@ -409,5 +409,12 @@
  "{name} is checked.": "{name} のチェックが終わりました。",
  "This picture needs more memory than a browser tab has. Try a smaller copy, or the desktop app.": "この画像には、ブラウザーのタブで使えるよりも多くのメモリーが必要です。小さくしたコピーかデスクトップアプリをお試しください。",
  "{name} is not a JPEG, PNG, FITS, TIFF or XISF file.": "{name} は JPEG、PNG、FITS、TIFF、XISF のファイルではありません。",
- "This browser cannot run the check. Try a current Chrome, Edge, Firefox or Safari.": "このブラウザーではチェックを実行できません。最新の Chrome、Edge、Firefox、Safari をお試しください。"
+ "This browser cannot run the check. Try a current Chrome, Edge, Firefox or Safari.": "このブラウザーではチェックを実行できません。最新の Chrome、Edge、Firefox、Safari をお試しください。",
+ "Sample data": "サンプルデータ",
+ "No frames of your own yet? These are real raw frames, free to download and stack.": "まだ自分の撮影データがない場合は、こちらの実際の RAW フレームを無料でダウンロードしてスタックできます。",
+ "<a data-goatcounter-click=\"download-list-sample-origin\" class=\"btn primary\" href=\"https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip\">Celestron Origin sample (450 MB)</a>": "<a data-goatcounter-click=\"download-list-sample-origin\" class=\"btn primary\" href=\"https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip\">Celestron Origin のサンプル(450 MB)</a>",
+ "The Whirlpool Galaxy, 41 frames, with <a href=\"try-sample-data.html\">the steps and the result to expect</a>.": "子持ち銀河 M51、41 フレーム。<a href=\"try-sample-data.html\">手順と期待される結果</a>も掲載しています。",
+ "<a data-goatcounter-click=\"download-list-sample-dwarf\" class=\"btn primary\" href=\"https://zenodo.org/records/25611533/files/rosette_dwarfmini_starter_45_Astro_45_HO.zip?download=1\">DWARF mini sample (205 MB)</a>": "<a data-goatcounter-click=\"download-list-sample-dwarf\" class=\"btn primary\" href=\"https://zenodo.org/records/25611533/files/rosette_dwarfmini_starter_45_Astro_45_HO.zip?download=1\">DWARF mini のサンプル(205 MB)</a>",
+ "The Rosette Nebula, 45 frames through the telescope's dual-band filter and 45 without it. Separating the hydrogen and oxygen light needs an OriginStack version newer than 2.33.0. <a href=\"sample-sessions.html#filter-pair\">About this set</a>.": "ばら星雲。望遠鏡内蔵のデュアルバンドフィルターありが 45 フレーム、なしが 45 フレームです。水素と酸素の光を分離するには、2.33.0 より新しい OriginStack が必要です。<a href=\"sample-sessions.html#filter-pair\">このデータについて</a>。",
+ "Want more, or longer sessions? <a href=\"sample-sessions.html\">See all the sample sessions</a>.": "ほかのデータや、より長いセッションは<a href=\"sample-sessions.html\">サンプルセッション一覧</a>をご覧ください。"
 }
