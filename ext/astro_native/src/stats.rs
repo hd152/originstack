@@ -290,3 +290,23 @@ pub(crate) fn sigma_clipped_median_native(data: PyReadonlyArray1<'_, f32>, sigma
     let v: Vec<f32> = data.as_array().iter().copied().collect();
     sigma_clipped_median_f32(&v, sigma, iters)
 }
+
+/// `percentile_sorted` of `v` without sorting it: the two order statistics it interpolates
+/// come from one selection. Same value; a slice holding NaN is sorted as before. Reorders `v`.
+pub(crate) fn percentile_select(v: &mut [f32], p: f64) -> f32 {
+    let n = v.len();
+    let cmp = |a: &f32, b: &f32| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal);
+    if n < 2 || v.iter().any(|x| x.is_nan()) {
+        v.sort_by(cmp);
+        return percentile_sorted(v, p);
+    }
+    let rank = (p / 100.0) * (n as f64 - 1.0);
+    let k = rank.floor() as usize;
+    let (below, &mut hi, _) = v.select_nth_unstable_by((k + 1).min(n - 1), cmp);
+    if k + 1 >= n {
+        return hi;
+    }
+    // `below` holds the k + 1 smallest values; its largest is the k-th order statistic
+    let lo = below.iter().fold(f32::NEG_INFINITY, |a, &b| if b > a { b } else { a });
+    (lo as f64 + (rank - k as f64) * (hi as f64 - lo as f64)) as f32
+}

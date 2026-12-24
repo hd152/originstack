@@ -627,8 +627,7 @@ pub(crate) fn local_normalize_grid<'py>(
                             scratch.push(frame[[y, x, ch]]);
                         }
                     }
-                    scratch.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-                    out[ch] = percentile_sorted(&scratch, pct);
+                    out[ch] = percentile_select(&mut scratch, pct);
                 }
                 out
             })

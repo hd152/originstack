@@ -226,3 +226,134 @@ pub(crate) fn local_normalize_subtract<'py>(
     });
     Ok(())
 }
+
+/// f32 -> IEEE half bits, rounded to nearest even: what numpy's float16 cast and the F16C
+/// instruction give (NaN keeps its sign and top mantissa bits, quieted).
+fn f32_to_f16_bits(v: f32) -> u16 {
+    let b = v.to_bits();
+    let sign = ((b >> 16) & 0x8000) as u16;
+    let a = b & 0x7fff_ffff;
+    if a > 0x7f80_0000 {
+        return sign | 0x7e00 | ((a >> 13) & 0x3ff) as u16;
+    }
+    if a >= 0x477f_f000 {
+        return sign | 0x7c00; // rounds past 65504, or infinite
+    }
+    if a < 0x3880_0000 {
+        // below 2^-14: a multiple of 2^-24. Adding 0.5 leaves that multiple in the low
+        // mantissa bits, rounded to nearest even by the addition itself
+        let r = (f32::from_bits(a) + 0.5).to_bits() - 0.5f32.to_bits();
+        return sign | r as u16;
+    }
+    // rebias the exponent (127 -> 15) and round the 13 dropped bits; a carry moves into the exponent
+    let r = a - (112 << 23);
+    sign | ((r + 0x0fff + ((r >> 13) & 1)) >> 13) as u16
+}
+
+fn encode_row(src: &[f32], off: f32, mul: f32, out: &mut [u16]) {
+    for (o, &v) in out.iter_mut().zip(src) {
+        *o = f32_to_f16_bits((v - off) * mul);
+    }
+}
+
+/// `encode_row` with the F16C conversion, 8 values at a time.
+///
+/// # Safety
+/// The CPU must support AVX and F16C.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx,f16c")]
+unsafe fn encode_row_f16c(src: &[f32], off: f32, mul: f32, out: &mut [u16]) {
+    use std::arch::x86_64::*;
+    let n = src.len().min(out.len());
+    let (vo, vm) = (_mm256_set1_ps(off), _mm256_set1_ps(mul));
+    let mut i = 0;
+    while i + 8 <= n {
+        // SAFETY: i + 8 <= n <= both lengths, and the loads and stores are unaligned ones.
+        unsafe {
+            let v = _mm256_mul_ps(_mm256_sub_ps(_mm256_loadu_ps(src.as_ptr().add(i)), vo), vm);
+            let h = _mm256_cvtps_ph::<_MM_FROUND_TO_NEAREST_INT>(v);
+            _mm_storeu_si128(out.as_mut_ptr().add(i) as *mut __m128i, h);
+        }
+        i += 8;
+    }
+    encode_row(&src[i..n], off, mul, &mut out[i..n]);
+}
+
+/// Smallest and largest finite `v - off`, or (inf, -inf) without one.
+#[inline(always)]
+fn finite_range_body(src: &[f32], off: f32) -> (f32, f32) {
+    const L: usize = 8;
+    let (mut lo, mut hi) = ([f32::INFINITY; L], [f32::NEG_INFINITY; L]);
+    let mut step = |k: usize, v: f32| {
+        let d = v - off;
+        let ok = d.abs() < f32::INFINITY; // false for NaN too
+        let (a, b) = (if ok { d } else { f32::INFINITY }, if ok { d } else { f32::NEG_INFINITY });
+        lo[k] = if a < lo[k] { a } else { lo[k] };
+        hi[k] = if b > hi[k] { b } else { hi[k] };
+    };
+    let mut it = src.chunks_exact(L);
+    for c in &mut it {
+        for (k, &v) in c.iter().enumerate() {
+            step(k, v);
+        }
+    }
+    for (k, &v) in it.remainder().iter().enumerate() {
+        step(k, v);
+    }
+    (lo.into_iter().fold(f32::INFINITY, f32::min), hi.into_iter().fold(f32::NEG_INFINITY, f32::max))
+}
+avx2_twin!(fn finite_range(src: &[f32], off: f32) -> (f32, f32) => finite_range_body);
+
+/// The range `HalfFloatStack.write_frame` scales a frame by: the smallest and largest finite
+/// `frame - offset`, (0, 0) when there is none.
+#[pyfunction]
+pub(crate) fn half_stack_range(py: Python<'_>, frame: PyReadonlyArray3<'_, f32>, offset: f32) -> PyResult<(f32, f32)> {
+    let s = frame.as_slice()?;
+    let (lo, hi) = py.detach(|| {
+        s.par_chunks(1 << 16)
+            .map(|c| finite_range(c, offset))
+            .reduce(|| (f32::INFINITY, f32::NEG_INFINITY), |a, b| (a.0.min(b.0), a.1.max(b.1)))
+    });
+    Ok(if lo > hi { (0.0, 0.0) } else { (lo, hi) })
+}
+
+/// `HalfFloatStack.write_frame`'s last step: `float16((frame - offset) * mul)` as half bits into
+/// `out` (`raw.view(uint16)[j]`), one pass over the frame, which it leaves alone. The same f32
+/// operations as the numpy path, so the same bits; `mul` is a power of two.
+#[pyfunction]
+pub(crate) fn half_stack_write<'py>(
+    py: Python<'py>,
+    frame: PyReadonlyArray3<'py, f32>,
+    mut out: PyReadwriteArray3<'py, u16>,
+    offset: f32,
+    mul: f32,
+) -> PyResult<()> {
+    if frame.as_array().dim() != out.as_array().dim() {
+        return Err(pyo3::exceptions::PyValueError::new_err("frame and out shapes differ"));
+    }
+    let s = frame.as_slice()?;
+    let o = out
+        .as_slice_mut()
+        .map_err(|_| pyo3::exceptions::PyValueError::new_err("out must be contiguous"))?;
+    #[cfg(target_arch = "x86_64")]
+    let f16c = std::is_x86_feature_detected!("avx") && std::is_x86_feature_detected!("f16c");
+    const CH: usize = 1 << 16;
+    py.detach(|| {
+        s.par_chunks(CH).zip(o.par_chunks_mut(CH)).for_each(|(a, b)| {
+            #[cfg(target_arch = "x86_64")]
+            if f16c {
+                // SAFETY: the CPU reports both features the function enables.
+                unsafe { encode_row_f16c(a, offset, mul, b) };
+                return;
+            }
+            encode_row(a, offset, mul, b);
+        });
+    });
+    Ok(())
+}
+
+/// `half_stack_write`'s conversion without F16C, for the parity test.
+#[pyfunction]
+pub(crate) fn half_bits_portable<'py>(py: Python<'py>, v: PyReadonlyArray1<'py, f32>) -> PyResult<Bound<'py, PyArray1<u16>>> {
+    Ok(v.as_slice()?.iter().map(|&x| f32_to_f16_bits(x)).collect::<Vec<u16>>().into_pyarray(py))
+}

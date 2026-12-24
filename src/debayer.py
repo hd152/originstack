@@ -968,6 +968,14 @@ def raw_clip_mask(data, be16_bzero=None) -> Optional[np.ndarray]:
     around white star centres. ``be16_bzero``: ``data`` is a raw BITPIX=16 block
     from ``io_fits.read_fits_be16`` (big-endian, BZERO still to add)."""
     from src.models import Config
+    if (be16_bzero is not None and _HAS_NATIVE and hasattr(_native, 'raw_clip_mask_be16')
+            and data.ndim == 2 and data.dtype.itemsize == 2):
+        try:
+            return _native.raw_clip_mask_be16(
+                np.ascontiguousarray(data).view(np.uint16), float(be16_bzero),
+                float(Config.RAW_CLIP_MARGIN), int(Config.RAW_CLIP_MIN_SAMPLES))
+        except Exception:
+            _log.debug("raw_clip_mask: ignored error", exc_info=True)
     if be16_bzero is not None:
         s = np.ascontiguousarray(data).byteswap()
         if float(be16_bzero) == 32768.0:
@@ -996,11 +1004,23 @@ def neutralise_clipped(rgb: np.ndarray, clip_mask: np.ndarray, lum: Optional[np.
     ``Config.RAW_CLIP_GROW`` px, the reach of the debayer's interpolation, and its edge
     fades over one more pixel. ``lum``: the frame's luminance, updated at those pixels.
     Returns the number of pixels changed."""
-    from scipy import ndimage as ndi
-
     from src.models import Config
     if clip_mask is None or clip_mask.shape != rgb.shape[:2] or not clip_mask.any():
         return 0
+    lum_ok = lum is not None and lum.shape == clip_mask.shape
+    if (_HAS_NATIVE and hasattr(_native, 'neutralise_clipped_inplace') and clip_mask.dtype == bool
+            and rgb.ndim == 3 and rgb.shape[2] == 3
+            and all(isinstance(a, np.ndarray) and a.dtype == np.float32 and a.flags['C_CONTIGUOUS']
+                    and a.flags['WRITEABLE'] for a in ((rgb, lum) if lum_ok else (rgb,)))):
+        # only the rows near a clipped sample; the scipy passes below cover the whole frame.
+        # Its checks all come before the first write, so a refusal leaves both arrays as they were
+        try:
+            return int(_native.neutralise_clipped_inplace(
+                rgb, np.ascontiguousarray(clip_mask), int(Config.RAW_CLIP_GROW),
+                lum if lum_ok else None))
+        except Exception:
+            _log.debug("neutralise_clipped: ignored error", exc_info=True)
+    from scipy import ndimage as ndi
     size = 2 * Config.RAW_CLIP_GROW + 1
     grown = ndi.binary_dilation(clip_mask, structure=np.ones((size, size), bool))
     weight = ndi.uniform_filter(grown.astype(np.float32), size=3)
@@ -1010,7 +1030,7 @@ def neutralise_clipped(rgb: np.ndarray, clip_mask: np.ndarray, lum: Optional[np.
     px = rgb[sel]
     neutral = px.max(axis=1, keepdims=True)
     rgb[sel] = (px * (1.0 - w) + neutral * w).astype(rgb.dtype, copy=False)
-    if lum is not None and lum.shape == clip_mask.shape:
+    if lum_ok:
         out = rgb[sel]
         lum[sel] = (np.float32(0.299) * out[:, 0] + np.float32(0.587) * out[:, 1]
                     + np.float32(0.114) * out[:, 2])

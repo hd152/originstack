@@ -11,6 +11,9 @@ match the `VERSION` file and `v*` git tags.
   close-up saved as SER, which looks like any other bright picture.
 
 ### Changed
+- Stacking is faster with the same result, bit for bit: a 114-frame Origin session went from about 69 to 55
+  seconds on an 8-core laptop. Aligning the frames takes about half the time, and the step that keeps clipped
+  star cores grey no longer slows down frame loading.
 - **Website gallery**: every picture stacked again from its raw frames with version 2.40. The Horsehead Nebula is from a
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
 
