@@ -161,6 +161,8 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'imagemm_scale': 'With multi-frame restoration: restore onto pixels half the size (twice the '
                      'resolution). Helps most on small, undersampled stars. About 5 times slower '
                      'and needs about 5 GB of memory on a 6-megapixel stack.',
+    'checkup': 'Afterwards, write a one-page report (<output>_checkup.html): the three things most '
+               'worth fixing in this picture, each with one fix. Adds two post-processing passes.',
     'detail_check': 'Afterwards, outline any detail your data does not confirm (likely made '
                     'from noise): tick "Real detail" over the picture. Adds two '
                     'post-processing passes.',

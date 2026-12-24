@@ -7,6 +7,23 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Star spectra** (experimental; *File > Star spectrum…* in the desktop app, or
+  `python originstack.py spectrum -d FOLDER -o star.fits`): for raw frames taken with a
+  grating such as a Star Analyser, or a prism, in front of a smart telescope. It finds the spectrum in every
+  frame, measures it from the raw colour samples, combines the frames along the spectrum (a normal stack
+  follows the turning field stars and smears it) and finds the wavelengths from a hot star's hydrogen
+  lines, also when the star itself is outside the frame. Other stars take their wavelengths from a hot
+  star measured the same night (`--reference`). Writes a labelled chart, a CSV table and a 1-D FITS
+  spectrum. When the lines do not settle the wavelengths it says so and shows a rough scale from the
+  sensor's colours. Not flux calibrated. Tested on simulated frames and on one published Seestar S30 Pro
+  picture of Vega, not yet on raw frames from a real grating.
+- **Image check-up**: `python originstack.py checkup FILE` measures a picture from any program and writes a
+  one-page report with the three things most worth fixing, each with a marked crop and one fix, then what is
+  already good. It takes a linear stack (FITS, TIFF, XISF), a finished JPEG or PNG, or a folder of raw
+  frames, which it stacks first. It checks star shape across the field, background gradient and tint, noise,
+  clipping, star colours against Gaia (linear stacks) and swollen stars. On raw frames it also checks how the
+  night went and whether the fine detail is real. `--checkup` adds the report to a normal run. The
+  measurements are behind a fold and in `<name>_checkup.json`. Nothing is uploaded.
 - Desktop app: a **Finish** tab under the picture, for the last touches that used to need another program:
   detail at three sizes, a curve for brightness and one each for red, green and blue, saturation, and
   six single colours. The picture follows live; zoomed in, the part in view is shown at its real pixels.

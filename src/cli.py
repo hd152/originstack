@@ -2962,6 +2962,13 @@ def build_parser() -> argparse.ArgumentParser:
                         'probability) and dips (box-least-squares search + a trapezoid '
                         'transit fit with errors and a BIC test); writes '
                         '<output>_lightcurve_analysis.csv. Needs --photometry-timeseries.')
+    g_post.add_argument('--checkup', dest='checkup', action='store_true',
+                   help='Afterwards, write <output>_checkup.html: the three things most worth '
+                        'fixing in this picture, each with a marked crop and one fix, from '
+                        'measurements of the stack, the finished picture and the session. '
+                        'Turns on --session-report and --detail-check (two more post-processing '
+                        'passes). To check a picture you already have, from any program: '
+                        '"originstack.py checkup FILE".')
     g_post.add_argument('--session-report', dest='session_report', action='store_true',
                    help='Write <output>_session.png (FWHM, transparency, SNR, background, '
                         'drift, field rotation, ellipticity, residual and temperature '
@@ -4360,6 +4367,8 @@ def apply_post_parse_setup(args: argparse.Namespace) -> None:
     function specifically so the two callers can't drift apart the way they
     already had (the desktop app was silently missing the "no output path
     specified" notice before this was extracted)."""
+    if getattr(args, 'checkup', False):          # the check-up reads what these two measure
+        args.session_report = args.detail_check = True
     apply_temp_dir(getattr(args, 'temp_dir', None))
     _from_stack = getattr(args, 'from_stack', None)
     if _from_stack:
@@ -4417,6 +4426,20 @@ def main():
         from src.eclipse import run_eclipse_cli
         run_eclipse_cli(sys.argv[2:])
         return
+    if len(sys.argv) > 1 and sys.argv[1] == 'spectrum':
+        from src.spectrum_cli import run_spectrum_cli
+        sys.exit(run_spectrum_cli(sys.argv[2:]))
+    # 'checkup FILE' does its work here; 'checkup FOLDER' becomes a normal run with --checkup
+    if len(sys.argv) > 1 and sys.argv[1] == 'checkup':
+        from src.checkup import run_checkup_cli
+        try:
+            run_args = run_checkup_cli(sys.argv[2:])
+        except (OSError, ValueError) as e:
+            safe_print(f"  ERROR: {e}")
+            raise SystemExit(1)
+        if run_args is None:
+            return
+        sys.argv[1:] = run_args
 
     args = parse_args()
     apply_network_policy(args)
