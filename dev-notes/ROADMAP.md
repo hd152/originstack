@@ -246,8 +246,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   Gaia scatter), Gaia G magnitudes, telescope from the camera profile. Passes the IAU ADES tools
   (`psvtoxml` + `valsubmit`). No positive real-data check yet (no session on hand has a bright, linked
   asteroid) and not yet tried on the MPC (needs an observatory code: 10 numbered NEOs > mag 16 on two
-  nights). Open: an observatory-code request mode (both nights in one `XXX` submission with the site
-  line), DWARF's end-of-exposure `DATE-OBS`, and a comet (`--comet-mode`) report. **code**, M.
+  nights). The observatory-code request (`mpc_report.py`, desktop
+  guide `mpc_dialog.py`, 2026-12-24) gathers both nights of ten numbered NEAs into one `XXX`
+  submission with the site line; its file passes the ADES tools, tried on made-up positions only.
+  Open: DWARF's end-of-exposure `DATE-OBS`, and a comet (`--comet-mode`) report. **code**, M.
 
 - Star spectra from grating frames (PR #574, experimental, [star-spectrum](star-spectrum.md)): raw frames from a
   real grating are needed before the label can go (**users**, S). Then: naming lines by clicking in the window,

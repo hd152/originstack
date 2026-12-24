@@ -492,6 +492,21 @@ class RunManager:
                 from src.live_stack import live_watch_folder
                 self.live = live_watch_folder(str(form.get('directory') or ''))[0] is not None
             self._cancel_event = threading.Event()  # fresh flag per run
+        return self._launch(argv)
+
+    def start_eclipse(self, folder: str) -> Dict[str, Any]:
+        """Merge the eclipse photos in ``folder`` (``src/eclipse.py``); the form plays no part."""
+        from src.eclipse import default_output
+        with self._lock:
+            if self.status == 'running':
+                return {'ok': False, 'error': 'a run is already in progress'}
+            argv = ['eclipse', '-o', default_output(folder), '--', folder]
+            self.status = 'running'
+            self.live = False
+            self._cancel_event = threading.Event()
+        return {**self._launch(argv), 'argv': argv}
+
+    def _launch(self, argv: List[str]) -> Dict[str, Any]:
         if self.isolated:
             return self._start_process(argv)
         self.thread = threading.Thread(target=self._run, args=(argv,),
@@ -551,8 +566,13 @@ class RunManager:
         wv = get_ui_events()
         status, error = 'ok', None
         args = None
+        eclipse = argv[:1] == ['eclipse']
         try:
-            args = parse_args(argv)
+            if eclipse:
+                from src.eclipse import build_eclipse_parser
+                args = build_eclipse_parser().parse_args(argv[1:])
+            else:
+                args = parse_args(argv)
             args._cancel_event = self._cancel_event
             args._review_hook = self._review_hook if self.review_frames else None
 
@@ -568,10 +588,17 @@ class RunManager:
             # Same post-parse setup main() applies (output default, --config,
             # --preset, logging, GPU context) -- RunManager calls
             # process_directory() directly, bypassing main() itself.
-            apply_post_parse_setup(args)
+            if eclipse:
+                from src.utils import setup_logging
+                setup_logging(level='WARNING', log_file=args.log_file)
+            else:
+                apply_post_parse_setup(args)
 
             wv.run_started()
-            if getattr(args, 'from_stack', None):
+            if eclipse:
+                from src.eclipse import run_eclipse_desktop
+                run_eclipse_desktop(args, self._cancel_event)
+            elif getattr(args, 'from_stack', None):
                 from src.cli import save_effective_config
                 from src.pipeline import postprocess_from_stack
                 postprocess_from_stack(args.from_stack, args.output, args)
