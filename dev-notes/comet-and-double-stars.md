@@ -24,22 +24,25 @@ reduction of the raw green pixels (the prototype for the comet note).
 
 About 25-60 frames per session; magnitude within 30", at 1 au from Earth, Gaia G for a star like the Sun.
 
-| Session | m30 | m10 | G-R | B-G | prototype m30 |
-|---|---|---|---|---|---|
-| 2025-10-15 19:12 | 11.90 | 13.65 | -0.60 | +0.03 | 12.15 |
-| 2025-10-15 19:31 | 11.86 | 13.62 | -0.65 | +0.18 | 12.19 |
-| 2025-10-17 19:18 | 12.21 | 13.99 | -0.58 | +0.13 | 12.47 |
-| 2025-10-20 20:04 | 11.89 | 13.56 | -0.56 | +0.09 | 12.14 |
-| 2025-10-20 20:47 | 11.89 | 13.55 | -0.59 | +0.17 | 12.16 |
+| Session | m30 | m10 | G-R | B-G | raw frames: m30 | G-R | B-G |
+|---|---|---|---|---|---|---|---|
+| 2025-10-15 19:12 | 11.90 | 13.65 | -0.60 | +0.03 | 11.90 | -0.63 | -0.01 |
+| 2025-10-15 19:31 | 11.86 | 13.62 | -0.65 | +0.18 | 11.90 | -0.63 | +0.02 |
+| 2025-10-17 19:18 | 12.21 | 13.99 | -0.58 | +0.13 | 12.22 | -0.58 | +0.02 |
+| 2025-10-20 20:04 | 11.89 | 13.56 | -0.56 | +0.09 | 11.88 | -0.56 | -0.01 |
+| 2025-10-20 20:47 | 11.89 | 13.55 | -0.59 | +0.17 | 11.91 | -0.55 | -0.01 |
 
-(Prototype with its aperture correction. The 2025-10-16 session was not measured: Gaia's archive and its mirror were down.)
+"Raw frames" is the prototype repeated on every single raw exposure with stars near the Sun's colour. (The 2025-10-16
+session was not measured here: Gaia's archive and its mirror were down.)
 
-- The changes agree: 0.32 mag brighter from the 17th to the 20th (local dates) within 30", 0.43 within 10".
-- The absolute scale differs by 0.25-0.33 mag, and B-G by 0.3-0.5. The prototype fitted the straight colour term
-  described above with its slope held near -0.65, and added an aperture correction of 0.02-0.05 mag that is not seen here.
-  The direct check is the zero point of the stars that have the Sun's colour.
+- Magnitudes agree to 0.04, and so does the brightening from the 17th to the 20th (local dates): 0.32 mag within 30",
+  0.43-0.44 within 10".
+- With its first zero point (a straight colour term over all colours, its slope held near -0.65, plus an aperture
+  correction of 0.02-0.05 mag that single frames do not support) the prototype was 0.19-0.27 mag too faint and its
+  B-G 0.3 too blue. The brightening was the same.
+- B-G of the stack is up to 0.18 too red against the raw frames. Cause not found.
 - Runs of one night agree to 0.04 and 0.001 mag; steps within a run scatter by 0.01-0.02. The quoted error holds a floor
-  of 0.03 mag (`CAL_ERROR`). B-G is good to about 0.1 only.
+  of 0.03 mag (`CAL_ERROR`).
 
 Not tried yet: a faint comet, a comet outside the Milky Way, another camera, the MPC report on real data.
 
