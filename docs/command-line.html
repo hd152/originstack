@@ -51,6 +51,7 @@
       <a href="#spectrum">spectrum</a>
       <a href="#checkup">checkup</a>
       <a href="#eclipse">eclipse</a>
+      <a href="#archive">archive</a>
     </p>
   </div>
 </header>
@@ -700,6 +701,32 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
           <p class="meta">Default: <code>4.0</code></p></dd></div>
       <div id="eclipse-verbose"><dt><code>-v</code>, <code>--verbose</code></dt>
         <dd><p>list every photo</p></dd></div>
+    </dl>
+  </div>
+</section>
+<section id="archive" class="optgroup">
+  <div class="wrap">
+    <h2>The <code>archive</code> subcommand</h2>
+    <p class="intro measure">Keeps the stars of your finished stacks, from any program, in one local database and finds what changed between nights: <code>python originstack.py archive add FOLDER</code>, then <code>python originstack.py archive changes</code>. Experimental.</p>
+    <dl class="opts">
+      <div id="archive-action"><dt></dt>
+        <dd><p>add: measure stacks. changes: stars that changed brightness. asteroids: known asteroids your stacks caught. star: one star night by night. list: what the archive holds</p>
+          <p class="meta">Choices: <code>add</code>, <code>changes</code>, <code>asteroids</code>, <code>star</code>, <code>list</code> &middot; Required</p></dd></div>
+      <div id="archive-what"><dt> <var>FILE|FOLDER|RA,DEC ...</var></dt>
+        <dd><p>For add: stacks (FITS, TIFF, XISF) or folders to search. For star: its position in degrees</p></dd></div>
+      <div id="archive-archive"><dt><code>--archive</code> <var>FILE</var></dt>
+        <dd><p>The database (default: one per user on this computer)</p></dd></div>
+      <div id="archive-position"><dt><code>--position</code> <var>RA,DEC</var></dt>
+        <dd><p>For add: where the stacks point, in degrees, when the files do not say</p></dd></div>
+      <div id="archive-csv"><dt><code>--csv</code> <var>FILE.csv</var></dt>
+        <dd><p>For changes, asteroids and star: also write the result as a table</p></dd></div>
+      <div id="archive-all"><dt><code>--all</code></dt>
+        <dd><p>For changes: also show single-night changes and stars that only follow the star width</p></dd></div>
+      <div id="archive-offline"><dt><code>--offline</code></dt>
+        <dd><p>Ask no online catalogue</p></dd></div>
+      <div id="archive-jobs"><dt><code>-j</code>, <code>--jobs</code> <var>N</var></dt>
+        <dd><p>Stacks measured at once (default: 0, automatic)</p>
+          <p class="meta">Default: <code>0</code></p></dd></div>
     </dl>
   </div>
 </section>

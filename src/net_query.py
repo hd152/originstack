@@ -346,6 +346,55 @@ def vizier_cone_search(ra_deg: float, dec_deg: float, radius_deg: float,
     return tap_query(_VIZIER_TAP, adql)
 
 
+_VIZIER_MIRROR = "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv"
+
+
+def parse_asu_tsv(text: str) -> Catalog:
+    """A VizieR ``asu-tsv`` answer (one table): numbers where a column holds only numbers and
+    blanks (a blank is NaN), text otherwise. The first column stays text when it is an identifier
+    too long for a float."""
+    rows = [ln.split('\t') for ln in text.splitlines() if ln.strip() and not ln.startswith('#')]
+    if len(rows) < 3:
+        return Catalog({})
+    names, body = [c.strip() for c in rows[0]], [r for r in rows[3:] if len(r) == len(rows[0])]
+    out: Dict[str, np.ndarray] = {}
+    for i, name in enumerate(names):
+        vals = [r[i].strip() for r in body]
+        try:
+            out[name] = np.array([float(v) if v else np.nan for v in vals], dtype=float)
+        except ValueError:
+            out[name] = np.array(vals, dtype=object)
+    return Catalog(out)
+
+
+def vizier_mirror_cone(ra_deg: float, dec_deg: float, radius_deg: float, catalog: str, columns: List[str],
+                       max_rows: int = 500, sort: Optional[str] = None, timeout: float = 45.0):
+    """A cone search on VizieR's Harvard mirror, which answers when the two servers in Europe
+    (Gaia's own and ``vizier_cone_search``'s) do not. A Catalog (possibly empty) or None."""
+    fields = {'-source': catalog, '-c': f"{float(ra_deg):.6f}{float(dec_deg):+.6f}",
+              '-c.rd': f"{float(radius_deg):.6f}", '-out': ','.join(columns), '-out.max': str(int(max_rows))}
+    if sort:
+        fields['-sort'] = sort
+    try:
+        raw = _http_get(f"{_VIZIER_MIRROR}?{urllib.parse.urlencode(fields)}", timeout=timeout)
+        return parse_asu_tsv(raw.decode('utf-8', 'replace'))
+    except Exception as exc:
+        _log.debug("VizieR mirror query failed: %s", exc)
+        return None
+
+
+def gaia_mirror_cone(ra_deg: float, dec_deg: float, radius_deg: float, max_rows: int):
+    """``gaia_cone_search`` for the stars with G, BP and RP, from the mirror: brightest first,
+    under Gaia's own column names. None when it could not be asked."""
+    names = {'Source': 'source_id', 'RA_ICRS': 'ra', 'DE_ICRS': 'dec', 'Gmag': 'phot_g_mean_mag',
+             'BPmag': 'phot_bp_mean_mag', 'RPmag': 'phot_rp_mean_mag'}
+    t = vizier_mirror_cone(ra_deg, dec_deg, radius_deg, 'I/355/gaiadr3', list(names), max_rows, sort='Gmag')
+    if t is None or any(n not in t for n in names):
+        return None
+    t = Catalog({new: t[old] for old, new in names.items()})
+    return t[np.isfinite(t['phot_g_mean_mag']) & np.isfinite(t['phot_bp_mean_mag']) & np.isfinite(t['phot_rp_mean_mag'])]
+
+
 def simbad_cone_search(ra_deg: float, dec_deg: float, radius_deg: float = 0.5):
     """SIMBAD cone search for the nearest catalogued object. Returns a
     Catalog with (main_id, otype) columns, or None."""
