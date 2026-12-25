@@ -1,6 +1,7 @@
 package site.originstack.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         setContent { OriginTheme { App() } }
+        Ads.start(this)
     }
 }
 
@@ -44,7 +46,9 @@ private fun App(vm: MainViewModel = viewModel()) {
 
     Frame(vm) {
         when (val s = vm.screen) {
-            Screen.Home -> HomeScreen(vm, onChoose = { pickLights.launch(null) })
+            Screen.Home -> HomeScreen(vm, onChoose = { pickLights.launch(null) }, onAdPrivacy = {
+                (context as? Activity)?.let(Ads::showPrivacyOptions)
+            })
             is Screen.Copying -> WaitScreen(R.string.copying, s.done, s.total, onCancel = vm::home)
             Screen.Reading -> WaitScreen(R.string.reading, 0, 0, onCancel = null)
             is Screen.Session -> SessionScreen(

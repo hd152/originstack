@@ -101,7 +101,7 @@ fun Frame(vm: MainViewModel, content: @Composable () -> Unit) {
             vm.message = null
         }
     }
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { inner ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, bottomBar = { AdBanner() }) { inner ->
         Box(Modifier.padding(inner).fillMaxSize()) { content() }
     }
 }
@@ -160,7 +160,7 @@ private fun rememberPicture(file: File?, version: Int, maxSide: Int): ImageBitma
 // ── home ────────────────────────────────────────────────────────────────────────────────
 
 @Composable
-fun HomeScreen(vm: MainViewModel, onChoose: () -> Unit) = LazyColumn(
+fun HomeScreen(vm: MainViewModel, onChoose: () -> Unit, onAdPrivacy: () -> Unit) = LazyColumn(
     Modifier.fillMaxSize().padding(horizontal = 16.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
 ) {
@@ -210,6 +210,9 @@ fun HomeScreen(vm: MainViewModel, onChoose: () -> Unit) = LazyColumn(
                 )
             }
         }
+    }
+    if (Ads.hasPrivacyOptions) item {
+        TextButton(onAdPrivacy) { Text(stringResource(R.string.ad_privacy)) }
     }
     item { Spacer(Modifier.height(16.dp)) }
 }

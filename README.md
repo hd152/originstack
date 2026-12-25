@@ -1030,6 +1030,12 @@ hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied 
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full
 text.
 
+**Additional permission under GNU GPL version 3 section 7** (for the Android app's ads): if you
+modify this program, or any covered work, by linking or combining it with the Google Mobile Ads
+SDK or the Google User Messaging Platform SDK, including the Google Play services libraries they
+depend on (or modified versions of those libraries), the licensors of this program grant you
+additional permission to convey the resulting work.
+
 Releases up to and including 2.10.1 were published under the MIT License, and those
 releases stay available under it. Third-party dependency licenses are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
