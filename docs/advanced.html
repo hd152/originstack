@@ -197,7 +197,9 @@
       <div><dt>Light curves<code>--photometry-timeseries</code></dt>
         <dd><p>Measures a fixed list of stars on every frame and calibrates each frame against an ensemble of steady comparison stars, so clouds and airmass cancel. Marks candidate variables and reports your target's scatter. <code>--aavso-report</code> writes the target's light curve in the format the AAVSO takes. After 2.32: <code>--photometry-bayer</code> also measures the raw colour samples, and <code>--lightcurve-detrend</code> adds detrended magnitudes beside the originals.</p></dd></div>
       <div><dt>Double stars<code>--double-star auto</code> <code>after 2.32</code></dt>
-        <dd><p>Fits both stars of a pair together on every frame, and reports the position angle, the separation and the magnitude difference with their errors.</p></dd></div>
+        <dd><p>Fits both stars of a pair together on every frame, and reports the position angle, the separation and the magnitude difference with their errors. After 2.34: <code>--double-star all</code> measures every pair of the Washington Double Star Catalog in the field, with errors checked against Gaia on ordinary neighbouring stars.</p></dd></div>
+      <div><dt>Comets<code>--comet-measure</code> <code>after 2.34</code></dt>
+        <dd><p>Brightness in five apertures against Gaia, colour against sunlight, how the coma fades outwards, position, distance-corrected magnitude and the dust measure A(θ)fρ, for the session and in up to 12 steps through it.</p></dd></div>
       <div><dt>Periods and transits<code>--lightcurve-analysis</code></dt>
         <dd><p>Runs a Lomb-Scargle period search and a box-least-squares search on those light curves, then fits a trapezoid transit and tests it against a flat line.</p></dd></div>
       <div><dt>Did anything change?<code>--transient-detect REF.fits</code></dt>

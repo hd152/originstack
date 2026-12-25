@@ -138,6 +138,8 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 | `photometry.py` / `photometry_timeseries.py` / `lightcurve_analysis.py` / `gain_ptc.py` | Photometry, time series, light curves, PTC gain |
 | `bayer_photometry.py` / `lightcurve_detrend.py` | `--photometry-bayer` (raw Bayer samples, R/G1/G2/B, no warp); `--lightcurve-detrend` (EPD, then TFA; written beside the originals) |
 | `double_star.py` | `--double-star auto\|RA,DEC`: joint two-star fit on every registered sub (`<stem>_double_star.csv`) |
+| `double_star_survey.py` | `--double-star all`: every WDS pair in the field (catalogue file from the USNO, cached beside the star index), identified in Gaia at tonight's date, fitted on up to 15 time groups; error = scatter + what the same fit gets wrong on ordinary Gaia neighbours (`control_pairs`). [comet-and-double-stars](dev-notes/comet-and-double-stars.md) |
+| `comet_measure.py` | `--comet-measure`: comet magnitudes, colour, coma profile, A(theta)f-rho and positions from the registered frames (the track comes from `run_comet_registration_phase`, with or without comet mode). Gaia stars are masked, only as deep as a crowded field allows. [comet-and-double-stars](dev-notes/comet-and-double-stars.md) |
 | `observing_geometry.py` | Alt/az, airmass, parallactic angle (closed forms, no IERS) |
 | `plate_solve.py` / `local_solve.py` / `annotation.py` | Solver dispatch; built-in Gaia-tile solver; `--annotate` (SIMBAD) |
 | `prefetch.py` | Background Gaia tile + first colour-calibration cone fetch; `_settle_stack_wcs` waits at most 10 s. Gaia TAP can take a minute: never wait long on it |

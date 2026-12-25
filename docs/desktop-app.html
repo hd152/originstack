@@ -242,7 +242,10 @@
       <div><dt>What changed?<code>needs internet</code></dt>
         <dd><p>The field check: compares the stack with star catalogues and a survey picture, for stars brighter or fainter than they should be, sources nobody lists, and known asteroids. With your name filled in it also drafts a Minor Planet Center report when something moved: <a href="report-asteroids.html">how to report asteroids</a>. A mark is a place to look, not a discovery.</p></dd></div>
       <div><dt>Double star</dt>
-        <dd><p>The separation, position angle and brightness difference of a pair, measured on every frame. <em>auto</em> takes the brightest star with a neighbour; give the main star as <code>RA,DEC</code> for another pair. Do not lean on the numbers for a pair so close that its stars run together.</p></dd></div>
+        <dd><p>The separation, position angle and brightness difference of a pair, measured on every frame. <em>auto</em> takes the brightest star with a neighbour; give the main star as <code>RA,DEC</code> for another pair. Do not lean on the numbers for a pair so close that its stars run together.</p>
+        <p>Type <code>all</code> to measure every pair of the Washington Double Star Catalog in the field (needs internet). The table then also says why a pair was left out and when it was last measured. Bright stars overexpose quickly: for most catalogued pairs, take short exposures. After 2.34.</p></dd></div>
+      <div><dt>Comet<code>needs internet</code></dt>
+        <dd><p>How bright the comet is within circles of 10″ to 60″, its colour compared with sunlight, its dust and its position, for the session and step by step through it. The name comes from the folder or the frames; type it under <em>Comet designation</em> (Additional options, Comet) when neither holds it. The comet must have moved against the stars during the session. After 2.34.</p></dd></div>
       <div><dt>Compare with an earlier stack</dt>
         <dd><p>A field under the cards rather than a card. Choose the linear FITS of an earlier stack of the same field, and the run reports what appeared, faded or moved since.</p></dd></div>
       <div><dt>Finish the picture too<code>off by default</code></dt>
@@ -301,7 +304,8 @@
         <tr><td><code>NAME_photometry.csv</code></td><td>Star brightnesses: one row per star, with its Gaia match.</td></tr>
         <tr><td><code>NAME_lightcurves.csv</code></td><td>Light curves: one row per star and frame. <code>NAME_lightcurve_stats.csv</code> sums up each star, <code>NAME_lightcurve_analysis.csv</code> holds the periods and dips when the session is long enough, and <code>NAME_aavso.txt</code> is the AAVSO report.</td></tr>
         <tr><td><code>NAME_moving_objects.csv</code></td><td>Asteroids: one row per track.</td></tr>
-        <tr><td><code>NAME_double_star.csv</code></td><td>Double star: separation, angle and brightness difference on each frame.</td></tr>
+        <tr><td><code>NAME_double_star.csv</code></td><td>Double star: separation, angle and brightness difference on each frame. <code>NAME_double_stars.csv</code>: every catalogued pair in the field.</td></tr>
+        <tr><td><code>NAME_comet_photometry.csv</code></td><td>Comet: brightness, colour, dust and position for the session and each step. <code>NAME_comet_profile.csv</code> holds how the coma fades outwards.</td></tr>
         <tr><td><code>NAME_transients.csv</code></td><td>With an earlier stack to compare with: what changed, with the difference image as <code>NAME_difference.fits</code>.</td></tr>
       </tbody>
     </table>

@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Measure a comet** (`--comet-measure`; a *Comet* card in Science mode): its brightness within 10 to 60 arcseconds
+  against Gaia stars, its colour compared with sunlight, how the coma fades outwards and its position, for the
+  session and in up to 12 steps through it. With the comet's name also its brightness corrected for distance and
+  the dust measure A(θ)fρ, and with `--mpc-observer` an MPC report of the positions.
+- **Every double star in the field** (`--double-star all`; type `all` in the *Double star* field): measures each pair
+  of the Washington Double Star Catalog that the picture can split, and says why the others were left out and when
+  each was last measured. The errors include what the same fit gets wrong on ordinary neighbouring stars, whose
+  places Gaia knows.
 - **Sharpen planets, the Moon and the Sun live.** After stacking a planetary video the desktop app opens the
   *Finish* tab on the picture: a *Sharpening* slider, detail at three sizes, curves and colour, shown as you move
   them and at full size when you zoom in. *Apply and save* rewrites the JPEG, and a saved look can be used on the
@@ -21,6 +29,9 @@ match the `VERSION` file and `v*` git tags.
   by night. Four or more nights of the same field are needed for `changes`.
 
 ### Fixed
+- When Gaia's archive does not answer, its stars now come from VizieR's mirror at Harvard. An outage used to skip the
+  colour calibration and every measurement that needs Gaia.
+- Light curves and double stars failed on a computer short of memory, where the frames are kept compressed on disk.
 - Amplifier glow in a master dark is no longer taken for hot pixels. Glow is bright but smooth; on a ZWO ASI183MM
   it had marked 3.4% of the sensor, and each of those pixels was replaced by its neighbours in every light.
 - The neural-network step of the finishing phase reports its progress (desktop app, browser version and the

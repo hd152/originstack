@@ -193,7 +193,9 @@ def test_run_double_star_without_wcs_skips(capsys):
 def test_cli_flags():
     from src.cli import build_parser
     a = build_parser().parse_args(["-d", "x", "--double-star", "auto"])
-    assert a.double_star == "auto" and a.double_star_max_sep == 30.0
+    assert a.double_star == "auto" and ds._max_sep(a) == 30.0
+    a = build_parser().parse_args(["-d", "x", "--double-star", "all", "--double-star-max-sep", "45"])
+    assert ds._max_sep(a, 120.0) == 45.0
     a = build_parser().parse_args(["-d", "x"])
     assert a.double_star is None
 

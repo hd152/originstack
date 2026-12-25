@@ -108,6 +108,9 @@ class _CompressedFrameArray:
         self.ndim = len(self.shape)
         self._frame_shape = self.shape[1:]
 
+    def __len__(self) -> int:
+        return self.shape[0]
+
     def _path(self, index: int) -> str:
         return f'{self.prefix}{index:08d}.lz4'
 

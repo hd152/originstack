@@ -73,6 +73,7 @@ def test_the_columns_are_those_the_writers_use():
     """A renamed CSV column would silently vanish from the table."""
     from pathlib import Path
 
+    from src.comet_measure import FIELDS as comet_fields
     from src.lightcurve_analysis import _FIELDS
     from src.moving_objects import _TRACK_FIELDS
     from src.photometry import _PHOT_FIELDNAMES
@@ -81,6 +82,8 @@ def test_the_columns_are_those_the_writers_use():
     assert set(ms.COLUMNS['movers']) <= set(_TRACK_FIELDS)
     text = {'lightcurve': (src / 'photometry_timeseries.py').read_text(encoding='utf-8'),
             'double': (src / 'double_star.py').read_text(encoding='utf-8'),
+            'doubles': (src / 'double_star_survey.py').read_text(encoding='utf-8'),
+            'comet': ' '.join(repr(f) for f in comet_fields),
             'transients': (src / 'difference_imaging.py').read_text(encoding='utf-8'),
             'changes': (src / 'field_check.py').read_text(encoding='utf-8')}
     for kind, body in text.items():

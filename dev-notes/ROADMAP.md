@@ -249,7 +249,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   nights), and no near-Earth asteroid measured yet. The observatory-code request (`mpc_report.py`, desktop
   guide `mpc_dialog.py`, 2026-12-24) gathers both nights of ten numbered NEAs into one `XXX`
   submission with the site line; its file passes the ADES tools, tried on made-up positions only.
-  Open: DWARF's end-of-exposure `DATE-OBS`, and a comet (`--comet-mode`) report. **code**, M.
+  Open: DWARF's end-of-exposure `DATE-OBS`. **code**, M.
+- Comet measurements (`--comet-measure`, with an MPC position report) and every double star of the field
+  (`--double-star all`): built 2026-12-25 ([comet-and-double-stars](comet-and-double-stars.md)). Open: a faint comet and
+  one outside the Milky Way, the report on real data, a pair-rich field with short exposures. **data**, S.
 
 - Star spectra from grating frames (PR #574, experimental, [star-spectrum](star-spectrum.md)): raw frames from a
   real grating are needed before the label can go (**users**, S). Then: naming lines by clicking in the window,

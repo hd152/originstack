@@ -366,3 +366,9 @@ def test_frame_files_in_a_scratch_store(mem, disk, no_mmap, monkeypatch):
     np.testing.assert_array_equal(a.view(np.int32)[0, 5], src[0, 5].view(np.int32))
     np.testing.assert_array_equal(fs.open_frame_array(spec_a, 'float32', shape)[1], src[1])
     store.cleanup()
+
+
+def test_every_frame_store_has_a_length():
+    """``len(mem_rgb)`` is how the science steps ask for the number of frames taken; on a computer
+    short of memory the compressed store had none, and light curves and double stars failed."""
+    assert len(fs._CompressedFrameArray('x', 'float32', (7, 4, 4, 3))) == 7

@@ -143,3 +143,33 @@ def test_disabled_cache_writes_nothing(server, monkeypatch, tmp_path):
     monkeypatch.setenv('ORIGINSTACK_NO_GAIA_CACHE', '1')
     _q(100.0, 20.0, 0.9, 1200)
     assert not (tmp_path / 'gaia_cones').exists()
+
+
+# ── the mirror, when the archive does not answer ──────────────────────
+
+_TSV = ("#comment\nSource\tRA_ICRS\tDE_ICRS\tGmag\tBPmag\tRPmag\n\tdeg\tdeg\tmag\tmag\tmag\n---\t---\t---\t---\t---\t---\n"
+        "11\t100.1\t20.1\t9.5\t9.9\t9.0\n12\t100.2\t20.2\t10.5\t\t\n13\t100.3\t20.3\t11.5\t11.9\t11.0\n")
+
+
+def test_the_mirror_answers_for_a_silent_archive_and_is_not_cached(monkeypatch, tmp_path):
+    monkeypatch.setenv('ORIGINSTACK_STAR_INDEX', str(tmp_path))
+    monkeypatch.delenv('ORIGINSTACK_NO_GAIA_CACHE', raising=False)
+    monkeypatch.setattr(nq, 'tap_query', lambda *a, **k: None)
+    urls = []
+    monkeypatch.setattr(nq, '_http_get', lambda url, timeout=0: urls.append(url) or _TSV.encode())
+    t = _q(100.0, 20.0, 0.5, 50, mm=9.0)
+    assert list(t['source_id']) == [11, 13] and t.colnames == COLS       # 12 has no colour
+    assert 'Gmag=%3E9.0' in urls[0]
+    assert not list(tmp_path.rglob('*.npz'))
+    # a column the mirror query does not hold: no answer, not a wrong one
+    assert _q(100.0, 20.0, 0.5, 50, cols=COLS + ['teff_gspphot']) is None and len(urls) == 1
+
+
+def test_no_answer_anywhere_is_none(monkeypatch, tmp_path):
+    monkeypatch.setenv('ORIGINSTACK_STAR_INDEX', str(tmp_path))
+    monkeypatch.setattr(nq, 'tap_query', lambda *a, **k: None)
+
+    def down(url, timeout=0):
+        raise OSError('down')
+    monkeypatch.setattr(nq, '_http_get', down)
+    assert _q(100.0, 20.0, 0.5, 50) is None

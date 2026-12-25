@@ -600,6 +600,20 @@ See feature 11 (Stacking Methods) for details — additive per-frame background 
 - Writes `<stem>.fits` (1-D, Angstrom), `<stem>.csv` and `<stem>.png` (labelled chart). Uses no network
 - Not flux calibrated; flats are not applied. Tested on simulated frames and one published Seestar S30 Pro picture of Vega, not yet on raw frames from a real grating. Notes: [dev-notes/star-spectrum.md](dev-notes/star-spectrum.md)
 
+### 63. Comet Measurements (`--comet-measure`)
+
+- Measures the comet on the registered frames themselves, before any comet stack; works with or without `--comet-mode`. The comet is found by its motion, as in comet mode, and its name is taken from the session or `--comet-designation`
+- Magnitudes within 10, 20, 30, 45 and 60 arcseconds on the Gaia G scale, in up to 12 groups of frames through the session and for the whole of it; colour against sunlight (G-R, B-G); the coma's profile and its slope; the position
+- Zero points come from Gaia stars near the Sun's colour on the same frames, so passing haze cancels. Stars are masked (only as deep as a crowded field allows) and the light of the unseen ones, measured on empty places of the same stack, is taken off. A group in which a bright star hides the nucleus is left out
+- With the comet's name, JPL Horizons gives its distances (nothing about the observer is sent): the magnitude at 1 au from Earth and the dust measure A(theta)f-rho within 10,000 km, an upper limit because the red channel holds some gas
+- Writes `<stem>_comet_photometry.csv`, `_comet_profile.csv`, `_comet_measure.json` and, with `--mpc-observer`, `_comet_mpc.psv` (positions only). Notes: [dev-notes/comet-and-double-stars.md](dev-notes/comet-and-double-stars.md)
+
+### 64. Double Star Survey (`--double-star all`)
+
+- Every pair of the Washington Double Star Catalog on the stack, 2 star widths to 120 arcseconds apart (`--double-star-max-sep`), both stars identified in Gaia at the date of the session; the catalogue file is downloaded once from the US Naval Observatory
+- Each pair is fitted on up to 15 averages of the frames in time order. The error adds what the same fit gets wrong on ordinary neighbouring stars whose places Gaia knows
+- Writes `<stem>_double_stars.csv`: position angle, separation, magnitude difference with errors, Gaia's and the catalogue's values, the year the pair was last measured, and for a pair left out the reason
+
 ---
 
 ## CLI Reference

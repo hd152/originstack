@@ -911,7 +911,7 @@
  "AAVSO observer code": "Codice osservatore AAVSO",
  "An earlier stack of the same field (its linear FITS): reports what appeared, faded or moved since.": "Uno stack precedente dello stesso campo (il suo FITS lineare): segnala cosa è apparso, si è affievolito o si è spostato da allora.",
  "Your star: RA,DEC in degrees, or px:X,Y on the stack. Its light curve is marked in the results.": "La tua stella: RA,DEC in gradi, o px:X,Y sullo stack. La sua curva di luce è evidenziata nei risultati.",
- "auto takes the brightest star with a neighbour; or give the main star as RA,DEC.": "auto prende la stella più luminosa con una vicina; oppure indica la stella principale come RA,DEC.",
+ "auto takes the brightest star with a neighbour; all measures every catalogued pair in the field (needs internet); or give the main star as RA,DEC.": "auto prende la stella più luminosa con una vicina; all misura tutte le coppie catalogate nel campo (serve internet); oppure indica la stella principale come RA,DEC.",
  "{n} matching settings are in Science mode": "{n} impostazioni corrispondenti sono nella modalità Scienza",
  "Also write the light curve of your star as a file to upload to the AAVSO (needs internet).": "Scrive anche la curva di luce della tua stella in un file da caricare sul sito AAVSO (richiede internet).",
  "The name the AAVSO uses, e.g. SS Cyg. Its position and comparison stars come from there.": "Il nome usato dall'AAVSO, ad es. SS Cyg. Posizione e stelle di confronto vengono da lì.",

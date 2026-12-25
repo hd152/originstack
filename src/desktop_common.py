@@ -185,6 +185,9 @@ _SCIENCE_CARDS = (
     ('double', N_('Double star'),
      N_('Separation, angle and brightness difference, measured on every frame.'),
      {'double_star': 'auto'}, ('double_star',)),
+    ('comet', N_('Comet'),
+     N_('Brightness, colour, dust and position through the session (needs internet).'),
+     {'comet_measure': True}, ()),
 )
 # What ticking cards sets; not counted as "changed" settings.
 _SCIENCE_CARD_DESTS = {d for c in _SCIENCE_CARDS for d in c[3]}
