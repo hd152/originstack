@@ -29,6 +29,7 @@ from src.qt_app import theme
 from src.qt_app.levels import _CHANNELS
 from src.qt_app.param_row import ActionRow, ParamRow
 from src.qt_app.widgets import set_role
+from src.stretch_editor import PARAM_RANGES
 
 _GRAB = 9.0                      # px round a curve point that still picks it up
 _CURVE_NAMES = {'lum': N_('Brightness'), 'red': N_('Red'), 'green': N_('Green'), 'blue': N_('Blue')}
@@ -294,8 +295,19 @@ class FinishPanel(QWidget):
         super().__init__(parent)
         self._base: Optional[dict] = None              # the run's own finishing (a --look), or None
         self._silent = False
-        lay = QVBoxLayout(self)
+        self.planet = False                            # a planetary stack's picture (``set_planet``)
+        self.lay = lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
+        self.sharpen = ParamRow('sharpen', PARAM_RANGES['sharpen'], (
+            N_('Sharpening'),
+            N_('Brings out the finest detail of the planet, the Moon or the Sun. Stop before the noise '
+               'or bright rims show; the detail sliders below work on top of it.')))
+        self.sharpen.edited.connect(lambda _k, _v: self._changed())
+        self.sharpen.reset_requested.connect(self._reset_sharpen)
+        self.sharpen.drag_started.connect(self.drag_started.emit)
+        self.sharpen.drag_finished.connect(self.drag_finished.emit)
+        self.sharpen.hide()
+        lay.addWidget(self.sharpen)
         body = QHBoxLayout()
         body.setSpacing(16)
         lay.addLayout(body, 1)
@@ -382,6 +394,12 @@ class FinishPanel(QWidget):
         self.rows[key] = row
         return row
 
+    def set_planet(self, on: bool) -> None:
+        """The picture is a planetary, lunar or solar stack: show the sharpening, and leave
+        *Protect stars and sky* off unless a look turned it on."""
+        self.planet = on
+        self.sharpen.setVisible(on)
+
     # ── state ───────────────────────────────────────────────────────────
 
     def state(self) -> Optional[dict]:
@@ -396,7 +414,9 @@ class FinishPanel(QWidget):
         try:
             for k, r in self.rows.items():
                 r.set_value(float(state.get(k, 0.0)))
-            self.protect_box.setChecked(state.get('protect', True))
+            # a neutral state says nothing about it (``finish.clean``)
+            neutral = not any(state.get(k) for k in fin.SLIDERS)
+            self.protect_box.setChecked(not self.planet if neutral else state.get('protect', True))
             self.curve.load(state.get('curves'))
         finally:
             self._silent = False
@@ -411,6 +431,11 @@ class FinishPanel(QWidget):
     def _reset_row(self, key: str) -> None:
         self.rows[key].set_value(float((self._base or {}).get(key, 0.0)))
         self._changed()
+
+    def _reset_sharpen(self, _key: str) -> None:
+        if self.sharpen._base is not None:
+            self.sharpen.set_value(self.sharpen._base)
+            self._changed()
 
     def _changed(self) -> None:
         if not self._silent:

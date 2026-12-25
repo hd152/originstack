@@ -2983,3 +2983,57 @@ class TestShareBar:
         assert bar.isHidden()
         bar.sync(_snap('next.fits'))                    # the own line is remembered
         assert bar.text.text() == 'me'
+
+
+# ── the editor on a planetary stack ───────────────────────────────────
+
+
+class _PlanetUI(_FakeUI):
+    def stretch_state(self):
+        return {'stretch': 'planet', 'color': 'preserve', 'sharpen': 1.5, 'finish': None}
+
+
+class TestPlanetEditor:
+    @pytest.fixture
+    def planet(self, editor):
+        editor.ui.stretch_state = _PlanetUI.stretch_state.__get__(editor.ui)
+        editor.sync(_snap())
+        return editor
+
+    def test_the_sharpening_and_the_looks_are_on_the_finish_tab(self, planet):
+        assert planet.available and planet.planet
+        assert not planet.finish.sharpen.isHidden() and planet.finish.sharpen.value() == 1.5
+        assert planet.looks_bar.parentWidget() is planet.finish
+        assert not planet.finish.protect_box.isChecked()       # plain layers for a planet
+
+    def test_its_settings_are_the_sharpening_and_the_finishing(self, qapp, planet):
+        planet.finish.sharpen.spin.setValue(3.0)
+        planet.finish.rows['medium'].spin.setValue(40)
+        assert _wait(qapp, lambda: planet.ui.lives and planet.ui.lives[-1][0].get('finish'))
+        params, stretch, _color = planet.ui.lives[-1]
+        assert stretch == 'planet'
+        assert params == {'sharpen': 3.0, 'finish': {'medium': 40.0, 'protect': False}}
+
+    def test_undo_and_reset(self, planet):
+        planet.finish.sharpen.spin.setValue(3.0)
+        planet._commit()
+        planet.undo()
+        assert planet.finish.sharpen.value() == 1.5
+        planet.redo()
+        assert planet.finish.sharpen.value() == 3.0
+        planet._on_reset_finish()
+        assert planet.finish.sharpen.value() == 1.5
+
+    def test_a_deep_sky_look_brings_only_its_finishing(self, planet):
+        planet.load_state({'stretch': 'arcsinh', 'color': 'channel', 'finish': {'saturation': 20.0}})
+        assert planet.state_now()['stretch'] == 'planet'
+        assert planet.finish.state() == {'saturation': 20.0, 'protect': False} or \
+            planet.finish.state()['saturation'] == 20.0
+
+    def test_the_next_star_field_gets_the_stretch_back(self, planet):
+        planet.sync({'restretch': None, 'run_status': 'running'})
+        del planet.ui.stretch_state
+        planet.sync(_snap('next.fits'))
+        assert not planet.planet and planet.finish.sharpen.isHidden()
+        assert planet.looks_bar.parentWidget() is planet and planet.finish.protect_box.isChecked()
+        assert planet.state_now()['stretch'] == 'ghs'

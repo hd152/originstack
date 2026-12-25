@@ -1619,13 +1619,20 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
                              info: Optional[dict] = None,
                              pixel_scale: float = 1.0,
                              temperature: float = 0.0,
-                             finish: Optional[dict] = None) -> Optional[np.ndarray]:
+                             finish: Optional[dict] = None,
+                             sharpen: float = 1.5, surface: bool = False) -> Optional[np.ndarray]:
     """The final display image in [0, 1], before any quantisation: the layered stretch
     when ``starless`` is given with ``stretch='ghs'``, else ``render_preview_float``.
     The JPEG and the ``--export png`` / ``png16`` files are all made from it.
     ``temperature`` (mireds, positive warmer) shifts the linear colour before the stretch
     (``apply_temperature``); display only, the linear stack is not touched. ``finish``: the
-    finishing by hand after the stretch (``src/finish.py``: detail, curves, colour)."""
+    finishing by hand after the stretch (``src/finish.py``: detail, curves, colour).
+    ``stretch='planet'`` (a planetary stack, ``planetary.display``) reads only ``sharpen``,
+    ``surface`` and ``finish``, which the other stretches leave alone."""
+    if stretch == 'planet':
+        from src.finish import apply_finish
+        from src.planetary import display
+        return apply_finish(display(rgb, sharpen, surface), finish, rgb, pixel_scale)
     linear = rgb
     if temperature:
         rgb = apply_temperature(rgb, temperature)
@@ -1683,6 +1690,7 @@ def preview_stretch_kw(args) -> dict:
         # a look out of an earlier run's saved settings (--from-stack) is older than a flag typed now
         newer = {} if 'look' in given else {k: kw[k] for d, k in _LOOK_FLAGS.items() if d in given}
         kw.update({**look_settings(look), **newer})
+        kw.pop('sharpen', None)                        # a planetary look: its finishing alone is used
     return kw
 
 

@@ -63,7 +63,8 @@ class TestLookFile:
         kw = {**KW, 'white_pct': None, 'temperature': 12.0, 'nebula_auto': False, 'finish': fin.clean(FINISH)}
         se.write_look(path, kw)
         look = se.read_look(path)
-        assert look == {k: kw[k] for k in se.STRETCH_KEYS}      # the run's own noise and anchor stay out
+        # the run's own noise and anchor stay out, and so does a planet's sharpening
+        assert look == {k: kw[k] for k in se.STRETCH_KEYS if k != 'sharpen'}
         assert not os.path.exists(path + '.tmp')
 
     def test_a_file_may_name_only_some_settings(self, tmp_path):
