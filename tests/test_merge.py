@@ -613,3 +613,21 @@ def test_coverage_crop_drops_the_partly_covered_rim():
     cards = {'CRPIX1': (1500.0, ''), 'CRPIX2': (1000.0, '')}
     shift_crpix(cards, 30, 8)
     assert cards['CRPIX1'][0] == 1492.0 and cards['CRPIX2'][0] == 970.0
+
+
+def test_coverage_crop_keeps_the_largest_rectangle_of_turned_nights():
+    """Three nights turned 0, 12 and 16 deg, the first with 45% of the weight: its corners fall
+    below half. Growing from the centre side by side kept 48% of the frame."""
+    from src.merge import coverage_crop
+    H, W = 1000, 1504
+    yy, xx = np.mgrid[:H, :W].astype(float)
+    cov = np.zeros((H, W))
+    for weight, deg in ((111, 0.0), (73, 11.55), (63, 15.7)):
+        a = np.radians(deg)
+        y, x = yy - H / 2, xx - W / 2
+        cov += weight * ((abs(np.cos(a) * x + np.sin(a) * y) < W / 2)
+                         & (abs(np.cos(a) * y - np.sin(a) * x) < H / 2))
+    cov /= cov.max()
+    t, b, left, r = coverage_crop(cov, 0.5)
+    assert (b - t) * (r - left) > 0.63 * H * W
+    assert (cov[t:b:8, left:r:8] >= 0.5).all()
