@@ -609,7 +609,8 @@ def _colour_calibrate_stack(args, stacked: np.ndarray, *also, header=None) -> No
     try:
         from src.camera_profile import colour_slopes
         from src.color_calibrate import calibrate_linear_stack
-        res = calibrate_linear_stack(stacked, hdr,
+        reasons: list = []
+        res = calibrate_linear_stack(stacked, hdr, reasons=reasons,
                                      method=getattr(args, 'color_calibrate_method', 'solar'),
                                      verbose=bool(getattr(args, 'verbose', False)),
                                      slope_prior=colour_slopes(getattr(args, '_camera', None)))
@@ -617,7 +618,8 @@ def _colour_calibrate_stack(args, stacked: np.ndarray, *also, header=None) -> No
         safe_print(f"\n  WARNING: colour calibration failed: {e}")
         return
     if res is None:
-        safe_print("\n  Colour calibration: not enough well-measured Gaia stars -- skipped")
+        why = reasons[0] if reasons else 'not enough well-measured Gaia stars'
+        safe_print(f"\n  Colour calibration: {why} -- skipped")
         return
     scales, info = res
     from src.color_calibrate import apply_scales_inplace

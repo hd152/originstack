@@ -89,6 +89,8 @@ def test_stack_metrics_read_the_colour_calibration(tmp_path):
 def test_parse_log_reads_why_colour_calibration_did_not_run():
     assert cs.parse_log(LOG + "\n  Colour calibration: not enough well-measured Gaia stars -- skipped\n")[
         'colour_note'] == 'not enough well-measured Gaia stars'
+    assert cs.parse_log(LOG + "\n  Colour calibration: star colours disagree by 0.56 mag (limit 0.2) -- skipped\n")[
+        'colour_note'] == 'star colours disagree by 0.56 mag (limit 0.2)'
     assert cs.parse_log(LOG + "\n  WARNING: colour calibration failed: timed out\n")['colour_note'] == 'failed: timed out'
     assert cs.parse_log("  Offline mode: no network requests will be made")['colour_note'] == 'offline'
     assert 'colour_note' not in cs.parse_log(LOG + "\n  Colour calibration: R x0.690 G x1.000 B x1.013 (6 Gaia stars)\n")

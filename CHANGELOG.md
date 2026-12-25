@@ -51,6 +51,8 @@ match the `VERSION` file and `v*` git tags.
   are found from the video itself, since they stay put while the target drifts, and filled in from their neighbours.
   Works on SER and uncompressed AVI that is mono or raw colour, when the target moves by a few pixels.
 - Planetary video: a planet or Moon covering about half of the picture was missed in some or all frames.
+- Colour calibration says why it was skipped. With enough stars but colours that do not agree (a crowded field, a
+  narrowband filter) it blamed a lack of Gaia stars.
 - The update check works in beta versions (such as 2.35.0-beta.1): they offer the stable release once it is out.
 - Learned star removal (`--remove-stars-method nn`), no longer marked experimental:
   - A galaxy's nucleus is also kept when the Gaia DR4 catalogue does not list it or cannot be reached, with
