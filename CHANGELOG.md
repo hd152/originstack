@@ -10,7 +10,8 @@ match the `VERSION` file and `v*` git tags.
 - **Measure a comet** (`--comet-measure`; a *Comet* card in Science mode): its brightness within 10 to 60 arcseconds
   against Gaia stars, its colour compared with sunlight, how the coma fades outwards and its position, for the
   session and in up to 12 steps through it. With the comet's name also its brightness corrected for distance and
-  the dust measure A(θ)fρ, and with `--mpc-observer` an MPC report of the positions.
+  the dust measure A(θ)fρ, and with `--mpc-observer` an MPC report of the positions. Frames in which the comet's
+  middle is overexposed are left out, and when that is all of them it says so instead of giving a number.
 - **Every double star in the field** (`--double-star all`; type `all` in the *Double star* field): measures each pair
   of the Washington Double Star Catalog that the picture can split, and says why the others were left out and when
   each was last measured. The errors include what the same fit gets wrong on ordinary neighbouring stars, whose

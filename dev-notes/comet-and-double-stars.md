@@ -44,6 +44,13 @@ session was not measured here: Gaia's archive and its mirror were down.)
 - Runs of one night agree to 0.04 and 0.001 mag; steps within a run scatter by 0.01-0.02. The quoted error holds a floor
   of 0.03 mag (`CAL_ERROR`).
 
+### A burnt-out middle
+
+C/2025 A6 (Lemmon), 2025-10-23, 65 frames of 10 s: over 1300 flat pixels at the clip level in every frame. The first
+version gave numbers without a warning (6.76 to 7.09 between steps, the position jumping). `burnt_out` now leaves such
+frames out, by the plateau's shape or the level at which the session's stars clip, and the measurement is refused
+when none remain, as here (checked on every fourth frame).
+
 Not tried yet: a faint comet, a comet outside the Milky Way, another camera, the MPC report on real data.
 
 ## Double stars
@@ -59,4 +66,11 @@ Not tried yet: a faint comet, a comet outside the Milky Way, another camera, the
   Gaia's 70.09" and 80.70", 1.3 and 1.9 errors short. The Rosette's 13 pairs in range sit in its dense cluster: none measurable.
 - The catalogue file comes from the US Naval Observatory; VizieR's copy was unreachable when this was written.
 
-Not tried yet: a rich field with short exposures (M37 was the prototype's; it is on the USB drive).
+- **M37, 2025-12-15** (25 frames of 20 s, slightly out of focus, stars 8.3" wide): 89 pairs on the stack, 52 too close,
+  20 blended, 6 overexposed, 1 too faint, 10 measured, all last measured in 2015. Against Gaia 0.08" rms in separation
+  (0.15" at most) and 0.13" across it, quoted 0.11".
+- **M37, 2026-03-19** (51 frames of 20 s at ISO 500, stars 3.7" wide): 22 too close, the other 67 overexposed, none
+  measured. That is right: every pair has a star above 60% of the clipping level, down to G 13.7. Sharp stars need
+  much shorter exposures.
+
+Not tried yet: a rich field with short exposures and sharp stars.
