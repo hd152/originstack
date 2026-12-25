@@ -235,6 +235,96 @@ def test_two_stacks_of_the_same_exposures_count_once(db):
     assert len(kept) == 5 and _nights_again['id'] in [i['id'] for i in kept]
 
 
+def test_a_new_source_needs_deep_nights_without_it(db):
+    _nights(db, n_nights=5)
+    spot = (RA0 + 0.01, DEC0 + 0.01, 0.0, 0.0)
+    db.execute('INSERT INTO extras VALUES(3,?,?,?,?,13.0,40.0,?)', (*spot, sa.STARLIKE))
+    found = search.new_sources(db)
+    assert [(s.image['id'], len(s.absent), s.present) for s in found] == [(3, 4, 0)]
+    db.execute('UPDATE images SET depth = 13.2 WHERE id != 3')     # too shallow to say it was missing
+    assert search.new_sources(db) == []
+    db.execute('UPDATE images SET depth = 15.5')
+    for i in (1, 2, 4):                                            # there all along, if only as a smudge
+        db.execute('INSERT INTO extras VALUES(?,?,?,?,?,13.0,4.0,?)', (i, *spot, sa.NEAR_STAR))
+    assert search.new_sources(db) == []
+
+
+def _stacks_of_the_spot(tmp_path, monkeypatch, own, others):
+    """An archive of real files: ``own`` on 1 March, ``others`` on the nights after."""
+    db = sa.open_archive(str(tmp_path / 'a.sqlite'))
+    for n, img in enumerate([own, *others]):
+        p = str(tmp_path / f'n{n}_stacked.fits')
+        hdu = fits.PrimaryHDU(np.moveaxis(img, -1, 0))
+        hdu.header['DATE-OBS'], hdu.header['NFRAMES'] = f'2026-03-{n + 1:02d}T04:00:00', 40
+        hdu.writeto(p)
+        sa.store(db, p, sa.measure_stack(p))
+    return db
+
+
+@pytest.fixture
+def cat_and_solver(monkeypatch):
+    _img, cat = _sky()
+    monkeypatch.setattr(sa, 'field_stars', lambda ra, dec, radius, rows: cat)
+    monkeypatch.setattr(sa, '_solve', lambda lum, header, position: _wcs_cards())
+
+
+def test_the_pictures_confirm_a_new_source_and_unmask_a_missed_star(cat_and_solver, tmp_path, monkeypatch):
+    spot = (300.0, 262.0, 12.0)
+    db = _stacks_of_the_spot(tmp_path, monkeypatch, _sky(extra=spot)[0], [_sky()[0], _sky()[0], _sky(extra=spot)[0]])
+    db.execute('DELETE FROM extras WHERE image_id = 4')            # there on the last night, but the detector missed it
+    found = search.new_sources(db)
+    assert [(s.image['id'], len(s.absent)) for s in found] == [(1, 3)]
+    assert search.check_pictures(db, found) == ([], 0)
+    db.execute('DELETE FROM images WHERE id = 4')
+    left, unchecked = search.check_pictures(db, search.new_sources(db))
+    assert [(s.image['id'], len(s.absent)) for s in left] == [(1, 2)] and unchecked == 0
+    os.remove(tmp_path / 'n0_stacked.fits')                        # the drive is gone: said, not passed
+    assert search.check_pictures(db, search.new_sources(db)) == ([], 1)
+
+
+def test_a_flash_on_a_satellite_trail_is_no_new_source(cat_and_solver, tmp_path, monkeypatch):
+    own = _sky(extra=(300.0, 262.0, 12.0))[0]
+    x = np.arange(W)
+    line = 262.0 + 0.1 * (x - 300.0)
+    own += (60.0 * np.exp(-(np.arange(H)[:, None] - line) ** 2 / (2 * 1.6 ** 2)))[..., None].astype(np.float32)
+    db = _stacks_of_the_spot(tmp_path, monkeypatch, own, [_sky()[0], _sky()[0]])
+    found = search.new_sources(db)
+    mine = [s for s in found if search._sep_deg(s.ra, s.dec, *_radec(300.0, 262.0)) * 3600 < 5]
+    if not mine:                                                   # the detector already refused its shape
+        mine = [search.NewSource(*_radec(300.0, 262.0), 12.0, 50.0, db.execute('SELECT * FROM images WHERE id = 1').fetchone(),
+                                 db.execute('SELECT * FROM images WHERE id > 1').fetchall(), 0)]
+    assert search.check_pictures(db, mine) == ([], 0)
+
+
+def test_a_faint_trail_counts_as_a_pair():
+    rng = np.random.default_rng(1)
+    quiet = [rng.normal(0, 1, 17) for _ in range(4)]
+    own = rng.normal(0, 1, 17)
+    own[0] = 30.0
+    assert not search.on_a_trail(own, quiet)
+    own[2] = 12.0                                                  # one bright neighbour is no trail
+    assert not search.on_a_trail(own, quiet)
+    own[2], own[1], own[5] = 0.0, 5.0, 7.0
+    assert search.on_a_trail(own, quiet)
+
+
+def test_two_stacks_of_one_evening_are_one_night(db):
+    _nights(db, n_nights=3)
+    db.execute('INSERT INTO extras VALUES(3,?,?,0,0,13.0,40.0,?)', (RA0 + 0.01, DEC0 + 0.01, sa.STARLIKE))
+    assert len(search.new_sources(db)) == 1
+    a = db.execute('SELECT start_jd, end_jd FROM images WHERE id = 1').fetchone()
+    db.execute('UPDATE images SET start_jd = ?, end_jd = ? WHERE id = 2', (a[1] + 0.02, a[1] + 0.05))
+    assert search.new_sources(db) == []
+
+
+def _radec(x, y):
+    from src.wcs import WCS
+    h = fits.Header()
+    for k, v in _wcs_cards().items():
+        h[k] = v
+    return tuple(float(v) for v in WCS(h, naxis=2).all_pix2world(x, y, 0))
+
+
 def test_asteroid_only_where_predicted_and_not_there_on_other_nights():
     det = np.array([[RA0, DEC0, 15.2, 3.0]])
     ob = {'number': 1658, 'name': 'Innes', 'ra': RA0, 'dec': DEC0 + 4 / 3600, 'v_mag': 15.3}
