@@ -36,7 +36,10 @@ android {
         minSdk = 26
         targetSdk = 36
         versionName = appVersion
-        versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+        // Google Play takes each code once: androidBuild (gradle.properties) tells apart uploads of one VERSION
+        val build = (findProperty("androidBuild") as String? ?: "0").trim().toInt()
+        require(build in 0..9) { "androidBuild must be 0 to 9: $build" }
+        versionCode = (versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]) * 10 + build
         // -Pabis=x86_64 builds for one of them only
         ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a,x86_64").split(",") }
     }
