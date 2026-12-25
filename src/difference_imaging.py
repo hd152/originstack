@@ -766,10 +766,11 @@ def _align_reference(new_lum: np.ndarray, ref_lum: np.ndarray):
     rather than assuming a pure translation. The matcher itself needs no
     positional correspondence between ``new_lum``/``ref_lum`` -- it matches on
     relative star geometry -- so unequal shapes are reconciled first by
-    embedding ``ref_lum`` onto ``new_lum``'s grid (top-left, zero-padded;
-    ``src.utils.embed_to_shape``, the same trick ``merge.py`` uses for a
+    zero-padding ``ref_lum`` to at least ``new_lum``'s shape (top-left;
+    ``src.utils.embed_on_canvas``, the same trick ``merge.py`` uses for a
     previous stack whose own shape rarely matches the current run's): a
-    no-op when the shapes already match.
+    no-op when the shapes already match. A larger reference is matched whole
+    and only then brought onto ``new_lum``'s grid (``registration.warp_onto``).
 
     Returns ``(warped_ref, footprint, residual_px, new_stars)`` or None:
 
@@ -786,15 +787,14 @@ def _align_reference(new_lum: np.ndarray, ref_lum: np.ndarray):
     - ``new_stars`` is returned so the PSF estimate can reuse it rather than
       detect the same stars on the same unchanged array a second time.
     """
-    from src.registration import apply_transform
+    from src.registration import blind_match_in, warp_onto
     from src.star_detect import detect_stars_matched_filter
-    from src.utils import embed_to_shape
+    from src.utils import embed_on_canvas
 
     ref_valid_mask = np.ones_like(ref_lum, dtype=np.float32)
-    if ref_lum.shape != new_lum.shape:
-        H, W = new_lum.shape
-        ref_valid_mask = embed_to_shape(ref_valid_mask, H, W)
-        ref_lum = embed_to_shape(ref_lum, H, W)
+    H, W = new_lum.shape
+    ref_valid_mask = embed_on_canvas(ref_valid_mask, H, W)
+    ref_lum = embed_on_canvas(ref_lum, H, W)
 
     try:
         new_stars = detect_stars_matched_filter(new_lum.astype(np.float32))
@@ -807,8 +807,7 @@ def _align_reference(new_lum: np.ndarray, ref_lum: np.ndarray):
         return None
 
     try:
-        from src.blind_match import match_rigid_unknown_rotation
-        transform = match_rigid_unknown_rotation(ref_stars, new_stars)
+        transform = blind_match_in(new_stars, ref_stars, (H, W), ref_lum.shape)
     except Exception as exc:
         _log.debug("transient alignment: blind match failed (%s)", exc)
         transform = None
@@ -817,8 +816,8 @@ def _align_reference(new_lum: np.ndarray, ref_lum: np.ndarray):
         return None
 
     try:
-        warped = apply_transform(ref_lum.astype(np.float32), transform=transform)
-        footprint = apply_transform(ref_valid_mask, transform=transform)
+        warped = warp_onto(ref_lum.astype(np.float32), H, W, transform=transform)
+        footprint = warp_onto(ref_valid_mask, H, W, transform=transform)
     except Exception as exc:
         _log.debug("transient alignment: warp failed (%s)", exc)
         return None

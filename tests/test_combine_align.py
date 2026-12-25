@@ -8,6 +8,7 @@ coloured copies of every star on a 16" RCOS LRGB set (NGC 7023).
 import math
 
 import numpy as np
+import pytest
 from scipy.spatial import cKDTree
 
 from src import channel_combine as cc
@@ -86,5 +87,29 @@ def test_unregistrable_channel_is_kept():
     xy, flux = _stars(200, size, 8)
     L = _render(xy, flux, (size, size), 3.6, 9)
     noise = np.random.default_rng(10).normal(500, 3, (size, size)).astype(np.float32)
+    ref, out = cc.align_channels(L, {'X': noise}, verbose=False)
+    assert out['X'].shape == ref.shape
+
+
+@pytest.mark.parametrize('corner', [(110, 110), (220, 220)])
+def test_channel_that_covers_more_sky_is_matched_whole(corner):
+    """A channel larger than the reference was cut to its top-left corner first, and the
+    combine was then cropped to what was left of the overlap."""
+    size, small = 800, 580
+    xy, flux = _stars(500, size, 11)
+    top, left = corner
+    L = _render(xy, flux, (size, size), 3.6, 12)[top:top + small, left:left + small]
+    wide = _render(xy, flux, (size, size), 3.6, 13)
+    ref, out = cc.align_channels(L, {'G': wide}, verbose=False)
+    assert out['G'].shape == ref.shape
+    assert min(ref.shape) >= small - 12
+    d, _ = cKDTree(_positions(ref)).query(_positions(out['G']))
+    assert np.median(d) < 0.15
+
+
+def test_unregistrable_larger_channel_is_kept_at_the_reference_size():
+    xy, flux = _stars(200, 400, 8)
+    L = _render(xy, flux, (400, 400), 3.6, 9)
+    noise = np.random.default_rng(10).normal(500, 3, (500, 480)).astype(np.float32)
     ref, out = cc.align_channels(L, {'X': noise}, verbose=False)
     assert out['X'].shape == ref.shape
