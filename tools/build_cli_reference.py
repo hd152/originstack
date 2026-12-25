@@ -185,6 +185,7 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
 
 
 def render() -> str:
+    from src.archive_cli import build_archive_parser
     from src.channel_combine import build_combine_parser
     from src.checkup import build_parser as build_checkup_parser
     from src.cli import build_parser
@@ -198,6 +199,7 @@ def render() -> str:
     toc.append('      <a href="#spectrum">spectrum</a>')
     toc.append('      <a href="#checkup">checkup</a>')
     toc.append('      <a href="#eclipse">eclipse</a>')
+    toc.append('      <a href="#archive">archive</a>')
     blocks = []
     for gid, title, body in main_sections:
         blocks.append(f'<section id="{gid}" class="optgroup">\n  <div class="wrap">\n    <h2>{html.escape(title)}</h2>\n'
@@ -228,6 +230,12 @@ def render() -> str:
                   'picture of the corona: <code>python originstack.py eclipse photos/ -o corona.fits</code>. '
                   '<a href="solar-eclipse.html">Which photos to use</a>.</p>\n'
                   f'    <dl class="opts">\n{eclipse_body}\n    </dl>\n  </div>\n</section>')
+    archive_body = '\n'.join(body for _, _, body in _sections(build_archive_parser(), 'archive-'))
+    blocks.append('<section id="archive" class="optgroup">\n  <div class="wrap">\n    <h2>The <code>archive</code> subcommand</h2>\n'
+                  '    <p class="intro measure">Keeps the stars of your finished stacks, from any program, in one local database and '
+                  'finds what changed between nights: <code>python originstack.py archive add FOLDER</code>, then '
+                  '<code>python originstack.py archive changes</code>. Experimental.</p>\n'
+                  f'    <dl class="opts">\n{archive_body}\n    </dl>\n  </div>\n</section>')
     return TEMPLATE.format(version=html.escape(read_version()), toc='\n'.join(toc),
                            sections='\n'.join(blocks))
 
