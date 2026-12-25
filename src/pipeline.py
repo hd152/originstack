@@ -1162,7 +1162,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
     # is skipped entirely on a >=phase-3 checkpoint resume below.
     # Settings/input fingerprint: taken before --auto or Phase 1 change args
     try:
-        _ckpt_fp = stack_fingerprint(args, lights)
+        _ckpt_fp = stack_fingerprint(args, lights, calibration=frames)
     except Exception as _e:   # never let bookkeeping stop a run
         _log.debug("checkpoint fingerprint failed: %s", _e)
         _ckpt_fp = None
@@ -1896,6 +1896,10 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         if float(getattr(args, 'drizzle_scale', 1.0) or 1.0) > 1.0:
             raise ValueError("--merge is not supported with --drizzle-scale > 1 "
                              "(pixel grids differ between runs)")
+    # Not into a stack that is itself combined with others afterwards: the earlier stacks
+    # join that combine (cli._process_directory), once. Merged here they were counted once
+    # per session, and went into every filter's stack.
+    if getattr(args, 'merge', None) and not getattr(args, '_defer_phase4', False):
         from src.merge import merge_previous_stacks
         safe_print(f"\n  Merging {len(args.merge)} previous stack(s)...")
         _t_merge = time.time()

@@ -23,6 +23,23 @@ match the `VERSION` file and `v*` git tags.
   star brightness now varies across that mosaic by 0.08 magnitudes in red and 0.25 in green and blue, instead of
   1.0 to 1.25.
 - Mosaics: no more coloured smears or white areas along the outline and in the corners no tile reached.
+- Adding an earlier stack (`--merge`) counts it once. When nights were stacked separately it was added to every
+  night, so it got too much weight and the output reported too many frames and too much exposure time. When a run
+  made one stack per filter it went into all of them; now it joins the stack with the same filter in its header,
+  and is left out with a warning when there is none. In a mosaic it is used as one more tile. A missing or
+  already-processed file stops the run before the stacking, not after it.
+- An earlier stack that covers more sky than tonight's is matched as a whole. Only its top-left corner was used,
+  so it added little or was refused as a wrong target. The same goes for `combine` and `--transient-detect`.
+- `--keep-checkpoint`: adding, removing or changing darks, flats or bias frames makes the next run stack again; it
+  returned the old stack. A checkpoint of an earlier version made with calibration frames is not reused.
+- Colour camera: session folders named `S2`, `O3`, `L`, `R`, `G` or `B` are no longer taken for filters, which
+  split the nights into separate stacks. Clear names such as `Ha` or `OIII` still are.
+- Shortened flags (`--stack-meth median`, `-oout.fits`) count as your choice: `--auto` could replace them.
+- Two runs on the same folder at the same time no longer delete each other's temporary stacks.
+- RAW files: the lenses of one phone can have different colour patterns; they are told apart now. A guessed pattern
+  is no longer kept for a camera's other files, and a folder of unreadable files is scanned several times faster.
+- Aligning a frame by a tiny negative offset could stop with an internal error or leave a row or column of empty
+  pixels (native module 0.74.1).
 ### Changed
 - **The field check finds known asteroids by itself** (`--field-check`). It now stacks the frames along the path
   each known asteroid down to magnitude 18 is predicted to take and measures it there, so one too faint for a

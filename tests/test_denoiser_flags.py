@@ -39,3 +39,29 @@ def test_protection_must_be_a_number_in_0_1(bad, capsys):
 def test_other_denoisers_turn_the_wavelet_step_off():
     a = _parse('--denoiser', 'acdnr')
     assert a.denoise_curvelet is False and a.denoise_acdnr is True
+
+
+@pytest.mark.parametrize('argv,dest', [
+    (['--stack-meth', 'median'], 'stack_method'),
+    (['--stack-meth=median'], 'stack_method'),
+    (['--denoise', 'acdnr'], 'denoise_acdnr'),
+    (['--stretch-c', 'channel'], 'stretch_color'),
+    (['-oz.fits'], 'output'),
+    (['-j2'], 'parallel'),
+    (['--no-learned'], 'learned_vignette'),
+    (['--skip-step', 'edge_bands'], 'skip_step'),
+])
+def test_every_accepted_spelling_counts_as_explicit(argv, dest):
+    """argparse takes shortened and glued flags; --auto replaced what they had set."""
+    a = parse_args(['-d', 'x', *argv])
+    assert dest in a._explicit_cli_dests
+    assert dest not in parse_args(['-d', 'x'])._explicit_cli_dests
+
+
+def test_nothing_typed_nothing_explicit():
+    assert parse_args(['-d', 'x'])._explicit_cli_dests == {'directory'}
+
+
+def test_a_value_that_reads_like_a_flag_is_not_one():
+    a = parse_args(['-d', 'x', '--target-type=galaxy', '-o=--auto'])
+    assert a._explicit_cli_dests == {'directory', 'target_type', 'output'}

@@ -74,6 +74,32 @@ def test_a_colour_frame_in_a_filter_folder_stays_colour(tmp_path):
     assert io_fits.mono_reason(hdr) is None
 
 
+@pytest.mark.parametrize('folder', ['s2', 'S2', 'O3', 'L', 'r', 'G', 'b'])
+def test_a_colour_frame_takes_no_filter_from_an_ambiguous_folder(tmp_path, folder):
+    """Two nights in s1/ and s2/ of a colour camera were stacked apart, s2 as SII."""
+    path = str(tmp_path / folder / 'lights' / 'Light_001.fits')
+    for hdr in ({'BAYERPAT': 'RGGB'}, {'COLORTYP': 'GBRG'}):
+        annotate_header(path, hdr)
+        assert 'FILTER' not in hdr and '_FILTER_FROM' not in hdr
+    for hdr in ({}, {'BAYERPAT': 'MONO'}):              # a mono camera's folders still count
+        annotate_header(path, hdr)
+        assert hdr['FILTER'] == canonical_filter(folder)
+    hdr = {'BAYERPAT': 'RGGB'}
+    with forced_mono(True):
+        annotate_header(path, hdr)
+    assert hdr['FILTER'] == canonical_filter(folder)
+    hdr = {'BAYERPAT': 'RGGB', 'FILTER': 'S2'}          # the header's own filter is kept
+    annotate_header(path, hdr)
+    assert hdr['FILTER'] == 'S2'
+
+
+@pytest.mark.parametrize('folder', ['Ha', 'H-alpha', 'OIII', 'SII', 'Red'])
+def test_a_colour_frame_takes_an_unmistakable_folder_filter(tmp_path, folder):
+    hdr = {'BAYERPAT': 'RGGB'}
+    annotate_header(str(tmp_path / folder / 'Light_001.fits'), hdr)
+    assert hdr['FILTER'] == canonical_filter(folder)
+
+
 def test_mono_flag_overrides_a_bayer_pattern_and_is_put_back(tmp_path, monkeypatch):
     monkeypatch.delenv(filter_sets.FORCE_MONO_ENV, raising=False)
     path = str(tmp_path / 'Light_001.fits')

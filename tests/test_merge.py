@@ -216,6 +216,83 @@ class TestMergePreviousStacks(unittest.TestCase):
         self.assertEqual(int(on_edge.sum()), 0)
 
 
+def _sky_view(y0, x0, H, W, rot_deg, seed, size=1100, noise=6.0, n_stars=420):
+    """An (H, W) view, cut at (y0, x0) and turned about its centre, of one fixed starry sky."""
+    star_rng = np.random.default_rng(99)
+    sy, sx = star_rng.uniform(5, size - 5, (2, n_stars))
+    amp = 10 ** star_rng.uniform(2.5, 4.0, n_stars)
+    cy, cx = y0 + H / 2.0, x0 + W / 2.0
+    c, s = np.cos(np.deg2rad(rot_deg)), np.sin(np.deg2rad(rot_deg))
+    vy = c * (sy - cy) - s * (sx - cx) + H / 2.0
+    vx = s * (sy - cy) + c * (sx - cx) + W / 2.0
+    img = np.full((H, W), 1000.0)
+    for y, x, f in zip(vy, vx, amp):
+        i, j = int(round(y)), int(round(x))
+        i0, i1, j0, j1 = max(i - 9, 0), min(i + 10, H), max(j - 9, 0), min(j + 10, W)
+        if i0 < i1 and j0 < j1:
+            yy, xx = np.mgrid[i0:i1, j0:j1]
+            img[i0:i1, j0:j1] += f * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * 1.8 ** 2))
+    rgb = img[..., None] + np.random.default_rng(seed).normal(0, noise, (H, W, 3))
+    return rgb.astype(np.float32)
+
+
+class TestLargerPreviousStack(unittest.TestCase):
+    """An earlier stack that covers more sky than this one was cut to its top-left corner
+    at this one's size before it was matched: a field at its centre used a third of the
+    overlap, and one at the bottom right was refused as the wrong target."""
+
+    SIZE = 420
+
+    def _merge(self, y0, x0, rot):
+        n = self.SIZE
+        new = _sky_view(y0, x0, n, n, rot, seed=1)
+        truth = _sky_view(y0, x0, n, n, rot, seed=0, noise=0.0)
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, 'wide.fits')
+            _write_stack(p, _sky_view(0, 0, 1100, 1100, 0.0, seed=2), nframes=10)
+            merged, info = merge_previous_stacks(new, 10, [p])
+        self.assertEqual(merged.shape, new.shape)
+        return new - truth, merged - truth, info
+
+    def _check(self, y0, x0, rot):
+        before, after, info = self._merge(y0, x0, rot)
+        self.assertEqual(info['sources'], ['wide.fits'])
+        self.assertGreater(float((info['coverage'] > 0.9).mean()), 0.95)
+        sigma = lambda d: 1.4826 * np.median(np.abs(d - np.median(d)))
+        n = self.SIZE // 2          # the noise falls in every quarter of the picture
+        for q in ((slice(0, n), slice(0, n)), (slice(0, n), slice(n, None)),
+                  (slice(n, None), slice(0, n)), (slice(n, None), slice(n, None))):
+            self.assertLess(sigma(after[q]), 0.8 * sigma(before[q]))
+        # the stars land on each other: no dipoles where the sky is bright
+        self.assertLess(float(np.percentile(np.abs(after), 99.9)), 60.0)
+
+    def test_field_at_its_centre(self):
+        self._check(340, 340, 0.0)
+
+    def test_turned_field_at_its_centre(self):
+        self._check(340, 340, 11.0)
+
+    def test_turned_field_at_its_bottom_right(self):
+        self._check(610, 600, -7.0)
+
+    def test_larger_on_one_axis_only(self):
+        new = _sky_view(300, 100, 420, 500, 3.0, seed=1)
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, 'tall.fits')
+            _write_stack(p, _sky_view(0, 120, 900, 460, 0.0, seed=2), nframes=10)
+            _, info = merge_previous_stacks(new, 10, [p])
+        self.assertGreater(float((info['coverage'] > 0.9).mean()), 0.8)
+
+    def test_translation_fallback_without_stars(self):
+        import src.merge as merge_mod
+        new = _sky_view(610, 600, 420, 420, 0.0, seed=1)[..., 1]
+        wide = _sky_view(0, 0, 1100, 1100, 0.0, seed=2)[..., 1]
+        with unittest.mock.patch.object(merge_mod, '_detect_stars', return_value=None):
+            tf, shift = merge_mod._register_stack(new, wide, None)
+        self.assertIsNone(tf)
+        np.testing.assert_allclose(shift, (-610.0, -600.0), atol=0.5)
+
+
 class TestCopyCelestialWcs(unittest.TestCase):
 
     def test_copies_the_reference_wcs(self):

@@ -354,6 +354,9 @@ def _load_panel(path: str) -> Tuple[np.ndarray, fits.Header]:
         data = np.stack([data] * 3, axis=-1)
     elif data.ndim == 3 and data.shape[0] == 3:
         data = np.ascontiguousarray(np.moveaxis(data, 0, -1))
+    if hdr.get('MOSAIC') and data.ndim == 3:
+        # an earlier mosaic given with --merge: 0 where no panel reached is not sky
+        data[~np.any(data != 0, axis=-1)] = np.nan
     return data, hdr
 
 
@@ -439,8 +442,12 @@ def _reproject(img: np.ndarray, w_in: "WCS", w_out: "WCS", shape_out) -> Optiona
     ok = ndi.map_coordinates(finite.astype(np.float32), [my, mx], order=0, mode='constant', cval=0.0) > 0.5
     valid = inside & ok
     out = np.zeros((y1 - y0, x1 - x0, 3), np.float32)
+    if not finite.all() and finite.any():
+        # the holes take their nearest pixel: at zeros the spline rings into the image beside them
+        near = ndi.distance_transform_edt(~finite, return_distances=False, return_indices=True)
+        img = img[near[0], near[1]]
     for c in range(3):
-        ch = np.where(finite, img[..., c], 0.0).astype(np.float64)
+        ch = np.nan_to_num(img[..., c], nan=0.0, posinf=0.0, neginf=0.0).astype(np.float64)
         out[..., c] = ndi.map_coordinates(ch, [my, mx], order=3, mode='nearest', prefilter=True)
     out[~valid] = 0.0
     return out, valid, y0, x0

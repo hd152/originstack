@@ -8,6 +8,8 @@ what the rest of the pipeline needs to know about that:
   (``'H-alpha'``, ``'O3'``, ``'Lum'``) to one of ``L R G B Ha OIII SII``, or None.
 * ``filter_from_path``: the filter a frame's folder names (``Ha/Light_001.fits``,
   ``OIII/lights/...``, ``SII/flats/...``), for frames whose headers have no ``FILTER``.
+  A colour camera's frame (a Bayer pattern in its header) takes only an unmistakable name:
+  ``S2`` or ``L`` is more likely a session there.
 * ``camera_is_mono``: a camera name that only a mono model has (ZWO ``ASI2600MM``,
   QHY ``QHY268M``, Player One ``Poseidon-M``, or the word mono).
 * ``annotate_header``: the one place a frame header learns these, called by every loader
@@ -44,6 +46,9 @@ _LOOKUP = {sp: canon for canon, sps in _FILTER_NAMES.items() for sp in sps}
 # spellings a folder may use: single letters only for the broadband set, where L/R/G/B
 # folders are the usual layout (an 'H', 'O' or 'S' folder is too likely something else)
 _FOLDER_SKIP = {'h', 'o', 's'}
+# spellings that are as likely a session's or a set's label (S1, S2; L, R): a frame whose
+# header has a Bayer pattern does not take its filter from a folder with such a name
+_AMBIGUOUS_FOLDERS = {'l', 'r', 'g', 'b', 's2', 'o3'}
 
 # folders that sit between a filter folder and its frames (``Ha/lights/``, ``Ha/flats/``)
 _INNER_FOLDERS = {'light', 'lights', 'lightframes', 'flat', 'flats', 'dark', 'darks', 'bias',
@@ -63,10 +68,14 @@ def canonical_filter(name) -> Optional[str]:
     return _LOOKUP.get(_key(name))
 
 
-def filter_from_path(path: str) -> Optional[str]:
+def filter_from_path(path: str, colour: bool = False) -> Optional[str]:
     """The filter named by the folder a frame is in, or by that folder's parent when the
     folder is a ``lights/``, ``flats/``, ``darks/`` or ``bias/`` folder. None when neither
-    names one. A SER ``path::index`` virtual path is read by its file's folder."""
+    names one. A SER ``path::index`` virtual path is read by its file's folder.
+
+    ``colour``: the frame has a Bayer pattern, so the names in ``_AMBIGUOUS_FOLDERS`` are not
+    read as filters. Two nights of colour lights in ``s1/`` and ``s2/`` were stacked apart, as
+    'unfiltered' and SII, and the output the user had asked for was never written."""
     path = str(path).split('::', 1)[0]
     folder = os.path.dirname(os.path.abspath(path))
     for _ in range(2):
@@ -75,7 +84,7 @@ def filter_from_path(path: str) -> Optional[str]:
         if k in _INNER_FOLDERS:
             folder = os.path.dirname(folder)
             continue
-        if k in _FOLDER_SKIP:
+        if k in _FOLDER_SKIP or (colour and k in _AMBIGUOUS_FOLDERS):
             return None
         return _LOOKUP.get(k)
     return None
@@ -181,7 +190,8 @@ def annotate_header(path: str, hdr) -> None:
     """Fill in what a frame's own header leaves out, in place: a ``.json`` sidecar's
     ``bayerPattern`` when the header names no pattern (as frame discovery reads it, so a
     loaded frame and its discovered header agree), ``FILTER`` from its folder when the
-    header has none (``_FILTER_FROM = 'folder'`` records that), and, under ``--mono``,
+    header has none (``_FILTER_FROM = 'folder'`` records that; a frame with a Bayer pattern,
+    without ``--mono``, takes only an unmistakable folder name), and, under ``--mono``,
     ``BAYERPAT = 'MONO'`` (``_MONO_FROM = 'flag'``). A header that already names its filter
     or its pattern keeps them, ``--mono`` aside; the pattern is settled for the first stored
     pixel (``_settle_bayer_origin``)."""
@@ -195,7 +205,9 @@ def annotate_header(path: str, hdr) -> None:
         _settle_bayer_origin(hdr)
         flt = str(hdr.get('FILTER') or '').strip()
         if not flt and path:
-            folder_filter = filter_from_path(path)
+            pattern = str(hdr.get('BAYERPAT', hdr.get('COLORTYP')) or '').strip().upper()
+            folder_filter = filter_from_path(
+                path, colour=pattern in _BAYER_PATTERNS and not force_mono())
             if folder_filter:
                 hdr['FILTER'] = folder_filter
                 hdr['_FILTER_FROM'] = 'folder'

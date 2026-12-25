@@ -16,9 +16,16 @@ pub(crate) fn lanczos6_weights(r: f64, out: &mut [f64; 6]) {
     // and lanczos3(x) = 3 sin(pi x) sin(pi x/3) / (pi x)^2 for 0 < |x| < 3 (1 at 0,
     // 0 beyond). That is the direct formula the old per-tap loop evaluated; the two
     // agree to ~1e-15 (verified against the previous kernel on a real rotated frame).
-    if r == 0.0 {
-        // x_2 == 0 -> weight 1 exactly; every other tap is an integer offset
+    if r < 1e-150 && r > -1e-150 {
+        // x_2 == 0 -> weight 1 exactly; every other tap is an integer offset (and below
+        // ~1e-154 the closed form's x^2 underflows to 0)
         *out = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+        return;
+    }
+    if r == 1.0 {
+        // `v - v.floor()` rounds to 1 for v a hair below an integer (-1e-17): the sample is
+        // the next tap, x_3 == 0, where the closed form is 0/0
+        *out = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
         return;
     }
     const SIN_K3: [f64; 6] = [
@@ -76,17 +83,12 @@ pub(crate) const LUT_N: usize = 512;
 pub(crate) fn lanczos_lut() -> &'static Vec<[f64; 6]> {
     static L: std::sync::OnceLock<Vec<[f64; 6]>> = std::sync::OnceLock::new();
     L.get_or_init(|| {
-        // nodes r = i/N for i = -1 ..= N+1 (table index i+1)
-        (-1..=(LUT_N as isize + 1))
+        // nodes r = i/N for i = -1 ..= N+2 (table index i+1). r itself can be exactly 1
+        // (`v - v.floor()` for v a hair below an integer), whose cell reads nodes N-1 ..= N+2
+        (-1..=(LUT_N as isize + 2))
             .map(|i| {
                 let mut w = [0f64; 6];
-                if i == LUT_N as isize {
-                    // r == 1: the tap at k = 1 sits exactly on the sample (x = 0, where the
-                    // closed form is 0/0); the weights are a delta there
-                    w[3] = 1.0;
-                } else {
-                    lanczos6_weights(i as f64 / LUT_N as f64, &mut w);
-                }
+                lanczos6_weights(i as f64 / LUT_N as f64, &mut w);
                 w
             })
             .collect()
