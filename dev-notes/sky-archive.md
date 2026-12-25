@@ -1,7 +1,7 @@
 # Sky archive (`archive` subcommand)
 
 Goal: measure every finished stack once, keep the stars in one local database, and find what changed between
-nights. Prototype of 2026-12-24: command line only. It takes linear stacks from any program (the user's request),
+nights. Command line since 2026-12-24, desktop window (*File > Sky archive…*) since 2026-12-25. It takes linear stacks from any program (the user's request),
 through `stack_input.load_stack_any`.
 
 ## How it is put together
@@ -12,7 +12,10 @@ through `stack_input.load_stack_any`.
 - `archive_search.py`: works from the database alone, except `check_pictures` (for `new`). `fields` groups by image scale (5%) and place, `epochs` keeps one stack
   per observation, `level` puts the nights on a common scale (quadratic surface + colour term per night and colour,
   fitted on the stars' own medians), `changes`, `new_sources`, `asteroids`, and the catalogue labels.
-- `archive_cli.py`: the command.
+- `archive_cli.py`: the command. Its `changes_table`, `new_table`, `asteroid_table` and `write_csv` also serve the window.
+- `qt_app/archive_dialog.py`: `ArchiveDialog`, one window kept by `MainWindow` (closing hides it and cancels its work).
+  Everything runs on a daemon thread of this process. Looking at an archive that does not exist does not create it.
+  Labels leave `archive_search.py` as `T_()` text, shown with `i18n.shown`.
 - `field_stars` keeps each field's Gaia list (`archive_fields/` beside the star index) and reads the shared Gaia cache
   first. ESA's server answered 503 or held connections for up to 120 s on 2026-12-24, and TAPVizieR was unreachable:
   hence `net_query.vizier_mirror_cone` (Harvard). The mirror needs over 25 s for a dense 1.1 deg field.
@@ -44,6 +47,22 @@ solved, 7 without a position, 3 unreadable or unmeasurable.
   changed on one night only, 27 only follow the star width.
 - `new`: see below.
 - `asteroids`: run on 10 stacks only (3 found, none in 24 shifted trials); SkyBoT takes about 10 s per stack.
+
+## The 15 unexplained stars, 2026-12-25
+
+Looked at one by one before the window was built. Most were false, and one label was wrong:
+
+- 11 of the 22 follow the night's star width with a blend's sign, but had too few nights to reach `WIDTH_RANK`. With
+  fewer than 6 nights a rank correlation beyond `WIDTH_RANK_SHORT` (-0.9) now counts as "follows star width". That
+  leaves 11, of which 6 are known variables. The rule costs one real one: the Gaia long-period variable, seen on 4
+  nights only, is now among the doubtful changes.
+- **The Harvard mirror answers status 200 with an empty body, or `#INFO Error=`, while its database is down.** That
+  was read as an empty catalogue, so known variables were labelled as not in the AAVSO index.
+  `net_query.vizier_mirror_cone` now needs a `#RESOURCE=` line, tries three times and returns None when it got no
+  real answer; the star's label then stays empty and a line says that known variables may not be named.
+- Five stay unexplained: M33 23.483+30.758 (mostly red: perhaps a hydrogen region and a change of filter), Stephan's
+  Quintet 338.662+34.179 (near the edge of the frame, mostly green), Pleiades 56.338+23.727 and 56.490+24.377,
+  Lagoon 271.309-24.511. None is claimed as a new variable.
 
 ## New sources (`new`)
 

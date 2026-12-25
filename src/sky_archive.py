@@ -161,7 +161,8 @@ def looks_like_stack(path: str) -> bool:
     return _fits_is_stack(path)
 
 
-def find_stacks(places: Iterable[str]) -> List[str]:
+def find_stacks(places: Iterable[str], check=None) -> List[str]:
+    """The stacks among files and under folders. ``check()`` at every folder (it may raise to stop)."""
     out: List[str] = []
     for place in places:
         if os.path.isfile(place):
@@ -170,6 +171,8 @@ def find_stacks(places: Iterable[str]) -> List[str]:
         if not os.path.isdir(place):
             raise CannotUse(f"no such file or folder: {place}")
         for root, dirs, files in os.walk(place):
+            if check:
+                check()
             dirs[:] = sorted(d for d in dirs if not _SKIP_DIRS.search(d))
             out += [p for p in (os.path.abspath(os.path.join(root, f)) for f in sorted(files)) if looks_like_stack(p)]
     return list(dict.fromkeys(out))
@@ -437,7 +440,8 @@ def _worker_init() -> None:
 def add_all(db: sqlite3.Connection, paths: List[str], jobs: int = 0, position=None, offline: bool = False,
             tell=None) -> Dict[str, int]:
     """Measure ``paths`` (those not in the archive yet) and store them as they finish.
-    ``tell(done, total, path, measured, reason)`` after each."""
+    ``tell(done, total, path, measured, reason)`` after each; what it raises ends the work, and
+    the stacks stored so far stay."""
     todo = [p for p in paths if is_known(db, p) is None]
     count = {'known': len(paths) - len(todo), 'added': 0, 'left_out': 0}
     tasks = [(p, position, offline) for p in todo]
@@ -461,11 +465,12 @@ def add_all(db: sqlite3.Connection, paths: List[str], jobs: int = 0, position=No
                                   measure_or_reason, tasks, min(jobs, len(tasks)))) as it:
             yield from it
 
-    for done, (i, res, died) in enumerate(results(), 1):
-        found, why, remember = res if res is not None else (None, f"it could not be measured ({died})", False)
-        if found or remember:
-            store(db, todo[i], found, why or None)
-        count['added' if found else 'left_out'] += 1
-        if tell:
-            tell(done, len(todo), todo[i], found, why)
+    with closing(results()) as finished:                   # tell() may raise to stop: the workers end with it
+        for done, (i, res, died) in enumerate(finished, 1):
+            found, why, remember = res if res is not None else (None, f"it could not be measured ({died})", False)
+            if found or remember:
+                store(db, todo[i], found, why or None)
+            count['added' if found else 'left_out'] += 1
+            if tell:
+                tell(done, len(todo), todo[i], found, why)
     return count

@@ -57,11 +57,30 @@ def _pair(text: str) -> Tuple[float, float]:
     return ra, dec
 
 
-def _night(jd: float) -> str:
+def night(jd: float) -> str:
     return (datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(days=jd - 2440587.5)).strftime('%Y-%m-%d %H:%M')
 
 
-def _write_csv(path: Optional[str], head: List[str], rows: List[list]) -> None:
+def changes_table(shown) -> Tuple[List[str], List[list]]:
+    return (['field', 'ra', 'dec', 'gaia_g', 'amplitude_mag', 'nights', 'nights_off', 'strength', 'kind', 'known_as'],
+            [[c.field_name, round(c.ra, 6), round(c.dec, 6), c.g, round(c.amplitude, 3), c.nights, c.deviating,
+              round(c.strength, 1), c.kind, c.label] for c in shown])
+
+
+def new_table(found) -> Tuple[List[str], List[list]]:
+    return (['object', 'start_utc', 'ra', 'dec', 'mag', 'snr', 'missing_on', 'seen_on', 'label', 'file'],
+            [[s.image['object'], night(s.image['start_jd']), round(s.ra, 6), round(s.dec, 6), round(s.mag, 2),
+              round(s.snr, 1), len(s.absent), s.present, s.label, s.image['path']] for s in found])
+
+
+def asteroid_table(found) -> Tuple[List[str], List[list]]:
+    return (['asteroid', 'object', 'start_utc', 'mid_jd', 'ra', 'dec', 'mag', 'predicted_v', 'snr', 'off_arcsec', 'file'],
+            [[a.name, a.image['object'], night(a.image['start_jd']),
+              round(0.5 * (a.image['start_jd'] + a.image['end_jd']), 5), round(a.ra, 6), round(a.dec, 6), round(a.mag, 2),
+              a.predicted_v, round(a.snr, 1), round(a.off_arcsec, 1), a.image['path']] for a in found])
+
+
+def write_csv(path: Optional[str], head: List[str], rows: List[list]) -> None:
     if not path:
         return
     with atomic_path(path) as tmp, open(tmp, 'w', newline='', encoding='utf-8') as fh:
@@ -90,15 +109,7 @@ def _add(db: sqlite3.Connection, args) -> int:
 
 
 def _changes(db: sqlite3.Connection, args) -> int:
-    found, looked, nights, stars = [], 0, 0, 0
-    for group in search.fields(db):
-        fd = search.level(db, group)
-        if fd is None:
-            continue
-        looked += 1
-        nights += int(fd.usable.sum())
-        stars += int((np.isfinite(fd.resid[1]).sum(axis=0) >= search.MIN_NIGHTS).sum())
-        found += search.changes(fd)
+    found, looked, nights, stars = search.find_changes(db)
     if not looked:
         safe_print(f"  No field has {search.MIN_NIGHTS} usable stacks from the same telescope yet.")
         return 0
@@ -113,12 +124,10 @@ def _changes(db: sqlite3.Connection, args) -> int:
                    f"{c.deviating} of {c.nights} nights off" + ("" if c.kind == 'changes' else f" [{c.kind}]"))
         if c.label:
             safe_print(f"    {c.label}")
-        safe_print("    " + "  ".join(f"{_night(j)[:10]} {m:+.2f}" for j, m, _s in c.curve))
+        safe_print("    " + "  ".join(f"{night(j)[:10]} {m:+.2f}" for j, m, _s in c.curve))
     if not asked:
-        safe_print("\n  The AAVSO index could not be reached, so known variables are not named.")
-    _write_csv(args.csv, ['field', 'ra', 'dec', 'gaia_g', 'amplitude_mag', 'nights', 'nights_off', 'strength', 'kind', 'known_as'],
-               [[c.field_name, round(c.ra, 6), round(c.dec, 6), c.g, round(c.amplitude, 3), c.nights, c.deviating,
-                 round(c.strength, 1), c.kind, c.label] for c in shown])
+        safe_print("\n  The AAVSO index could not be reached, so known variables may not be named.")
+    write_csv(args.csv, *changes_table(shown))
     return 0
 
 
@@ -136,7 +145,7 @@ def _new(db: sqlite3.Connection, args) -> int:
         found, asked = search.label_new(found)
     safe_print(f"  {len(found)} source(s) that other nights of the same place do not show")
     for s in found:
-        safe_print(f"\n  {s.image['object'] or 'field'} {_night(s.image['start_jd'])} UT: RA {s.ra:.5f} Dec {s.dec:+.5f}, "
+        safe_print(f"\n  {s.image['object'] or 'field'} {night(s.image['start_jd'])} UT: RA {s.ra:.5f} Dec {s.dec:+.5f}, "
                    f"about mag {s.mag:.1f}, SNR {s.snr:.0f}; missing on {len(s.absent)}, seen on {s.present} other night(s)")
         if s.label:
             safe_print(f"    {s.label}")
@@ -145,9 +154,7 @@ def _new(db: sqlite3.Connection, args) -> int:
                    "or have too few good stars to compare.")
     if not asked:
         safe_print("\n  Not every online catalogue answered; run it again before believing a source is new.")
-    _write_csv(args.csv, ['object', 'start_utc', 'ra', 'dec', 'mag', 'snr', 'missing_on', 'seen_on', 'label', 'file'],
-               [[s.image['object'], _night(s.image['start_jd']), round(s.ra, 6), round(s.dec, 6), round(s.mag, 2),
-                 round(s.snr, 1), len(s.absent), s.present, s.label, s.image['path']] for s in found])
+    write_csv(args.csv, *new_table(found))
     return 0
 
 
@@ -158,15 +165,12 @@ def _asteroids(db: sqlite3.Connection, args) -> int:
     found, missing = search.asteroids(db, ask=not args.offline, tell=tell)
     safe_print(f"  {len(found)} time(s) a known asteroid was in the picture and detected")
     for a in found:
-        safe_print(f"  {_night(a.image['start_jd'])}  {a.name}: RA {a.ra:.5f} Dec {a.dec:+.5f}, mag {a.mag:.1f} "
+        safe_print(f"  {night(a.image['start_jd'])}  {a.name}: RA {a.ra:.5f} Dec {a.dec:+.5f}, mag {a.mag:.1f} "
                    f"(predicted V {a.predicted_v:.1f}), {a.off_arcsec:.0f}\" from the prediction, SNR {a.snr:.0f}, "
                    f"{a.image['object'] or 'field'}")
     if missing:
         safe_print(f"\n  No prediction for {missing} stack(s); run it again to ask for them.")
-    _write_csv(args.csv, ['asteroid', 'object', 'start_utc', 'mid_jd', 'ra', 'dec', 'mag', 'predicted_v', 'snr', 'off_arcsec', 'file'],
-               [[a.name, a.image['object'], _night(a.image['start_jd']),
-                 round(0.5 * (a.image['start_jd'] + a.image['end_jd']), 5), round(a.ra, 6), round(a.dec, 6), round(a.mag, 2),
-                 a.predicted_v, round(a.snr, 1), round(a.off_arcsec, 1), a.image['path']] for a in found])
+    write_csv(args.csv, *asteroid_table(found))
     return 0
 
 
@@ -191,14 +195,14 @@ def _star(db: sqlite3.Connection, args) -> int:
             r = fd.resid[:, k, i]
             if np.isfinite(r).all():
                 m = float(r.mean())
-                safe_print(f"    {_night(im['start_jd'])}  {m:+.3f} +/- {fd.sigma[k, i]:.3f} mag")
-                rows.append([im['setup'], _night(im['start_jd']), round(0.5 * (im['start_jd'] + im['end_jd']), 5),
+                safe_print(f"    {night(im['start_jd'])}  {m:+.3f} +/- {fd.sigma[k, i]:.3f} mag")
+                rows.append([im['setup'], night(im['start_jd']), round(0.5 * (im['start_jd'] + im['end_jd']), 5),
                              round(m, 4), *(round(float(v), 4) for v in r), round(float(fd.sigma[k, i]), 4), im['path']])
     if not hit:
         safe_print(f"  No star measured on {search.MIN_NIGHTS} or more nights there.")
         return 1
     safe_print("\n  Magnitudes from the star's own median; + is fainter. Times are UT.")
-    _write_csv(args.csv, ['telescope', 'start_utc', 'mid_jd', 'mag', 'red', 'green', 'blue', 'scatter', 'file'], rows)
+    write_csv(args.csv, ['telescope', 'start_utc', 'mid_jd', 'mag', 'red', 'green', 'blue', 'scatter', 'file'], rows)
     return 0
 
 
@@ -206,7 +210,7 @@ def _list(db: sqlite3.Connection, args) -> int:
     for g in sorted(search.fields(db), key=len, reverse=True):
         names = [i['object'] for i in g if i['object']]
         name = max(set(names), key=names.count) if names else 'unnamed'
-        days = sorted(_night(i['start_jd'])[:10] for i in g)
+        days = sorted(night(i['start_jd'])[:10] for i in g)
         safe_print(f"  {name}: {len(g)} stack(s), {days[0]} to {days[-1]}, {g[0]['setup']}")
     left = db.execute('SELECT path, problem FROM images WHERE problem IS NOT NULL ORDER BY path').fetchall()
     if left:

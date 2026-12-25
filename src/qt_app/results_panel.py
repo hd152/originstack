@@ -113,7 +113,7 @@ class ResultTable(QAbstractTableModel):
             return None
         value = self.result.rows[self.order[index.row()]][index.column()]
         if role == Qt.ItemDataRole.TextAlignmentRole:
-            right = isinstance(value, float)
+            right = isinstance(value, (int, float)) and not isinstance(value, bool)
             return int((Qt.AlignmentFlag.AlignRight if right else Qt.AlignmentFlag.AlignLeft)
                        | Qt.AlignmentFlag.AlignVCenter)
         if role != Qt.ItemDataRole.DisplayRole:

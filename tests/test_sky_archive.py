@@ -217,6 +217,14 @@ def test_a_blend_that_follows_the_star_width_is_no_variable(db):
     assert [c.kind for c in _found(db)[1]] == ['follows star width']
 
 
+@pytest.mark.parametrize('sign, kind', [(1, 'follows star width'), (-1, 'changes')])
+def test_four_nights_that_follow_the_width_perfectly_are_enough(db, sign, kind):
+    # a blend gets brighter when the stars are wide; fainter then is no blend
+    width = np.array([4.0, 9.0, 5.5, 7.5])
+    _nights(db, n_nights=4, width=width, change=lambda i, k: sign * 0.12 * (6.0 - width[k]) if i == 40 else 0.0)
+    assert [c.kind for c in _found(db)[1]] == [kind]
+
+
 def test_a_change_in_one_colour_is_left_out(db):
     _nights(db)
     db.execute('UPDATE stars SET mag_r = mag_r + 0.6 WHERE gaia_id = 41 AND image_id IN (2, 4, 6)')
@@ -338,7 +346,7 @@ def test_asteroid_only_where_predicted_and_not_there_on_other_nights():
 # ---------------------------------------------------------------- outside
 
 def test_mirror_answer_is_read(monkeypatch):
-    text = ('#INFO x\n#\nSource\tRA_ICRS\tDE_ICRS\tGmag\tBPmag\tRPmag\n \tdeg\tdeg\tmag\tmag\tmag\n---\t---\t---\t---\t---\t---\n'
+    text = ('#INFO x\n#\n#RESOURCE=yCat_1355\nSource\tRA_ICRS\tDE_ICRS\tGmag\tBPmag\tRPmag\n \tdeg\tdeg\tmag\tmag\tmag\n---\t---\t---\t---\t---\t---\n'
             '1552792791046420736\t202.25\t+47.8\t 6.97\t 7.16\t 6.63\n1552792791046420737\t202.26\t+47.9\t 9.0\t     \t 8.1\n')
     asked = []
     monkeypatch.setattr(net_query, '_http_get', lambda url, timeout: asked.append(url) or text.encode())
@@ -348,6 +356,22 @@ def test_mirror_answer_is_read(monkeypatch):
     vsx = net_query.parse_asu_tsv('Name\tmax\n \tmag\n---\t---\nYZ Tau  \t13.3\n')
     assert vsx['Name'][0] == 'YZ Tau' and vsx['max'][0] == 13.3
     assert len(net_query.parse_asu_tsv('#nothing found\n')) == 0
+
+
+@pytest.mark.parametrize('says', ['#RESOURCE=\n#Name:\n', "#INFO\tError=The database is not currently reachable.\n#INFO\tError= \na\nb\nc\n"])
+def test_a_mirror_without_its_database_is_no_empty_catalogue(monkeypatch, says):
+    monkeypatch.setattr(net_query, '_MIRROR_WAITS', (0.0, 0.0))
+    answers = [says, says]
+    monkeypatch.setattr(net_query, '_http_get', lambda url, timeout: answers.pop(0).encode())
+    assert net_query.vizier_mirror_cone(10.0, 5.0, 0.1, 'B/vsx/vsx', ['Name']) is None
+    empty = '#RESOURCE=yCat_102027\n#Name: B/vsx\n'
+    answers = [says, empty]
+    assert len(net_query.vizier_mirror_cone(10.0, 5.0, 0.1, 'B/vsx/vsx', ['Name'])) == 0       # asked again
+    assert answers == []
+    # and no star is called unknown because nobody could be asked
+    c = search.Change(10.0, 5.0, 12.0, 0.3, 5, 2, 6.0, 'x', 'changes')
+    answers = [says, says]
+    assert not search.label_changes([c]) and c.label == ''
 
 
 def test_command_line(db, tmp_path, capsys):
