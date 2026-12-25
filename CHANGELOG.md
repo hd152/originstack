@@ -9,6 +9,11 @@ match the `VERSION` file and `v*` git tags.
 ### Fixed
 - The neural-network step of the finishing phase reports its progress (desktop app, browser version and the
   Android app). It is the longest single step, and on a phone the run looked hung for most of a minute.
+- Mosaics: the tiles' brightness is matched on the stars they share. On a sparse star field the old match failed: on
+  a 16-tile Pleiades mosaic it scaled tiles by 0.5 to 2.1 times and wrongly warned of cloud. Checked against Gaia,
+  star brightness now varies across that mosaic by 0.08 magnitudes in red and 0.25 in green and blue, instead of
+  1.0 to 1.25.
+- Mosaics: no more coloured smears or white areas along the outline and in the corners no tile reached.
 ### Changed
 - **The field check finds known asteroids by itself** (`--field-check`). It now stacks the frames along the path
   each known asteroid down to magnitude 18 is predicted to take and measures it there, so one too faint for a
