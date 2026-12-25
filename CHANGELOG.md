@@ -83,6 +83,9 @@ match the `VERSION` file and `v*` git tags.
   position 0.3-0.8" from JPL's prediction; two others passed too close to a star and one was too faint. For an
   asteroid it could not measure, the *Findings* mark says why. The site the session records is used on your
   computer only and is not sent.
+- Every page of the website links to the list of open-source software OriginStack uses
+  ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The list now also names Python itself, PyInstaller, Inno Setup,
+  Pyodide, Chaquopy, AndroidX and Kotlin, and the desktop apps carry it together with the licence.
 
 ### Fixed
 - Field check: a known asteroid is no longer listed as a "possible new source".

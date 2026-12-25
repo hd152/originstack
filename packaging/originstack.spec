@@ -29,6 +29,8 @@ for pkg in ('rawpy', 'av'):
     hiddenimports += h
 
 datas += [(str(ROOT / 'VERSION'), '.')]
+# Our licence and those of the software in the bundle, which ask to travel with it.
+datas += [(str(ROOT / 'LICENSE'), '.'), (str(ROOT / 'THIRD_PARTY_NOTICES.md'), '.')]
 
 # --transient-triage model (src/transient_triage.py reads it by path; numpy forward pass).
 datas += [(str(ROOT / 'src' / 'data' / 'transient_triage.onnx'), 'src/data')]

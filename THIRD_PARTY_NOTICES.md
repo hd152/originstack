@@ -33,6 +33,31 @@ without it (see `CLAUDE.md`'s "Optional dependencies" section).
 | [PyAV](https://github.com/PyAV-Org/PyAV) (`av`) | MP4, MOV and compressed AVI video (`src/io_video.py`) | BSD-3-Clause. Its wheels carry [FFmpeg](https://ffmpeg.org/) built as GPL-3.0-or-later, with libx264 and libx265 (GPL-2.0-or-later), dav1d, libvpx, SVT-AV1, Opus and other libraries under permissive or LGPL licenses. Source and build recipe: [pyav-ffmpeg](https://github.com/PyAV-Org/pyav-ffmpeg) |
 | [CuPy](https://cupy.dev/) | GPU acceleration (`--use-gpu`) | MIT |
 
+## Python itself, and what builds the packaged apps
+
+The Windows, macOS and Linux downloads and the Android app carry their own copy of Python, so
+nothing has to be installed first.
+
+| Project | Used for | License |
+|---|---|---|
+| [Python](https://www.python.org/) | The interpreter and standard library inside every packaged app | PSF License Agreement (PSF-2.0). It comes with other libraries, among them [OpenSSL](https://www.openssl.org/) (Apache-2.0) and [SQLite](https://www.sqlite.org/) (public domain); the full list is in [Python's own documentation](https://docs.python.org/3/license.html#licenses-and-acknowledgements-for-incorporated-software) |
+| [PyInstaller](https://pyinstaller.org/) | Builds the desktop apps; its small start program (the bootloader) is part of them | GPL-2.0-or-later, with an exception that lets the bootloader be shipped in any program; its run-time hooks are Apache-2.0 |
+| [Inno Setup](https://jrsoftware.org/isinfo.php) | Builds the Windows installer | Inno Setup License (permissive) |
+
+## Browser version
+
+| Project | Used for | License |
+|---|---|---|
+| [Pyodide](https://pyodide.org/) | Python, NumPy, SciPy and Pillow compiled to WebAssembly, for [stacking](https://originstack.site/stack-in-browser.html) and the [picture check-up](https://originstack.site/check-picture.html) in a browser. The page loads it from the jsDelivr CDN; it is not stored in this repository | MPL-2.0 (the packages keep their own licenses, listed above) |
+
+## Android app
+
+| Project | Used for | License |
+|---|---|---|
+| [Chaquopy](https://chaquo.com/chaquopy/) | Runs Python inside the app | MIT |
+| [AndroidX and Jetpack Compose](https://developer.android.com/jetpack/androidx) | The app's screens | Apache-2.0 |
+| [Kotlin](https://kotlinlang.org/) | The language of the app's screens, and its standard library | Apache-2.0 |
+
 ## Android app — ads
 
 | Package | Used for | License |
@@ -77,6 +102,9 @@ the numpy fallbacks, which have no Rust dependency.
 | [Source Serif 4](https://github.com/adobe-fonts/source-serif) | Body text on the website | SIL Open Font License 1.1 ([docs/fonts/OFL-sourceserif4.txt](docs/fonts/OFL-sourceserif4.txt)) |
 
 Self-hosted copies of the Latin and Latin Extended subsets Google Fonts serves; not part of the application.
+
+The site counts visits with [GoatCounter](https://www.goatcounter.com/) (its `count.js` script is under the
+ISC license, the service itself under a slightly modified EUPL-1.2), loaded from its own server.
 
 ## Validation-only (not distributed, not a runtime dependency)
 
