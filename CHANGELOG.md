@@ -19,6 +19,12 @@ match the `VERSION` file and `v*` git tags.
   them and at full size when you zoom in. *Apply and save* rewrites the JPEG, and a saved look can be used on the
   next video (also `--look`). Before, the picture was sharpened by a fixed amount and could not be changed.
   `--export png` now works for planetary stacks too.
+- **Sky archive** (experimental; *File > Sky archive…* in the desktop app, `python originstack.py archive` on the
+  command line): add a folder, and it measures every finished stack in it once and keeps the stars in a database
+  on your computer. It takes linear stacks from any program: OriginStack, Siril, PixInsight, the Origin's own
+  `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then it lists stars that changed brightness between nights, points of light that other nights do not show (checked in
+  the pictures themselves) and known asteroids the stacks caught by chance, and draws one star's brightness night
+  by night. Changed stars need four or more nights of the same field.
 - **Sky archive** (experimental, command line only): `python originstack.py archive add FOLDER` measures every finished
   stack under a folder once and keeps its stars in a database on your computer. It takes linear stacks from any
   program: OriginStack, Siril, PixInsight, the Origin's own `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then

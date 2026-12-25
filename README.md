@@ -92,6 +92,7 @@ The window has two columns:
 - **File > My camera…** changes the answer to the first-launch question (which camera took the frames); it picks the tips and options the form shows, not the settings of a run.
 - **File > Open a stacked image** (Ctrl+Shift+O, or drop one stack file): run only the post-processing on a stack you already have, OriginStack's own or another program's (see [Iterating on the same data](#iterating-on-the-same-data)).
 - **File > Star spectrum…** (experimental): measure a star's spectrum from a folder of raw frames taken through a grating (see [Star spectra](#star-spectra-a-grating-or-prism-in-front-of-the-telescope)).
+- **File > Sky archive…** (experimental): keep the stars of all your finished stacks in one place and find what changed between nights (see [Sky archive](#sky-archive-what-changed-between-your-nights)).
 
 Leave **Output file** blank and the stack is saved next to the light-frames folder, never overwriting an earlier one.
 
@@ -520,8 +521,9 @@ All options: `python originstack.py spectrum --help` or the [command-line page](
 
 ### Sky archive: what changed between your nights
 
-Experimental, command line only. The archive measures each finished stack once and keeps its stars in one database
-on your computer; the searches then take seconds.
+Experimental. The archive measures each finished stack once and keeps its stars in one database on your computer; the
+searches then take seconds. In the desktop app: *File > Sky archive…*, then **Add folder…**. Choose a star in the list
+to see its brightness night by night. On the command line:
 
 ```bash
 python originstack.py archive add E:/astro          # every linear stack under a folder, or single files
@@ -539,7 +541,7 @@ python originstack.py archive list                  # what it holds, and what wa
   name says it is a stack; name the file itself to add any other.
 - `changes` needs four or more nights of a field at the same image scale. A star has to be off on two nights, in red,
   green and blue alike. Stars that only follow the night's star width (blends, small galaxies) are left out; `--all`
-  shows them.
+  (in the window, *Also show doubtful changes*) shows them.
 - `new` opens the pictures of its candidates again, so the drive with the stacks has to be connected; it takes a minute
   or two. It needs two other nights of the same spot that reach deeper than the source. It finds bright newcomers
   best: something close to the faint limit of the stack is often missed.
