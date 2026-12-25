@@ -80,6 +80,58 @@ def test_edited_light_file_starts_fresh(tmp_path, lights):
     assert not ok
 
 
+def _cal(tmp_path, name, kind):
+    p = tmp_path / name
+    p.write_bytes(b'c' * 50)
+    return FrameInfo(path=str(p), type=kind, header={})
+
+
+def _print(lights, cal, argv=BASE):
+    return ck.stack_fingerprint(parse_args(argv), lights, calibration=cal)
+
+
+@pytest.mark.parametrize('kind', ['dark', 'flat', 'bias'])
+def test_added_removed_or_edited_calibration_starts_fresh(tmp_path, lights, capsys, kind):
+    """Flats added after a --keep-checkpoint run: the old stack came back without them."""
+    out = str(tmp_path / 'o.fits')
+    a, b = _cal(tmp_path, 'a.fits', kind), _cal(tmp_path, 'b.fits', kind)
+    for before, after in (([], [a]), ([a], [a, b]), ([a, b], [a]), ([a], [])):
+        ck.save_checkpoint(out, 1, lights, final=lights, fingerprint=_print(lights, before))
+        assert ck.can_resume(out, lights, _print(lights, before))[0]
+        assert not ck.can_resume(out, lights, _print(lights, after))[0]
+        assert 'calibration files' in capsys.readouterr().out
+    ck.save_checkpoint(out, 1, lights, final=lights, fingerprint=_print(lights, [a]))
+    with open(a.path, 'ab') as fh:
+        fh.write(b'more')
+    assert not ck.can_resume(out, lights, _print(lights, [a]))[0]
+
+
+def test_calibration_print_ignores_order_and_the_lights(tmp_path, lights):
+    a, b = _cal(tmp_path, 'a.fits', 'dark'), _cal(tmp_path, 'b.fits', 'flat')
+    assert _print(lights, [a, b]) == _print(lights, lights + [b, a])
+    assert _print(lights, lights)['calibration'] == '' == _print(lights, ())['calibration']
+
+
+def test_vignette_map_rebuilt_under_the_same_name_starts_fresh(tmp_path, lights):
+    out, vmap = str(tmp_path / 'o.fits'), tmp_path / 'vig.fits'
+    vmap.write_bytes(b'1')
+    argv = BASE + ['--vignette-map', str(vmap)]
+    ck.save_checkpoint(out, 1, lights, final=lights, fingerprint=_print(lights, [], argv))
+    assert ck.can_resume(out, lights, _print(lights, [], argv))[0]
+    vmap.write_bytes(b'22')
+    assert not ck.can_resume(out, lights, _print(lights, [], argv))[0]
+
+
+def test_checkpoint_of_an_earlier_version_resumes_only_without_calibration(tmp_path, lights, capsys):
+    out = str(tmp_path / 'o.fits')
+    old = _print(lights, [])
+    del old['calibration']
+    ck.save_checkpoint(out, 1, lights, final=lights, fingerprint=old)
+    assert ck.can_resume(out, lights, _print(lights, []))[0]
+    assert not ck.can_resume(out, lights, _print(lights, [_cal(tmp_path, 'a.fits', 'flat')]))[0]
+    assert 'does not record its calibration' in capsys.readouterr().out
+
+
 def test_verified_checkpoint_does_not_expire(tmp_path, lights, monkeypatch):
     out = str(tmp_path / 'o.fits')
     _save(out, lights, parse_args(BASE), 3)

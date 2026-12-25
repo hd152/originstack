@@ -5,7 +5,7 @@ import json
 import logging
 import os
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 
@@ -57,23 +57,45 @@ def _group_dests(titles) -> List[str]:
     return out
 
 
-def stack_fingerprint(args, lights: List[FrameInfo]) -> Dict:
+def _file_state(path: str) -> str:
+    """``path|size|mtime`` of a file, for a hash that changes when the file does."""
+    try:
+        st = os.stat(path.split('::')[0])      # SER virtual frames share a file
+        return f"{path}|{st.st_size}|{st.st_mtime_ns}"
+    except OSError:
+        return f"{path}|missing"
+
+
+def _calibration_print(args, frames: Iterable[FrameInfo]) -> str:
+    """Hash of the dark, flat and bias files in ``frames`` and of the --vignette-map file;
+    '' when there are none. The settings only name folders (``cal_dir``), or nothing at all
+    for calibration that lies beside the lights: flats added after a run with
+    --keep-checkpoint gave the old stack without them."""
+    import hashlib
+
+    lines = {f"{f.type}|{_file_state(f.path)}" for f in frames if f.type in ('dark', 'flat', 'bias')}
+    vignette = getattr(args, 'vignette_map', None)
+    if vignette:
+        lines.add(f"vignette|{_file_state(str(vignette))}")
+    if not lines:
+        return ''
+    return hashlib.sha256('\n'.join(sorted(lines)).encode('utf-8', 'surrogatepass')).hexdigest()
+
+
+def stack_fingerprint(args, lights: List[FrameInfo],
+                      calibration: Iterable[FrameInfo] = ()) -> Dict:
     """Settings and inputs a checkpoint is only valid for.
 
-    ``inputs`` hashes each light's path, size and mtime; ``p1``/``p23`` hold the
-    repr of every setting read by Phase 1 and by Phases 2-3. Computed before
-    --auto mutates anything, so identical command lines give identical prints.
+    ``inputs`` hashes each light's path, size and mtime, ``calibration`` the same of the
+    dark, flat and bias frames among ``calibration`` (frames of other types are passed
+    over); ``p1``/``p23`` hold the repr of every setting read by Phase 1 and by Phases 2-3.
+    Computed before --auto mutates anything, so identical command lines give identical prints.
     """
     import hashlib
 
     h = hashlib.sha256()
     for f in sorted(lights, key=lambda x: x.path):
-        base = f.path.split('::')[0]           # SER virtual frames share a file
-        try:
-            st = os.stat(base)
-            h.update(f"{f.path}|{st.st_size}|{st.st_mtime_ns}\n".encode())
-        except OSError:
-            h.update(f"{f.path}|missing\n".encode())
+        h.update(f"{_file_state(f.path)}\n".encode())
 
     def _vals(names) -> Dict[str, str]:
         return {n: repr(getattr(args, n, None)) for n in sorted(set(names))}
@@ -81,7 +103,8 @@ def stack_fingerprint(args, lights: List[FrameInfo]) -> Dict:
     p1 = _vals(list(_group_dests(_P1_GROUPS)) + list(_P1_EXTRA))
     p23 = _vals([d for d in _group_dests(_P23_GROUPS) if d not in _P23_IGNORE]
                 + list(_P23_EXTRA))
-    return {'inputs': h.hexdigest(), 'p1': p1, 'p23': p23}
+    return {'inputs': h.hexdigest(), 'calibration': _calibration_print(args, calibration),
+            'p1': p1, 'p23': p23}
 
 
 # Keys added to the fingerprint after checkpoints were already being written, with the
@@ -392,7 +415,7 @@ def _load_phase1_state(output_path: str, state: Dict) -> Optional[Dict]:
         _log.debug("no Phase 1 checkpoint state", exc_info=True)
         return None
     a, b = first.get('fingerprint') or {}, state.get('fingerprint') or {}
-    same = a.get('inputs') == b.get('inputs') and a.get('p1') == b.get('p1')
+    same = all(a.get(k) == b.get(k) for k in ('inputs', 'calibration', 'p1'))
     return first if same else None
 
 
@@ -402,8 +425,8 @@ def can_resume(output_path: str, lights: List[FrameInfo],
 
     Returns (can_resume, completed_phase, checkpoint_data).
     Validates that frame paths match the current input and, when both the
-    checkpoint and the caller carry a ``stack_fingerprint``, that the light
-    files and the settings each saved phase depends on are unchanged: a
+    checkpoint and the caller carry a ``stack_fingerprint``, that the light and
+    calibration files and the settings each saved phase depends on are unchanged: a
     Phase 1 setting or an edited file starts fresh, a Phases 2-3 setting
     resumes after Phase 1 (its accepted-frame list is still valid).
     """
@@ -430,6 +453,15 @@ def can_resume(output_path: str, lights: List[FrameInfo],
     if saved_fp is not None and fingerprint is not None:
         if saved_fp.get('inputs') != fingerprint['inputs']:
             safe_print("  Checkpoint found but light files changed on disk — starting fresh")
+            return False, 0, None
+        # an earlier version's has no 'calibration': still good for a run without any
+        if (saved_fp.get('calibration') or '') != (fingerprint.get('calibration') or ''):
+            if 'calibration' in saved_fp:
+                safe_print("  Checkpoint found but the calibration files (darks, flats, bias or "
+                           "vignette map) changed — starting fresh")
+            else:
+                safe_print("  Checkpoint found but it does not record its calibration frames "
+                           "(written by an earlier version) — starting fresh")
             return False, 0, None
         p1 = _changed(saved_fp.get('p1', {}), fingerprint['p1'])
         if p1:
