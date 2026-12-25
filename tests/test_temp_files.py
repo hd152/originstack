@@ -2,6 +2,8 @@
 files a crashed run left behind (an 850-light session filled the system drive and
 the reporter found the temp files were never deleted)."""
 import os
+import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -65,6 +67,70 @@ def test_session_stack_dir_is_stable_and_private(tmp_path, monkeypatch):
     cleanup.register(str(a / 'x_stack.fits'))                   # never written: the run failed
     cleanup.cleanup_now()
     assert not a.exists()
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class _OtherRun:
+    """A second process that takes the session folder of ``directory`` and waits."""
+
+    def __init__(self, tmp_path, directory):
+        code = ("import sys, tempfile; sys.path.insert(0, sys.argv[1]); tempfile.tempdir = sys.argv[2]\n"
+                "import src.cleanup as c; print(c.session_stack_dir(sys.argv[3]), flush=True)\n"
+                "sys.stdin.readline(); c.cleanup_now()")
+        self.proc = subprocess.Popen([sys.executable, '-c', code, ROOT, str(tmp_path), str(directory)],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.folder = Path(self.proc.stdout.readline().strip())
+
+    def end(self, kill=False):
+        if kill:
+            self.proc.kill()
+        self.proc.communicate('' if kill else '\n', timeout=60)
+
+
+def test_two_runs_on_one_input_get_their_own_folders(tmp_path, monkeypatch):
+    """Two at once shared <hash>/: the first to finish deleted the other's stacks, which
+    then failed with FileNotFoundError on night1_stack.fits."""
+    other = _OtherRun(tmp_path, tmp_path / 'target')
+    try:
+        mine = _session_dir(tmp_path, monkeypatch)
+        assert mine != other.folder and mine.is_dir() and other.folder.is_dir()
+        assert mine == _session_dir(tmp_path, monkeypatch)      # asked again: still ours
+        old = time.time() - 24 * 3600
+        for d in (mine, other.folder):
+            (d / 'n1_stack.fits').write_bytes(b'x')
+            os.utime(d / 'n1_stack.fits', (old, old))
+        cleanup.sweep_orphans([str(tmp_path)])                  # the other one is still at work
+        assert (other.folder / 'n1_stack.fits').exists() and not (mine / 'n1_stack.fits').exists()
+    finally:
+        cleanup.cleanup_now()
+        other.end()
+    assert not list((tmp_path / 'originstack_sessions').glob('*.lock'))
+
+
+def test_a_killed_run_gives_its_folder_back(tmp_path, monkeypatch):
+    other = _OtherRun(tmp_path, tmp_path / 'target')
+    (other.folder / 'n1_stack_checkpoint').mkdir()
+    other.end(kill=True)
+    lock = Path(str(other.folder) + '.lock')
+    assert lock.exists()
+    cleanup.sweep_orphans([str(tmp_path)])                      # nobody holds it: swept
+    assert not lock.exists()
+    try:
+        mine = _session_dir(tmp_path, monkeypatch)
+        assert mine == other.folder and (mine / 'n1_stack_checkpoint').is_dir()     # so it resumes
+    finally:
+        cleanup.cleanup_now()
+
+
+def test_session_folder_without_file_locks(tmp_path, monkeypatch):
+    """The browser build has neither msvcrt nor fcntl."""
+    monkeypatch.setattr(cleanup, 'msvcrt', None)
+    monkeypatch.setattr(cleanup, 'fcntl', None)
+    a = _session_dir(tmp_path, monkeypatch)
+    assert a.is_dir() and a == _session_dir(tmp_path, monkeypatch)
+    assert not list(a.parent.glob('*.lock'))
 
 
 def test_a_checkpoint_keeps_the_session_folder(tmp_path, monkeypatch):

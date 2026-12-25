@@ -1162,7 +1162,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
     # is skipped entirely on a >=phase-3 checkpoint resume below.
     # Settings/input fingerprint: taken before --auto or Phase 1 change args
     try:
-        _ckpt_fp = stack_fingerprint(args, lights)
+        _ckpt_fp = stack_fingerprint(args, lights, calibration=frames)
     except Exception as _e:   # never let bookkeeping stop a run
         _log.debug("checkpoint fingerprint failed: %s", _e)
         _ckpt_fp = None
