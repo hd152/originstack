@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy policy · OriginStack</title>
-<meta name="description" content="What the OriginStack website and app collect: cookieless visit statistics with GoatCounter, GitHub Pages hosting logs, and no data collection by the desktop app.">
+<meta name="description" content="What the OriginStack website and apps collect: cookieless visit statistics with GoatCounter, GitHub Pages hosting logs, and what the desktop and Android apps look up online.">
 <meta name="author" content="Tom Davenport">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -47,6 +47,7 @@
       <a href="#stats">Visit statistics</a>
       <a href="#hosting">Hosting</a>
       <a href="#app">The OriginStack app</a>
+      <a href="#android">The Android app</a>
       <a href="#rights">Your rights</a>
     </p>
   </div>
@@ -87,6 +88,16 @@
     <h2>The OriginStack app</h2>
     <p class="intro measure">The desktop app has no account, no telemetry and no advertising, and the site owner receives no data from it. It goes online only for specific lookups, each sent straight to a public service: a target name it does not recognise (SIMBAD, CDS Sesame); the sky coordinates of your field, for some checks with the time of the session, for star catalogues, known asteroids and survey images (Gaia, VizieR, IMCCE SkyBoT, CDS hips2fits, Pan-STARRS, AAVSO); for a comet, its name, the times of your observations and the telescope's position from the session file, rounded to 0.1° (about 10 km), for its ephemeris (JPL Horizons); up to two all-sky maps from NASA LAMBDA, if you switch those options on; and an anonymous check of GitHub for a newer version. Your images stay on your computer unless you choose the astrometry.net plate solver with your own API key, which uploads the image to astrometry.net to solve it.</p>
     <p class="plain measure">The <a href="https://github.com/hd152/originstack#network-use-and---offline">README's network section</a> lists each request and what it sends. Run the app with <code>--offline</code>, or tick Offline in the app, to turn off the lookups; set <code>ORIGINSTACK_NO_UPDATE_CHECK</code> to turn off the version check.</p>
+  </div>
+</section>
+
+<section id="android">
+  <div class="wrap">
+    <h2>The Android app</h2>
+    <p class="intro measure">The Android app has no account, no analytics and no advertising. It copies the frames you choose into its own private storage and processes them on your phone; your frames and pictures are never uploaded. It can read only the folders you pick, and it does not ask for your phone's location.</p>
+    <p class="plain measure">While <b>Look up online catalogues</b> is on, as it is at first, a run sends some of the following straight to public astronomy services: the name of your target (SIMBAD, CDS Sesame); the sky coordinates of your field, for star colours (Gaia, VizieR); and for a comet, its name, the times of your observations and the telescope's position from the session file, rounded to 0.1° (about 10 km), for its ephemeris (JPL Horizons). These services see your IP address, as any website does. If you switch the option off before a run, the app sends nothing.</p>
+    <p class="plain measure">The copied frames stay in the app until you choose another folder, and a finished picture and its FITS stack stay until you delete them there. They are left out of Android's backup, and uninstalling the app deletes them. Pictures you save or share elsewhere stay where you put them. If your session file holds the telescope's location, the FITS file holds the exact location too; the JPEG picture does not.</p>
+    <p class="plain measure">If you install the app from Google Play, Google collects data of its own under the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. It shows the site owner installation figures and, from phones that share them, crash reports, neither of which names you.</p>
   </div>
 </section>
 

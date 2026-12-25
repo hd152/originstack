@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Política de privacidade · OriginStack</title>
-<meta name="description" content="O que o site e o app do OriginStack coletam: estatísticas de visitas sem cookies com o GoatCounter, logs de hospedagem do GitHub Pages e nenhuma coleta de dados pelo app de desktop.">
+<meta name="description" content="O que o site e os apps do OriginStack coletam: estatísticas de visitas sem cookies com o GoatCounter, logs de hospedagem do GitHub Pages e o que os apps de desktop e Android consultam online.">
 <meta name="author" content="Tom Davenport">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -40,7 +40,7 @@
     <h1>Política de privacidade</h1>
     <p class="lede">O que este site e o app OriginStack coletam sobre você, por quê e como recusar. Última atualização: 24 de dezembro de 2026.</p>
     <p class="toc">
-      <a href="#who">Quem mantém este site</a> <a href="#stats">Estatísticas de visitas</a> <a href="#hosting">Hospedagem</a> <a href="#app">O app OriginStack</a> <a href="#rights">Seus direitos</a>
+      <a href="#who">Quem mantém este site</a> <a href="#stats">Estatísticas de visitas</a> <a href="#hosting">Hospedagem</a> <a href="#app">O app OriginStack</a> <a href="#android">O app para Android</a> <a href="#rights">Seus direitos</a>
     </p>
   </div>
 </header>
@@ -80,6 +80,16 @@
     <h2>O app OriginStack</h2>
     <p class="intro measure">O app de desktop não tem conta, telemetria nem publicidade, e o dono do site não recebe nenhum dado dele. Ele só acessa a internet para consultas específicas, cada uma enviada diretamente a um serviço público: um nome de alvo que ele não reconhece (SIMBAD, CDS Sesame); as coordenadas celestes do seu campo, em algumas verificações com o horário da sessão, para catálogos de estrelas, asteroides conhecidos e imagens de levantamentos (Gaia, VizieR, IMCCE SkyBoT, CDS hips2fits, Pan-STARRS, AAVSO); para um cometa, o nome dele, os horários das suas observações e a posição do telescópio no arquivo da sessão, arredondada para 0,1° (cerca de 10 km), para as efemérides (JPL Horizons); até dois mapas de todo o céu da NASA LAMBDA, se você ativar essas opções; e uma verificação anônima no GitHub por uma versão mais nova. Suas imagens ficam no seu computador, a menos que você escolha o resolvedor astrométrico astrometry.net com sua própria chave de API, o que envia a imagem ao astrometry.net para resolvê-la.</p>
     <p class="plain measure">A <a href="https://github.com/hd152/originstack#network-use-and---offline">seção de rede do README</a> lista cada requisição e o que ela envia. Rode o app com <code>--offline</code>, ou marque Offline no app, para desativar as consultas; defina <code>ORIGINSTACK_NO_UPDATE_CHECK</code> para desativar a verificação de versão.</p>
+  </div>
+</section>
+
+<section id="android">
+  <div class="wrap">
+    <h2>O app para Android</h2>
+    <p class="intro measure">O app para Android não tem conta, análise de uso nem publicidade. Ele copia os frames que você escolhe para o próprio armazenamento privado e os processa no seu celular; seus frames e suas imagens nunca são enviados. Ele só pode ler as pastas que você escolhe e não pede a localização do seu celular.</p>
+    <p class="plain measure">Enquanto <b>Look up online catalogues</b> (consultar catálogos online) estiver ativado, como está no início, um processamento envia alguns destes dados diretamente a serviços públicos de astronomia: o nome do seu alvo (SIMBAD, CDS Sesame); as coordenadas celestes do seu campo, para as cores das estrelas (Gaia, VizieR); e, para um cometa, o nome dele, os horários das suas observações e a posição do telescópio no arquivo da sessão, arredondada para 0,1° (cerca de 10 km), para as efemérides (JPL Horizons). Esses serviços veem o seu endereço IP, como qualquer site. Se você desativar a opção antes de um processamento, o app não envia nada.</p>
+    <p class="plain measure">Os frames copiados ficam no app até você escolher outra pasta, e uma imagem pronta e seu empilhamento FITS ficam até você excluí-los ali. Eles não entram no backup do Android, e desinstalar o app os exclui. As imagens que você salva ou compartilha em outro lugar ficam onde você as colocou. Se o arquivo da sessão contiver a localização do telescópio, o arquivo FITS também conterá a localização exata; a imagem JPEG não.</p>
+    <p class="plain measure">Se você instalar o app pelo Google Play, o Google coleta dados próprios de acordo com a <a href="https://policies.google.com/privacy">Política de Privacidade do Google</a>. Ele mostra ao dono do site números de instalação e, dos celulares que os compartilham, relatórios de falhas; nenhum dos dois traz o seu nome.</p>
   </div>
 </section>
 

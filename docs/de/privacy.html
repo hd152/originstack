@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Datenschutzerklärung · OriginStack</title>
-<meta name="description" content="Was die Website und die App von OriginStack erfassen: cookielose Besuchsstatistiken mit GoatCounter, Hosting-Logs von GitHub Pages und keine Datenerfassung durch die Desktop-App.">
+<meta name="description" content="Was die Website und die Apps von OriginStack erfassen: cookielose Besuchsstatistiken mit GoatCounter, Hosting-Logs von GitHub Pages und was die Desktop-App und die Android-App online abfragen.">
 <meta name="author" content="Tom Davenport">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -40,7 +40,7 @@
     <h1>Datenschutzerklärung</h1>
     <p class="lede">Was diese Website und die App OriginStack über Sie erfassen, warum, und wie Sie widersprechen können. Zuletzt aktualisiert am 24. Dezember 2026.</p>
     <p class="toc">
-      <a href="#who">Wer diese Website betreibt</a> <a href="#stats">Besuchsstatistiken</a> <a href="#hosting">Hosting</a> <a href="#app">Die App OriginStack</a> <a href="#rights">Ihre Rechte</a>
+      <a href="#who">Wer diese Website betreibt</a> <a href="#stats">Besuchsstatistiken</a> <a href="#hosting">Hosting</a> <a href="#app">Die App OriginStack</a> <a href="#android">Die Android-App</a> <a href="#rights">Ihre Rechte</a>
     </p>
   </div>
 </header>
@@ -80,6 +80,16 @@
     <h2>Die App OriginStack</h2>
     <p class="intro measure">Die Desktop-App hat kein Konto, keine Telemetrie und keine Werbung, und der Betreiber der Website erhält keine Daten von ihr. Sie geht nur für bestimmte Abfragen online, die jeweils direkt an einen öffentlichen Dienst gesendet werden: einen Objektnamen, den sie nicht kennt (SIMBAD, CDS Sesame); die Himmelskoordinaten Ihres Bildfelds, bei manchen Prüfungen mit der Uhrzeit der Session, für Sternkataloge, bekannte Asteroiden und Bilder aus Himmelsdurchmusterungen (Gaia, VizieR, IMCCE SkyBoT, CDS hips2fits, Pan-STARRS, AAVSO); bei einem Kometen seinen Namen, die Zeiten Ihrer Beobachtungen und den Standort des Teleskops aus der Session-Datei, auf 0,1° (etwa 10 km) gerundet, für seine Ephemeriden (JPL Horizons); bis zu zwei Karten des ganzen Himmels von NASA LAMBDA, wenn Sie diese Optionen einschalten; sowie eine anonyme Prüfung bei GitHub auf eine neuere Version. Ihre Bilder bleiben auf Ihrem Computer, es sei denn, Sie wählen den Plate Solver astrometry.net mit Ihrem eigenen API-Schlüssel; dabei wird das Bild zum Lösen zu astrometry.net hochgeladen.</p>
     <p class="plain measure">Der <a href="https://github.com/hd152/originstack#network-use-and---offline">Netzwerkabschnitt der README</a> listet jede Anfrage auf und was sie sendet. Starten Sie die App mit <code>--offline</code> oder kreuzen Sie in der App Offline an, um die Abfragen abzuschalten; setzen Sie <code>ORIGINSTACK_NO_UPDATE_CHECK</code>, um die Versionsprüfung abzuschalten.</p>
+  </div>
+</section>
+
+<section id="android">
+  <div class="wrap">
+    <h2>Die Android-App</h2>
+    <p class="intro measure">Die Android-App hat kein Konto, keine Nutzungsanalyse und keine Werbung. Sie kopiert die Aufnahmen, die Sie auswählen, in ihren eigenen privaten Speicher und verarbeitet sie auf Ihrem Telefon; Ihre Aufnahmen und Bilder werden nie hochgeladen. Sie kann nur die Ordner lesen, die Sie auswählen, und fragt nicht nach dem Standort Ihres Telefons.</p>
+    <p class="plain measure">Solange <b>Look up online catalogues</b> (Online-Kataloge abfragen) eingeschaltet ist, was anfangs der Fall ist, sendet ein Lauf einige der folgenden Angaben direkt an öffentliche Astronomiedienste: den Namen Ihres Objekts (SIMBAD, CDS Sesame); die Himmelskoordinaten Ihres Bildfelds, für die Sternfarben (Gaia, VizieR); und bei einem Kometen seinen Namen, die Zeiten Ihrer Beobachtungen und den Standort des Teleskops aus der Session-Datei, auf 0,1° (etwa 10 km) gerundet, für seine Ephemeriden (JPL Horizons). Diese Dienste sehen Ihre IP-Adresse, wie jede Website. Wenn Sie die Option vor einem Lauf ausschalten, sendet die App nichts.</p>
+    <p class="plain measure">Die kopierten Aufnahmen bleiben in der App, bis Sie einen anderen Ordner wählen, und ein fertiges Bild und sein FITS-Stack, bis Sie sie dort löschen. Sie sind von der Android-Sicherung ausgenommen, und beim Deinstallieren der App werden sie gelöscht. Bilder, die Sie anderswo speichern oder teilen, bleiben dort. Enthält Ihre Session-Datei den Standort des Teleskops, dann enthält auch die FITS-Datei den genauen Standort; das JPEG-Bild nicht.</p>
+    <p class="plain measure">Wenn Sie die App über Google Play installieren, erfasst Google eigene Daten gemäß der <a href="https://policies.google.com/privacy">Datenschutzerklärung von Google</a>. Google zeigt dem Betreiber der Website Installationszahlen und, von Telefonen, die sie freigeben, Absturzberichte; beides nennt Ihren Namen nicht.</p>
   </div>
 </section>
 

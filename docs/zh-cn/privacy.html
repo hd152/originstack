@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>隐私政策 · OriginStack</title>
-<meta name="description" content="OriginStack 网站和应用收集哪些信息：使用 GoatCounter 进行的无 Cookie 访问统计、GitHub Pages 托管日志；桌面应用不收集任何数据。">
+<meta name="description" content="OriginStack 网站和应用收集哪些信息：使用 GoatCounter 进行的无 Cookie 访问统计、GitHub Pages 托管日志，以及桌面应用和 Android 应用在线查询的内容。">
 <meta name="author" content="Tom Davenport">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -38,7 +38,7 @@
     <h1>隐私政策</h1>
     <p class="lede">本网站和 OriginStack 应用会收集你的哪些信息、为什么收集，以及如何选择退出。最后更新：2026 年 12 月 24 日。</p>
     <p class="toc">
-      <a href="#who">网站运营者</a> <a href="#stats">访问统计</a> <a href="#hosting">托管</a> <a href="#app">OriginStack 应用</a> <a href="#rights">你的权利</a>
+      <a href="#who">网站运营者</a> <a href="#stats">访问统计</a> <a href="#hosting">托管</a> <a href="#app">OriginStack 应用</a> <a href="#android">Android 应用</a> <a href="#rights">你的权利</a>
     </p>
   </div>
 </header>
@@ -78,6 +78,16 @@
     <h2>OriginStack 应用</h2>
     <p class="intro measure">桌面应用没有账号、没有遥测、没有广告，网站所有者不会从中接收任何数据。它只在进行特定查询时联网，每项查询都直接发送到公共服务：无法识别的目标名称（SIMBAD、CDS Sesame）；用于星表、已知小行星和巡天图像的视场天球坐标，部分检查还包括拍摄时间（Gaia、VizieR、IMCCE SkyBoT、CDS hips2fits、Pan-STARRS、AAVSO）；对于彗星，为查询星历发送其名称、你的观测时间，以及会话文件中望远镜的位置（四舍五入到 0.1°，约 10 公里）（JPL Horizons）；如果你开启相应选项，从 NASA LAMBDA 下载最多两张全天图；以及向 GitHub 匿名检查是否有新版本。你的图像始终保留在你的电脑上，除非你选择使用自己 API 密钥的 astrometry.net 星图解算器，此时图像会上传到 astrometry.net 进行解算。</p>
     <p class="plain measure"><a href="https://github.com/hd152/originstack#network-use-and---offline">README 的网络部分</a>列出了每个请求及其发送的内容。使用 <code>--offline</code> 运行应用，或在应用中勾选“离线”，即可关闭这些查询；设置 <code>ORIGINSTACK_NO_UPDATE_CHECK</code> 即可关闭版本检查。</p>
+  </div>
+</section>
+
+<section id="android">
+  <div class="wrap">
+    <h2>Android 应用</h2>
+    <p class="intro measure">Android 应用没有账号、没有使用分析、没有广告。它把你选择的图像帧复制到应用自己的私有存储空间，并在你的手机上处理；你的图像帧和图片绝不会被上传。它只能读取你选择的文件夹，也不会请求手机的位置信息。</p>
+    <p class="plain measure">当 <b>Look up online catalogues</b>（查询在线星表）开启时（默认开启），每次处理会把以下部分信息直接发送到公共天文服务：目标的名称（SIMBAD、CDS Sesame）；用于恒星颜色的视场天球坐标（Gaia、VizieR）；对于彗星，为查询星历发送其名称、你的观测时间，以及会话文件中望远镜的位置（四舍五入到 0.1°，约 10 公里）（JPL Horizons）。与任何网站一样，这些服务会看到你的 IP 地址。如果你在处理前关闭此选项，应用不会发送任何内容。</p>
+    <p class="plain measure">复制的图像帧会保留在应用中，直到你选择另一个文件夹；完成的图片及其 FITS 叠加文件会保留到你在应用中将其删除为止。它们不包含在 Android 备份中，卸载应用时会被删除。你保存或分享到其他地方的图片会留在原处。如果会话文件包含望远镜的位置，FITS 文件也会包含其精确位置；JPEG 图片则不包含。</p>
+    <p class="plain measure">如果你从 Google Play 安装应用，Google 会根据 <a href="https://policies.google.com/privacy">Google 隐私权政策</a>自行收集数据。Google 会向网站所有者显示安装数量，以及来自允许共享的手机的崩溃报告；两者都不包含你的姓名。</p>
   </div>
 </section>
 
