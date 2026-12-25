@@ -21,6 +21,36 @@ except ImportError:             # only the parity tests need astropy
 import pytest  # noqa: E402
 
 
+def _shard(text):
+    """``'1/2'`` -> ``(1, 2)``."""
+    import argparse
+    k, _, n = text.partition('/')
+    if not (k.isdigit() and n.isdigit() and 1 <= int(k) <= int(n)):
+        raise argparse.ArgumentTypeError(f"--shard wants K/N with 1 <= K <= N, got {text!r}")
+    return int(k), int(n)
+
+
+def pytest_addoption(parser):
+    parser.addoption('--shard', type=_shard, metavar='K/N',
+                     help='run only part K of N of the test files (CI runs the parts side by side)')
+
+
+def pytest_collection_modifyitems(config, items):
+    """``--shard``: whole files, so that module fixtures and ``setUpClass`` runs are not repeated
+    in each part. The part comes from the file's name alone: every file, a new one too, is in
+    exactly one part without a list to keep up to date."""
+    if not config.getoption('--shard'):
+        return
+    import zlib
+    k, n = config.getoption('--shard')
+    keep, drop = [], []
+    for item in items:
+        name = item.nodeid.split('::')[0]
+        (keep if zlib.crc32(name.encode()) % n == k - 1 else drop).append(item)
+    config.hook.pytest_deselected(items=drop)
+    items[:] = keep
+
+
 @pytest.fixture(autouse=True, scope='session')
 def _no_network():
     """No test reaches a real server. Every pipeline test looked the target name

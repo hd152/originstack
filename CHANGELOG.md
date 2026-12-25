@@ -7,6 +7,15 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Measure a comet** (`--comet-measure`; a *Comet* card in Science mode): its brightness within 10 to 60 arcseconds
+  against Gaia stars, its colour compared with sunlight, how the coma fades outwards and its position, for the
+  session and in up to 12 steps through it. With the comet's name also its brightness corrected for distance and
+  the dust measure A(θ)fρ, and with `--mpc-observer` an MPC report of the positions. Frames in which the comet's
+  middle is overexposed are left out, and when that is all of them it says so instead of giving a number.
+- **Every double star in the field** (`--double-star all`; type `all` in the *Double star* field): measures each pair
+  of the Washington Double Star Catalog that the picture can split, and says why the others were left out and when
+  each was last measured. The errors include what the same fit gets wrong on ordinary neighbouring stars, whose
+  places Gaia knows.
 - **MP4 and MOV video** of planets, the Moon and the Sun: what phones, DSLRs and smart telescopes save by default.
   Drop the clip in a folder of its own and stack it, as with SER and AVI; M4V, MKV and compressed AVI work too. Phone
   clips come out the right way up. The clip is unpacked to the temp folder first (about 6 GB per minute of full-HD
@@ -36,12 +45,17 @@ match the `VERSION` file and `v*` git tags.
   can measure, how to start each measurement, how well it did in tests, and its limits.
 
 ### Fixed
+- When Gaia's archive does not answer, its stars now come from VizieR's mirror at Harvard. An outage used to skip the
+  colour calibration and every measurement that needs Gaia.
+- Light curves and double stars failed on a computer short of memory, where the frames are kept compressed on disk.
 - Planetary video: weak and hot pixels of the camera no longer leave dark or bright specks across the planet. They
   are found from the video itself, since they stay put while the target drifts, and filled in from their neighbours.
   Works on SER and uncompressed AVI that is mono or raw colour, when the target moves by a few pixels.
 - Planetary video: a planet or Moon covering about half of the picture was missed in some or all frames.
 - Nights at different field rotations, combined or added with `--merge`, keep more of the frame: three Sculptor nights
   turned 12-16 degrees came out at 47% of it. The kept area still has at least half of the nights' weight everywhere.
+- Colour calibration says why it was skipped. With enough stars but colours that do not agree (a crowded field, a
+  narrowband filter) it blamed a lack of Gaia stars.
 - The update check works in beta versions (such as 2.35.0-beta.1): they offer the stable release once it is out.
 - Learned star removal (`--remove-stars-method nn`), no longer marked experimental:
   - A galaxy's nucleus is also kept when the Gaia DR4 catalogue does not list it or cannot be reached, with
@@ -85,6 +99,9 @@ match the `VERSION` file and `v*` git tags.
   position 0.3-0.8" from JPL's prediction; two others passed too close to a star and one was too faint. For an
   asteroid it could not measure, the *Findings* mark says why. The site the session records is used on your
   computer only and is not sent.
+- Every page of the website links to the list of open-source software OriginStack uses
+  ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The list now also names Python itself, PyInstaller, Inno Setup,
+  Pyodide, Chaquopy, AndroidX and Kotlin, and the desktop apps carry it together with the licence.
 
 ### Fixed
 - Field check: a known asteroid is no longer listed as a "possible new source".

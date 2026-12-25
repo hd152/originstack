@@ -201,7 +201,7 @@
 <section class="status-section" id="downloads">
   <div class="wrap">
     <h2>Release downloads</h2>
-    <p class="intro measure">Download totals count requests for published package files across stable releases. These are not unique people or confirmed installs: repeat downloads and automated requests can contribute, and versioned and canonical files are counted separately when both are published. The Siril script engine is the archive the OriginStack script for Siril downloads; the script file itself and the checksum files are not counted.</p>
+    <p class="intro measure">Download totals count requests for published package files across stable releases. These are not unique people or confirmed installs: repeat downloads and automated requests can contribute, and versioned and canonical files are counted separately when both are published. The Siril script engine is the archive the OriginStack script for Siril downloads; the script file itself and the checksum files are not counted. The files of versions 2.13 to 2.24 were removed on December 25, 2026; their 198 downloads until then are in the total, but not in the figures per file type.</p>
     <p class="status-total">Recognized package asset downloads: <strong id="total-downloads">-</strong></p>
     <dl class="status-metrics status-downloads">
       <div class="status-card"><dt>Windows installer</dt><dd id="downloads-windows-installer">-</dd></div>
@@ -234,14 +234,14 @@
 <footer>
   <div class="wrap">
     <span>OriginStack is free software under the GNU GPL v3.</span>
-    <span><a href="./">Home</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+    <span><a href="./">Home</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/blob/main/THIRD_PARTY_NOTICES.md">Open-source software we use</a> &nbsp; <a href="privacy.html">Privacy</a></span>
   </div>
 </footer>
 
 <script>
 (() => {
   const API = 'https://api.github.com/repos/hd152/originstack';
-  const CACHE_KEY = 'originstack-project-status-v2';
+  const CACHE_KEY = 'originstack-project-status-v3';
   const CACHE_TTL_MS = 30 * 60 * 1000;
   const PACKAGE_TYPES = [
     { id: 'windows-installer', label: 'Windows installer', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?setup\.exe$/ },
@@ -252,6 +252,11 @@
     { id: 'linux', label: 'Linux', pattern: /^OriginStack-(?:[0-9][A-Za-z0-9.+-]*-)?linux-x64\.tar\.gz$/ },
     { id: 'siril-engine', label: 'Siril script engine', pattern: /^originstack-engine-[0-9][A-Za-z0-9.+_-]*\.zip$/ }
   ];
+  // Downloads of releases whose files were removed on 2026-12-25 (GitHub drops the counts with the files).
+  const REMOVED_DOWNLOADS = {
+    'v2.24.0': 51, 'v2.23.0': 17, 'v2.22.2': 10, 'v2.22.1': 7, 'v2.22.0': 16, 'v2.21.0': 8, 'v2.20.0': 10,
+    'v2.19.0': 14, 'v2.18.0': 11, 'v2.17.0': 11, 'v2.16.0': 9, 'v2.15.0': 12, 'v2.14.0': 11, 'v2.13.0': 11
+  };
   const numberFormat = new Intl.NumberFormat('en');
   const message = document.getElementById('status-message');
   const refreshButton = document.getElementById('refresh-status');
@@ -340,7 +345,8 @@
         tag: String(release.tag_name || 'Unknown release'),
         url: safeLink(release.html_url, 'https://github.com/hd152/originstack/releases'),
         publishedAt: release.published_at,
-        downloads: PACKAGE_TYPES.reduce((sum, type) => sum + packageCount(release, type.pattern), 0),
+        downloads: PACKAGE_TYPES.reduce((sum, type) => sum + packageCount(release, type.pattern),
+          REMOVED_DOWNLOADS[release.tag_name] || 0),
         packageDownloads: PACKAGE_TYPES.map(type => ({
           id: type.id,
           count: packageCount(release, type.pattern)

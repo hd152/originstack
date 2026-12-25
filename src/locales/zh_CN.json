@@ -911,7 +911,7 @@
  "AAVSO observer code": "AAVSO 观测者代码",
  "An earlier stack of the same field (its linear FITS): reports what appeared, faded or moved since.": "同一视场之前的叠加图（线性 FITS）：报告此后出现、变暗或移动的天体。",
  "Your star: RA,DEC in degrees, or px:X,Y on the stack. Its light curve is marked in the results.": "你的目标星：RA,DEC（度），或叠加图上的 px:X,Y。结果中会标出它的光变曲线。",
- "auto takes the brightest star with a neighbour; or give the main star as RA,DEC.": "auto 选取有邻星的最亮恒星；也可用 RA,DEC 指定主星。",
+ "auto takes the brightest star with a neighbour; all measures every catalogued pair in the field (needs internet); or give the main star as RA,DEC.": "auto 选择有邻近星的最亮恒星；all 测量视场内星表中的所有双星（需要联网）；也可以用 RA,DEC 指定主星。",
  "{n} matching settings are in Science mode": "{n} 项匹配的设置位于科学模式",
  "Also write the light curve of your star as a file to upload to the AAVSO (needs internet).": "同时将目标星的光变曲线保存为可上传至 AAVSO 的文件（需要联网）。",
  "The name the AAVSO uses, e.g. SS Cyg. Its position and comparison stars come from there.": "AAVSO 使用的名称，例如 SS Cyg。其位置和比较星取自 AAVSO。",

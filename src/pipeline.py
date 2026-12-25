@@ -609,7 +609,8 @@ def _colour_calibrate_stack(args, stacked: np.ndarray, *also, header=None) -> No
     try:
         from src.camera_profile import colour_slopes
         from src.color_calibrate import calibrate_linear_stack
-        res = calibrate_linear_stack(stacked, hdr,
+        reasons: list = []
+        res = calibrate_linear_stack(stacked, hdr, reasons=reasons,
                                      method=getattr(args, 'color_calibrate_method', 'solar'),
                                      verbose=bool(getattr(args, 'verbose', False)),
                                      slope_prior=colour_slopes(getattr(args, '_camera', None)))
@@ -617,7 +618,8 @@ def _colour_calibrate_stack(args, stacked: np.ndarray, *also, header=None) -> No
         safe_print(f"\n  WARNING: colour calibration failed: {e}")
         return
     if res is None:
-        safe_print("\n  Colour calibration: not enough well-measured Gaia stars -- skipped")
+        why = reasons[0] if reasons else 'not enough well-measured Gaia stars'
+        safe_print(f"\n  Colour calibration: {why} -- skipped")
         return
     scales, info = res
     from src.color_calibrate import apply_scales_inplace
@@ -1782,15 +1784,21 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
             if getattr(args, 'double_star', None):
                 safe_print("\n  Double-star measurement...")
                 try:
-                    from src.double_star import format_summary as _ds_format
-                    from src.double_star import run_double_star
-                    _ds = run_double_star(
+                    if str(args.double_star).strip().lower() == 'all':
+                        from src.double_star_survey import format_summary as _ds_format
+                        from src.double_star_survey import run_survey as _ds_run
+                    else:
+                        from src.double_star import format_summary as _ds_format
+                        from src.double_star import run_double_star as _ds_run
+                    _ds = _ds_run(
                         final, final_indices, mem_rgb, shifts, transforms,
                         displacement_fields, (top, bottom, left, right),
                         fits_stacked, getattr(args, '_session_info', None),
                         args, output_path)
                     if _ds is not None:
                         safe_print(_ds_format(_ds))
+                except RunCancelled:
+                    raise
                 except Exception as e:
                     safe_print(f"  WARNING: double-star measurement failed: {e}")
 
@@ -1811,13 +1819,35 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                     safe_print(f"  WARNING: session report failed: {e}")
 
             # Comet stacking: second pass aligned on comet nucleus
-            if getattr(args, 'comet_mode', False):
-                print_phase(3, "Comet Stacking (nucleus-aligned pass)")
+            _measure_comet = bool(getattr(args, 'comet_measure', False))
+            if getattr(args, 'comet_mode', False) or _measure_comet:
+                if getattr(args, 'comet_mode', False):
+                    print_phase(3, "Comet Stacking (nucleus-aligned pass)")
+                elif not getattr(args, 'comet_designation', None):
+                    from src.target_inference import horizons_designation
+                    args.comet_designation = horizons_designation(getattr(args, '_inferred_comet', None))
                 from src.registration import run_comet_registration_phase
                 comet_shifts, comet_transforms, comet_dither_info = run_comet_registration_phase(
                     final, final_indices, best_idx,
                     ref_lum, mem_lum, H, W, args, stats,
                     star_shifts=shifts, star_transforms=transforms)
+            if _measure_comet:
+                safe_print("\n  Comet measurement...")
+                try:
+                    from src.comet_measure import format_summary as _cm_format
+                    from src.comet_measure import run_comet_measure
+                    _cm = run_comet_measure(
+                        final, final_indices, mem_rgb, shifts, transforms,
+                        displacement_fields, (top, bottom, left, right),
+                        fits_stacked, getattr(args, '_session_info', None),
+                        args, output_path, comet_dither_info)
+                    if _cm is not None:
+                        safe_print(_cm_format(_cm))
+                except RunCancelled:
+                    raise
+                except Exception as e:
+                    safe_print(f"  WARNING: comet measurement failed: {e}")
+                    _log.debug("comet measurement failed", exc_info=True)
             if getattr(args, 'comet_mode', False) and comet_dither_info.get('found', True):
                 args._comet_info = {'nucleus_aligned': comet_dither_info.get('nucleus_aligned'),
                                     'track': comet_dither_info.get('track'),

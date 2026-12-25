@@ -13,7 +13,7 @@ This note is what to do to keep it that way, and where the knowledge lives.
 | Issues | https://github.com/hd152/originstack/issues | first route for users (the sample page and README point there) |
 | The contact mailbox | `originstack@originstack.site` | listed on the sample-sessions page, README and `SECURITY.md`; a security report arrives here |
 | Dependency updates | `requirements*.txt`, `ext/astro_native/Cargo.toml` | Python 3.12+ is the supported version; the installers ship 3.12 |
-| The Zenodo records | the sixteen DOIs on `docs/sample-sessions.html` | they must keep resolving; metadata (not files) can still be edited after publishing |
+| The Zenodo records | the seventeen DOIs on `docs/sample-sessions.html` | they must keep resolving; metadata (not files) can still be edited after publishing |
 
 ## Release policy
 
@@ -93,6 +93,12 @@ extended (a new version of a record, another session):
 A sixteenth record (25611533, 2026-12-24) is not an Origin session: the Rosette Nebula from a DWARF mini, 230 subs through
 its dual-band filter and 757 without, plus a 45 + 45 starter zip; its own "With and without a dual-band filter" section.
 It is not in `check_samples.py`.
+
+A seventeenth record (25639504, 2026-12-25) is a long comet session: C/2025 R2 (SWAN) 2025-10-17, all 355 lights over
+62 minutes, 4.1 GB, built with `make_sample_session.py --max-lights 400`, in the "Longer sessions" section beside Orion.
+Not in `check_samples.py`. Its expected result is the comet-aligned picture, because the blended one of 2.34.0 has a
+hard-edged coma on this session (the record's description says so: edit it once that is fixed). Zip with deflate level 6:
+level 1 made the raw frames larger.
 
 Considered on 2026-12-04 and dropped: a mosaic sample (M24, four tiles from 2026-09-30). Tiles 2 and 3 kept
 7 of 23 and 11 of 30 frames (1-18 stars per frame, SNR ~2) and the stitched result showed tile seams and

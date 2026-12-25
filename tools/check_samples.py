@@ -64,7 +64,7 @@ def parse_log(text: str) -> Dict[str, object]:
         out['seconds'] = round(int(m.group(1) or 0) * 60 + float(m.group(2)), 1)
     out['warnings'] = len(re.findall(r'WARNING', text))
     # why Gaia colour calibration did not run, when the log says (see colour_mismatch)
-    m = re.search(r'Colour calibration: (no stack WCS|not enough well-measured Gaia stars) -- skipped'
+    m = re.search(r'Colour calibration: ([^\n]+?) -- skipped'
                   r'|colour calibration failed: (.*)|(Offline mode)', text)
     if m:
         out['colour_note'] = (m.group(1) or (f"failed: {m.group(2).strip()}" if m.group(2) else 'offline')).strip()

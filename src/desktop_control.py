@@ -148,8 +148,12 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'aavso_star': 'The name the AAVSO uses, e.g. SS Cyg. Its position and comparison stars come '
                   'from there.',
     'aavso_obscode': 'Your AAVSO observer code, written into the report.',
-    'double_star': 'auto takes the brightest star with a neighbour; or give the main star as '
-                   'RA,DEC.',
+    'double_star': 'auto takes the brightest star with a neighbour; all measures every catalogued '
+                   'pair in the field (needs internet); or give the main star as RA,DEC.',
+    'comet_measure': 'Measure a comet against Gaia stars: brightness in several apertures, colour, how '
+                     'its coma fades outwards, dust and position (CSV).',
+    'comet_designation': 'The comet\'s name, e.g. C/2025 R2 or 12P. Leave empty to take it from the '
+                         'folder or the frames.',
     'origin_compare': ("When the folder holds the telescope's own stack (FinalStackedMaster.tiff), "
                        'match it to this one and compare: star width and noise, and Compare can '
                        'show it beside your picture.'),

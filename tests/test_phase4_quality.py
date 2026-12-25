@@ -242,7 +242,7 @@ def test_colour_calibrate_stack_scales_both_arrays(monkeypatch):
     from src import pipeline
     monkeypatch.setattr(cc, 'calibrate_linear_stack', cc.calibrate_linear_stack.__wrapped__)
     monkeypatch.setattr(cc, 'fit_channel_scales_solar',
-                        lambda img, header, verbose=False, slope_prior=None: ((0.5, 1.0, 2.0), dict(
+                        lambda img, header, **k: ((0.5, 1.0, 2.0), dict(
                             n=20, slope_br=1.0, slope_gr=0.5, scatter_br=0.05)))
     # a colour stack (distinct channels): identical ones are a mono stack, which skips the step
     stacked = np.ones((4, 4, 3), np.float32) * np.float32([1.0, 2.0, 4.0])
@@ -257,6 +257,26 @@ def test_colour_calibrate_stack_scales_both_arrays(monkeypatch):
     h = fits.Header()
     pipeline._colcal_header(h, args._colcal_scales)
     assert h['COLCAL'] is True and h['COLCAL_B'] == 2.0
+
+
+@pytest.mark.parametrize('reason, shown', [
+    (None, 'not enough well-measured Gaia stars'),
+    ('star colours disagree by 0.56 mag', 'star colours disagree by 0.56 mag')])
+def test_colour_calibrate_stack_says_why_it_skipped(monkeypatch, capsys, reason, shown):
+    from src import color_calibrate as cc
+    from src import pipeline
+    monkeypatch.setattr(cc, 'calibrate_linear_stack', cc.calibrate_linear_stack.__wrapped__)
+
+    def refuse(img, header, reasons=None, **k):
+        if reason:
+            reasons.append(reason)
+    monkeypatch.setattr(cc, 'fit_channel_scales_solar', refuse)
+    stacked = np.ones((4, 4, 3), np.float32) * np.float32([1.0, 2.0, 4.0])
+    args = argparse.Namespace(color_calibrate=True, color_calibrate_method='solar',
+                              verbose=False, _stack_wcs={'CTYPE1': ('RA---TAN', '')})
+    pipeline._colour_calibrate_stack(args, stacked)
+    assert f'Colour calibration: {shown} -- skipped' in capsys.readouterr().out
+    assert args._colcal_scales is None and stacked.max() == 4.0
 
 
 def test_colour_calibrate_stack_leaves_data_alone_when_off_or_failing(monkeypatch):

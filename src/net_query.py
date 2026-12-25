@@ -152,6 +152,15 @@ def _http_get(url: str, timeout: float = _DEFAULT_TIMEOUT) -> bytes:
         return resp.read()
 
 
+_WDS_SUMMARY = "https://crf.usno.navy.mil/data_products/WDS/wdsweb_summ2.txt"
+
+
+def fetch_wds_summary(timeout: float = 120.0) -> str:
+    """The Washington Double Star Catalog's summary file (about 20 MB of text) from the US Naval
+    Observatory: a plain GET, nothing about the user's field is sent. Raises on failure."""
+    return _http_get(_WDS_SUMMARY, timeout=timeout).decode('latin-1')
+
+
 def fetch_sky_map(url: str, dest: str, size: int) -> None:
     """Download an all-sky reference map (``halpha_reference``: H-alpha or dust; NASA LAMBDA, a plain
     GET with no parameters) to ``dest``. Written under a temporary name and renamed, so an
@@ -296,7 +305,7 @@ def gaia_cone_search(ra_deg: float, dec_deg: float, radius_deg: float,
     table = tap_query(_GAIA_TAP, _gaia_adql(ra_deg, dec_deg, radius_deg, fetch_cols, max_rows,
                                            require_not_null, order_by, min_mag))
     if table is None:
-        return None
+        return _gaia_from_mirror(ra_deg, dec_deg, radius_deg, columns, max_rows, require_not_null, min_mag)
     gaia_cache.store(table, ra_deg, dec_deg, radius_deg, max_rows, require_not_null, min_mag)
     return Catalog({c: table[c] for c in columns})
 
@@ -369,7 +378,8 @@ def parse_asu_tsv(text: str) -> Catalog:
 
 
 def vizier_mirror_cone(ra_deg: float, dec_deg: float, radius_deg: float, catalog: str, columns: List[str],
-                       max_rows: int = 500, sort: Optional[str] = None, timeout: float = 45.0):
+                       max_rows: int = 500, sort: Optional[str] = None, timeout: float = 45.0,
+                       limits: Optional[Dict[str, str]] = None):
     """A cone search on VizieR's Harvard mirror, which answers when the two servers in Europe
     (Gaia's own and ``vizier_cone_search``'s) do not. A Catalog (possibly empty) or None.
 
@@ -380,6 +390,7 @@ def vizier_mirror_cone(ra_deg: float, dec_deg: float, radius_deg: float, catalog
               '-c.rd': f"{float(radius_deg):.6f}", '-out': ','.join(columns), '-out.max': str(int(max_rows))}
     if sort:
         fields['-sort'] = sort
+    fields.update(limits or {})
     for wait in _MIRROR_WAITS:
         time.sleep(wait)
         try:
@@ -393,11 +404,36 @@ def vizier_mirror_cone(ra_deg: float, dec_deg: float, radius_deg: float, catalog
     return None
 
 
+_MIRROR_GAIA = {'Source': 'source_id', 'RA_ICRS': 'ra', 'DE_ICRS': 'dec', 'Gmag': 'phot_g_mean_mag',
+                'BPmag': 'phot_bp_mean_mag', 'RPmag': 'phot_rp_mean_mag', 'pmRA': 'pmra', 'pmDE': 'pmdec'}
+
+
+def _gaia_from_mirror(ra_deg: float, dec_deg: float, radius_deg: float, columns: List[str], max_rows: int,
+                      require_not_null: Optional[List[str]], min_mag: Optional[float]):
+    """``gaia_cone_search``'s answer from the mirror, for when Gaia's archive gives none (it was down
+    for hours on 2026-12-25). None for columns the mirror query does not know. Never cached: the cache
+    promises the archive's own answer."""
+    ask = {k: v for k, v in _MIRROR_GAIA.items()
+           if v in columns or v == 'phot_g_mean_mag' or v in (require_not_null or ())}
+    if not set(columns) | set(require_not_null or ()) <= set(ask.values()):
+        return None
+    limits = {'Gmag': f'>{float(min_mag)}'} if min_mag is not None else None
+    t = vizier_mirror_cone(ra_deg, dec_deg, radius_deg, 'I/355/gaiadr3', list(ask), max_rows, sort='Gmag',
+                           limits=limits, timeout=75.0)            # 34 s for 7000 stars on a bad day
+    if t is None or len(t) == 0 or any(n not in t for n in ask):
+        return None
+    _log.info("Gaia's archive did not answer; the field's stars came from VizieR's mirror")
+    t = Catalog({new: t[old] for old, new in ask.items()})
+    keep = np.isfinite(t['phot_g_mean_mag'])
+    for c in require_not_null or ():
+        keep &= np.isfinite(t[c])
+    return Catalog({c: t[c][keep] for c in columns})
+
+
 def gaia_mirror_cone(ra_deg: float, dec_deg: float, radius_deg: float, max_rows: int):
     """``gaia_cone_search`` for the stars with G, BP and RP, from the mirror: brightest first,
     under Gaia's own column names. None when it could not be asked."""
-    names = {'Source': 'source_id', 'RA_ICRS': 'ra', 'DE_ICRS': 'dec', 'Gmag': 'phot_g_mean_mag',
-             'BPmag': 'phot_bp_mean_mag', 'RPmag': 'phot_rp_mean_mag'}
+    names = {k: v for k, v in _MIRROR_GAIA.items() if v not in ('pmra', 'pmdec')}
     t = vizier_mirror_cone(ra_deg, dec_deg, radius_deg, 'I/355/gaiadr3', list(names), max_rows, sort='Gmag')
     if t is None or any(n not in t for n in names):
         return None
@@ -802,6 +838,36 @@ def horizons_ephemeris(designation: str, iso_time: str,
         return nums[0], nums[1]
     except Exception:
         return None
+
+
+def horizons_geometry(designation: str, iso_time: str, timeout: float = 30.0) -> Optional[Dict[str, float]]:
+    """A comet's distances from the Sun and the Earth's centre (``r_au``, ``delta_au``) and its phase
+    angle (``phase_deg``) at ``iso_time`` (UTC). No observing site is sent. None on failure.
+
+    A periodic comet's plain name matches one record per apparition, which Horizons answers with a
+    list; the second form asks for the apparition closest to the date."""
+    t0 = datetime.fromisoformat(iso_time)
+    for command in (f"'{designation}'", f"'DES={designation};CAP;NOFRAG'"):
+        params = {
+            "format": "json", "COMMAND": command, "OBJ_DATA": "NO", "MAKE_EPHEM": "YES",
+            "EPHEM_TYPE": "OBSERVER", "CENTER": "'500@399'",
+            "START_TIME": f"'{t0.strftime('%Y-%m-%d %H:%M')}'",
+            "STOP_TIME": f"'{(t0 + timedelta(minutes=1)).strftime('%Y-%m-%d %H:%M')}'",
+            "STEP_SIZE": "'1m'", "QUANTITIES": "'19,20,24'", "CSV_FORMAT": "YES",
+        }
+        try:
+            raw = _http_get(_HORIZONS_API + "?" + urllib.parse.urlencode(params), timeout=timeout)
+            text = json.loads(raw.decode("utf-8")).get("result", "") or ""
+            if "$$SOE" not in text or "$$EOE" not in text:
+                continue
+            line = text.split("$$SOE", 1)[1].split("$$EOE", 1)[0].strip().splitlines()[0]
+            # Date, two flag columns, r, rdot, delta, deldot, S-T-O
+            v = [float(p) for p in (q.strip() for q in line.split(",")[3:]) if p]
+            return {"r_au": v[0], "delta_au": v[2], "phase_deg": v[4]}
+        except Exception as exc:
+            _log.debug("Horizons geometry query failed: %s", exc)
+            return None
+    return None
 
 
 # ---------------------------------------------------------------------------

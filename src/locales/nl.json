@@ -911,7 +911,7 @@
  "AAVSO observer code": "AAVSO-waarnemerscode",
  "An earlier stack of the same field (its linear FITS): reports what appeared, faded or moved since.": "Een eerdere stack van hetzelfde veld (de lineaire FITS): meldt wat er sindsdien verscheen, zwakker werd of bewoog.",
  "Your star: RA,DEC in degrees, or px:X,Y on the stack. Its light curve is marked in the results.": "Jouw ster: RA,DEC in graden, of px:X,Y op de stack. De lichtkromme wordt in de resultaten gemarkeerd.",
- "auto takes the brightest star with a neighbour; or give the main star as RA,DEC.": "auto neemt de helderste ster met een buur; of geef de hoofdster op als RA,DEC.",
+ "auto takes the brightest star with a neighbour; all measures every catalogued pair in the field (needs internet); or give the main star as RA,DEC.": "auto neemt de helderste ster met een buur; all meet elk paar uit de catalogus in het beeldveld (internet nodig); of geef de hoofdster op als RA,DEC.",
  "{n} matching settings are in Science mode": "{n} overeenkomende instellingen staan in de modus Wetenschap",
  "Also write the light curve of your star as a file to upload to the AAVSO (needs internet).": "Schrijft de lichtkromme van je ster ook als bestand om te uploaden naar de AAVSO (internet nodig).",
  "The name the AAVSO uses, e.g. SS Cyg. Its position and comparison stars come from there.": "De naam die de AAVSO gebruikt, bijv. SS Cyg. Positie en vergelijkingssterren komen daarvandaan.",
