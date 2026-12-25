@@ -908,7 +908,7 @@ class TestReadVersion(unittest.TestCase):
         # the fallback candidate path resolves correctly from src/utils.py.
         version = astro.read_version()
         self.assertNotEqual(version, 'dev')
-        self.assertRegex(version, r'^\d+\.\d+\.\d+$')
+        self.assertRegex(version, r'^\d+\.\d+\.\d+(-(beta|rc)\.\d+)?$')
 
     def test_prefers_meipass_when_set(self):
         import sys

@@ -269,6 +269,21 @@ class TestCheckForUpdate:
         with mock.patch("urllib.request.urlopen", return_value=self._mock_release("2.5.0")):
             assert net_query.check_for_update("v2.2.4")["version"] == "2.5.0"
 
+    @pytest.mark.parametrize("current, latest, offered", [
+        ("2.35.0-beta.1", "v2.35.0", True),    # the release the beta led to
+        ("2.35.0-rc.1", "v2.35.0", True),
+        ("2.35.0-beta.1", "v2.36.0", True),
+        ("2.35.0-beta.1", "v2.34.0", False),   # the beta is ahead of the latest release
+        ("2.35.0-beta.1", "v2.34.1", False),
+        ("2.35.0", "v2.35.0-beta.2", False),   # never back to a pre-release
+        ("2.35.0-beta.2", "v2.35.0-beta.10", True),
+        ("2.35.0-beta.2", "v2.35.0-rc.1", True),
+    ])
+    def test_beta_versions(self, current, latest, offered):
+        with mock.patch("urllib.request.urlopen", return_value=self._mock_release(latest)):
+            info = net_query.check_for_update(current)
+        assert (info is not None) == offered
+
     def test_unparseable_current_version_skips_the_request_entirely(self):
         with mock.patch("urllib.request.urlopen") as m:
             assert net_query.check_for_update("dev") is None

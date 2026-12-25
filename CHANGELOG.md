@@ -21,6 +21,7 @@ match the `VERSION` file and `v*` git tags.
   by night. Four or more nights of the same field are needed for `changes`.
 
 ### Fixed
+- The update check works in beta versions (such as 2.35.0-beta.1): they offer the stable release once it is out.
 - Amplifier glow in a master dark is no longer taken for hot pixels. Glow is bright but smooth; on a ZWO ASI183MM
   it had marked 3.4% of the sensor, and each of those pixels was replaced by its neighbours in every light.
 - The neural-network step of the finishing phase reports its progress (desktop app, browser version and the
