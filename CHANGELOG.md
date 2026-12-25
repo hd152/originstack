@@ -7,6 +7,13 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **MP4 and MOV video** of planets, the Moon and the Sun: what phones, DSLRs and smart telescopes save by default.
+  Drop the clip in a folder of its own and stack it, as with SER and AVI; M4V, MKV and compressed AVI work too. Phone
+  clips come out the right way up. The clip is unpacked to the temp folder first (about 6 GB per minute of full-HD
+  video) and deleted afterwards. SER or uncompressed AVI is still better when you have the choice: compression has
+  already removed fine detail, and the brightness is not proportional to light, so such a stack is for pictures only
+  and `--merge` refuses it. The installers include the decoder, FFmpeg through PyAV, and are about 25 MB larger for it;
+  from source it needs `pip install av`. Tested on clips made from simulated video, not yet on a real capture.
 - **Sharpen planets, the Moon and the Sun live.** After stacking a planetary video the desktop app opens the
   *Finish* tab on the picture: a *Sharpening* slider, detail at three sizes, curves and colour, shown as you move
   them and at full size when you zoom in. *Apply and save* rewrites the JPEG, and a saved look can be used on the
@@ -18,8 +25,31 @@ match the `VERSION` file and `v*` git tags.
   `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then it lists stars that changed brightness between nights, points of light that other nights do not show (checked in
   the pictures themselves) and known asteroids the stacks caught by chance, and draws one star's brightness night
   by night. Changed stars need four or more nights of the same field.
+- **Sky archive** (experimental, command line only): `python originstack.py archive add FOLDER` measures every finished
+  stack under a folder once and keeps its stars in a database on your computer. It takes linear stacks from any
+  program: OriginStack, Siril, PixInsight, the Origin's own `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then
+  `archive changes` lists stars that changed brightness between nights,
+  `archive new` points of light that other nights do not show (checked in the pictures themselves),
+  `archive asteroids` known asteroids the stacks caught by chance, and `archive star RA,DEC` one star night
+  by night. Four or more nights of the same field are needed for `changes`.
+- Website: [Science with your telescope](https://originstack.site/science.html), one page with everything OriginStack
+  can measure, how to start each measurement, how well it did in tests, and its limits.
 
 ### Fixed
+- Planetary video: weak and hot pixels of the camera no longer leave dark or bright specks across the planet. They
+  are found from the video itself, since they stay put while the target drifts, and filled in from their neighbours.
+  Works on SER and uncompressed AVI that is mono or raw colour, when the target moves by a few pixels.
+- Planetary video: a planet or Moon covering about half of the picture was missed in some or all frames.
+- The update check works in beta versions (such as 2.35.0-beta.1): they offer the stable release once it is out.
+- Learned star removal (`--remove-stars-method nn`), no longer marked experimental:
+  - A galaxy's nucleus is also kept when the Gaia DR4 catalogue does not list it or cannot be reached, with
+    `--galaxy-mode` (which `--auto` sets for galaxies).
+  - Dark holes at saturated stars and dark discs at some bright stars on nebula are refilled.
+  - A removed saturated star no longer leaves a dark disc with a bright crescent (the Origin's off-centre
+    reflection rings and lopsided halos).
+  - Both stars of a close pair were missed by the detector and left half-removed.
+- Wavelet denoiser: no more blue 16 px squares around small, strongly coloured sources. Its colour planes are
+  averaged over 8 grid shifts: sky colour noise about 15% lower, about 1.7 s more on a 5 MP stack.
 - Amplifier glow in a master dark is no longer taken for hot pixels. Glow is bright but smooth; on a ZWO ASI183MM
   it had marked 3.4% of the sensor, and each of those pixels was replaced by its neighbours in every light.
 - The neural-network step of the finishing phase reports its progress (desktop app, browser version and the

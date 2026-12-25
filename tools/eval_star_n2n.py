@@ -19,6 +19,9 @@ output on the stack plus something known:
 - ``fill_noise``: median over donors of o0's pixel noise (MAD of lag-1 differences) inside
   the star's footprint / in the ring just outside. Ideal 1; a smooth inpaint fill is ~0.
 - ``sat_left``: like ``real_left``, for the saturated stars (the network leaves them alone).
+- ``sat_hole`` / ``sat_hole_worst``: ``hole`` for the saturated stars (24 px stamps), median and
+  minimum. The network did remove saturated stars and the extrapolation doubled it: holes ten
+  pixels across under a dark-disc fill (``star_n2n._restore_saturated``).
 
 ``--method inpaint`` scores the existing remover (``star_removal.starless_from_image``, the
 normalised-convolution inpaint behind ``--remove-stars``) with the same checks.
@@ -96,20 +99,31 @@ def tertiles(frac: np.ndarray, flux: np.ndarray) -> dict:
     return out
 
 
-def hole_depth(o0: np.ndarray, ys, xs, r: int = sn.STAMP_R) -> float:
-    """Median over stars of the deepest azimuthal-mean dip of o0 (luminance) below the
-    stamp-border sky, in sky sigma."""
+HOLE_BIN = 3   # annulus width (px) of the hole profile
+
+
+def hole_depths(o0: np.ndarray, ys, xs, r: int = sn.STAMP_R) -> list:
+    """Per star, the deepest azimuthal-mean dip of o0 (luminance) below the stamp-border
+    sky, in sky sigma, over ``HOLE_BIN`` px annuli: with 1 px bins the innermost (one to
+    eight pixels) measured the fill's noise, and a fill raised above the sky scored better
+    than a level one."""
     lum = o0.mean(-1)
     yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
-    rad = np.rint(np.hypot(yy, xx)).astype(int)
+    rad = (np.hypot(yy, xx) // HOLE_BIN).astype(int)
     out = []
     for y, x in zip(ys, xs):
         if not (r <= y < lum.shape[0] - r and r <= x < lum.shape[1] - r):
             continue
         cut = lum[y - r:y + r + 1, x - r:x + r + 1]
         border = np.concatenate([cut[0], cut[-1], cut[1:-1, 0], cut[1:-1, -1]])
-        prof = ndi.mean(cut - np.median(border), rad, index=np.arange(r))
+        prof = ndi.mean(cut - np.median(border), rad, index=np.arange(r // HOLE_BIN))
         out.append(float(np.min(prof)))
+    return out
+
+
+def hole_depth(o0: np.ndarray, ys, xs, r: int = sn.STAMP_R) -> float:
+    """Median of ``hole_depths``."""
+    out = hole_depths(o0, ys, xs, r)
     return float(np.median(out)) if out else float("nan")
 
 
@@ -235,6 +249,10 @@ def evaluate(path: str, w, alpha: float, test_alpha: float, seed: int, crops: st
     sin = sn.aperture_flux(z, sy, sx).mean(1)
     sout = sn.aperture_flux(o0, sy, sx).mean(1)
     res["sat_left"] = float(np.nanmedian(sout / np.where(sin > 0, sin, np.nan))) if len(sy) else None
+    sh = hole_depths(o0, sy, sx, r=24)
+    res["sat_hole"] = float(np.median(sh)) if sh else None
+    res["sat_hole_worst"] = float(np.min(sh)) if sh else None
+    res["n_sat"] = int(len(sy))
     res["seconds"] = round(time.time() - t, 1)
     if crops:
         save_crops(os.path.splitext(os.path.basename(path))[0], z, o0, field.donor_y, field.donor_x, crops)

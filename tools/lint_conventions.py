@@ -48,7 +48,7 @@ SRC = ROOT / "src"
 # try/except, feature degrades if missing). Stdlib and hard deps (numpy, scipy)
 # are intentionally excluded.
 OPTIONAL_PACKAGES = {
-    "rawpy", "tifffile", "cupy", "cupyx", "astro_native", "tqdm",
+    "rawpy", "tifffile", "av", "cupy", "cupyx", "astro_native", "tqdm",
     "PIL", "psutil", "colour_demosaicing", "cv2", "matplotlib",
 }
 

@@ -811,16 +811,20 @@ def horizons_ephemeris(designation: str, iso_time: str,
 _GITHUB_API = "https://api.github.com/repos/{repo}/releases/latest"
 
 
-def _parse_version(v: str) -> Optional[Tuple[int, ...]]:
-    """'v2.10.3' / '2.10.3' -> (2, 10, 3); None for anything that doesn't parse
+_VERSION_RE = re.compile(r"(\d+(?:\.\d+)*)(?:-(alpha|beta|rc)\.?(\d+))?", re.ASCII)
+
+
+def _parse_version(v: str) -> Optional[Tuple[Tuple[int, ...], Tuple[int, str, int]]]:
+    """'v2.10.3' / '2.10.3' / '2.11.0-beta.1' -> a value that sorts in release order, a
+    pre-release before the release it leads to; None for anything that doesn't parse
     (a 'dev' checkout, a malformed tag) so callers skip the comparison rather
     than guess."""
-    v = v.strip().lstrip("vV")
-    parts = v.split(".")
-    try:
-        return tuple(int(p) for p in parts) if parts and all(p.isdigit() for p in parts) else None
-    except ValueError:
+    m = _VERSION_RE.fullmatch(v.strip().lstrip("vV"))
+    if m is None:
         return None
+    numbers = tuple(int(p) for p in m[1].split("."))
+    # alpha < beta < rc is also their alphabetical order
+    return numbers, ((0, m[2], int(m[3])) if m[2] else (1, "", 0))
 
 
 def check_for_update(current_version: str, repo: str = "hd152/originstack",

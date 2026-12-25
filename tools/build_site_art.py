@@ -529,6 +529,28 @@ def cards():
                    for i, k in enumerate(('galaxy', 'nebula', 'cluster'))) + tick(296, 62, 17, RED)
 
 
+def light_curve():
+    """A star's brightness frame by frame, with a dip."""
+    rng = random.Random(7)
+    pts = []
+    for i in range(27):
+        x = 74 + 13 * i
+        dip = 74 / (1 + math.exp(-(x - 200) / 9)) / (1 + math.exp((x - 304) / 9))
+        pts.append((x, 78 + dip + rng.uniform(-6, 6)))
+    curve_line = [(74 + 2 * i, 78 + 74 / (1 + math.exp(-(74 + 2 * i - 200) / 9)) / (1 + math.exp((74 + 2 * i - 304) / 9))) for i in range(170)]
+    return (line(curve_line, TEAL, 3, 'opacity=".55"')
+            + ''.join(line([(x, y - 11), (x, y + 11)], EDGE, 2) + dot(x, y, 4.5, AMBER) for x, y in pts)
+            + line([(52, 30), (52, 206), (432, 206)], '#8a9ab4', 3))
+
+
+def double_star():
+    """Two stars close together, with the line and the angle between them."""
+    a, b = (196, 138), (300, 86)
+    return (stars(0, 0, W, H, 44, 33, (.6, 1.5)) + line([a, (196, 34)], EDGE, 2, 'stroke-dasharray="4 7"')
+            + line([a, b], TEAL, 3) + line([(196 + 52 * math.sin(t * .11), 138 - 52 * math.cos(t * .11)) for t in range(11)], TEAL, 3)
+            + glow_star(*a, 24, '#ffd48a') + glow_star(*b, 15, '#9dbdff'))
+
+
 ART: Dict[str, Callable[[], str]] = {
     'origin': telescope_origin, 'seestar': telescope_seestar, 'dwarf': telescope_dwarf, 'dslr': dslr, 'astro-camera': astro_camera,
     'folder': folder_art, 'start': start, 'picture': finished, 'star-colour': star_colour, 'gradient': gradient, 'clean-sky': clean_sky,
@@ -539,6 +561,7 @@ ART: Dict[str, Callable[[], str]] = {
     'pipeline': pipeline, 'seeing': seeing, 'advanced': gears_of_nights, 'whitepaper': paper_one, 'papers': papers, 'compare': compare,
     'terminal': terminal, 'new': new, 'versus': versus, 'share': share, 'every-frame': every_frame, 'install-windows': install_windows,
     'install-mac': install_mac, 'install-linux': install_linux, 'reads': reads, 'no-cloud': no_cloud, 'cards': cards,
+    'light-curve': light_curve, 'double-star': double_star,
 }
 
 
