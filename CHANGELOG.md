@@ -16,6 +16,8 @@ match the `VERSION` file and `v*` git tags.
   by night. Four or more nights of the same field are needed for `changes`.
 
 ### Fixed
+- Amplifier glow in a master dark is no longer taken for hot pixels. Glow is bright but smooth; on a ZWO ASI183MM
+  it had marked 3.4% of the sensor, and each of those pixels was replaced by its neighbours in every light.
 - The neural-network step of the finishing phase reports its progress (desktop app, browser version and the
   Android app). It is the longest single step, and on a phone the run looked hung for most of a minute.
 - Mosaics: the tiles' brightness is matched on the stars they share. On a sparse star field the old match failed: on
