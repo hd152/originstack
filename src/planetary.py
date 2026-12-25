@@ -101,6 +101,15 @@ _AP_MIN_FRAC = 0.20
 _LOWPASS_CYC = 0.20
 # Sigma (px) of the smoothing before the sharpness measure.
 _SHARP_SIGMA = 1.0
+# A frame covered this much by one disk has no "typical" pixel left to measure the noise on.
+_BIG_DISK_AREA = 0.3
+# Sensor pixels that read too low or too high (``find_bad_pixels``): how many robust sigmas and
+# what fraction of the target's brightness they must be off by, how far the target must have
+# moved between the two groups of frames (px), and how many frames to average at most.
+_BAD_SIGMAS = 3.5
+_BAD_MIN_FRAC = 0.015
+_BAD_MIN_MOVE = 3.0
+_BAD_MAX_FRAMES = 400
 # Weight of the whole-frame selection where APs do not reach (limb, sky), relative to
 # a fully covered pixel.
 _BG_EPS = 0.02
@@ -247,9 +256,16 @@ def find_planet(lum: np.ndarray) -> Optional[Tuple[float, float, int, int]]:
     bg = float(np.percentile(s, 10))
     peak = float(s.max())
     noise = float(np.median(np.abs(s - np.median(s)))) * 1.4826 + 1e-6
-    if peak - bg < 8 * noise:
-        return None
+    clear = peak - bg >= 8 * noise
     mask = s > bg + _DISK_FRAC * (peak - bg)
+    if not clear:
+        # a disk over about half the frame is itself what the median spread measures: judge it
+        # against the sky around it
+        if not (_BIG_DISK_AREA <= mask.mean() <= 0.9):
+            return None
+        sky = s[~mask]
+        if peak - bg < 8 * (float(np.median(np.abs(sky - np.median(sky)))) * 1.4826 + 1e-6):
+            return None
     lab, n = ndimage.label(mask)
     if n == 0:
         return None
@@ -260,10 +276,106 @@ def find_planet(lum: np.ndarray) -> Optional[Tuple[float, float, int, int]]:
     if blob.sum() < 25:
         return None
     ys, xs = np.nonzero(blob)
+    if not clear and (blob.mean() < _BIG_DISK_AREA or ys.min() == 0 or xs.min() == 0
+                      or ys.max() == s.shape[0] - 1 or xs.max() == s.shape[1] - 1):
+        return None                    # noise, a gradient or a surface, not one disk in the sky
     ww = w[ys, xs]
     cy = float((ys * ww).sum() / ww.sum())
     cx = float((xs * ww).sum() / ww.sum())
     return cy, cx, int(ys.max() - ys.min() + 1), int(xs.max() - xs.min() + 1)
+
+
+def _outliers(mean: np.ndarray, step: int) -> Tuple[np.ndarray, np.ndarray]:
+    """``(off, sigma)``: how far each pixel of an averaged frame is from the median of its
+    neighbours of the same colour (``step`` 2 on a Bayer mosaic), and the usual size of that:
+    at the pixel's brightness, or in the 9x9 pixels around it when that is larger. (Without the
+    second, craters that happened to land on one pixel in both halves passed as bad pixels: 863
+    in one real lunar video, none of them on the camera's other one.)"""
+    ring = np.zeros((2 * step + 1, 2 * step + 1), bool)
+    ring[::step, ::step] = True
+    ring[step, step] = False
+    level = ndimage.median_filter(mean, footprint=ring, mode='mirror')
+    off = mean - level
+    edges = np.unique(np.percentile(level, np.linspace(0, 100, 13)))
+    group = np.clip(np.searchsorted(edges, level.ravel(), side='right') - 1, 0, max(len(edges) - 2, 0))
+    sigma = np.zeros(max(len(edges) - 1, 1), np.float32)
+    flat = np.abs(off).ravel()
+    for k in range(len(sigma)):
+        v = flat[group == k]
+        sigma[k] = 1.4826 * float(np.median(v)) if len(v) else 0.0
+    usual = sigma[group].reshape(mean.shape)
+    size = np.minimum(np.abs(off), 20 * usual + 1e-6)          # one dead pixel must not hide the next
+    around = (ndimage.uniform_filter(size, 9, mode='mirror') * 81 - size) / 80
+    return off, np.maximum(usual, 1.25 * around)               # 1.25: mean size to sigma
+
+
+def find_bad_pixels(frames, places: dict, pattern: Optional[str]) -> Tuple[np.ndarray, np.ndarray]:
+    """``(rows, columns)`` of the sensor's weak and hot pixels, from the video itself.
+
+    ``places`` maps frame index to where the target sat in the frame (y, x; any origin). The
+    frames are split into the half with the target to one side and the half with it to the
+    other, and each half averaged: detail of the target lands on other pixels in the other
+    half, a pixel of the sensor that reads wrong is the same one in both. Without enough
+    movement the two cannot be told apart, and none is reported. Only for frames as the sensor
+    gave them (mono or a Bayer mosaic): in colour video a bad pixel is already smeared."""
+    none = np.zeros(0, np.int64), np.zeros(0, np.int64)
+    idx = np.array(sorted(places))
+    if len(idx) < 20 or len(frames.shape) != 3:
+        return none
+    if len(idx) > _BAD_MAX_FRAMES:
+        idx = idx[np.linspace(0, len(idx) - 1, _BAD_MAX_FRAMES).astype(int)]
+    pos = np.array([places[i] for i in idx], np.float64)
+    pos -= pos.mean(axis=0)
+    axis = np.linalg.eigh(pos.T @ pos)[1][:, -1]           # the direction it moved most in
+    along = pos @ axis
+    order = np.argsort(along, kind='stable')
+    halves = np.array_split(order, 2)
+    if np.median(along[halves[1]]) - np.median(along[halves[0]]) < _BAD_MIN_MOVE:
+        return none
+    step = 2 if pattern in BAYER_PATTERNS else 1
+    means = []
+    for half in halves:
+        acc = np.zeros(frames.shape[1:3], np.float64)
+        for i in np.sort(idx[half]):
+            acc += np.asarray(frames[int(i)])
+        means.append((acc / len(half)).astype(np.float32))
+    both = (means[0] + means[1]) / 2
+    least = _BAD_MIN_FRAC * float(np.percentile(both, 99.5) - np.percentile(both, 1))
+    if least <= 0:
+        return none
+    bad = np.ones(both.shape, bool)
+    sign = 0
+    for m in means:
+        off, sigma = _outliers(m, step)
+        bad &= np.abs(off) > np.maximum(_BAD_SIGMAS * sigma, least)
+        bad &= (np.sign(off) == sign) | np.equal(sign, 0)
+        sign = np.sign(off)
+    return tuple(np.nonzero(bad))
+
+
+def repair_pixels(raw: np.ndarray, bad: np.ndarray, step: int) -> np.ndarray:
+    """``raw`` (2-D, as float32) with the pixels marked in ``bad`` replaced by the mean of the
+    two neighbours of the same colour across them, left-right or up-down, whichever pair agrees
+    better. A pixel with no whole pair of good neighbours keeps its value."""
+    a = np.array(raw, dtype=np.float32)
+    ys, xs = np.nonzero(bad)
+    if not len(ys):
+        return a
+    h, w = a.shape
+    best = np.full(len(ys), np.inf, np.float32)
+    value = a[ys, xs]
+    for dy, dx in ((0, step), (step, 0)):
+        y0, y1, x0, x1 = ys - dy, ys + dy, xs - dx, xs + dx
+        ok = (y0 >= 0) & (y1 < h) & (x0 >= 0) & (x1 < w)
+        k = np.nonzero(ok)[0]
+        k = k[~(bad[y0[k], x0[k]] | bad[y1[k], x1[k]])]
+        p, q = a[y0[k], x0[k]], a[y1[k], x1[k]]
+        closer = np.abs(p - q) < best[k]
+        k, p, q = k[closer], p[closer], q[closer]
+        best[k] = np.abs(p - q)
+        value[k] = (p + q) / 2
+    a[ys, xs] = value
+    return a
 
 
 def detect_mosaic(frames, n_probe: int = 6) -> Tuple[Optional[str], Optional[str]]:
@@ -771,6 +883,9 @@ def _warp_chunk(idx: Sequence[int]) -> Tuple[np.ndarray, np.ndarray]:
         cy0 = int(min(max(oy - pad, 0), ((fh - bigh) // 2) * 2)) if fh >= bigh else 0
         cx0 = int(min(max(ox - pad, 0), ((fw - bigw) // 2) * 2)) if fw >= bigw else 0
         raw = np.array(frames[i, cy0:cy0 + bigh, cx0:cx0 + bigw])
+        if st.get('bad') is not None:
+            raw = repair_pixels(raw, st['bad'][cy0:cy0 + bigh, cx0:cx0 + bigw],
+                                2 if st['pattern'] in BAYER_PATTERNS else 1)
         rgb = _debayer_crop(raw, st['pattern'], st['debayer_method']) * st['scale'][i]
         gy, gx = st['gshift'][i]
         if sfield is not None:
@@ -1158,6 +1273,15 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
             used = [i for i in usable if sel[i].any() or i in frame_sel]
         else:
             used = sorted(frame_sel)
+
+        # 5b. weak and hot pixels of the sensor: the target's drift tells them from its detail
+        _tick('Planetary: checking the sensor', 0, 1)
+        rows, cols = find_bad_pixels(open_video(path)[0],
+                                     {i: np.subtract(origins[i], gshift[i]) for i in usable}, pattern)
+        if len(rows):
+            state['bad'] = np.zeros((fh, fw), bool)
+            state['bad'][rows, cols] = True
+            notes.append(f'{len(rows)} weak or hot pixels of the camera repaired')
 
         # 6. resample each used frame once through its shift field, add with its weight
         pad = int(2 * math.ceil((search + 6) / 2))
