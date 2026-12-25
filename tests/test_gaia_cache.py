@@ -156,7 +156,7 @@ def test_the_mirror_answers_for_a_silent_archive_and_is_not_cached(monkeypatch, 
     monkeypatch.delenv('ORIGINSTACK_NO_GAIA_CACHE', raising=False)
     monkeypatch.setattr(nq, 'tap_query', lambda *a, **k: None)
     urls = []
-    monkeypatch.setattr(nq, '_http_get', lambda url, timeout=0: urls.append(url) or _TSV.encode())
+    monkeypatch.setattr(nq, '_http_get', lambda url, timeout=0: urls.append(url) or ('#RESOURCE=yCat_1355\n' + _TSV).encode())
     t = _q(100.0, 20.0, 0.5, 50, mm=9.0)
     assert list(t['source_id']) == [11, 13] and t.colnames == COLS       # 12 has no colour
     assert 'Gmag=%3E9.0' in urls[0]

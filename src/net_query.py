@@ -356,6 +356,7 @@ def vizier_cone_search(ra_deg: float, dec_deg: float, radius_deg: float,
 
 
 _VIZIER_MIRROR = "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv"
+_MIRROR_WAITS = (0.0, 2.0, 4.0)      # seconds before each try: its database comes and goes
 
 
 def parse_asu_tsv(text: str) -> Catalog:
@@ -380,18 +381,27 @@ def vizier_mirror_cone(ra_deg: float, dec_deg: float, radius_deg: float, catalog
                        max_rows: int = 500, sort: Optional[str] = None, timeout: float = 45.0,
                        limits: Optional[Dict[str, str]] = None):
     """A cone search on VizieR's Harvard mirror, which answers when the two servers in Europe
-    (Gaia's own and ``vizier_cone_search``'s) do not. A Catalog (possibly empty) or None."""
+    (Gaia's own and ``vizier_cone_search``'s) do not. A Catalog (possibly empty) or None.
+
+    When the mirror's own database is down it still answers with status 200 and no rows
+    (2026-12-25), which must not read as "nothing there". A real answer, also an empty one,
+    names the catalogue it searched (``#RESOURCE=yCat_...``)."""
     fields = {'-source': catalog, '-c': f"{float(ra_deg):.6f}{float(dec_deg):+.6f}",
               '-c.rd': f"{float(radius_deg):.6f}", '-out': ','.join(columns), '-out.max': str(int(max_rows))}
     if sort:
         fields['-sort'] = sort
     fields.update(limits or {})
-    try:
-        raw = _http_get(f"{_VIZIER_MIRROR}?{urllib.parse.urlencode(fields)}", timeout=timeout)
-        return parse_asu_tsv(raw.decode('utf-8', 'replace'))
-    except Exception as exc:
-        _log.debug("VizieR mirror query failed: %s", exc)
-        return None
+    for wait in _MIRROR_WAITS:
+        time.sleep(wait)
+        try:
+            text = _http_get(f"{_VIZIER_MIRROR}?{urllib.parse.urlencode(fields)}", timeout=timeout).decode('utf-8', 'replace')
+            if re.search(r'^#RESOURCE=\S', text, re.MULTILINE):
+                return parse_asu_tsv(text)
+            _log.debug("VizieR mirror: its database is down")
+        except Exception as exc:
+            _log.debug("VizieR mirror query failed: %s", exc)
+            return None
+    return None
 
 
 _MIRROR_GAIA = {'Source': 'source_id', 'RA_ICRS': 'ra', 'DE_ICRS': 'dec', 'Gmag': 'phot_g_mean_mag',

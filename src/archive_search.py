@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from src.i18n import T_
 from src.sky_archive import BLENDED, EDGE, EXTENDED, SATURATED, STARLIKE
 
 log = logging.getLogger("originstack")
@@ -36,7 +37,8 @@ NIGHT_SIGMA = 4.0               # a night's deviation, in that night's own scatt
 NIGHT_MAG = 0.08                # ... and in magnitudes
 SCATTER_FLOOR = 0.012
 WIDTH_RANK = 0.8                # rank correlation with the star width that marks a blend
-WIDTH_NIGHTS = 6                # nights before that correlation means anything
+WIDTH_NIGHTS = 6                # nights before that correlation means anything ...
+WIDTH_RANK_SHORT = -0.9         # ... unless it is nearly perfect, and with the sign a blend has (brighter when wide)
 MAX_SPAN_DAYS = 1.0             # a stack over several nights has no epoch
 NEW_MIN_SNR = 10.0
 NEW_DEPTH_MARGIN = 0.7          # how much deeper the nights without the source must reach
@@ -223,13 +225,14 @@ def changes(fd: Field) -> List[Change]:
         if not off.any():
             continue
         kind = 'changes' if off.sum() >= 2 else 'one night'
-        if seen.sum() >= WIDTH_NIGHTS and abs(width_rank(width[seen], w[seen])) >= WIDTH_RANK:
+        rank = width_rank(width[seen], w[seen])
+        if rank <= WIDTH_RANK_SHORT + 1e-9 or (seen.sum() >= WIDTH_NIGHTS and abs(rank) >= WIDTH_RANK):
             kind = 'follows star width'
         out.append(Change(float(fd.ra[i]), float(fd.dec[i]), float(fd.g[i]), float(np.ptp(w[seen])), int(seen.sum()),
                           int(off.sum()), float(np.median(np.abs(w[off]) / s[off])), fd.name, kind,
                           [(float(jd[k]), float(w[k]), float(s[k])) for k in np.flatnonzero(seen)]))
-    rank = {'changes': 0, 'one night': 1, 'follows star width': 2}
-    out.sort(key=lambda c: (rank[c.kind], -c.strength * math.sqrt(c.deviating)))
+    order = {'changes': 0, 'one night': 1, 'follows star width': 2}
+    out.sort(key=lambda c: (order[c.kind], -c.strength * math.sqrt(c.deviating)))
     return out
 
 
@@ -455,26 +458,51 @@ def check_pictures(db: sqlite3.Connection, found: Sequence[NewSource], tell=None
 
 # ------------------------------------------------------------------------------- names from outside
 
+def find_changes(db: sqlite3.Connection, tell=None) -> Tuple[List[Change], int, int, int]:
+    """Every field's ``changes``, and the numbers of fields, stacks and stars compared.
+    ``tell(done, total)`` before each field and at the end."""
+    found, looked, nights, stars = [], 0, 0, 0
+    groups = fields(db)
+    for n, group in enumerate(groups):
+        if tell:
+            tell(n, len(groups))
+        fd = level(db, group)
+        if fd is None:
+            continue
+        looked += 1
+        nights += int(fd.usable.sum())
+        stars += int((np.isfinite(fd.resid[1]).sum(axis=0) >= MIN_NIGHTS).sum())
+        found += changes(fd)
+    if tell and groups:
+        tell(len(groups), len(groups))
+    return found, looked, nights, stars
+
+
 def label_changes(found: Sequence[Change]) -> bool:
-    """Write the AAVSO index's name and type beside known variables. False: it could not be asked."""
+    """Write the AAVSO index's name and type beside known variables. False: it could not be asked
+    about some of them (their label stays empty)."""
     from src.net_query import vizier_mirror_cone
     left = [c for c in found if not c.label]
-    while left:
+    failed = 0
+    while left and failed < 2:                             # one field may fail, a dead server does not get them all
         first = left[0]
         near = [c for c in left if _sep_deg(c.ra, c.dec, first.ra, first.dec) <= 0.8]
-        t = vizier_mirror_cone(first.ra, first.dec, 0.85, 'B/vsx/vsx',
+        reach = max(float(_sep_deg(c.ra, c.dec, first.ra, first.dec)) for c in near) + 0.005    # no wider than needed: it is slow
+        t = vizier_mirror_cone(first.ra, first.dec, reach, 'B/vsx/vsx',
                                ['Name', 'Type', 'max', 'min', 'Period', 'RAJ2000', 'DEJ2000'], max_rows=20000)
         if t is None:
-            return False
+            failed += 1
+            left = [c for c in left if not any(c is n for n in near)]
+            continue
         for c in near:
-            c.label = 'not in the AAVSO variable star index'
+            c.label = T_('not in the AAVSO variable star index')
             if len(t):
                 d = _sep_deg(t['RAJ2000'], t['DEJ2000'], c.ra, c.dec) * 3600.0
                 k = int(np.argmin(d))
                 if d[k] < 5.0:
                     c.label = f"{str(t['Name'][k]).strip()} ({str(t['Type'][k]).strip() or 'type unknown'})"
         left = [c for c in left if not c.label]
-    return True
+    return failed == 0
 
 
 DEEP_ROWS = 20000               # Gaia stars of one field for the check of new sources
@@ -525,7 +553,8 @@ def label_new(found: Sequence[NewSource], limit: int = 40) -> Tuple[List[NewSour
             v = o.get('v_mag')
             if (v is None or v <= s.mag + 2.5) and _sep_deg(o['ra'], o['dec'], s.ra, s.dec) * 3600.0 <= 15.0 + rate * half_h:
                 who = ' '.join(str(o[k]) for k in ('number', 'name') if o.get(k))
-                s.label = f"asteroid {who}" + (f", predicted V {v:.1f}" if v is not None else '')
+                s.label = T_('asteroid {name}, predicted V {mag}', name=who, mag=f'{v:.1f}') if v is not None \
+                    else T_('asteroid {name}', name=who)
                 break
         if s.label:
             continue
@@ -536,16 +565,20 @@ def label_new(found: Sequence[NewSource], limit: int = 40) -> Tuple[List[NewSour
         complete &= t is not None and v is not None
         if v is not None and len(v):
             k = int(np.argmin(_sep_deg(v['RAJ2000'], v['DEJ2000'], s.ra, s.dec)))
-            s.label = (f"known variable star {str(v['Name'][k]).strip()} ({str(v['Type'][k]).strip() or 'type unknown'})"
-                       + (f", at its brightest mag {float(v['max'][k]):.1f} in the AAVSO index" if np.isfinite(v['max'][k]) else ''))
+            who = str(v['Name'][k]).strip()
+            kind = str(v['Type'][k]).strip() or T_('type unknown')
+            s.label = T_('known variable star {name} ({kind}), at its brightest mag {mag} in the AAVSO index', name=who, kind=kind,
+                         mag=f"{float(v['max'][k]):.1f}") if np.isfinite(v['max'][k]) \
+                else T_('known variable star {name} ({kind})', name=who, kind=kind)
         elif t is not None and len(t):
             brightest = min((float(np.nanmin(t[c])) for c in ('gmag', 'rmag') if np.isfinite(t[c]).any()), default=99.0)
             if brightest <= s.mag + 1.5:
-                s.label = f"known: Pan-STARRS source of mag {brightest:.1f}"
+                s.label = T_('known: Pan-STARRS source of mag {mag}', mag=f'{brightest:.1f}')
             elif brightest <= s.mag + 5.0:
-                s.label = f"a star or galaxy of mag {brightest:.1f} is at this place: perhaps an outburst"
+                s.label = T_('a star or galaxy of mag {mag} is at this place: perhaps an outburst', mag=f'{brightest:.1f}')
         if not s.label:
-            s.label = 'not explained' if objs is not None and t is not None and v is not None else 'not explained; not every catalogue answered'
+            s.label = T_('not explained') if objs is not None and t is not None and v is not None \
+                else T_('not explained; not every catalogue answered')
     return left, complete
 
 

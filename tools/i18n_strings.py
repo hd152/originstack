@@ -1,7 +1,7 @@
 """List and check the desktop app's translatable strings.
 
 The keys are the English texts the app shows (``src/i18n.py``): every literal
-passed to ``_()``, ``N_()`` or ``T_()`` in the desktop modules and the image check-up, plus what the Setup form
+passed to ``_()``, ``N_()`` or ``T_()`` in the desktop modules, the image check-up and the sky archive, plus what the Setup form
 builds from ``cli.build_parser()`` -- group titles, field labels, the one-line
 summaries and the full help shown in tooltips -- and the target-type names.
 
@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT))
 LOCALE_DIR = ROOT / 'src' / 'locales'
 SOURCES = [ROOT / 'src' / 'desktop_common.py', ROOT / 'src' / 'camera_choice.py',
            ROOT / 'src' / 'checkup.py', ROOT / 'src' / 'checkup_report.py', ROOT / 'src' / 'browser_run.py',
+           ROOT / 'src' / 'archive_search.py',
            *sorted((ROOT / 'src' / 'qt_app').glob('*.py'))]
 _PLACEHOLDER = re.compile(r'\{(\w*)\}')
 
