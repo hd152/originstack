@@ -866,13 +866,15 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
 
 
 def coverage_crop(coverage: np.ndarray, frac: float, step: int = 8) -> Tuple[int, int, int, int]:
-    """``(top, bottom, left, right)``: the largest rectangle, grown outward from the
-    frame centre on a ``step`` px grid, whose every pixel carries at least ``frac`` of the
+    """``(top, bottom, left, right)``: the largest rectangle around the
+    frame centre, on a ``step`` px grid, whose every pixel carries at least ``frac`` of the
     best-covered pixel's weight (``merge_info['coverage']``). Outside it only some nights
     reach -- rotated footprints leave wedges and rims of one or two nights, at a different
     depth and colour (a nine-night Whirlpool combine came out with rainbow edges and
-    corner wedges). The whole frame when everything qualifies."""
-    from src.full_field import grow_rectangle
+    corner wedges). The whole frame when everything qualifies. Growing side by side from the
+    centre stopped at the first slanted edge: 47% of the frame on three Sculptor nights turned
+    12-16 deg, where 68% was possible at the same ``frac``."""
+    from src.full_field import largest_rectangle
     H, W = coverage.shape
     rows = np.unique(np.append(np.arange(0, H, step), H - 1))
     cols = np.unique(np.append(np.arange(0, W, step), W - 1))
@@ -880,7 +882,7 @@ def coverage_crop(coverage: np.ndarray, frac: float, step: int = 8) -> Tuple[int
     ci, cj = len(rows) // 2, len(cols) // 2
     if not ok[ci, cj]:
         return 0, H, 0, W
-    i0, i1, j0, j1 = grow_rectangle(ok, (ci, ci, cj, cj))
+    i0, i1, j0, j1 = largest_rectangle(ok, (ci, ci, cj, cj))
     top = 0 if i0 == 0 else int(rows[i0])
     bottom = H if i1 == len(rows) - 1 else int(rows[i1]) + 1
     left = 0 if j0 == 0 else int(cols[j0])
