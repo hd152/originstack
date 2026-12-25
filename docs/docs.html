@@ -21,32 +21,151 @@
 <script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
+<!-- i18n:nav -->
+<a class="skip-link" href="#main-content">Skip to content</a>
+<div class="site-bar">
+  <div class="wrap">
+    <a class="site-logo" href="./"><img src="img/logo-dark-200.webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="130px" alt="OriginStack" width="920" height="256"></a>
+    <nav class="site-menu" id="site-menu" aria-label="Main menu">
+      <details name="site-menu"><summary>Get started</summary>
+        <div class="menu-panel">
+          <div>
+            <p>Your telescope or camera</p>
+            <ul>
+              <li><a href="stack-celestron-origin.html">Celestron Origin</a></li>
+              <li><a href="stack-seestar.html">ZWO Seestar</a></li>
+              <li><a href="stack-dwarf.html">DWARF</a></li>
+              <li><a href="other-cameras.html">DSLR, mirrorless and astronomy cameras</a></li>
+            </ul>
+          </div>
+          <div>
+            <p>Install it or try it</p>
+            <ul>
+              <li><a href="./#get">Download and install</a></li>
+              <li><a href="stack-in-browser.html">Stack in your browser</a></li>
+              <li><a href="siril.html">Use it in Siril</a></li>
+              <li><a href="try-sample-data.html">Try a sample session</a></li>
+              <li><a href="sample-sessions.html">All sample sessions</a></li>
+            </ul>
+          </div>
+        </div>
+      </details>
+      <details name="site-menu"><summary>Guides</summary>
+        <div class="menu-panel">
+          <div>
+            <p>Make a picture</p>
+            <ul>
+              <li><a href="desktop-app.html">The desktop app</a></li>
+              <li><a href="finish-a-picture.html">Finish a picture</a></li>
+              <li><a href="check-picture.html">Check a picture online</a></li>
+              <li><a href="picture-check-up.html">Understand the check-up</a></li>
+              <li><a href="gas-layers.html">Combine with a dual-band filter</a></li>
+              <li><a href="solar-eclipse.html">Solar eclipse photos</a></li>
+            </ul>
+          </div>
+          <div>
+            <p>Measure the sky</p>
+            <ul>
+              <li><a href="science.html">What you can measure</a></li>
+              <li><a href="report-asteroids.html">Report asteroids</a></li>
+              <li><a href="star-spectrum.html">Star spectra</a></li>
+            </ul>
+          </div>
+        </div>
+      </details>
+      <details name="site-menu"><summary>How it works</summary>
+        <div class="menu-panel">
+          <div>
+            <p>Step by step</p>
+            <ul>
+              <li><a href="how-it-works.html">Overview</a></li>
+              <li><a href="how-it-works-frames.html">Checking each frame</a></li>
+              <li><a href="how-it-works-registration.html">Aligning</a></li>
+              <li><a href="how-it-works-stacking.html">Stacking</a></li>
+              <li><a href="how-it-works-finishing.html">Finishing</a></li>
+              <li><a href="how-it-works-phase4.html">Finishing steps, before and after</a></li>
+              <li><a href="how-it-works-stretches.html">Stretch gallery</a></li>
+            </ul>
+          </div>
+          <div>
+            <p>Background</p>
+            <ul>
+              <li><a href="how-it-works-background.html">Noise, sharpness and other basics</a></li>
+              <li><a href="whitepaper.html">Whitepaper</a></li>
+              <li><a href="papers.html">Research papers</a></li>
+            </ul>
+          </div>
+        </div>
+      </details>
+      <details name="site-menu"><summary>Results</summary>
+        <div class="menu-panel">
+          <div>
+            <ul>
+              <li><a href="gallery.html">Gallery</a></li>
+              <li><a href="origin-vs-originstack.html">Next to the Origin&#x27;s own stack</a></li>
+              <li><a href="compare.html">Compared with other programs</a></li>
+            </ul>
+          </div>
+        </div>
+      </details>
+      <details name="site-menu" class="here"><summary>Reference</summary>
+        <div class="menu-panel">
+          <div>
+            <p>Look it up</p>
+            <ul>
+              <li><a href="docs.html" aria-current="page">All documentation</a></li>
+              <li><a href="command-line.html">Command-line options</a></li>
+              <li><a href="advanced.html">Advanced features</a></li>
+            </ul>
+          </div>
+          <div>
+            <p>The project</p>
+            <ul>
+              <li><a href="whats-new.html">What&#x27;s new</a></li>
+              <li><a href="project-status.html">Project status</a></li>
+              <li><a href="privacy.html">Privacy</a></li>
+              <li><a href="https://github.com/hd152/originstack/issues">Report a problem</a></li>
+              <li><a href="https://github.com/hd152/originstack">Source code</a></li>
+            </ul>
+          </div>
+        </div>
+      </details>
+      <details name="site-menu" class="on-page" hidden><summary>On this page</summary><div class="menu-panel"><ul></ul></div></details>
+    </nav>
+    <div class="site-tools">
+      <a class="site-search-open" href="docs.html"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.7 12.7 18 18"/></svg><span>Search</span></a>
+      <a class="site-download" href="./#get">Download</a>
+      <a class="site-menu-open" href="docs.html">Menu</a>
+    </div>
+  </div>
+</div>
+<dialog class="search-box" id="search-box" aria-label="Search the whole site">
+  <div class="search-head">
+    <input type="search" aria-label="Search the whole site" placeholder="Try “drizzle”, “Seestar” or “RAW”" autocomplete="off" spellcheck="false" data-site-search="search-results">
+    <button type="button">Close</button>
+  </div>
+  <div id="search-results" class="search-results" aria-live="polite" data-none="Nothing found. Try another word." data-failed="The search could not be loaded."></div>
+</dialog>
+<script src="site-nav.js" defer></script>
+<!-- /i18n:nav -->
 
 <header class="hero slim">
   <div class="wrap">
-    <div class="bar">
-      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
-      <nav aria-label="Pages">
-        <a href="./">Home</a>
-        <a href="./#scopes">Guides</a>
-        <a href="docs.html">Documentation</a>
-        <a href="./#get">Download</a>
-      </nav>
-    </div>
     <h1>Documentation</h1>
     <p class="lede">New here? Start with <strong>Get started</strong>. The technical pages (how it works, command line, advanced features) are further down, for when you want the detail.</p>
   </div>
 </header>
 
-<main>
+<main id="main-content">
 <section id="search">
   <div class="wrap">
-    <h2>Find documentation</h2>
+    <h2>Find something</h2>
     <div class="site-search">
-      <label for="doc-search">Search guides and references</label>
+      <label for="doc-search">Search the whole site</label>
       <input id="doc-search" type="search" placeholder="Try “drizzle”, “desktop app” or “RAW”"
-             autocomplete="off">
-      <ul id="doc-search-results" class="site-search-results" hidden></ul>
+             autocomplete="off" data-site-search="doc-search-results">
+      <div id="doc-search-results" class="search-results" data-none="Nothing found. Try another word."
+           data-failed="The search could not be loaded."></div>
     </div>
   </div>
 </section>
@@ -104,6 +223,7 @@
       <a href="papers.html"><img class="art" src="img/art/papers.svg" width="480" height="240" loading="lazy" alt=""><h3>Papers</h3><p>All four papers: the software, the Origin as a measuring instrument, learned deconvolution, and measuring invented detail.</p></a>
       <a href="compare.html"><img class="art" src="img/art/compare.svg" width="480" height="240" loading="lazy" alt=""><h3>Compared with the alternatives</h3><p>Siril, DeepSkyStacker, PixInsight, Astro Pixel Processor and the Origin app: features, sharpness, noise and speed.</p></a>
     </div>
+    <p class="plain measure">One stage at a time: <a href="how-it-works-frames.html">checking each frame</a>, <a href="how-it-works-registration.html">aligning</a>, <a href="how-it-works-stacking.html">stacking</a> and <a href="how-it-works-finishing.html">finishing</a>, or <a href="how-it-works-phase4.html">every finishing step with a before and after slider</a>.</p>
   </div>
 </section>
 
@@ -117,6 +237,7 @@
       <a href="gallery.html"><img class="art" src="img/art/gallery.svg" width="480" height="240" loading="lazy" alt=""><h3>Gallery</h3><p>Images made with OriginStack, with the data behind each.</p></a>
       <a href="origin-vs-originstack.html"><img class="art" src="img/art/versus.svg" width="480" height="240" loading="lazy" alt=""><h3>The Origin's own stack vs OriginStack</h3><p>Ten sessions side by side: what the telescope saved and what one click makes of the same frames.</p></a>
     </div>
+    <p class="plain measure">Also: <a href="project-status.html">project status</a> with the latest release and download counts.</p>
   </div>
 </section>
 </main>
@@ -127,67 +248,5 @@
     <span><a href="./">Home</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="https://github.com/hd152/originstack/blob/main/CHANGELOG.md">What changed</a> &nbsp; <a href="privacy.html">Privacy</a></span>
   </div>
 </footer>
-<script>
-(() => {
-  const input = document.querySelector('#doc-search');
-  const results = document.querySelector('#doc-search-results');
-  if (!input || !results) return;
-  const pages = [
-    ['Install', './#get', 'Windows, macOS and Linux installation'],
-    ['Desktop app', 'desktop-app.html', 'setup, settings, preview, stretch, curves, saturation, sharpening and output files'],
-    ['Science mode', 'desktop-app.html#science', 'measure star brightness, variable stars, light curves, asteroids, double stars, AAVSO, photometry in the app'],
-    ['Science with your telescope', 'science.html', 'all science features, photometry, star brightness, variable stars, light curves, exoplanet transit, periods, AAVSO, double stars, spectra, asteroids, Minor Planet Center, comets, supernova, transients, sky archive, hydrogen and oxygen maps, noise, uncertainty, accuracy'],
-    ['Finish a picture', 'finish-a-picture.html', 'Finish tab, curves, sharpen detail, saturation, single colours, saved looks, caption for sharing, share card'],
-    ['Check a picture and fix it', 'picture-check-up.html', 'image check-up guide, findings, black point, clipping, tilt, noise, gradient, desktop, checkup command'],
-    ['Combine sessions with and without a dual-band filter', 'gas-layers.html', 'gas layers, hydrogen, oxygen, Ha, OIII, SV240, L-eNhance, Duo-Band, LP filter, nebula'],
-    ['Report asteroids', 'report-asteroids.html', 'Minor Planet Center, MPC, observatory code, ADES, near-Earth asteroids, field check'],
-    ['Solar eclipse photos', 'solar-eclipse.html', 'total solar eclipse, corona, bracketed exposures, HDR, merge'],
-    ['Star spectra', 'star-spectrum.html', 'spectroscopy, star spectra, spectrum of a star, grating, Star Analyser, prism, hydrogen lines, wavelength calibration'],
-    ['Celestron Origin guide', 'stack-celestron-origin.html', 'session folders and stacking'],
-    ['Seestar guide', 'stack-seestar.html', 'ZWO Seestar S50, S50 Pro, save each frame, _sub folder, stacking'],
-    ['DWARF guide', 'stack-dwarf.html', 'DWARF mini, DWARF 3, session folders, calibration frames, stacking'],
-    ['Stack in your browser', 'stack-in-browser.html', 'web version, online stacking, no install, nothing uploaded, Seestar, DWARF, in a browser tab'],
-    ['Check a picture', 'check-picture.html', 'image check-up, what is wrong with my picture, feedback, critique, tilt, trailed stars, gradient, noise, clipping, nothing uploaded'],
-    ['Siril guide', 'siril.html', 'OriginStack inside Siril: install the script, stack a folder, linear stack, pyscript, ssf, siril-cli'],
-    ['Sample session', 'try-sample-data.html', 'download a free Whirlpool Galaxy session and try the app'],
-    ['Sample sessions', 'sample-sessions.html', 'fourteen free raw Origin sessions, one of each target type: galaxies, nebulae, two comets, clusters'],
-    ['Other cameras', 'other-cameras.html', 'RAW, FITS, TIFF, XISF and SER'],
-    ['How it works', 'how-it-works.html', 'pipeline stages and processing'],
-    ['Whitepaper', 'whitepaper.html', 'scientific paper: methods, validation, negative results, references'],
-    ['Background', 'how-it-works-background.html', 'noise, Bayer pattern, seeing, FWHM, deconvolution, wavelets, field rotation, dithering, FITS and WCS'],
-    ['Registration', 'how-it-works-registration.html', 'how frames are aligned'],
-    ['Stacking', 'how-it-works-stacking.html', 'rejection, weighting, proper coaddition, drizzle'],
-    ['Finishing', 'how-it-works-finishing.html', 'background extraction, noise reduction, star reduction, colour'],
-    ['Gallery', 'gallery.html', 'finished pictures with exposure times'],
-    ['Origin vs OriginStack', 'origin-vs-originstack.html', 'before and after pictures from the same frames'],
-    ["What's new", 'whats-new.html', 'changes in each release'],
-    ['Project status', 'project-status.html', 'release, downloads and development status'],
-    ['Papers', 'papers.html', 'research papers and preprints: software, Origin instrument, gain, learned deconvolution, invented detail, citations'],
-    ['Phase 4 step by step', 'how-it-works-phase4.html', 'each finishing step with a before and after slider'],
-    ['Stretch gallery', 'how-it-works-stretches.html', 'linear, arcsinh and other stretches'],
-    ['Command-line reference', 'command-line.html', 'all CLI options'],
-    ['Advanced features', 'advanced.html', 'drizzle, merging, photometry and diagnostics'],
-    ['Compared with the alternatives', 'compare.html', 'Siril, DeepSkyStacker, PixInsight, APP, Origin app, speed and sharpness'],
-    ["The Origin's own stack vs OriginStack", 'origin-vs-originstack.html', 'ten sessions side by side, before and after']
-  ];
-  input.addEventListener('input', () => {
-    const query = input.value.trim().toLowerCase();
-    results.replaceChildren();
-    if (!query) { results.hidden = true; return; }
-    const matches = pages.filter(([, , text]) => text.toLowerCase().includes(query));
-    for (const [title, href, text] of matches) {
-      const li = document.createElement('li');
-      li.innerHTML = `<a href="${href}">${title}</a> — ${text}`;
-      results.append(li);
-    }
-    if (!matches.length) {
-      const li = document.createElement('li');
-      li.textContent = 'No matching page. Try a broader term.';
-      results.append(li);
-    }
-    results.hidden = false;
-  });
-})();
-</script>
 </body>
 </html>

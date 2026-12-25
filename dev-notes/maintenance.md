@@ -128,7 +128,8 @@ blotchy panels; no other complete mosaic was on the drive.
 6. **Page.** `docs/sample-sessions.html` is plain HTML (cards, schema.org Dataset markup for Google
    Dataset Search, thumbnails in `docs/img/samples/`). Edit it by hand for a new record; it is listed
    in `tools/build_site_i18n.py` (`ENGLISH_ONLY`) and in the sitemap, so `build_site_i18n.py` must
-   be re-run after a change to either.
+   be re-run after a change to either. It also writes every page's navigation bar and the site
+   search index (`tools/site_nav.py`), so re-run it after editing any page in `docs/`.
 7. **New version** (changed files: a corrected PDF, a rebuilt zip). Set the record's new `version`
    and `publication_date` in the manifest and point `files` at the new files, then
    `upload_zenodo.py MANIFEST.json --new-version NAME`. It opens Zenodo's version draft (new DOI,
