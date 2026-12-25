@@ -256,6 +256,11 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   guide `mpc_dialog.py`, 2026-12-24) gathers both nights of ten numbered NEAs into one `XXX`
   submission with the site line; its file passes the ADES tools, tried on made-up positions only.
   Open: DWARF's end-of-exposure `DATE-OBS`. **code**, M.
+- Synthetic tracking (`--synthetic-tracking`, opt-in, 2026-12-25, [research-2026-12](research-2026-12.md) #19): a
+  blind search that adds frames along trial velocities, for movers below single-frame detection. Simulated only:
+  half found at ~1.1 sigma a frame, none falsely on 12 empty sessions. Open: run it on the asteroid sessions of
+  module-notes (Eyes Galaxies, Pleiades x2, Sombrero), hierarchical sums for long sessions, a Rust kernel.
+  **data**, S; **code**, M.
 - Comet measurements (`--comet-measure`, with an MPC position report) and every double star of the field
   (`--double-star all`): built 2026-12-25 ([comet-and-double-stars](comet-and-double-stars.md)). Open: a faint comet and
   one outside the Milky Way, the report on real data, a pair-rich field with short exposures. **data**, S.
