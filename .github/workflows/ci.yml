@@ -21,7 +21,7 @@ jobs:
 
       - name: Install lint tools
         # the version requirements-dev.txt pins, so CI and a local run lint alike
-        run: pip install "$(grep '^ruff==' requirements-dev.txt)"
+        run: pip install "$(grep '^ruff==' requirements-dev.txt)" pip-audit bandit
 
       - name: Style lint (ruff)
         run: ruff check --output-format=github .
@@ -29,9 +29,18 @@ jobs:
       - name: Project-convention lint
         run: python tools/lint_conventions.py --github
 
+      - name: Audit dependencies
+        # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): Pillow ImageMath INT32_MIN / -1 crash, no fixed
+        # release yet. OriginStack never uses ImageMath. Drop the ignore once Pillow ships a fix.
+        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
+
+      - name: Security lint (bandit)
+        run: bandit -r src/ -ll -q
+
   # Builds the Rust crate and runs the kernel-parity suite against it on its own
-  # (a required check; the `test` jobs also build the crate and run the whole
-  # suite, test_native.py included, against it).
+  # (a required check; the `suite` jobs run everything, test_native.py included,
+  # against a wheel kept from an earlier run while the crate is unchanged). The smoke
+  # run and the performance budget use the same wheel, so they are here too.
   native:
     runs-on: ubuntu-latest
     steps:
@@ -76,6 +85,26 @@ jobs:
 
       - name: Native kernel parity tests
         run: pytest -q -n auto tests/test_native.py
+
+      - name: Smoke run (synthetic)
+        run: |
+          python tools/create_synthetic.py
+          python originstack.py -d synthetic_data -o ci_synthetic_stack.fits --debayer-method malvar --white-balance grayworld --stack-method median
+
+      - name: Performance budget (time and peak memory)
+        # Catches a slowdown or memory blow-up; wide time margin since runners have fewer cores.
+        run: |
+          pip install psutil
+          python tools/perf_budget.py --time-margin 8
+
+      - name: Upload synthetic stack artifact
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci_synthetic_stack_py3.12_${{ github.run_id }}
+          path: ci_synthetic_stack.fits
+          if-no-files-found: warn
+          retention-days: 7
 
   # The `gpu` feature (wgpu; --gpu-coadd) is a default feature, so every job compiles it; this
   # job is its dedicated gate. Build it on all three platforms (clippy: the repo's correctness gate
@@ -182,11 +211,14 @@ jobs:
       - name: Siril script tests
         run: pytest -q tests/test_siril_script.py
 
-  test:
+  # The whole suite, in two halves side by side: tests/conftest.py's --shard gives every test
+  # file to exactly one of them. The required check is the `test` job below.
+  suite:
+    name: suite (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.12"]
+        shard: [1, 2]
       fail-fast: false
 
     steps:
@@ -195,7 +227,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.12"
 
       - name: Cache pip
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -209,36 +241,49 @@ jobs:
       # every kernel took its numpy fallback and the run took ~15 min. The fallbacks
       # stay covered by tests/test_native.py, which compares each kernel with its
       # numpy mirror.
+      # The wheel is kept between runs until the crate changes; the `native` job always compiles
+      # it, so a new Rust release is still tried on every run. The image name is in the key
+      # because the wheel needs the glibc it was built with.
+      - name: Name the runner image
+        id: image
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the astro_native wheel
+        id: wheel
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/astro_native_wheel
+          key: astro-native-wheel-${{ steps.image.outputs.os }}-${{ runner.arch }}-${{ hashFiles('ext/astro_native/src/**', 'ext/astro_native/Cargo.toml', 'ext/astro_native/Cargo.lock', 'ext/astro_native/pyproject.toml') }}
+
       - name: Set up Rust
+        if: steps.wheel.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
 
       - name: Cache cargo build
+        if: steps.wheel.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ext/astro_native
+          shared-key: suite
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest pytest-xdist pip-audit bandit maturin "av>=14" "astropy>=8.0.3"
+          pip install pytest pytest-xdist maturin "av>=14" "astropy>=8.0.3"
 
       - name: Build astro_native
+        if: steps.wheel.outputs.cache-hit != 'true'
         run: |
           cd ext/astro_native
-          maturin build --release
-          pip install --force-reinstall --no-deps target/wheels/astro_native-*.whl
+          maturin build --release --out "$RUNNER_TEMP/astro_native_wheel"
+
+      - name: Install astro_native
+        run: |
+          pip install --force-reinstall --no-deps "$RUNNER_TEMP"/astro_native_wheel/astro_native-*.whl
           python -c "import astro_native; print('astro_native', astro_native.__version__)"
-
-      - name: Audit dependencies
-        # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): Pillow ImageMath INT32_MIN / -1 crash, no fixed
-        # release yet. OriginStack never uses ImageMath. Drop the ignore once Pillow ships a fix.
-        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
-
-      - name: Security lint (bandit)
-        run: bandit -r src/ -ll -q
 
       # The Qt window's tests (tests/test_qt_app.py) run on Qt's offscreen platform: no display,
       # but the Qt libraries still load these system libraries.
@@ -248,24 +293,19 @@ jobs:
       - name: Run tests
         env:
           QT_QPA_PLATFORM: offscreen
-        run: pytest -q -n auto
+        run: pytest -q -n auto --shard ${{ matrix.shard }}/2 --durations=15
 
-      - name: Smoke run (synthetic)
+  # The check branch protection requires. always(): were it skipped because a half failed,
+  # GitHub would count the skipped check as passed.
+  test:
+    name: test (3.12)
+    needs: suite
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Both halves of the suite passed
+        env:
+          RESULT: ${{ needs.suite.result }}
         run: |
-          python tools/create_synthetic.py
-          python originstack.py -d synthetic_data -o ci_synthetic_stack.fits --debayer-method malvar --white-balance grayworld --stack-method median
-
-      - name: Performance budget (time and peak memory)
-        # Catches a slowdown or memory blow-up; wide time margin since runners have fewer cores.
-        run: |
-          pip install psutil
-          python tools/perf_budget.py --time-margin 8
-
-      - name: Upload synthetic stack artifact
-        if: success()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ci_synthetic_stack_py${{ matrix.python-version }}_${{ github.run_id }}
-          path: ci_synthetic_stack.fits
-          if-no-files-found: warn
-          retention-days: 7
+          echo "suite: $RESULT"
+          [ "$RESULT" = success ]

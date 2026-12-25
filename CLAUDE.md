@@ -10,7 +10,7 @@ pip install -r requirements.txt -r requirements-dev.txt     # + pytest, ruff
 pip install cupy-cuda12x                                     # optional GPU (requirements-gpu.txt)
 pip install maturin && (cd ext/astro_native && maturin develop --release)   # optional native module
 
-pytest -q                       # -n auto: ~1.5 min locally, ~4 min in CI; tests never reach the network
+pytest -q                       # -n auto: ~1.5 min locally; CI runs two halves (--shard 1/2, 2/2); never reaches the network
 pytest tests/test_core.py::test_calculate_shift_recovery -v
 python -m ruff check [--fix] .
 python tools/lint_conventions.py [--git origin/main]
