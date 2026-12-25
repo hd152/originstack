@@ -273,3 +273,40 @@ def test_the_light_of_unseen_stars_is_measured_on_empty_places():
     # the aperture holds their light, the sky ring's median hardly any
     assert mid[0, 1] == pytest.approx(math.pi * 100 * 0.05 * 4.0, rel=0.25)
     assert 0 < sd[0, 1] < mid[0, 1]
+
+
+# ── a burnt-out core ──────────────────────────────────────────────────
+
+def test_a_burnt_out_core_is_told_from_a_bright_or_diffuse_one():
+    yy, xx = np.indices((161, 161)).astype(float)
+    r = np.maximum(np.hypot(xx - 80.3, yy - 79.8), 0.7)
+    use, sky = np.ones((161, 161), bool), np.full(3, 500.0)
+    noise = np.random.default_rng(0).normal(0, 15, (161, 161, 3))
+
+    def frame(coma, clip=65000.0):
+        return np.minimum(500.0 + coma[..., None] * np.array([0.8, 1.0, 0.9]) + noise, clip)
+    steep, diffuse = 40000.0 / r, 9000.0 * np.exp(-r ** 2 / (2 * 14.0 ** 2))
+    for coma in (steep, diffuse, diffuse / 100):
+        assert not cm.burnt_out(frame(coma), use, sky, 20.0, None)
+    assert cm.burnt_out(frame(steep * 20), use, sky, 20.0, None)            # a plateau
+    assert cm.burnt_out(frame(steep, clip=24000.0), use, sky, 20.0, 23500.0)  # a few pixels at the stars' ceiling
+    assert not cm.burnt_out(frame(steep), use, sky, 20.0, 90000.0)
+
+
+def test_overexposed_frames_are_left_out_or_the_measurement_refused(monkeypatch, tmp_path, capsys):
+    ses = _session(np.random.default_rng(6))
+    for j in range(24):
+        if j % 3 == 0:                                   # every third frame: the middle a flat disc
+            yy, xx = np.indices(SHAPE)
+            cy, cx = ses[6][j]
+            ses[0][j][np.hypot(xx - cx, yy - cy) < 5] = 4000.0
+    r, _w = _run(monkeypatch, tmp_path, ses)
+    assert r['n_overexposed'] == 8 and r['session']['n_frames'] == 16
+    assert r['session']['mag_30'] == pytest.approx(11.0, abs=0.05)
+    assert '8 frames left out' in cm.format_summary(r)
+    for j in range(24):
+        yy, xx = np.indices(SHAPE)
+        cy, cx = ses[6][j]
+        ses[0][j][np.hypot(xx - cx, yy - cy) < 5] = 4000.0
+    assert _run(monkeypatch, tmp_path, ses)[0] is None
+    assert 'overexposed: take shorter exposures' in capsys.readouterr().out

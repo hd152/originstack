@@ -157,6 +157,27 @@ def ring_sky(img: np.ndarray, cx: float, cy: float, r_in: float, r_out: float) -
     return float(np.median(meds)) if len(meds) >= 4 else float('nan')
 
 
+def burnt_out(win: np.ndarray, use: np.ndarray, sky: np.ndarray, radius: float,
+              ceiling: Optional[float]) -> bool:
+    """Whether the comet's middle is clipped in any colour. Its light then has no top: a burnt-out
+    core is a plateau, a real one a peak. Told by the shape (the area above 95% of the peak is over a
+    quarter of the area above half of it; a Gaussian has 7%, a coma less) or by reaching
+    ``ceiling``, the level at which this session's stars are clipped. C/2025 A6 (Lemmon) in 10 s
+    frames had 1300 clipped pixels and came out at any magnitude between 6.8 and 7.1."""
+    half = win.shape[0] // 2
+    yy, xx = np.indices(win.shape[:2])
+    near = use & (np.hypot(xx - half, yy - half) <= radius)
+    if near.sum() < 20:
+        return False
+    for c in range(3):
+        v = win[..., c][near] - sky[c]
+        top = float(v.max())
+        flat = int((v > 0.95 * top).sum())
+        if flat >= 20 and flat > 0.25 * (v > 0.5 * top).sum():
+            return True
+    return ceiling is not None and float((win[near] - sky).max()) >= 0.95 * ceiling
+
+
 def hidden_share(seen: np.ndarray, half: int, radius: float, fwhm: float) -> float:
     """Share of the main aperture that no frame showed; 1 when that includes the middle, where the
     light is steepest and the profile further out cannot stand in for it (a G 9 star passing over
@@ -416,6 +437,7 @@ def run_comet_measure(final, final_indices, mem_rgb, shifts, transforms, displac
     with an MPC observer name, ``_comet_mpc.psv``. None when it can't run."""
     from src import net_query
     from src.astro_math import mjd
+    from src.field_check import flattened_cores
     from src.models import check_cancel
     from src.photometry import match_gaia_field
     from src.photometry_core import _celestial_wcs, _field_centre_and_radius
@@ -475,6 +497,8 @@ def run_comet_measure(final, final_indices, mem_rgb, shifts, transforms, displac
         rho_px = None                       # smaller than the seeing, or into the sky ring
 
     peak = np.nanmax(aperture_peaks(stacked_linear, gm.x, gm.y, fwhm), axis=1)
+    stopped = peak[flattened_cores(peak)]
+    ceiling = float(np.median(np.sort(stopped)[-5:])) if len(stopped) else None
     refs, bright = reference_stars(gm, deep_xy, deep_g, pos[order], scale, peak)
     if len(refs) < MIN_REFS:
         return skip(f"only {len(refs)} usable reference stars")
@@ -494,11 +518,11 @@ def run_comet_measure(final, final_indices, mem_rgb, shifts, transforms, displac
     tot_v, tot_w = np.zeros((n, n, 3)), np.zeros((n, n))
     spans: List[Dict[str, Any]] = []
     corrections = []
-    n_hidden = 0
+    n_hidden = n_burnt = 0
     for grp in groups:
         star_sum = np.zeros((H, W, 3), np.float32)
         acc_v, acc_w = np.zeros((n, n, 3)), np.zeros((n, n))
-        off = np.zeros(2)
+        off, kept = np.zeros(2), []
         for j in grp:
             check_cancel(getattr(args, '_cancel_event', None), "cancelled during comet measurement")
             lf = (displacement_fields[j] if displacement_fields is not None
@@ -514,13 +538,16 @@ def run_comet_measure(final, final_indices, mem_rgb, shifts, transforms, displac
                 return ((raw[..., 0] >= 3) & (raw[..., 0] <= _h - 4)
                         & (raw[..., 1] >= 3) & (raw[..., 1] <= _w - 4))
             xi, yi = int(round(pos[j, 0])), int(round(pos[j, 1]))
-            off += pos[j] - (xi, yi)
             win, use = _window(aligned, mask, xi, yi, half, sensor_ok)
             # each frame's own sky first: masked pixels differ from frame to frame, so a frame with
             # a brighter sky would leave the stars' masks in the mean
             sky = np.array([ring_sky(np.where(use, win[..., c], np.nan), half, half,
                                      SKY_RING[0] / scale, SKY_RING[1] / scale) for c in range(3)])
-            if np.isfinite(sky).all():
+            if np.isfinite(sky).all() and burnt_out(win, use, sky, MAIN_AP / scale, ceiling):
+                n_burnt += 1
+            elif np.isfinite(sky).all():
+                kept.append(j)
+                off += pos[j] - (xi, yi)
                 acc_v += np.where(use[..., None], win - sky, 0.0)
                 acc_w += use
                 star_sum += np.nan_to_num(aligned)
@@ -530,7 +557,7 @@ def run_comet_measure(final, final_indices, mem_rgb, shifts, transforms, displac
         if used < 1 or hidden_share(acc_w, half, MAIN_AP / scale, fwhm) > MAX_HIDDEN:
             n_hidden += used >= 1
             continue
-        star_sum /= np.float32(used)
+        star_sum /= np.float32(len(kept))
         zps = zero_points(star_sum, gm, refs, scale)
         if zps is None:
             continue
@@ -545,11 +572,12 @@ def run_comet_measure(final, final_indices, mem_rgb, shifts, transforms, displac
         gain = np.array([10 ** (0.4 * (25.0 - z[0])) for z in zps])
         tot_v += acc_v * gain
         tot_w += acc_w
-        t = times[grp[0]] + sum((times[j] - times[grp[0]] for j in grp), timedelta()) / len(grp)
-        p = pos[grp].mean(axis=0) - off / len(grp) + (m['cx'] - half, m['cy'] - half)
-        spans.append(dict(m, time=t, n=int(len(grp)), xy=p, zps=zps, exp_s=float(sum(exp[j] for j in grp))))
+        t = times[kept[0]] + sum((times[j] - times[kept[0]] for j in kept), timedelta()) / len(kept)
+        p = pos[kept].mean(axis=0) - off / len(kept) + (m['cx'] - half, m['cy'] - half)
+        spans.append(dict(m, time=t, n=int(len(kept)), xy=p, zps=zps, exp_s=float(sum(exp[j] for j in kept))))
     if not spans:
-        return skip("a bright star hides the comet" if n_hidden else
+        return skip("the comet's middle is overexposed: take shorter exposures" if n_burnt else
+                    "a bright star hides the comet" if n_hidden else
                     "too few reference stars on the frames")
 
     unit = [(25.0, float(np.median([s['zps'][c][1] for s in spans])),
@@ -596,7 +624,7 @@ def run_comet_measure(final, final_indices, mem_rgb, shifts, transforms, displac
     slope = profile_slope(r_px * scale, prof, max(2.0 * fwhm * scale, 5.0), 60.0)
     base = os.path.splitext(output_path)[0]
     result = {'csv': base + '_comet_photometry.csv', 'session': session, 'spans': rows, 'geometry': geo,
-              'designation': desig, 'slope': slope, 'n_hidden': n_hidden,
+              'designation': desig, 'slope': slope, 'n_hidden': n_hidden, 'n_overexposed': n_burnt,
               'masked_to_g': mask_g, 'aperture_correction': apcor, 'scale_arcsec': scale,
               'rho_arcsec': rho_px * scale if rho_px else None}
     _write(base, rows, session, result, r_px * scale, prof, scale, apcor, geo)
@@ -689,5 +717,7 @@ def format_summary(s: Dict[str, Any]) -> str:
         lines.append(f"    through the session: {len(v)} points, {min(v):.2f} to {max(v):.2f}")
     if s['n_hidden']:
         lines.append(f"    {s['n_hidden']} more left out: a bright star hid the comet")
+    if s['n_overexposed']:
+        lines.append(f"    {s['n_overexposed']} frames left out: the comet's middle is overexposed")
     lines.append(f"    -> {os.path.basename(s['csv'])}" + (f", {os.path.basename(s['mpc'])}" if s.get('mpc') else ''))
     return '\n'.join(lines)

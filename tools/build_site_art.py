@@ -551,6 +551,14 @@ def double_star():
             + glow_star(*a, 24, '#ffd48a') + glow_star(*b, 15, '#9dbdff'))
 
 
+def comet():
+    """A comet with its tail, and the circles its light is measured in."""
+    tail = ''.join(f'<path d="M168 150 L{x} {y} L{x + 26} {y + 34} z" fill="#7fe0c8" opacity="{o}"/>'
+                   for x, y, o in ((410, 22, .16), (396, 40, .2), (356, 58, .24)))
+    rings = ''.join(dot(168, 150, r, 'none', f'stroke="{AMBER}" stroke-width="2.5" stroke-dasharray="5 6"') for r in (36, 58))
+    return stars(0, 0, W, H, 50, 57, (.6, 1.7)) + tail + glow_star(168, 150, 20, '#8ff0d6') + rings
+
+
 ART: Dict[str, Callable[[], str]] = {
     'origin': telescope_origin, 'seestar': telescope_seestar, 'dwarf': telescope_dwarf, 'dslr': dslr, 'astro-camera': astro_camera,
     'folder': folder_art, 'start': start, 'picture': finished, 'star-colour': star_colour, 'gradient': gradient, 'clean-sky': clean_sky,
@@ -561,7 +569,7 @@ ART: Dict[str, Callable[[], str]] = {
     'pipeline': pipeline, 'seeing': seeing, 'advanced': gears_of_nights, 'whitepaper': paper_one, 'papers': papers, 'compare': compare,
     'terminal': terminal, 'new': new, 'versus': versus, 'share': share, 'every-frame': every_frame, 'install-windows': install_windows,
     'install-mac': install_mac, 'install-linux': install_linux, 'reads': reads, 'no-cloud': no_cloud, 'cards': cards,
-    'light-curve': light_curve, 'double-star': double_star,
+    'light-curve': light_curve, 'double-star': double_star, 'comet': comet,
 }
 
 
