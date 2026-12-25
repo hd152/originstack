@@ -7,6 +7,11 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Sharpen planets, the Moon and the Sun live.** After stacking a planetary video the desktop app opens the
+  *Finish* tab on the picture: a *Sharpening* slider, detail at three sizes, curves and colour, shown as you move
+  them and at full size when you zoom in. *Apply and save* rewrites the JPEG, and a saved look can be used on the
+  next video (also `--look`). Before, the picture was sharpened by a fixed amount and could not be changed.
+  `--export png` now works for planetary stacks too.
 - **Sky archive** (experimental, command line only): `python originstack.py archive add FOLDER` measures every finished
   stack under a folder once and keeps its stars in a database on your computer. It takes linear stacks from any
   program: OriginStack, Siril, PixInsight, the Origin's own `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then

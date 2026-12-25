@@ -232,6 +232,8 @@ def stretch_state() -> str:
     """The finished picture's stretch settings, or ``null`` when there is none to adjust."""
     from src.ui_events import get_ui_events
     s = get_ui_events().stretch_state()
+    if s is not None and s.get('stretch') == 'planet':       # its sliders are for the deep sky
+        s = None
     return json.dumps(None if s is None else {k: s[k] for k in _PARAMS if k in s})
 
 

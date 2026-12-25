@@ -132,13 +132,28 @@ per-pixel arithmetic (numpy, up to six threads) have none yet.
 the run's own noise scale, sky reference or object position. `--look FILE` reads it (checked while the
 command line is parsed, so a wrong file does not cost a run) and goes over the stretch flags and over
 `--auto`. A file may name only some settings; an unknown one is reported and left out. It is not in the
-stack fingerprint: a checkpoint stays valid. Planetary video has a display of its own and takes only
-the finishing.
+stack fingerprint: a checkpoint stays valid.
+
+## Planetary, lunar and solar stacks (2026-12-25)
+
+`planetary.save_result` keeps its picture for the editor with the "stretch" `stretch_editor.PLANET`
+(`planetary.display`: two-layer unsharp mask on the linear stack, black and white points from the stack
+before sharpening, gamma 1/1.2). It is not in the stretch list: it goes with the picture, and
+`kw_for_render` neither takes it for a star field nor leaves it on a planet. Its settings are
+`PLANET_KEYS`: `sharpen` (the mask's strength, 0-6, 1.5 as before) and `finish`.
+
+- The window shows the *Finish* tab alone, with the sharpening and the saved looks on it
+  (`StretchEditor._set_planet`); *Protect stars and sky* starts off, so the layers are the plain ones.
+- `UIEvents._live_planet` renders at full size and reduces only the JPEG. Every n-th pixel of a sharpened
+  picture shows neither its detail nor its noise.
+- A look saved from a planet holds no stretch; on a star field only its finishing is used, and the other
+  way round.
+- Not compared with RegiStax's six layers yet: that needs real video (`planetary-test-data.md`).
 
 ## Not done
 
 - Crop and rotate, hand-made masks, arithmetic between images (PixelMath).
-- The editor after a planetary run: `planetary.save_result` keeps no picture for it, and its display
-  (gamma 1/1.2 with an unsharp mask) is not one of the stretches the editor knows.
+- Opening a planetary FITS again in the editor: only the run that made it keeps the picture. With several
+  videos in one folder that is the last one.
 - `--starless`: the finishing works on the picture with its stars. *Without stars* in the viewer shows
   the same finishing on the starless picture, not edited live.
