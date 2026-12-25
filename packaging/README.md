@@ -48,7 +48,7 @@ running as a worker -- then confirms clean shutdown):
 The build scripts install the exact versions in [`constraints.txt`](constraints.txt).
 
 Bundled: numpy, scipy, Pillow, psutil, rawpy (camera RAW),
-tifffile (TIFF I/O), PySide6_Essentials (the desktop app's Qt UI; PyInstaller's own hook collects the Qt modules, platform plugin and DLLs), tkinter (Linux and macOS only: `src/native_dialog.py`'s message boxes),
+tifffile (TIFF I/O), PyAV with FFmpeg (MP4/MOV video; left out where there is no wheel, and the app then says so), PySide6_Essentials (the desktop app's Qt UI; PyInstaller's own hook collects the Qt modules, platform plugin and DLLs), tkinter (Linux and macOS only: `src/native_dialog.py`'s message boxes),
 `astro_native` (built from a real `maturin build --release` wheel, not the
 dev-mode `maturin develop` editable install -- see `originstack.spec`'s
 comments for why that distinction matters for PyInstaller), and

@@ -51,6 +51,8 @@ CONSTRAINTS="$ROOT/packaging/constraints.txt"
 "$VPY" -m pip install --quiet -c "$CONSTRAINTS" -r "$ROOT/requirements.txt"
 "$VPY" -m pip install --quiet -c "$CONSTRAINTS" "psutil>=5.9" "rawpy>=0.19" "tifffile>=2023.1" \
     "pyinstaller>=6.0" "pyinstaller-hooks-contrib" "maturin>=1.7,<2.0"
+# MP4/MOV video. Wheel only: from source it would need FFmpeg's headers.
+"$VPY" -m pip install --quiet -c "$CONSTRAINTS" --only-binary av "av>=14"
 
 # astro_native as a REAL wheel, for this machine's architecture. Clear old wheels first --
 # target/wheels/ accumulates one per version and a stale one would install silently.

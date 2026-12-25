@@ -7,6 +7,13 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **MP4 and MOV video** of planets, the Moon and the Sun: what phones, DSLRs and smart telescopes save by default.
+  Drop the clip in a folder of its own and stack it, as with SER and AVI; M4V, MKV and compressed AVI work too. Phone
+  clips come out the right way up. The clip is unpacked to the temp folder first (about 6 GB per minute of full-HD
+  video) and deleted afterwards. SER or uncompressed AVI is still better when you have the choice: compression has
+  already removed fine detail, and the brightness is not proportional to light, so such a stack is for pictures only
+  and `--merge` refuses it. The installers include the decoder, FFmpeg through PyAV, and are about 25 MB larger for it;
+  from source it needs `pip install av`. Tested on clips made from simulated video, not yet on a real capture.
 - **Sky archive** (experimental, command line only): `python originstack.py archive add FOLDER` measures every finished
   stack under a folder once and keeps its stars in a database on your computer. It takes linear stacks from any
   program: OriginStack, Siril, PixInsight, the Origin's own `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then

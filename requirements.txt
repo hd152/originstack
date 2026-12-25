@@ -20,6 +20,9 @@ PySide6_Essentials>=6.12.1
 #   TIFF input support (16/32-bit linear TIFF lights, e.g. from N.I.N.A./SharpCap/PixInsight):
 #     tifffile>=2023.1   — read TIFF images; also used to write --export tiff output
 #
+#   MP4, MOV and compressed AVI video of planets, the Moon and the Sun:
+#     av>=14             — PyAV, FFmpeg's libraries (30 MB); SER and uncompressed AVI need nothing
+#
 #   HTTPS certificate store:
 #     certifi            — used for Gaia/SIMBAD/astrometry.net lookups when installed; some
 #                          Python installs (seen on Windows) have no usable default CA store
