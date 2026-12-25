@@ -104,6 +104,7 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 | `stream_stack.py` / `live_stack.py` | `--stream`; `--live` |
 | `frc.py` / `noise_validation.py` / `noise_model.py` | FRC, SSNR, per-scale risk; odd/even maps (`--noise-validate`); measured gain + correlated noise for photometry |
 | `moving_objects.py` | `--moving-objects[-stack]` |
+| `synthetic_tracking.py` | `--synthetic-tracking`: shift-and-add search for movers below single-frame detection (experimental) |
 | `detail_check.py` | `--detail-check`: Phase 4 on the odd/even halves (`args._halves`, `args._want_halves`), per-band agreement map -> viewer overlay. Skipped after checkpoint resume, `--merge`, drizzle, comet |
 | `checkup.py` / `checkup_measure.py` / `checkup_report.py` | `checkup FILE\|FOLDER` subcommand and `--checkup`: measurements, then `LIMITS` (per telescope family) and wording, then one HTML page + JSON; desktop `qt_app/checkup_dialog.py`. A new check returns a `Result` and gets a fault-injection test in `tests/test_checkup.py`. Findings are `i18n.T_()` templates, whole sentences only. [checkup](dev-notes/checkup.md) |
 | `known_asteroids.py` | `--field-check`: known asteroids to V 18 measured on stacks cut along SkyBoT's predicted paths at the end of Phase 3 (`run_stacking_phase(track_known=)`, `args._known_tracks`), because the blind search needs 5 sigma per frame. Seen = whole-session SNR >= 8 within 3" of the prediction and two parts of the session moving with it (a fixed source fails). Site parallax applied locally: never send the site |
