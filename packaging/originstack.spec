@@ -21,7 +21,8 @@ ROOT = Path(SPECPATH).parent  # packaging/ -> repo root
 # ships sibling DLLs (raw_r.dll, vcomp140.dll) next to its .pyd that
 # PyInstaller's binary walker may or may not follow depending on version.
 datas, binaries, hiddenimports = [], [], []
-for pkg in ('rawpy',):
+# av: FFmpeg's libraries sit in a folder of their own beside the package.
+for pkg in ('rawpy', 'av'):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b

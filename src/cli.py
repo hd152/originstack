@@ -1655,22 +1655,26 @@ def _root_has_other_images(directory: str) -> bool:
 
 def _route_root_video(directory: str) -> Optional[str]:
     """For a folder with no FITS lights and no session subfolders: 'planetary' when its
-    first video shows a planet, 'surface' when it is an AVI of the Moon or the Sun filling
-    the frame, 'lights' when it holds SER files of anything else (each
-    frame is a light), 'avi' when it holds only AVI without a planet, None with no video."""
+    first video shows a planet, 'surface' when it is an AVI, MP4 or MOV of the Moon or the Sun
+    filling the frame, 'lights' when it holds SER files of anything else (each
+    frame is a light), 'video' when it holds only other video without a planet, 'no-decoder'
+    when that video needs PyAV and it is not installed, None with no video."""
     from src.planetary import looks_planetary, looks_surface, video_files_in
     videos = [v for v in video_files_in(directory) if not is_os_metadata(os.path.basename(v))]
     if not videos:
         return None
     if looks_planetary(videos[0]):
         return 'planetary'
-    if videos[0].lower().endswith('.avi') and looks_surface(videos[0]):
-        # AVI only: a SER of a bright nebula could look the same, and SER of anything
+    if not videos[0].lower().endswith('.ser') and looks_surface(videos[0]):
+        # not SER: a SER of a bright nebula could look the same, and SER of anything
         # but a planet is stacked as lights (give --planetary-align for a lunar SER)
         return 'surface'
     if any(v.lower().endswith('.ser') for v in videos):
         return 'lights'
-    return 'avi'
+    from src import io_video
+    if not io_video.available() and io_video.is_compressed(videos[0]):
+        return 'no-decoder'
+    return 'video'
 
 
 def _split_off_calibration_dirs(subdirs, args, root_has_lights: bool):
@@ -1787,11 +1791,15 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
             return
         if route == 'lights':
             root_has_lights = True
-        elif route == 'avi':
-            safe_print("  ERROR: The AVI video here shows no planet disk and no Moon or Sun. "
-                       "OriginStack stacks AVI only with --planetary-align; save other "
-                       "captures as SER or FITS.")
-            raise SystemExit('No planet in the AVI video')
+        elif route == 'no-decoder':
+            safe_print("  ERROR: The video here is compressed (MP4, MOV or AVI), and reading it "
+                       "needs PyAV: pip install av. Or save the capture as SER or uncompressed AVI.")
+            raise SystemExit('Reading this video needs PyAV (pip install av)')
+        elif route == 'video':
+            safe_print("  ERROR: The video here shows no planet disk and no Moon or Sun. "
+                       "OriginStack stacks AVI, MP4 and MOV only with --planetary-align; save "
+                       "other captures as SER or FITS.")
+            raise SystemExit('No planet in the video')
     gas = _gas_layers_apply(args, [directory] if root_has_lights else subdirs, output)
     if gas:
         from src.cleanup import session_stack_dir
@@ -3297,9 +3305,11 @@ def build_parser() -> argparse.ArgumentParser:
     g_stack.add_argument('--planetary-align', choices=['off', 'frame', 'multipoint'],
                    default='off',
                    help='Opt-in lucky-imaging stacker for planetary video (Jupiter, '
-                        'Saturn, Mars...) in SER or uncompressed AVI (Y800, 8/24-bit RGB, '
-                        'Y16; compressed AVI is refused). Each .ser/.avi file in the input '
-                        'folder is stacked '
+                        'Saturn, Mars...) in SER, AVI, MP4 or MOV. Prefer SER or uncompressed '
+                        'AVI (Y800, 8/24-bit RGB, Y16): compressed video has already lost '
+                        'fine detail and is not linear; reading it needs PyAV (pip install '
+                        'av) and temporary disk space, about 6 GB per minute of full-HD '
+                        'video. Each video file in the input folder is stacked '
                         'on its own: frames are ranked by sharpness and the best '
                         '--planetary-keep fraction is aligned and averaged. frame: one '
                         'shift per frame. multipoint: a grid of alignment points over the '
@@ -3331,7 +3341,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help='With --planetary-align: derotate every frame on the sphere to the '
                         'middle of the capture before aligning and stacking, so a long capture '
                         'is not smeared by the planet\'s spin (jupiter, saturn, mars, or a '
-                        'rotation period in hours). Needs a SER file with per-frame timestamps. '
+                        'rotation period in hours). Needs per-frame times: a SER file with timestamps, an MP4 or a MOV. '
                         'The spin axis and direction are measured from the video unless '
                         '--planetary-pole-angle is given. Off by default.')
     g_stack.add_argument('--planetary-pole-angle', type=float, default=None, metavar='DEG',

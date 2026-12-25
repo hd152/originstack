@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Science with a smart telescope: what OriginStack can measure | OriginStack</title>
+<meta name="description" content="Everything OriginStack can measure from smart-telescope frames: star brightness, variable stars, double stars, star spectra, asteroids, comets, new sources and glowing gas, and how well each one did in tests.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/science.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/science.html">
+<meta property="og:title" content="Science with a smart telescope: what OriginStack can measure">
+<meta property="og:description" content="Star brightness, variable stars, double stars, spectra, asteroids, comets, new sources and glowing gas, measured from the frames you already have.">
+<meta property="og:image" content="https://originstack.site/img/app-science-setup.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Science with your telescope</h1>
+    <p class="lede">The frames you stack into a picture also record how bright every star was, what moved and what changed. This page lists everything OriginStack can measure from them, how to start each measurement, and how well it did in tests.</p>
+    <p class="toc">
+      <a href="#start">How to start</a>
+      <a href="#stars">Stars</a>
+      <a href="#changes">What changed</a>
+      <a href="#solar-system">Asteroids, comets, the Sun</a>
+      <a href="#gas">Glowing gas</a>
+      <a href="#trust">Can I trust it?</a>
+      <a href="#tests">Test results</a>
+      <a href="#limits">Limits</a>
+      <a href="#list">Full list</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="questions">
+  <div class="wrap">
+    <h2>What would you like to find out?</h2>
+    <div class="hub">
+      <a href="#brightness"><img class="art" src="img/art/star-colour.svg" width="480" height="240" alt=""><h3>How bright is this star?</h3><p>Every star on the stack in red, green and blue, calibrated against the Gaia catalogue.</p></a>
+      <a href="#variable"><img class="art" src="img/art/light-curve.svg" width="480" height="240" alt=""><h3>Does it change?</h3><p>Light curves, periods and dips, and a report for the AAVSO.</p></a>
+      <a href="#double"><img class="art" src="img/art/double-star.svg" width="480" height="240" alt=""><h3>How far apart is this pair?</h3><p>Separation, angle and brightness difference of a double star.</p></a>
+      <a href="#spectra"><img class="art" src="img/art/spectrum.svg" width="480" height="240" loading="lazy" alt=""><h3>What is in its light?</h3><p>A labelled spectrum from frames taken through a grating.</p></a>
+      <a href="#changes"><img class="art" src="img/art/versus.svg" width="480" height="240" loading="lazy" alt=""><h3>Is something new there?</h3><p>Your field against star catalogues, a sky survey and your own earlier nights.</p></a>
+      <a href="#asteroids"><img class="art" src="img/art/trail.svg" width="480" height="240" loading="lazy" alt=""><h3>Did an asteroid pass by?</h3><p>What moved, where it was, and a report for the Minor Planet Center.</p></a>
+      <a href="#gas"><img class="art" src="img/art/gas.svg" width="480" height="240" loading="lazy" alt=""><h3>Where is the gas?</h3><p>Separate maps of glowing hydrogen and oxygen.</p></a>
+      <a href="#trust"><img class="art" src="img/art/check.svg" width="480" height="240" loading="lazy" alt=""><h3>Is that detail real?</h3><p>Two halves of your night, checked against each other.</p></a>
+    </div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <h2>How to start</h2>
+    <ol class="camera-flow three" aria-label="How to start">
+      <li><img class="art" src="img/art/cards.svg" width="480" height="240" loading="lazy" alt=""><strong>Choose Science</strong><p>At the top of the desktop app. Pick one card or several: one run answers them all.</p></li>
+      <li><img class="art" src="img/art/start.svg" width="480" height="240" loading="lazy" alt=""><strong>Press Start</strong><p>The frames are checked, aligned and stacked as usual, then measured.</p></li>
+      <li><img class="art" src="img/art/light-curve.svg" width="480" height="240" loading="lazy" alt=""><strong>Read the Measurements tab</strong><p>A table and a plot. Every table is also saved as a file for a spreadsheet.</p></li>
+    </ol>
+    <figure class="shot-wide">
+      <picture><source type="image/webp" srcset="img/app-science-setup-800.webp 800w, img/app-science-setup-1200.webp 1200w, img/app-science-setup-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/app-science-setup.png" width="1600" height="1100" loading="lazy" alt="The window in Science mode: the question What do you want to measure? with five cards, Variable star and Double star chosen; fields for the target star, the AAVSO report, the double star and an earlier stack to compare with; and on the right the This run summary listing what will be measured."></picture>
+      <figcaption>Science mode with <em>Variable star</em> and <em>Double star</em> chosen. The <a href="desktop-app.html#science">desktop app guide</a> explains every field.</figcaption>
+    </figure>
+    <dl class="feat">
+      <div><dt>Measured before the picture is made</dt>
+        <dd><p>Sharpening, noise reduction and stretching change brightnesses. The stars, movers and changes on this page are therefore measured on the frames and the stack before any of that.</p></dd></div>
+      <div><dt>It needs to know where it points</dt>
+        <dd><p>A Celestron Origin session brings its sky position along. For a Seestar, a DWARF and other cameras the frames are matched to the stars of the Gaia catalogue, on your own computer.</p></dd></div>
+      <div><dt>What goes online</dt>
+        <dd><p>Your frames stay on your computer. The catalogues are asked by sky position or by the target's name. Details are on the <a href="privacy.html">privacy page</a>.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="stars">
+  <div class="wrap">
+    <h2>Stars</h2>
+    <dl class="feat">
+      <div id="brightness"><dt>Star brightnesses<code>--photometry</code></dt>
+        <dd><p>A catalogue of the stars on your stack, with a magnitude and an error in red, green and blue. The scale is set by the Gaia stars in the same field. Where the site and time are known, the dimming by the air is taken into account.</p>
+        <p>Useful for: the magnitude of a star you care about, how deep your stack goes, comparing two nights.</p>
+        <p class="fact">Accurate to about 0.05 magnitudes. A colour camera's red, green and blue are not quite the bands astronomers use; <code style="white-space: nowrap">--photometry-color-terms</code> corrects for part of that.</p></dd></div>
+      <div id="variable"><dt>Variable stars<code>--photometry-timeseries</code></dt>
+        <dd><p>Measures every star on every frame. Each frame is compared with many steady stars in the same field, so thin cloud and the star's height in the sky cancel out. Stars that scatter more than their errors explain are marked.</p>
+        <p>Give your own star as the target and it comes first in the results.</p></dd></div>
+      <div><dt>Periods and dips<code>--lightcurve-analysis</code></dt>
+        <dd><p>Searches the light curves for a repeating period, with the chance that it is only noise. It also looks for a dip, such as an eclipse or a planet passing in front of its star, and measures its depth and length with errors.</p>
+        <p class="fact">Needs at least 20 frames over at least half an hour. Only periods up to half the session can be found.</p></dd></div>
+      <div><dt>AAVSO report<code>--aavso-report</code></dt>
+        <dd><p>Writes the light curve of your star in the format the American Association of Variable Star Observers accepts, using their own comparison stars and a check star. You upload it yourself, with your observer code.</p></dd></div>
+      <div><dt>Finer light curves<code>--photometry-bayer</code><code>--lightcurve-detrend</code></dt>
+        <dd><p>The first also measures every star on the raw pixels of each colour, before any interpolation. The second adds a copy of each light curve with the effects of air, seeing and sensor position taken out. The original stays beside it, because this can also flatten a real slow change.</p></dd></div>
+      <div id="double"><dt>Double stars<code>--double-star auto</code></dt>
+        <dd><p>Fits both stars of a pair together on every frame. You get the separation in arcseconds, the position angle, the brightness difference and the date in the form double-star observers use, each measurement with its error.</p>
+        <p class="fact">Looks for a companion up to 30 arcseconds away unless you allow more. Do not rely on the numbers for a pair so close that its stars run together.</p></dd></div>
+      <div id="spectra"><dt>Star spectra<code>originstack.py spectrum</code><code>experimental</code></dt>
+        <dd><p>With a grating such as a Star Analyser in front of the telescope, each star becomes a streak of colours. OriginStack turns that streak into a chart with the lines of hydrogen, sodium, magnesium and others labelled. In the app: <em>File &gt; Star spectrum</em>. <a href="star-spectrum.html">Step-by-step guide</a>.</p>
+        <p class="fact">Not yet tried on raw frames from a real grating. If you have some, <a href="https://github.com/hd152/originstack/issues">please get in touch</a>.</p></dd></div>
+    </dl>
+    <div class="figs">
+      <figure>
+        <picture><source type="image/webp" srcset="img/app-measurements-797.webp 797w" sizes="(min-width: 860px) 600px, 100vw"><img src="img/app-measurements.png" width="797" height="1060" loading="lazy" alt="The picture and the Measurements tab after a Science run: a star is ringed, the table lists Gaia stars with their magnitude and scatter, and the plot shows the chosen star's green magnitude in 19 frames with error bars."></picture>
+        <figcaption>Light curves of a real 19-frame session around the Cigar Galaxy. The one point far from the rest is more likely a bad frame than a changing star.</figcaption>
+      </figure>
+      <figure>
+        <picture><source type="image/webp" srcset="img/spectrum-hot-star-800.webp 800w, img/spectrum-hot-star-1000.webp 1000w" sizes="(min-width: 860px) 600px, 100vw"><img src="img/spectrum-hot-star.png" width="1000" height="820" loading="lazy" alt="The Star spectrum window: a band of colours from violet to red with dark lines, and below it a curve with the hydrogen lines and oxygen from the air labelled."></picture>
+        <figcaption>The spectrum of a hot star, from <strong>simulated</strong> frames.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="changes">
+  <div class="wrap">
+    <h2>What changed in the sky</h2>
+    <p class="intro measure">Three ways to look for something new: against the catalogues, against one earlier stack, or against all your nights at once. Each gives you places to look, not discoveries.</p>
+    <dl class="feat">
+      <div id="field-check"><dt>Field check<code>--field-check</code><code>needs internet</code></dt>
+        <dd><p>Needs only one session. It compares your stack with the Gaia catalogue and a picture of the same field from the Pan-STARRS sky survey, and lists:</p>
+        <ul style="margin: 0 0 .6em">
+          <li>stars brighter or fainter than they should be, with the name if it is a known variable</li>
+          <li>points of light the survey does not show, on a galaxy too, where a supernova would appear</li>
+          <li>known asteroids in the field</li>
+        </ul>
+        <p>The app rings them on your picture, and a web page beside the stack shows your view next to the survey's.</p>
+        <p class="fact">South of declination &minus;30 there is no Pan-STARRS picture. New sources are then checked against catalogues only, which cannot show one on a galaxy.</p></dd></div>
+      <div id="compare"><dt>Compare with an earlier stack<code>--transient-detect EARLIER.fits</code></dt>
+        <dd><p>Subtracts an earlier night from tonight, allowing for the two nights having different seeing, and lists what appeared, faded or moved. Each candidate comes with its significance and what probably explains it: a known asteroid, a variable star, an ordinary star, a bright star's halo, or nothing known.</p>
+        <p><code style="white-space: nowrap">--transient-triage</code> adds a small neural network's opinion on whether each one is real. It only advises; nothing is dropped.</p></dd></div>
+      <div id="archive"><dt>Sky archive<code>originstack.py archive</code><code>after 2.34</code><code>experimental</code></dt>
+        <dd><p>Measures all your finished stacks once, from OriginStack or another program, and keeps their stars in one database on your computer. You can then ask which stars changed between nights, what shows on one night only, which known asteroids you caught by chance, and how one star did night by night.</p>
+        <p class="fact">On 354 real stacks it found the flare star V866 Tauri in the Pleiades about three magnitudes brighter than its catalogue value, on 18 October 2025. Finding changed stars takes at least four nights of the same field.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="solar-system">
+  <div class="wrap">
+    <h2>Asteroids, comets and the Sun</h2>
+    <dl class="feat">
+      <div id="asteroids"><dt>Moving objects<code>--moving-objects</code></dt>
+        <dd><p>Looks for anything that crosses the field in a straight line and lists its speed and direction. <code style="white-space: nowrap">--moving-objects-stack</code> also makes a small picture that follows each of the first three tracks, so something too faint for a single frame can show up.</p>
+        <p class="fact">A satellite or a chance line-up can look like a track too.</p></dd></div>
+      <div><dt>Known asteroids<code>--field-check</code><code>after 2.34</code></dt>
+        <dd><p>Takes each known asteroid down to magnitude 18, adds the frames up along its predicted path and measures it there. That reaches asteroids too faint to see on a single frame. In 2.34 the field check marks where they should be, but in our tests it measured none of them by itself.</p></dd></div>
+      <div><dt>Report to the Minor Planet Center<code>--mpc-observer "J. Smith"</code></dt>
+        <dd><p>Writes the measured positions in the Minor Planet Center's format. A guide in the app also helps you collect what they ask for before giving you an observatory code. Nothing is sent for you. <a href="report-asteroids.html">Step-by-step guide</a>.</p></dd></div>
+      <div id="comets"><dt>Comets<code>--comet-mode</code></dt>
+        <dd><p>Follows the comet and makes a second stack aligned on it, so its head and tail stay sharp while the stars trail. Two filters bring out jets and shells in the coma: <code style="white-space: nowrap">--comet-larson-sekanina</code> and <code style="white-space: nowrap">--comet-radial-renorm</code>. In the app, choose <em>Comet</em> as the target in Stacking.</p></dd></div>
+      <div><dt>See it move<code>--animate</code></dt>
+        <dd><p>An animation of the comet or asteroid against the fixed stars, with the time on each picture.</p></dd></div>
+      <div id="eclipse"><dt>The Sun's corona<code>originstack.py eclipse</code><code>early version</code></dt>
+        <dd><p>Merges photos of a total solar eclipse, taken at different exposure times, into one picture of the corona whose brightness stays proportional to the light. In the app: <em>File &gt; Merge solar eclipse photos</em>. <a href="solar-eclipse.html">Step-by-step guide</a>.</p></dd></div>
+    </dl>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/app-animation-800.webp 800w" sizes="(min-width: 860px) 800px, 100vw"><img src="img/app-animation.png" width="900" height="778" loading="lazy" alt="The Animation window showing comet C/2025 A6 (Lemmon) with its tail against the stars, with Pause, Show in folder and Close buttons."></picture>
+      <figcaption>The animation player with comet C/2025 A6 (Lemmon), from a real 79-frame session.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="gas">
+  <div class="wrap">
+    <h2>Glowing gas</h2>
+    <dl class="feat">
+      <div><dt>Hydrogen and oxygen maps<code>--gas-layers</code></dt>
+        <dd><p>Give it one session of a nebula without a dual-band filter and one with it. The stars in the field are used to separate starlight from glowing gas, and you get one map of the hydrogen and one of the oxygen, besides the finished picture. <a href="gas-layers.html">Step-by-step guide</a>.</p>
+        <p class="fact">Dual-band filters let some hydrogen light into the oxygen band, so the two can never be told apart completely.</p></dd></div>
+      <div><dt>Taking starlight out of a narrowband stack<code>combine --continuum</code></dt>
+        <dd><p>For a camera with separate filters: subtracts a broadband stack from a hydrogen, oxygen or sulphur one, so what remains is mostly gas. The strength is worked out for you.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="trust">
+  <div class="wrap">
+    <h2>Can I trust what I see?</h2>
+    <p class="intro measure">These do not measure the sky. They tell you how far to believe your own data.</p>
+    <dl class="feat">
+      <div><dt>Real-detail check<code>--detail-check</code></dt>
+        <dd><p>Processes the odd and the even frames separately and compares the two pictures. Detail that only one half shows is outlined in orange: it is probably noise that the processing shaped into structure.</p></dd></div>
+      <div><dt>Measured noise<code>--noise-validate</code></dt>
+        <dd><p>Uses the same two halves on the stack itself. It writes a map of the noise at every pixel, a map of which structure repeats, and the finest detail your data really holds.</p></dd></div>
+      <div><dt>How sure is the sharpening?<code>--nn-uncertainty</code></dt>
+        <dd><p>With the learned sharpening on, writes a map of how far the sharpened detail may be from the real sky. High values mark detail the network may have made up.</p></dd></div>
+      <div><dt>Error bars for the finished picture<code>--uncertainty-propagate</code></dt>
+        <dd><p>Repeats the finishing steps with fresh noise several times and records how much each pixel moves. It adds an error map and a signal-to-noise map, and takes much longer than a normal run.</p></dd></div>
+      <div><dt>Faint points of light<code>--matched-filter</code></dt>
+        <dd><p>A map in which star-like points stand out from the noise as clearly as they can. Handy for deciding whether a barely visible dot is there.</p></dd></div>
+      <div><dt>How was the night?<code>--session-report</code><code>--frame-report</code></dt>
+        <dd><p>Star width, haze, sky brightness, drift and focus through the night, and for every frame why it was kept or left out.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="groundwork">
+  <div class="wrap">
+    <h2>What every measurement rests on</h2>
+    <dl class="feat">
+      <div><dt>Where each pixel is on the sky</dt>
+        <dd><p>The stack's position is refined against Gaia, so a measurement lands on the right star. On a real Origin stack this brought the typical error from 63 pixels, using the telescope's own solution, to 0.24.</p></dd></div>
+      <div><dt>How your camera counts light</dt>
+        <dd><p>Error bars need the camera's gain, and the file header can be wrong: on the Origin it is about 4.5 times too high. OriginStack has measured values for the Origin, the Origin Mark&nbsp;II, the Seestar S50 and the DWARF mini.</p></dd></div>
+      <div><dt>Steady comparison stars</dt>
+        <dd><p>Stars that Gaia knows to vary strongly are not used to calibrate the others.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="tests">
+  <div class="wrap">
+    <h2>How well did it do?</h2>
+    <p class="intro measure">Our own tests, mostly on one Celestron Origin. The last column says whether the data were real.</p>
+    <div class="status-table-scroll" style="margin-top: 28px" tabindex="0" role="region" aria-label="Test results">
+    <table class="status-table">
+      <thead><tr><th>Measurement</th><th>Result</th><th>Tested on</th></tr></thead>
+      <tbody>
+        <tr><th>Star brightness</th><td>71 stars agreed with Gaia to 0.046 magnitudes</td><td>Real: 25 frames of the Black Eye Galaxy</td></tr>
+        <tr><th>Variable-star magnitudes</th><td>AAVSO comparison stars of magnitude 10 to 13.6 came out 0.004 magnitudes from their listed values on average, with a scatter of 0.035</td><td>Real: 130 frames of the Orion Nebula</td></tr>
+        <tr><th>Star brightness, night to night</th><td>Steady stars of magnitude 12 to 14 repeated to 0.013 to 0.04 magnitudes</td><td>Real: the Origin's own stacks of three galaxy fields</td></tr>
+        <tr><th>Known asteroids <small>(after 2.34)</small></th><td>4 of 7 asteroids of magnitude 15 to 16 measured, 0.3 to 0.8 arcseconds from the predicted place</td><td>Real: six sessions, checked against NASA JPL</td></tr>
+        <tr><th>Moving objects</th><td>1,497 candidate detections gave no false track</td><td>Real: one session with nothing moving</td></tr>
+        <tr><th>New sources</th><td>Found down to magnitude 16.5 on the Sunflower Galaxy and 14.5 in the Triangulum Galaxy</td><td>Made-up supernovae added to real stacks</td></tr>
+        <tr><th>Hydrogen and oxygen maps</th><td>Match with a professional survey, where 1 is perfect: 0.97 and 0.95 on the Rosette, 0.89 and 0.94 on the Veil</td><td>Real: a DWARF mini, and an Origin with an SV240 filter</td></tr>
+        <tr><th>Sharpening uncertainty</th><td>In 93 to 95% of test pictures, at least 90% of the pixels were within the stated range</td><td>Real stacks against survey pictures</td></tr>
+        <tr><th>Star spectra</th><td>Wavelengths right to better than 0.1 nm on average</td><td>Simulated frames. On one published picture of Vega, four hydrogen lines agreed to 0.05 nm</td></tr>
+        <tr><th>Solar corona</th><td>Brightness right to 0.5%</td><td>Simulated photos. One real set (Reid Piercey, NASA Eclipse Megamovie 2024) was merged too, but there the true brightness is not known</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="plain measure">The methods, and what was tried and did not work, are in the <a href="papers.html">papers</a> and under <a href="advanced.html#science">Advanced features</a>.</p>
+  </div>
+</section>
+
+<section id="limits">
+  <div class="wrap">
+    <h2>What to watch out for</h2>
+    <dl class="feat">
+      <div><dt>DWARF frames and time</dt>
+        <dd><p>They record local time without saying so, and at the end of each exposure. OriginStack therefore writes no asteroid report for them. The times in light curves and AAVSO files are not corrected yet, so do not send those to anyone without correcting them first.</p></dd></div>
+      <div><dt>Overexposed stars</dt>
+        <dd><p>A star that is burnt out on the frames cannot be measured. Use shorter exposures for bright ones.</p></dd></div>
+      <div><dt>A mark is not a discovery</dt>
+        <dd><p>Look at the picture, check a second night and check the catalogues before you report anything.</p></dd></div>
+      <div><dt>Phone and compressed pictures</dt>
+        <dd><p>JPEG files and most video are not proportional to the light received. Measure on raw frames.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="list">
+  <div class="wrap">
+    <h2>The full list</h2>
+    <p class="intro measure">Where to find each one, and the main file it writes. <code>NAME</code> is the name you give the stack.</p>
+    <div class="status-table-scroll" style="margin-top: 28px" tabindex="0" role="region" aria-label="All science features">
+    <table class="status-table">
+      <thead><tr><th>Feature</th><th>In the desktop app</th><th>Command line</th><th>Main file</th></tr></thead>
+      <tbody>
+        <tr><th>Star brightnesses</th><td>Science: Star brightnesses</td><td><code>--photometry</code></td><td><code>NAME_photometry.csv</code></td></tr>
+        <tr><th>Light curves</th><td>Science: Variable star</td><td><code>--photometry-timeseries</code></td><td><code>NAME_lightcurves.csv</code></td></tr>
+        <tr><th>Periods and dips</th><td>Science: Variable star</td><td><code>--lightcurve-analysis</code></td><td><code>NAME_lightcurve_analysis.csv</code></td></tr>
+        <tr><th>AAVSO report</th><td>Science: Variable star</td><td><code>--aavso-report</code></td><td><code>NAME_aavso.txt</code></td></tr>
+        <tr><th>Double star</th><td>Science: Double star</td><td><code>--double-star</code></td><td><code>NAME_double_star.csv</code></td></tr>
+        <tr><th>Star spectrum</th><td>File menu</td><td><code>spectrum</code></td><td><code>NAME.png</code>, <code>.csv</code>, <code>.fits</code></td></tr>
+        <tr><th>Field check</th><td>Science: What changed?</td><td><code>--field-check</code></td><td><code>NAME_field_check.html</code></td></tr>
+        <tr><th>Asteroid report</th><td>Science: What changed?</td><td><code>--mpc-observer</code></td><td><code>NAME_mpc_ades.psv</code></td></tr>
+        <tr><th>Compare with an earlier stack</th><td>Science: field under the cards</td><td><code>--transient-detect</code></td><td><code>NAME_transients.csv</code></td></tr>
+        <tr><th>Sky archive</th><td>Not yet</td><td><code>archive</code></td><td>One database for all stacks</td></tr>
+        <tr><th>Moving objects</th><td>Science: Asteroids</td><td><code>--moving-objects</code></td><td><code>NAME_moving_objects.csv</code></td></tr>
+        <tr><th>Comet stack</th><td>Stacking: Comet</td><td><code>--comet-mode</code></td><td><code>NAME_comet.fits</code></td></tr>
+        <tr><th>Animation</th><td>Additional options</td><td><code>--animate</code></td><td><code>NAME_animation.webp</code></td></tr>
+        <tr><th>Solar corona</th><td>File menu</td><td><code>eclipse</code></td><td><code>NAME.fits</code></td></tr>
+        <tr><th>Hydrogen and oxygen maps</th><td>Stacking: box under the folder</td><td><code>--gas-layers</code></td><td><code>NAME_hydrogen.fits</code>, <code>NAME_oxygen.fits</code></td></tr>
+        <tr><th>Real-detail check</th><td>Additional options</td><td><code>--detail-check</code></td><td><code>NAME_detail_check.jpg</code></td></tr>
+        <tr><th>Measured noise</th><td>Additional options</td><td><code>--noise-validate</code></td><td><code>NAME_noise.fits</code></td></tr>
+        <tr><th>Sharpening uncertainty</th><td>Additional options</td><td><code>--nn-uncertainty</code></td><td><code>NAME_nn_uncertainty.fits</code></td></tr>
+        <tr><th>Session report</th><td>Additional options</td><td><code>--session-report</code></td><td><code>NAME_session.png</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="plain measure">Several measurements in one command: <code>python originstack.py -d session/ -o field.fits --photometry --photometry-timeseries --field-check</code>. Every option is in the <a href="command-line.html#opt-science">command-line reference</a>.</p>
+    <p class="plain measure">No data of your own yet? The <a href="sample-sessions.html">sample sessions</a> are free raw frames to practise on. If you publish something measured with OriginStack, the <a href="papers.html">papers page</a> says how to cite it.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a href="desktop-app.html">The desktop app</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

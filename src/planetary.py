@@ -1,4 +1,4 @@
-"""Lucky-imaging stacker for planetary video, SER or uncompressed AVI (``--planetary-align``, opt-in).
+"""Lucky-imaging stacker for planetary video: SER, AVI, MP4, MOV (``--planetary-align``, opt-in).
 
 The deep-sky pipeline treats every frame of a SER file as a light and aligns whole
 frames. Planetary video needs something else: thousands of short frames, each blurred
@@ -47,7 +47,10 @@ ZWO Seestar's RAW video among them) save the raw colour mosaic as 8-bit grey fra
 8/16-bit AVI is checked for one (``detect_mosaic``): the four sites of a colour sensor's
 2x2 cell differ in brightness, a mono sensor's agree. ``--video-bayer`` sets it by hand.
 
-Out of scope: drizzle, atmospheric dispersion correction, compressed AVI.
+**MP4, MOV and compressed AVI** (phones, DSLRs, a Seestar's normal video) are unpacked to a
+temporary raw file first (``src/io_video.py``, needs PyAV); their stack is not linear.
+
+Out of scope: drizzle, atmospheric dispersion correction.
 Output stays linear and unsharpened like other lucky-imaging stackers; only the
 preview JPEG is sharpened.
 """
@@ -64,6 +67,7 @@ import numpy as np
 from scipy import fft as _fft
 from scipy import ndimage
 
+from src.io_video import COMPRESSED_EXTENSIONS
 from src.utils import write_fits
 
 try:
@@ -97,6 +101,15 @@ _AP_MIN_FRAC = 0.20
 _LOWPASS_CYC = 0.20
 # Sigma (px) of the smoothing before the sharpness measure.
 _SHARP_SIGMA = 1.0
+# A frame covered this much by one disk has no "typical" pixel left to measure the noise on.
+_BIG_DISK_AREA = 0.3
+# Sensor pixels that read too low or too high (``find_bad_pixels``): how many robust sigmas and
+# what fraction of the target's brightness they must be off by, how far the target must have
+# moved between the two groups of frames (px), and how many frames to average at most.
+_BAD_SIGMAS = 3.5
+_BAD_MIN_FRAC = 0.015
+_BAD_MIN_MOVE = 3.0
+_BAD_MAX_FRAMES = 400
 # Weight of the whole-frame selection where APs do not reach (limb, sky), relative to
 # a fully covered pixel.
 _BG_EPS = 0.02
@@ -104,7 +117,7 @@ _BG_EPS = 0.02
 
 @dataclass
 class PlanetaryResult:
-    """One SER file's stack and what went into it."""
+    """One video file's stack and what went into it."""
     stack: np.ndarray                  # (H, W, 3) float32, linear, ADU scale
     mode: str
     n_frames: int                      # frames in the file
@@ -118,6 +131,7 @@ class PlanetaryResult:
     derotation: Optional[dict] = None  # period_h, pole_angle_deg, span_s, sense when derotated
     surface: bool = False              # stacked as a frame-filling surface (Moon, Sun)
     pattern: Optional[str] = None      # colour layout used ('RGB'/'BGR' for colour video)
+    compressed: bool = False           # from MP4/MOV...: values as the camera encoded them, not linear
 
 
 # ── small building blocks (pure numpy/scipy, tested on their own) ─────────────────────
@@ -148,8 +162,11 @@ def rotation_period_hours(spec) -> Optional[float]:
 
 
 def ser_timestamps(path: str) -> Optional[np.ndarray]:
-    """Per-frame UTC timestamps (seconds, from the first frame) from a SER file's
-    trailer, or None when it has none or they are unusable (all zero, not increasing)."""
+    """Per-frame timestamps (seconds, from the first frame) from a SER file's
+    trailer or an unpacked MP4/MOV, or None when it has none or they are unusable (all zero, not increasing)."""
+    from src import io_video
+    if io_video.is_raw(path):
+        return io_video.raw_timestamps(path)
     if not path.lower().endswith('.ser'):
         return None
     from src.io_ser import SER_HEADER_SIZE, _parse_ser_header
@@ -239,9 +256,16 @@ def find_planet(lum: np.ndarray) -> Optional[Tuple[float, float, int, int]]:
     bg = float(np.percentile(s, 10))
     peak = float(s.max())
     noise = float(np.median(np.abs(s - np.median(s)))) * 1.4826 + 1e-6
-    if peak - bg < 8 * noise:
-        return None
+    clear = peak - bg >= 8 * noise
     mask = s > bg + _DISK_FRAC * (peak - bg)
+    if not clear:
+        # a disk over about half the frame is itself what the median spread measures: judge it
+        # against the sky around it
+        if not (_BIG_DISK_AREA <= mask.mean() <= 0.9):
+            return None
+        sky = s[~mask]
+        if peak - bg < 8 * (float(np.median(np.abs(sky - np.median(sky)))) * 1.4826 + 1e-6):
+            return None
     lab, n = ndimage.label(mask)
     if n == 0:
         return None
@@ -252,10 +276,106 @@ def find_planet(lum: np.ndarray) -> Optional[Tuple[float, float, int, int]]:
     if blob.sum() < 25:
         return None
     ys, xs = np.nonzero(blob)
+    if not clear and (blob.mean() < _BIG_DISK_AREA or ys.min() == 0 or xs.min() == 0
+                      or ys.max() == s.shape[0] - 1 or xs.max() == s.shape[1] - 1):
+        return None                    # noise, a gradient or a surface, not one disk in the sky
     ww = w[ys, xs]
     cy = float((ys * ww).sum() / ww.sum())
     cx = float((xs * ww).sum() / ww.sum())
     return cy, cx, int(ys.max() - ys.min() + 1), int(xs.max() - xs.min() + 1)
+
+
+def _outliers(mean: np.ndarray, step: int) -> Tuple[np.ndarray, np.ndarray]:
+    """``(off, sigma)``: how far each pixel of an averaged frame is from the median of its
+    neighbours of the same colour (``step`` 2 on a Bayer mosaic), and the usual size of that:
+    at the pixel's brightness, or in the 9x9 pixels around it when that is larger. (Without the
+    second, craters that happened to land on one pixel in both halves passed as bad pixels: 863
+    in one real lunar video, none of them on the camera's other one.)"""
+    ring = np.zeros((2 * step + 1, 2 * step + 1), bool)
+    ring[::step, ::step] = True
+    ring[step, step] = False
+    level = ndimage.median_filter(mean, footprint=ring, mode='mirror')
+    off = mean - level
+    edges = np.unique(np.percentile(level, np.linspace(0, 100, 13)))
+    group = np.clip(np.searchsorted(edges, level.ravel(), side='right') - 1, 0, max(len(edges) - 2, 0))
+    sigma = np.zeros(max(len(edges) - 1, 1), np.float32)
+    flat = np.abs(off).ravel()
+    for k in range(len(sigma)):
+        v = flat[group == k]
+        sigma[k] = 1.4826 * float(np.median(v)) if len(v) else 0.0
+    usual = sigma[group].reshape(mean.shape)
+    size = np.minimum(np.abs(off), 20 * usual + 1e-6)          # one dead pixel must not hide the next
+    around = (ndimage.uniform_filter(size, 9, mode='mirror') * 81 - size) / 80
+    return off, np.maximum(usual, 1.25 * around)               # 1.25: mean size to sigma
+
+
+def find_bad_pixels(frames, places: dict, pattern: Optional[str]) -> Tuple[np.ndarray, np.ndarray]:
+    """``(rows, columns)`` of the sensor's weak and hot pixels, from the video itself.
+
+    ``places`` maps frame index to where the target sat in the frame (y, x; any origin). The
+    frames are split into the half with the target to one side and the half with it to the
+    other, and each half averaged: detail of the target lands on other pixels in the other
+    half, a pixel of the sensor that reads wrong is the same one in both. Without enough
+    movement the two cannot be told apart, and none is reported. Only for frames as the sensor
+    gave them (mono or a Bayer mosaic): in colour video a bad pixel is already smeared."""
+    none = np.zeros(0, np.int64), np.zeros(0, np.int64)
+    idx = np.array(sorted(places))
+    if len(idx) < 20 or len(frames.shape) != 3:
+        return none
+    if len(idx) > _BAD_MAX_FRAMES:
+        idx = idx[np.linspace(0, len(idx) - 1, _BAD_MAX_FRAMES).astype(int)]
+    pos = np.array([places[i] for i in idx], np.float64)
+    pos -= pos.mean(axis=0)
+    axis = np.linalg.eigh(pos.T @ pos)[1][:, -1]           # the direction it moved most in
+    along = pos @ axis
+    order = np.argsort(along, kind='stable')
+    halves = np.array_split(order, 2)
+    if np.median(along[halves[1]]) - np.median(along[halves[0]]) < _BAD_MIN_MOVE:
+        return none
+    step = 2 if pattern in BAYER_PATTERNS else 1
+    means = []
+    for half in halves:
+        acc = np.zeros(frames.shape[1:3], np.float64)
+        for i in np.sort(idx[half]):
+            acc += np.asarray(frames[int(i)])
+        means.append((acc / len(half)).astype(np.float32))
+    both = (means[0] + means[1]) / 2
+    least = _BAD_MIN_FRAC * float(np.percentile(both, 99.5) - np.percentile(both, 1))
+    if least <= 0:
+        return none
+    bad = np.ones(both.shape, bool)
+    sign = 0
+    for m in means:
+        off, sigma = _outliers(m, step)
+        bad &= np.abs(off) > np.maximum(_BAD_SIGMAS * sigma, least)
+        bad &= (np.sign(off) == sign) | np.equal(sign, 0)
+        sign = np.sign(off)
+    return tuple(np.nonzero(bad))
+
+
+def repair_pixels(raw: np.ndarray, bad: np.ndarray, step: int) -> np.ndarray:
+    """``raw`` (2-D, as float32) with the pixels marked in ``bad`` replaced by the mean of the
+    two neighbours of the same colour across them, left-right or up-down, whichever pair agrees
+    better. A pixel with no whole pair of good neighbours keeps its value."""
+    a = np.array(raw, dtype=np.float32)
+    ys, xs = np.nonzero(bad)
+    if not len(ys):
+        return a
+    h, w = a.shape
+    best = np.full(len(ys), np.inf, np.float32)
+    value = a[ys, xs]
+    for dy, dx in ((0, step), (step, 0)):
+        y0, y1, x0, x1 = ys - dy, ys + dy, xs - dx, xs + dx
+        ok = (y0 >= 0) & (y1 < h) & (x0 >= 0) & (x1 < w)
+        k = np.nonzero(ok)[0]
+        k = k[~(bad[y0[k], x0[k]] | bad[y1[k], x1[k]])]
+        p, q = a[y0[k], x0[k]], a[y1[k], x1[k]]
+        closer = np.abs(p - q) < best[k]
+        k, p, q = k[closer], p[closer], q[closer]
+        best[k] = np.abs(p - q)
+        value[k] = (p + q) / 2
+    a[ys, xs] = value
+    return a
 
 
 def detect_mosaic(frames, n_probe: int = 6) -> Tuple[Optional[str], Optional[str]]:
@@ -657,7 +777,8 @@ def _init_worker(state: dict) -> None:
 
 def _binned_lum(frames, i: int) -> np.ndarray:
     """Half-resolution luminance (2x2 sums; for a Bayer mosaic one full colour cell)."""
-    a = np.array(frames[i], dtype=np.float32)
+    quick = getattr(frames, 'brightness', None)       # compressed video keeps it apart
+    a = np.array(frames[i] if quick is None else quick(i), dtype=np.float32)
     if a.ndim == 3:
         a = a.mean(axis=2)
     h, w = (a.shape[0] // 2) * 2, (a.shape[1] // 2) * 2
@@ -762,6 +883,9 @@ def _warp_chunk(idx: Sequence[int]) -> Tuple[np.ndarray, np.ndarray]:
         cy0 = int(min(max(oy - pad, 0), ((fh - bigh) // 2) * 2)) if fh >= bigh else 0
         cx0 = int(min(max(ox - pad, 0), ((fw - bigw) // 2) * 2)) if fw >= bigw else 0
         raw = np.array(frames[i, cy0:cy0 + bigh, cx0:cx0 + bigw])
+        if st.get('bad') is not None:
+            raw = repair_pixels(raw, st['bad'][cy0:cy0 + bigh, cx0:cx0 + bigw],
+                                2 if st['pattern'] in BAYER_PATTERNS else 1)
         rgb = _debayer_crop(raw, st['pattern'], st['debayer_method']) * st['scale'][i]
         gy, gx = st['gshift'][i]
         if sfield is not None:
@@ -952,8 +1076,8 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
               cancel: Optional[Callable[[], None]] = None,
               derotate=None, pole_angle: Optional[float] = None,
               pole_tilt: float = 0.0, bayer: str = 'auto',
-              surface: str = 'auto') -> PlanetaryResult:
-    """Stack one SER or uncompressed AVI file. ``mode`` 'frame' (whole-frame alignment) or 'multipoint'.
+              surface: str = 'auto', name: Optional[str] = None) -> PlanetaryResult:
+    """Stack one video file (SER, AVI, MP4, MOV). ``mode`` 'frame' (whole-frame alignment) or 'multipoint'.
     ``workers`` 0 = up to 8 processes, 1 = this process only. ``derotate``: a planet name
     or rotation period in hours to derotate to the capture's middle (None = off);
     ``pole_angle`` the north pole's position angle on the image in degrees counter-clockwise
@@ -961,13 +1085,34 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
     ``bayer``: 'auto' (an unlabelled 8/16-bit AVI is checked for a colour mosaic), 'none'
     (mono), or a pattern (RGGB, BGGR, GRBG, GBRG) for 2-D frames. ``surface``: 'auto'
     (a target that fills or runs off the frame is stacked over the whole frame), 'on' or
-    'off'."""
+    'off'.
+    MP4, MOV and compressed AVI are unpacked to a temporary raw file first (``io_video``)."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, not {mode!r}")
     if not 0.0 < keep <= 1.0:
         raise ValueError(f"keep must be in (0, 1], not {keep}")
     if surface not in ('auto', 'on', 'off'):
         raise ValueError(f"surface must be auto, on or off, not {surface!r}")
+    from src import io_video
+    if io_video.is_compressed(path):
+        def _unpack_tick(label, done, total):
+            if cancel is not None:
+                cancel()
+            if progress is not None:
+                progress(label, done, total)
+
+        t0 = time.time()
+        raw, unpack_notes = io_video.unpack(path, _unpack_tick)
+        try:
+            res = stack_ser(raw, mode, keep, ap_size, debayer_method, workers, progress, cancel,
+                            derotate, pole_angle, pole_tilt, bayer, surface, name=os.path.basename(path))
+        finally:
+            io_video.discard(raw)
+        res.notes[:0] = unpack_notes
+        res.compressed = True
+        res.seconds = time.time() - t0
+        return res
+    name = name or os.path.basename(path)
     t0 = time.time()
     notes: List[str] = []
     frames, _info, pattern = open_video(path)
@@ -1018,7 +1163,7 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
                          '(Moon or Sun) over the whole frame')
         else:
             if len(ok) < 3:
-                raise ValueError(f'No planet found in {os.path.basename(path)} '
+                raise ValueError(f'No planet found in {name} '
                                  f'({len(ok)} of {n} frames): the planetary stacker needs a '
                                  'bright disk on a dark sky, or --planetary-surface on for '
                                  'the Moon or the Sun filling the frame')
@@ -1129,6 +1274,15 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
         else:
             used = sorted(frame_sel)
 
+        # 5b. weak and hot pixels of the sensor: the target's drift tells them from its detail
+        _tick('Planetary: checking the sensor', 0, 1)
+        rows, cols = find_bad_pixels(open_video(path)[0],
+                                     {i: np.subtract(origins[i], gshift[i]) for i in usable}, pattern)
+        if len(rows):
+            state['bad'] = np.zeros((fh, fw), bool)
+            state['bad'][rows, cols] = True
+            notes.append(f'{len(rows)} weak or hot pixels of the camera repaired')
+
         # 6. resample each used frame once through its shift field, add with its weight
         pad = int(2 * math.ceil((search + 6) / 2))
         state.update(mode=mode_eff, pad=pad, debayer_method=debayer_method,
@@ -1185,7 +1339,7 @@ def _plan_derotation(path, ok, quality, state, roi, disk, period_h, pole_angle, 
     times = ser_timestamps(path)
     if times is None:
         notes.append('derotation skipped: the video has no per-frame timestamps (a SER '
-                     'file written with timestamps is needed)')
+                     'file written with timestamps, an MP4 or a MOV is needed)')
         return None
     omega = 2.0 * math.pi / (period_h * 3600.0)
     radius = disk / 2.0
@@ -1307,14 +1461,24 @@ def sharpness_report(rgb: np.ndarray) -> float:
 
 # ── command line ──────────────────────────────────────────────────────────────────────
 
-VIDEO_EXTENSIONS = ('.ser', '.avi')
+VIDEO_EXTENSIONS = ('.ser', '.avi') + COMPRESSED_EXTENSIONS
 
 
 def open_video(path: str):
-    """``(frames, info, pattern)`` for a SER or uncompressed AVI file."""
+    """``(frames, info, pattern)`` for a SER or AVI file, or the raw file of an unpacked
+    MP4/MOV. A compressed file itself gives a few frames spread through it, enough to see what
+    it shows (``stack_ser`` unpacks it)."""
+    from src import io_video
+    if io_video.is_raw(path):
+        return io_video.RawVideo(path), {}, 'RGB'
     if path.lower().endswith('.avi'):
-        from src.io_avi import open_avi
-        return open_avi(path)
+        from src.io_avi import CompressedAvi, open_avi
+        try:
+            return open_avi(path)
+        except CompressedAvi:
+            return io_video.probe(path), {}, 'RGB'
+    if path.lower().endswith(COMPRESSED_EXTENSIONS):
+        return io_video.probe(path), {}, 'RGB'
     from src.io_ser import open_ser
     return open_ser(path)
 
@@ -1371,7 +1535,11 @@ def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -
     from src.utils import read_version
     rgb = white_balance_disk(res.stack, surface=res.surface)
     hdr = fits.Header()
-    hdr['RAWSTACK'] = (True, 'linear stack, not post-processed')
+    if res.compressed:
+        hdr['RAWSTACK'] = (False, 'from compressed video: not linear')
+        hdr['VIDCOMPR'] = (True, 'brightness as the camera encoded it (gamma)')
+    else:
+        hdr['RAWSTACK'] = (True, 'linear stack, not post-processed')
     hdr['NFRAMES'] = (res.n_keep, 'frames stacked per pixel')
     hdr['PLANALGN'] = (res.mode, 'planetary alignment: frame or multipoint')
     hdr['PLANKEEP'] = (round(res.n_keep / max(res.n_usable, 1), 4), 'fraction of frames kept')
@@ -1428,7 +1596,7 @@ def save_result(res: PlanetaryResult, video_path: str, output: str, args=None) -
 
 
 def run_planetary_directory(directory: str, output: str, args) -> List[str]:
-    """``--planetary-align``: stack every SER or AVI file in ``directory`` with this module.
+    """``--planetary-align``: stack every video file in ``directory`` with this module.
     Returns the FITS paths written."""
     from src.models import check_cancel
     from src.utils import safe_print
@@ -1438,7 +1606,7 @@ def run_planetary_directory(directory: str, output: str, args) -> List[str]:
     method = getattr(args, 'debayer_method', 'rcd') or 'rcd'
     sers = video_files_in(directory)
     if not sers:
-        safe_print(f"  ERROR: --planetary-align needs SER or AVI video; none in {directory}")
+        safe_print(f"  ERROR: --planetary-align needs SER, AVI, MP4 or MOV video; none in {directory}")
         raise SystemExit(1)
     try:
         from src.ui_events import get_ui_events
@@ -1472,6 +1640,6 @@ def run_planetary_directory(directory: str, output: str, args) -> List[str]:
                        f"(up to {d['max_turn_deg']:.1f} deg of spin; pole angle "
                        f"{d['pole_angle_deg']:.0f} deg)")
         save_result(res, ser, out, args)
-        safe_print(f"  Wrote {out} (linear) and {os.path.splitext(out)[0]}.jpg (sharpened preview)")
+        safe_print(f"  Wrote {out} ({'not linear' if res.compressed else 'linear'}) and {os.path.splitext(out)[0]}.jpg (sharpened preview)")
         written.append(out)
     return written

@@ -46,7 +46,8 @@ ENGLISH_ONLY = ['advanced.html', 'how-it-works.html', 'how-it-works-background.h
                 'whitepaper.html', 'stack-seestar.html', 'stack-dwarf.html', 'papers.html',
                 'project-status.html', 'siril.html', 'stack-in-browser.html',
                 'finish-a-picture.html', 'picture-check-up.html', 'gas-layers.html',
-                'report-asteroids.html', 'star-spectrum.html', 'solar-eclipse.html']
+                'report-asteroids.html', 'star-spectrum.html', 'solar-eclipse.html',
+                'science.html']
 
 # catalog code, folder, hreflang / html lang, og:locale, own name
 LANGS = [

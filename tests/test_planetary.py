@@ -116,6 +116,21 @@ class TestPieces(unittest.TestCase):
         self.assertTrue(35 <= h <= 45 and 35 <= w <= 45)
         self.assertIsNone(planetary.find_planet(rng.normal(5, 1, (120, 120))))
 
+    def test_find_planet_when_the_disk_covers_half_the_frame(self):
+        yy, xx = np.mgrid[:240, :240]
+        rng = np.random.default_rng(1)
+        for radius in (50, 80, 90, 95, 100, 107):
+            disk = 200 / (1 + np.exp((np.hypot(yy - 118, xx - 121) - radius) / 3)) + 10
+            found = planetary.find_planet((disk + rng.normal(0, 3, disk.shape)).astype(np.float32))
+            self.assertIsNotNone(found, radius)
+            self.assertAlmostEqual(found[0], 118, delta=1)
+            self.assertAlmostEqual(found[1], 121, delta=1)
+        # neither noise, nor a gradient, nor a bright field cut by the frame's edge is one
+        self.assertIsNone(planetary.find_planet(rng.normal(100, 5, (240, 240)).astype(np.float32)))
+        self.assertIsNone(planetary.find_planet((yy * 0.8 + rng.normal(0, 3, yy.shape)).astype(np.float32)))
+        half = np.where(yy > 120, 200.0, 10.0) + rng.normal(0, 3, yy.shape)
+        self.assertIsNone(planetary.find_planet(half.astype(np.float32)))
+
     def test_aps_stay_on_the_disk(self):
         yy, xx = np.mgrid[:160, :160]
         r2 = (yy - 80) ** 2 + (xx - 80) ** 2
@@ -129,6 +144,68 @@ class TestPieces(unittest.TestCase):
         self.assertEqual(planetary.auto_ap_size(40), 24)
         self.assertEqual(planetary.auto_ap_size(168), 42)
         self.assertEqual(planetary.auto_ap_size(2000), 112)
+
+
+class TestBadPixels(unittest.TestCase):
+    """Weak and hot sensor pixels are found from a drifting target and filled in."""
+
+    @classmethod
+    def setUpClass(cls):
+        rng = np.random.default_rng(5)
+        scene = ndimage.gaussian_filter(sim.truth_surface(200, 240, seed=2), (1, 1, 0))
+        scene *= 180.0 / scene.max()
+        cls.gain = np.ones((160, 200), np.float32)
+        where = rng.choice(160 * 200, 120, replace=False)
+        cls.gain.ravel()[where] = np.where(rng.random(120) < 0.8, 0.75, 1.3)
+        cls.planted = cls.gain != 1
+        cls.places, cls.clean, cls.frames = {}, {}, {}
+        for pattern in (None, 'RGGB'):
+            frames, clean, places = [], [], {}
+            for i in range(60):
+                dy, dx = 2 * int(rng.integers(0, 6)), 2 * int(rng.integers(0, 10))
+                part = scene[20 - dy:180 - dy, 20 - dx:220 - dx]
+                sky = sim.mosaic_of(part, pattern) if pattern else part.mean(axis=2)
+                clean.append(sky)
+                frames.append(np.clip(np.round(sky * cls.gain + rng.normal(0, 3, sky.shape)), 0, 255))
+                places[i] = (dy, dx)
+            cls.frames[pattern] = np.array(frames, np.uint8)
+            cls.clean[pattern], cls.places[pattern] = clean, places
+
+    def test_finds_the_planted_ones_and_few_others(self):
+        for pattern in (None, 'RGGB'):
+            with self.subTest(pattern=pattern):
+                rows, cols = planetary.find_bad_pixels(self.frames[pattern], self.places[pattern], pattern)
+                hit = np.zeros(self.gain.shape, bool)
+                hit[rows, cols] = True
+                lit = np.mean(self.clean[pattern], axis=0) > 60       # a gain error does not show in the dark
+                self.assertGreater((hit & self.planted & lit).sum(), 0.8 * (self.planted & lit).sum())
+                self.assertLess((hit & ~self.planted).sum(), 10)
+
+    def test_nothing_without_drift_or_in_colour_video(self):
+        still = {i: (0.0, 0.0) for i in range(60)}
+        self.assertEqual(len(planetary.find_bad_pixels(self.frames[None], still, None)[0]), 0)
+        rgb = np.repeat(self.frames[None][..., None], 3, axis=3)
+        self.assertEqual(len(planetary.find_bad_pixels(rgb, self.places[None], 'RGB')[0]), 0)
+
+    def test_repair_brings_back_the_picture_and_leaves_good_pixels(self):
+        for pattern, step in ((None, 1), ('RGGB', 2)):
+            with self.subTest(pattern=pattern):
+                clean = self.clean[pattern][0]
+                broken = (clean * self.gain).astype(np.float32)
+                fixed = planetary.repair_pixels(broken, self.planted, step)
+                good = ~self.planted
+                np.testing.assert_array_equal(fixed[good], broken[good])
+                before = np.abs(broken - clean)[self.planted].mean()
+                self.assertLess(np.abs(fixed - clean)[self.planted].mean(), 0.35 * before)
+
+    def test_bad_neighbours_are_not_used(self):
+        a = np.full((9, 9), 100.0, np.float32)
+        bad = np.zeros((9, 9), bool)
+        for y, x in ((4, 4), (4, 5), (0, 0)):
+            a[y, x], bad[y, x] = 0.0, True
+        out = planetary.repair_pixels(a, bad, 1)
+        self.assertEqual((out[4, 4], out[4, 5]), (100.0, 100.0))
+        self.assertEqual(out[0, 0], 0.0)                 # a corner has no pair of neighbours
 
 
 class TestStackSer(unittest.TestCase):
@@ -295,7 +372,7 @@ class TestVideoOnlyFolder(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(_route_root_video(d))
             write_avi(os.path.join(d, 'field.avi'), _star_frames(), 128, 128, 'mono8')
-            self.assertEqual(_route_root_video(d), 'avi')
+            self.assertEqual(_route_root_video(d), 'video')
             sim.write_ser(os.path.join(d, 'field.ser'), _star_frames(), 128, 128, color_id=0)
             self.assertEqual(_route_root_video(d), 'lights')
         with tempfile.TemporaryDirectory() as d:

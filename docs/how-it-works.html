@@ -186,7 +186,7 @@
       <div><dt>Survey-assisted deconvolution<code>--deconvolve survey</code> <code>opt-in</code></dt>
         <dd><p>The learned deconvolution, followed by a second network that combines its result with the Pan-STARRS image of your field, downloaded for the purpose. It comes closer to independent survey images, but agrees less with your own frames, because part of the detail is the survey's. So it is never on by default, it does not touch the linear FITS, and the finished files name the survey in their headers.</p></dd></div>
       <div><dt>Learned star removal<code>--remove-stars-method nn</code> <code>opt-in</code></dt>
-        <dd><p>A network trained on Origin sessions with extra stars added, which learned to take stars away. It writes a separate starless picture; the main image keeps its stars. Galaxies in the Gaia catalogue are put back, but the bright nucleus of another galaxy can be removed as if it were a star.</p></dd></div>
+        <dd><p>A network trained on Origin sessions with extra stars added, which learned to take stars away. It writes a separate starless picture; the main image keeps its stars. The nucleus of a galaxy you photographed and galaxies in the Gaia catalogue are kept, but the bright nucleus of another galaxy in the field can be removed as if it were a star.</p></dd></div>
       <div><dt>Transient triage<code>--transient-triage</code> <code>opt-in</code></dt>
         <dd><p>A small classifier that sorts candidate changes found by difference imaging into likely real and likely artefact. It only ranks candidates; it never changes an image.</p></dd></div>
       <div><dt>How they run</dt>
