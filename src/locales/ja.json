@@ -1211,5 +1211,8 @@
  "{name}: not a FITS, TIFF, XISF, JPEG or PNG file": "{name}: FITS、TIFF、XISF、JPEG、PNGのファイルではありません",
  "{name}: too small to check ({width} x {height} pixels)": "{name}: 小さすぎてチェックできません（{width} x {height} ピクセル）",
  "{name}: the image holds no numbers": "{name}: 画像に数値が入っていません",
- "Only the desktop app compares them with the Gaia catalogue.": "星の色を Gaia カタログと比べられるのはデスクトップアプリだけです。"
+ "Only the desktop app compares them with the Gaia catalogue.": "星の色を Gaia カタログと比べられるのはデスクトップアプリだけです。",
+ "Sharpening": "シャープ化",
+ "Brings out the finest detail of the planet, the Moon or the Sun. Stop before the noise or bright rims show; the detail sliders below work on top of it.": "惑星、月、太陽の最も細かい模様を引き出します。ノイズや明るい縁が見え始める前に止めてください。下のディテールのスライダーはこれに重ねて効きます。",
+ "Final (planetary)": "最終画像（惑星）"
 }
