@@ -545,3 +545,9 @@ Angular non-uniformity of the halo region (33 isolated saturated Pleiades stars,
 0.27. Fill noise / sky noise within 6 px of Lagoon's saturated cores: median 0.88 -> 0.77, 90th
 percentile 3.5 -> 1.2. Diffraction spikes were already subtracted (`_subtract_spikes`). Left:
 saturated stars in bright emission (`SAT_SKIP_BG`) are kept whole, rings and all.
+
+**Re-scored 2026-12-25 on the way to main** (the two sections above sat in side branches: PRs #438 and #440 never
+reached main). Same tool, main -> merged: Black Eye 2026-03-14 `hole` -1.70 -> 0.00, bright `inject_left` -0.072 ->
+0.002, `sat_hole_worst` -0.13 -> -0.15; Pleiades 2025-10-11 `hole` -0.46 -> -0.23, `sat_hole_worst` -0.60 -> -0.72,
+`faint_kept` 0.944 -> 0.942. Black Eye's nucleus without the catalogue: 0.51 / 0.71 / 0.82 -> 1.00 / 1.00 / 1.00 within
+3 / 12 / 25 px. With both on, `keep_nuclei` runs first and `_protect_galaxies` handles the field's other galaxies.
