@@ -35,7 +35,7 @@
     <string name="quick">Quick look</string>
     <string name="quick_note">Faster, simpler processing</string>
     <string name="online">Look up online catalogues</string>
-    <string name="online_note">Star colours from Gaia and the target\'s name from SIMBAD. Sends sky positions and target names, never pictures.</string>
+    <string name="online_note">Star colours from Gaia and the target\'s name from SIMBAD. Sends sky positions and target names, never pictures. For a comet, also the observing times and the telescope\'s position, rounded to about 10 km.</string>
     <string name="start">Stack</string>
 
     <string name="stacking">Stacking</string>
