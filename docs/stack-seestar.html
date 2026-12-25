@@ -144,6 +144,8 @@
     <dl class="feat">
       <div><dt>Colour</dt>
         <dd><p>An AVI cannot record a colour layout, so the Seestar's RAW video looks grey to most programs. OriginStack reads the colour mosaic from the frames themselves and assumes the S50's layout (GRBG). If red and blue come out swapped, run it again with <a href="command-line.html#opt-video-bayer"><code>--video-bayer GBRG</code></a> (the log names the right one).</p></dd></div>
+      <div><dt>MP4 instead of RAW</dt>
+        <dd><p>The normal MP4 video can be stacked too, also from a phone held to the eyepiece. RAW is better: MP4 has already lost fine detail to compression. An MP4 is unpacked to the temp folder first, about 6 GB per minute of full-HD video, and deleted when the stack is done.</p></dd></div>
       <div><dt>A Moon or Sun that fills the frame</dt>
         <dd><p>A disk on a dark sky is stacked around the disk. When the Moon or the Sun fills the frame or runs off its edge, the whole frame is stacked instead, with alignment points over everything lit, dark maria included (<a href="command-line.html#opt-planetary-surface"><code>--planetary-surface</code></a>).</p></dd></div>
       <div><dt>Tested so far</dt>

@@ -284,7 +284,7 @@ come from each project's own page that day and were not re-tested here.
 
 | Item | Needs | Size |
 |---|---|---|
-| **MP4 / MOV input for the lucky-imaging stacker.** Seestar planetary video and most phone and DSLR video come as MP4/MOV; the stacker reads SER and uncompressed AVI only. Eise.app, PlanetarySystemStacker and Lynkeos read MP4/MOV; AutoStakkert! does through FFmpeg. Keep the decoder an optional dependency (like `rawpy` for RAW), so the core install stays NumPy/SciPy/Pillow | code | M |
+| ~~**MP4 / MOV input for the lucky-imaging stacker**~~: done 2026-12-25 (`src/io_video.py`, PyAV as an optional dependency). Open: try it on a real phone clip and a real Seestar MP4 | data | S |
 | **Test the planetary stacker on real video.** Multi-point alignment, derotation and `--planetary-surface` are tested on simulated video only. Needs a real SER/AVI of Jupiter or Saturn, a Moon or Sun surface capture, and a Seestar RAW AVI (`--video-bayer`) | data | S each |
 | ~~**Sharpening sliders for planetary, lunar and solar stacks**~~: done 2026-12-25 ([finish-editor](finish-editor.md)): the *Finish* tab opens on a planetary stack, with a *Sharpening* slider over the three detail sizes. Open: compare them with RegiStax's six layers on real video | data | S |
 | **Crop, rotate and masks in the editor.** Together with arithmetic between images, the reasons left to open a finished picture in another program | code | M |

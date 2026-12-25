@@ -7,6 +7,13 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **MP4 and MOV video** of planets, the Moon and the Sun: what phones, DSLRs and smart telescopes save by default.
+  Drop the clip in a folder of its own and stack it, as with SER and AVI; M4V, MKV and compressed AVI work too. Phone
+  clips come out the right way up. The clip is unpacked to the temp folder first (about 6 GB per minute of full-HD
+  video) and deleted afterwards. SER or uncompressed AVI is still better when you have the choice: compression has
+  already removed fine detail, and the brightness is not proportional to light, so such a stack is for pictures only
+  and `--merge` refuses it. The installers include the decoder, FFmpeg through PyAV, and are about 25 MB larger for it;
+  from source it needs `pip install av`. Tested on clips made from simulated video, not yet on a real capture.
 - **Sharpen planets, the Moon and the Sun live.** After stacking a planetary video the desktop app opens the
   *Finish* tab on the picture: a *Sharpening* slider, detail at three sizes, curves and colour, shown as you move
   them and at full size when you zoom in. *Apply and save* rewrites the JPEG, and a saved look can be used on the

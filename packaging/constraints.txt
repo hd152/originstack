@@ -3,6 +3,7 @@
 # that day. These are the versions the v2.32.0 builds used. Dependabot proposes updates; try one
 # with a manual run of the Release workflow, which builds and checks the Linux and macOS bundles.
 altgraph==0.17.5
+av==19.1.0         # PyAV: FFmpeg for MP4/MOV video
 macholib==1.16.4
 maturin==1.16.0
 numpy==2.5.5

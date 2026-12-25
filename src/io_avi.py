@@ -39,6 +39,10 @@ class AviError(ValueError):
     """The file is not an AVI this reader can use."""
 
 
+class CompressedAvi(AviError):
+    """A compressed AVI: ``src/io_video.py`` reads it when PyAV is installed."""
+
+
 def _walk(f, start: int, end: int, out: Dict[str, list], depth: int = 0) -> None:
     """Collect the parts of a RIFF tree that matter: the video stream headers and the
     offsets of every video frame chunk inside ``movi`` lists."""
@@ -183,9 +187,9 @@ def open_avi(path: str) -> Tuple[AviFrames, dict, Optional[str]]:
         kind = 'rgb24'
     else:
         name = comp.decode('latin-1').strip() or repr(comp)
-        raise AviError(f'{os.path.basename(path)} is compressed ({name}, {bits}-bit); only '
-                       'uncompressed AVI (Y800, 8-bit or 24-bit RGB, Y16) can be read. '
-                       'Save the capture as SER or uncompressed AVI.')
+        raise CompressedAvi(f'{os.path.basename(path)} is compressed ({name}, {bits}-bit); only '
+                            'uncompressed AVI (Y800, 8-bit or 24-bit RGB, Y16) can be read here. '
+                            'Save the capture as SER or uncompressed AVI.')
     frame_bytes = {'rgb24': ((width * 3 + 3) & ~3) * height,
                    'mono16': width * 2 * height,
                    'mono8_dib': ((width + 3) & ~3) * height,

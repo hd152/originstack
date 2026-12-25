@@ -57,6 +57,9 @@ if ($LASTEXITCODE -ne 0) { throw "pip install of requirements.txt failed" }
 & $py -m pip install -c $constraints "psutil>=5.9" "rawpy>=0.19" "tifffile>=2023.1" `
                       "pyinstaller>=6.0" "pyinstaller-hooks-contrib" "maturin>=1.7,<2.0"
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
+# MP4/MOV video. Wheel only: from source it would need FFmpeg's headers.
+& $py -m pip install -c $constraints --only-binary av "av>=14"
+if ($LASTEXITCODE -ne 0) { throw "pip install of av failed" }
 
 # 3. Build astro_native as a REAL wheel (not `maturin develop`'s editable
 #    install, which PyInstaller's analysis cannot see into) and install it.

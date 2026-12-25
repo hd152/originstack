@@ -2060,6 +2060,7 @@ class TestMainWindowFullSize:
         assert view._part is None
 
     def test_the_finish_tab_comes_with_the_picture(self, win, stack, qapp):
+        win._timer.stop()       # its poll finds no finished run and closes the editor opened by hand here
         i = win._tab_index['finish']
         win.editor.sync(_snap(path='x.jpg'))
         win._sync_tabs()
