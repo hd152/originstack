@@ -16,6 +16,10 @@ desktop, the Siril script and the browser version run, inside CPython through
 | `android/app/src/main/python/psutil.py` | Stand-in for psutil (no Android wheels for this Python): memory and cores from `/proc` |
 | `android/app/build.gradle.kts` | `stageEngine` copies `src/` minus `qt_app/` and `locales/`; the version comes from `VERSION` |
 
+The app's package name (`applicationId`, its identity on Google Play and on a phone) is
+`site.originstack.originstack`; its code stays in `site.originstack.app` (`namespace`), so `adb` needs
+full class names: `site.originstack.originstack/site.originstack.app.MainActivity`.
+
 The engine runs in a process of its own (`:engine`), as a foreground service during a run: it goes
 on with the screen off or the window swiped away, and when the system ends it the window stays and
 says why (`getHistoricalProcessExitReasons`). A run's folder holds `result.json`, whose status is

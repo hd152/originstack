@@ -31,7 +31,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "site.originstack.app"
+        // the name on Google Play, which can never change; the code keeps its own package above
+        applicationId = "site.originstack.originstack"
         minSdk = 26
         targetSdk = 36
         versionName = appVersion

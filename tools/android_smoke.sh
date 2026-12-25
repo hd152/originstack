@@ -11,7 +11,8 @@
 set -euo pipefail
 
 APK="$1"; FRAMES="$2"; OUT="$3"
-PKG=site.originstack.app
+PKG=site.originstack.originstack            # applicationId in android/app/build.gradle.kts
+CODE=site.originstack.app                   # namespace: the package of its classes
 WAIT="${WAIT:-300}"                         # seconds; the run itself takes well under a minute
 mkdir -p "$OUT"
 trap 'adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true' EXIT
@@ -23,7 +24,7 @@ adb install -r "$APK"
 adb logcat -c || true
 
 # The window first: it has to open, and Android then allows the service to start.
-adb shell am start -W -n "$PKG/.MainActivity"
+adb shell am start -W -n "$PKG/$CODE.MainActivity"
 
 adb shell rm -rf /data/local/tmp/session
 adb push "$FRAMES" /data/local/tmp/session >/dev/null
@@ -36,7 +37,7 @@ for d in no_backup files; do
   chown -R \$(stat -c %u:%g \$D) \$D/\$d
   chcon -R \$(stat -c %C \$D) \$D/\$d
 done
-am start-foreground-service -n $PKG/.EngineService -a run \
+am start-foreground-service -n $PKG/$CODE.EngineService -a run \
   --es options '{"name":"smoke","offline":true,"quick":true}' \
   --es input \$D/no_backup/session --es output \$D/files/results/1
 EOS
