@@ -7,13 +7,13 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
-- **Sky archive** (experimental, command line only): `python originstack.py archive add FOLDER` measures every finished
+- **Sky archive** (experimental; *File > Sky archive…* in the desktop app, `python originstack.py archive` on the
+  command line): add a folder, and it measures every finished
   stack under a folder once and keeps its stars in a database on your computer. It takes linear stacks from any
-  program: OriginStack, Siril, PixInsight, the Origin's own `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then
-  `archive changes` lists stars that changed brightness between nights,
-  `archive new` points of light that other nights do not show (checked in the pictures themselves),
-  `archive asteroids` known asteroids the stacks caught by chance, and `archive star RA,DEC` one star night
-  by night. Four or more nights of the same field are needed for `changes`.
+  program: OriginStack, Siril, PixInsight, the Origin's own `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then it
+  lists stars that changed brightness between nights, points of light that other nights do not show (checked in
+  the pictures themselves) and known asteroids the stacks caught by chance, and draws one star's brightness night
+  by night. Changed stars need four or more nights of the same field.
 
 ### Fixed
 - The neural-network step of the finishing phase reports its progress (desktop app, browser version and the

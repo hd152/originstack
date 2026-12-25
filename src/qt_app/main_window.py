@@ -153,6 +153,7 @@ class MainWindow(QMainWindow):
         self._last_run_status = 'idle'
         self.taskbar = TaskbarProgress()
         self._spectrum: Optional[Any] = None    # the Star spectrum window, once opened
+        self._archive: Optional[Any] = None     # the Sky archive window, once opened
         self._checkup: Optional[Any] = None     # the Check a picture window, once opened
         self._checkup_since: Optional[float] = None    # start of a run that writes a check-up
         self._last_snap: Optional[Dict[str, Any]] = None
@@ -752,6 +753,7 @@ class MainWindow(QMainWindow):
         file_menu.setToolTipsVisible(True)
         file_menu.addAction(_('Check a picture…'), lambda: self.open_checkup())
         file_menu.addAction(_('Star spectrum…'), self.open_spectrum)
+        file_menu.addAction(_('Sky archive…'), self.open_archive)
         self.recent_menu = file_menu.addMenu(_('Recent folders'))
         self._refresh_recent_menu()
         file_menu.addSeparator()
@@ -816,6 +818,17 @@ class MainWindow(QMainWindow):
         self._spectrum.show()
         self._spectrum.raise_()
         self._spectrum.activateWindow()
+
+    def open_archive(self) -> None:
+        """The *Sky archive* window: what changed between nights (``src/sky_archive.py``)."""
+        if self._archive is None:
+            from src.qt_app.archive_dialog import ArchiveDialog
+            self._archive = ArchiveDialog(self, busy=self.rm.is_running,
+                                          offline=lambda: bool(self.model.get('offline')))
+        self._archive.suggest_folder(str(self.model.get('directory') or '').strip())
+        self._archive.show()
+        self._archive.raise_()
+        self._archive.activateWindow()
 
     def open_checkup(self, picture: str = '') -> None:
         """The *Check a picture* window; with ``picture``, a finished run's, checked at once."""
@@ -1280,6 +1293,8 @@ class MainWindow(QMainWindow):
         self.post.close_compare()
         if self._spectrum is not None:
             self._spectrum.stop(wait=3.0)
+        if self._archive is not None:
+            self._archive.stop(wait=3.0)
         self._save_state()
         event.accept()
 
