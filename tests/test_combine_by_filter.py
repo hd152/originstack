@@ -62,7 +62,7 @@ def _run(tmp_path, filters):
          mock.patch.object(cli, '_build_masters', return_value={}), \
          mock.patch.object(cli, 'stack_target', side_effect=fake_stack_target), \
          mock.patch.object(cli, '_combine_stacks',
-                           side_effect=lambda paths, out, a, eff: calls.append((len(paths), out))):
+                           side_effect=lambda paths, out, a, eff, earlier=(): calls.append((len(paths), out))):
         cli.process_directory(str(root), str(tmp_path / 'out.fits'), args)
     return [(n, os.path.basename(out)) for n, out in calls]
 

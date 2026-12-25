@@ -389,3 +389,41 @@ def test_finish_mosaic_fills_gaps_and_uses_the_normal_diffuse_threshold(tmp_path
     cli._finish_mosaic(str(tmp_path / "m.fits"), ["p"], types.SimpleNamespace(), {"p": eff})
     assert seen["zeros"] == 0 and seen["thr"] == used
     assert np.all(seen["final"][:40, :40] == 0) and np.all(seen["final"][40:, 40:] > 500)
+
+
+def test_an_earlier_mosaic_joins_as_a_panel(tmp_path):
+    """--mosaic --merge: an earlier L-shaped mosaic (one corner no tile reached) under two new
+    tiles. Its light lowers the noise where they overlap, and its empty corner adds nothing."""
+    rng = np.random.default_rng(3)
+    H, W = 700, 1000
+    truth = _sky(H, W)
+    w_truth = _wcs(10.0, 41.0, 1.476 / 3600, (W / 2, H / 2), 7.0)
+    boxes = [(0, 420, 0, 600), (0, 420, 400, 1000), (280, 700, 0, 600)]
+    flat = [(0, 0, 0)] * 3
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    old = str(tmp_path / "old.fits")
+    args = types.SimpleNamespace(verbose=False)
+    assert mosaic.stitch_mosaic_panels(
+        _write_panels(tmp_path / "a", truth, w_truth, boxes, [1.0] * 3, flat, 4.0, rng), old, args)
+    # tonight: the tile the old mosaic lacks, and one it has
+    new = _write_panels(tmp_path / "b", truth, w_truth, [(280, 700, 400, 1000), boxes[1]],
+                        [1.0] * 2, flat, 4.0, rng)
+    noise = {}
+    for name, panels in (("alone", new), ("both", new + [old])):
+        out = str(tmp_path / f"{name}.fits")
+        assert mosaic.stitch_mosaic_panels(panels, out, args)
+        with fits.open(out) as hd:
+            m, hdr = np.moveaxis(hd[0].data, 0, -1), hd[0].header
+        px, py = WCS(hdr, naxis=2).world_to_pixel_values(*w_truth.pixel_to_world_values(0, 0))
+        ox, oy = int(round(float(px))), int(round(float(py)))
+        res = m[oy + 60:oy + 240, ox + 650:ox + 950, 1] - truth[60:240, 650:950, 1]
+        noise[name] = float(np.std(res))
+        if name == "both":
+            assert hdr["NFRAMES"] == 100 + 101 + 303
+            corner = m[oy + 450:oy + 680, ox + 650:ox + 980, 1] - truth[450:680, 650:980, 1]
+            assert abs(np.median(corner)) < 2.0 and np.std(corner) < 6.0
+            # where the empty corner begins: no step
+            edge = m[oy + 425:oy + 440, ox + 650:ox + 980, 1] - truth[425:440, 650:980, 1]
+            assert abs(np.median(edge) - np.median(corner)) < 1.0
+    assert noise["both"] < 0.8 * noise["alone"]

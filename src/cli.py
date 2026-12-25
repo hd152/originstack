@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import tomllib
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -1735,6 +1735,8 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
         safe_print(f'\n  ERROR: Input directory {directory} does not exist')
         raise SystemExit(1)
 
+    _check_merge_inputs(args)
+
     if getattr(args, 'planetary_align', 'off') != 'off':
         # planetary SER video: its own lucky-imaging stacker, outside Phases 1-4
         from src.planetary import run_planetary_directory
@@ -2095,7 +2097,13 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
         if empty:
             safe_print(f"  ⚠ WARNING: {len(empty)} of {len(targets)} sessions gave no stack and "
                        f"are left out: {', '.join(empty)}")
-        if len(produced) > 1:
+        # --merge: the earlier stacks join this combine, once (stack_target leaves them out of
+        # the per-session stacks)
+        earlier = list(getattr(args, 'merge', None) or [])
+        if earlier:
+            safe_print(f"  Combining {len(produced)} target stack(s) and {len(earlier)} earlier "
+                       f"stack(s) (--merge) into final output...")
+        elif len(produced) > 1:
             safe_print(f"  Combining {len(produced)} target stacks into final output...")
         else:
             safe_print("  Only one stack to finish: nothing to combine it with")
@@ -2104,7 +2112,17 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
         mosaic_done = False
         if getattr(args, 'mosaic', False) and len(produced) > 1:
             from src.mosaic import stitch_mosaic_panels
-            mosaic_done = stitch_mosaic_panels(produced, output, args)
+            # an earlier stack is one more panel, placed by its own WCS
+            _placed = [p for p in earlier if _stack_has_wcs(p)]
+            for p in earlier:
+                if p not in _placed:
+                    safe_print(f"  WARNING: --merge {os.path.basename(p)} is left out of the "
+                               f"mosaic: its header holds no plate solution to place it by")
+            mosaic_done = stitch_mosaic_panels(produced + _placed, output, args)
+            if not mosaic_done and _placed:
+                safe_print("  WARNING: the --merge stacks do not fit into this mosaic; "
+                           "stitching the panels without them")
+                mosaic_done = stitch_mosaic_panels(produced, output, args)
             if mosaic_done:
                 _finish_mosaic(output, produced, args, _effective_args)
             else:
@@ -2122,15 +2140,17 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                            f"({', '.join(sorted(groups))}) -- combining each separately")
                 _base, _ext = os.path.splitext(output)
                 _by_filter = {}
+                _earlier = _earlier_stacks_by_filter(earlier, {t: t for t in groups})
                 for _tag, _paths in sorted(groups.items()):
-                    safe_print(f"  FILTER {_tag}: {len(_paths)} stack(s)")
+                    _add = _earlier.get(_tag, [])
+                    safe_print(f"  FILTER {_tag}: {len(_paths) + len(_add)} stack(s)")
                     _out = f"{_base}_{_tag}{_ext}"
-                    _combine_stacks(_paths, _out, args, _effective_args)
+                    _combine_stacks(_paths, _out, args, _effective_args, earlier=_add)
                     if os.path.exists(_out):
                         _by_filter[_tag] = _out
                 _combine_filter_set(_by_filter, output, args)
             else:
-                _combine_stacks(produced, output, args, _effective_args)
+                _combine_stacks(produced, output, args, _effective_args, earlier=earlier)
 
     if gas_done or ((len(targets) > 1 or gas) and produced):
         # Remove per-target temp stacks now that the combined output is written
@@ -2177,10 +2197,18 @@ def _stack_filter_groups(frames: dict, filter_groups: dict, input_dir: str, outp
     # each group starts from the user's settings: --auto tunes args in place, and an
     # Ha group's choices are not the OIII group's
     _baseline = _snapshot_args(args)
+    # --merge: each earlier stack goes into the one group shot through its filter
+    earlier = getattr(args, 'merge', None)
+    if earlier and not defer_phase4:
+        deepest_first = sorted(filter_groups, key=lambda t: -_exposure_seconds(filter_groups[t]))
+        earlier = _earlier_stacks_by_filter(earlier, {
+            t: _filter_tag(filter_groups[t][0].header.get('FILTER')) for t in deepest_first})
     produced: dict = {}
     for i, (filt_tag, group_lights) in enumerate(sorted(filter_groups.items())):
         if i:
             _restore_args(args, _baseline)
+        if earlier is not None and not defer_phase4:
+            args.merge = (earlier or {}).get(filt_tag)
         safe_print(f'\n{"=" * 70}')
         safe_print(f'FILTER GROUP: {filt_tag} ({len(group_lights)} lights)')
         safe_print(f'{"=" * 70}')
@@ -2322,7 +2350,11 @@ def _make_gas_picture(paths: list, output: str, args, effective_args: dict) -> b
         check_cancel(getattr(args, '_cancel_event', None), "cancelled during the gas layers")
 
     kinds: dict = {}
-    for path in list(paths) + list(getattr(args, 'gas_with', None) or []):
+    # finished stacks (--gas-with, --merge) join the session stacks of their own kind; one
+    # given with both flags counts once
+    given = {os.path.normcase(os.path.abspath(p)): p
+             for name in ('gas_with', 'merge') for p in (getattr(args, name, None) or [])}
+    for path in list(paths) + list(given.values()):
         check()
         try:
             kind, spread = gas_layers.stack_kind(path)
@@ -2414,18 +2446,84 @@ def _make_gas_picture(paths: list, output: str, args, effective_args: dict) -> b
     return True
 
 
+def _filter_tag(name) -> str:
+    """A FILTER header value as the tag ``group_lights_by_filter`` uses, 'unfiltered' for none."""
+    from src.frame_discovery import _sanitize_filter_tag
+    raw = str(name or '').strip()
+    return _sanitize_filter_tag(raw) if raw else 'unfiltered'
+
+
+def _stack_filter_tag(path: str) -> str:
+    try:
+        return _filter_tag(fits.getheader(path).get('FILTER'))
+    except Exception:
+        _log.debug("no FILTER from %s", path, exc_info=True)
+        return 'unfiltered'
+
+
 def _group_stacks_by_filter(paths: list) -> dict:
     """``{filter_tag: [stack paths]}`` from each stack's FILTER header (the tag
     ``group_lights_by_filter`` uses); stacks without one share 'unfiltered'."""
-    from src.frame_discovery import _sanitize_filter_tag
     groups: dict = {}
     for path in paths:
-        try:
-            raw = str(fits.getheader(path).get('FILTER') or '').strip()
-        except Exception:
-            raw = ''
-        groups.setdefault(_sanitize_filter_tag(raw) if raw else 'unfiltered', []).append(path)
+        groups.setdefault(_stack_filter_tag(path), []).append(path)
     return groups
+
+
+def _exposure_seconds(lights: list) -> float:
+    """Total exposure of ``lights``; a frame that does not say counts as one second."""
+    total = 0.0
+    for f in lights:
+        try:
+            total += float(f.header.get('EXPTIME') or f.header.get('EXPOSURE') or 1.0)
+        except (TypeError, ValueError):
+            total += 1.0
+    return total
+
+
+def _earlier_stacks_by_filter(earlier: list, groups: dict) -> dict:
+    """Which of a run's per-filter stacks each ``--merge`` stack belongs to:
+    ``{group: [paths]}``, by the earlier stack's FILTER header. ``groups`` maps a group to
+    its filter tag (``_filter_tag``); of two groups with one filter (two gains) the first
+    gets the stack, since light counted in both would be counted twice. A stack shot through
+    none of these filters is left out with a warning: averaged into another filter's stack
+    it would spoil it."""
+    out: dict = {}
+    for path in earlier:
+        tag = _stack_filter_tag(path)
+        group = next((g for g, flt in groups.items() if flt == tag), None)
+        if group is None:
+            what = ("names no FILTER in its header" if tag == 'unfiltered'
+                    else f"was shot through the filter '{tag}'")
+            safe_print(f"  WARNING: --merge {os.path.basename(path)} {what}, and this run makes "
+                       f"stacks for {', '.join(sorted(set(groups.values())))}: left out")
+            continue
+        safe_print(f"  --merge {os.path.basename(path)}: joins the {group} stack")
+        out.setdefault(group, []).append(path)
+    return out
+
+
+def _check_merge_inputs(args) -> None:
+    """Stop before the stacking, not hours later, when a ``--merge`` file is missing or is not
+    a linear stack."""
+    if getattr(args, 'merge', None) and float(getattr(args, 'drizzle_scale', 1.0) or 1.0) > 1.0:
+        raise SystemExit('--merge is not supported with --drizzle-scale > 1 '
+                         '(pixel grids differ between runs)')
+    for path in getattr(args, 'merge', None) or []:
+        if not os.path.isfile(path):
+            raise SystemExit(f'--merge: {path} does not exist')
+        try:
+            linear = bool(fits.getheader(path).get('RAWSTACK', False))
+        except (OSError, ValueError, KeyError) as exc:
+            raise SystemExit(f'--merge: {path} cannot be read ({exc})') from exc
+        if not linear:
+            raise SystemExit(f'--merge: {path} is not a linear stack (its header has no RAWSTACK). '
+                             f'Give the main output FITS of an earlier run, not the _processed one')
+
+
+def _stack_has_wcs(path: str) -> bool:
+    from src.mosaic import _has_wcs
+    return _has_wcs(fits.getheader(path))
 
 
 def _finish_mosaic(output: str, panels: list, args, effective_args: dict) -> None:
@@ -2465,9 +2563,12 @@ def _finish_mosaic(output: str, panels: list, args, effective_args: dict) -> Non
     safe_print(f"  ✓ Preview: {os.path.basename(preview_path)}")
 
 
-def _merge_stacks(paths: list, output: str, args) -> tuple:
+def _merge_stacks(paths: list, output: str, args, earlier: Sequence[str] = ()) -> tuple:
     """Register and combine per-session linear stacks into the linear FITS ``output``
     (rotation-aware, the same path --merge uses); a single stack is copied with its header.
+    ``earlier``: the ``--merge`` stacks that go in too. Never the reference (Phase 4 takes
+    this run's settings, from the reference's session), and one that does not fit is an error,
+    as in a single-session run, not left out like a bad session.
     Returns ``(image, path of the reference stack, merge info or None)``."""
     # --- Rotation-aware combine, via the same path --merge uses ---
     #
@@ -2513,7 +2614,7 @@ def _merge_stacks(paths: list, output: str, args) -> tuple:
     depths = seconds if use_seconds else frames_n
     ref_idx = int(np.argmax(depths)) if any(depths) else 0
     ref_path = paths[ref_idx]
-    others = [p for i, p in enumerate(paths) if i != ref_idx]
+    others = [p for i, p in enumerate(paths) if i != ref_idx] + list(earlier)
 
     safe_print(f"  Reference grid: {os.path.basename(ref_path)} "
                f"({frames_n[ref_idx]} frames, {seconds[ref_idx]:.0f} s)")
@@ -2522,7 +2623,7 @@ def _merge_stacks(paths: list, output: str, args) -> tuple:
         if others:
             combined, merge_info = merge_previous_stacks(
                 ref_stack, int(ref_meta.get('nframes') or 1), others,
-                verbose=getattr(args, 'verbose', False), skip_unusable=True,
+                verbose=getattr(args, 'verbose', False), skip_unusable=True, required=earlier,
                 consistency=getattr(args, 'merge_consistency', False),
                 proper=getattr(args, 'merge_proper', True))
         else:   # a filter group of one session: finish it on its own
@@ -2558,6 +2659,10 @@ def _merge_stacks(paths: list, output: str, args) -> tuple:
         seed_reference_header(out_hdu.header, ref_meta)
         if merge_info is not None:
             apply_merge_header(out_hdu.header, merge_info)
+            # which filter's stack this is: a later --merge puts it in that filter's group
+            flt = fits.getheader(ref_path).get('FILTER')
+            if flt:
+                out_hdu.header['FILTER'] = flt
         if not copy_celestial_wcs(out_hdu.header, fits.getheader(ref_path)):
             safe_print("  [i] The reference stack has no WCS; the combined stack has none either")
         elif _cut is not None:
@@ -2577,11 +2682,12 @@ def _merge_stacks(paths: list, output: str, args) -> tuple:
     return combined, ref_path, merge_info
 
 
-def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> None:
-    """Combine per-session linear stacks into ``output`` (``_merge_stacks``), then
-    post-process the combined stack once with the reference session's settings. A single
-    stack is finished on its own."""
-    combined, ref_path, _info = _merge_stacks(paths, output, args)
+def _combine_stacks(paths: list, output: str, args, effective_args: dict,
+                    earlier: Sequence[str] = ()) -> None:
+    """Combine per-session linear stacks, and the ``earlier`` ones given with ``--merge``,
+    into ``output`` (``_merge_stacks``), then post-process the combined stack once with the
+    reference session's settings. A single stack is finished on its own."""
+    combined, ref_path, _info = _merge_stacks(paths, output, args, earlier)
     Hf, Wf = combined.shape[:2]
     preview_path = os.path.splitext(output)[0] + '.jpg'
     _eff = effective_args.get(ref_path)

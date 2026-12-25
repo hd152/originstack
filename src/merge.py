@@ -38,7 +38,7 @@ night after night.
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -613,7 +613,8 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
                           verbose: bool = False,
                           skip_unusable: bool = False,
                           consistency: bool = False,
-                          proper: bool = False) -> Tuple[np.ndarray, Dict[str, Any]]:
+                          proper: bool = False,
+                          required: Sequence[str] = ()) -> Tuple[np.ndarray, Dict[str, Any]]:
     """Register and weighted-merge previous linear stacks into ``stacked``.
 
     Returns (merged HWC float32, merge_info). Raises ValueError on
@@ -622,7 +623,9 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
     every session in a folder rather than stacks the user named) leaves such a
     stack out with a warning instead, listed in ``merge_info['skipped']``: one
     mis-aimed 9-frame Whirlpool session (correlation -0.03) used to abort the
-    combine of eight good ones. ``consistency`` (``--merge-consistency``) combines with
+    combine of eight good ones. ``required``: the paths among ``merge_paths`` that raise
+    all the same (``--merge`` stacks joining a hierarchical combine: the user named them).
+    ``consistency`` (``--merge-consistency``) combines with
     ``consistency_combine`` instead of the plain inverse-variance mean. ``proper`` (the
     CLI's default, ``--no-merge-proper`` turns it off) replaces the inverse-variance mean
     with ``proper_merge``, which weights each night per spatial frequency by its PSF. Not
@@ -811,7 +814,7 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
                 if v:
                     info[key] = pick(info[key], str(v)) if info[key] else str(v)
         except _UnusableStack as exc:
-            if not skip_unusable:
+            if not skip_unusable or path in required:
                 raise
             safe_print(f"  WARNING: leaving out {exc}")
             info['skipped'].append(os.path.basename(path))
