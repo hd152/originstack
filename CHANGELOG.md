@@ -26,6 +26,8 @@ match the `VERSION` file and `v*` git tags.
   `archive new` points of light that other nights do not show (checked in the pictures themselves),
   `archive asteroids` known asteroids the stacks caught by chance, and `archive star RA,DEC` one star night
   by night. Four or more nights of the same field are needed for `changes`.
+- Website: [Science with your telescope](https://originstack.site/science.html), one page with everything OriginStack
+  can measure, how to start each measurement, how well it did in tests, and its limits.
 
 ### Fixed
 - Planetary video: weak and hot pixels of the camera no longer leave dark or bright specks across the planet. They
