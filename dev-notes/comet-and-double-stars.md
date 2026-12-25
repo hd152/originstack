@@ -38,7 +38,7 @@ session was not measured here: Gaia's archive and its mirror were down.)
 - Magnitudes agree to 0.04, and so does the brightening from the 17th to the 20th (local dates): 0.32 mag within 30",
   0.43-0.44 within 10".
 - With its first zero point (a straight colour term over all colours, its slope held near -0.65, plus an aperture
-  correction of 0.02-0.05 mag that single frames do not support) the prototype was 0.19-0.27 mag too faint and its
+  correction of 0.02-0.05 mag that single frames do not support) the prototype was 0.24-0.32 mag too faint and its
   B-G 0.3 too blue. The brightening was the same.
 - B-G of the stack is up to 0.18 too red against the raw frames. Cause not found.
 - Runs of one night agree to 0.04 and 0.001 mag; steps within a run scatter by 0.01-0.02. The quoted error holds a floor
