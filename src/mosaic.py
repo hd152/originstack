@@ -65,6 +65,15 @@ _TRIM_PX = 4              # dropped from each panel's footprint edge (warp ringi
 _FEATHER_FRAC = 0.12      # feather ramp, as a fraction of the panel's smaller side
 _BLOCK = 16               # px; overlap differences are fitted on block medians
 _MIN_OVERLAP_BLOCKS = 30
+# Blocks above both panels' sky a gain needs (the M45 4x4 mosaic's overlaps hold 3-25).
+_MIN_GAIN_BLOCKS = 10
+# Overlap stars for the gain: aperture and sky annulus (px; FWHM up to ~6.5 px on Origin
+# tiles), detection threshold in noise sigmas of the summed channels, how many.
+_STAR_AP = 10
+_STAR_ANNULUS = (14.0, 20.0)
+_STAR_SNR = 30.0
+_MIN_GAIN_STARS = 8
+_MAX_GAIN_STARS = 300
 _TILE_KEYS = ('mosaicuuid', 'tilerow', 'tilecol', 'gridwidth', 'gridheight', 'tilesize',
               'tilestride', 'mosaicorientation', 'compositionuuid')
 
@@ -462,6 +471,20 @@ def _block_median(a: np.ndarray, m: np.ndarray) -> Tuple[np.ndarray, np.ndarray]
     return vals, full
 
 
+def _block_mean(a: np.ndarray, m: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """As ``_block_median``, the mean: it keeps a star's flux whatever the seeing, where a
+    block median follows the profile (M45 4x4 mosaic: gains off by up to 19% from the
+    stars' aperture photometry with medians, within 3.5% with means)."""
+    h, w = a.shape
+    gh, gw = h // _BLOCK, w // _BLOCK
+    if gh == 0 or gw == 0:
+        return np.zeros((0, 0)), np.zeros((0, 0), bool)
+    a = a[:gh * _BLOCK, :gw * _BLOCK].reshape(gh, _BLOCK, gw, _BLOCK).transpose(0, 2, 1, 3).reshape(gh, gw, -1)
+    m = m[:gh * _BLOCK, :gw * _BLOCK].reshape(gh, _BLOCK, gw, _BLOCK).transpose(0, 2, 1, 3).reshape(gh, gw, -1)
+    full = m.all(axis=-1)
+    return np.where(full, a.mean(axis=-1), np.nan), full
+
+
 def _overlap(a: _Placed, b: _Placed):
     """(slices into a, slices into b, origin y, x) of the two boxes' intersection."""
     ay0, ay1, ax0, ax1 = a.box
@@ -489,20 +512,91 @@ def _robust_plane(u, v, d, iters: int = 6):
     return coef
 
 
-def _robust_gain(bi, bj, u, v, iters: int = 6) -> float:
-    """r of bj ~ r bi + a + b u + c v (Tukey-biweight IRLS): the gain between two panels
-    with their relative sky gradient fitted at the same time."""
-    A = np.column_stack([bi, np.ones_like(u), u, v])
-    w = np.ones_like(bj)
-    coef = np.zeros(4)
-    for _ in range(iters):
+def _tukey(r: np.ndarray) -> np.ndarray:
+    s = 1.4826 * np.median(np.abs(r - np.median(r))) + 1e-12
+    t = r / (4.685 * s)
+    return np.where(np.abs(t) < 1, (1 - t * t) ** 2, 0.0)
+
+
+def _robust_gain(bi, bj, u, v, thr_i: float, thr_j: float,
+                 min_signal: int = _MIN_GAIN_BLOCKS, iters: int = 6) -> Tuple[float, int]:
+    """(r, signal blocks) of bj ~ r bi + a + b u + c v from block means: the gain between
+    two panels where extended signal fills their overlap, their relative sky gradient
+    removed. r is nan when fewer than ``min_signal`` blocks stand above both panels' sky
+    by ``thr_i``/``thr_j``. ``_star_gain`` comes first wherever the overlap has stars.
+
+    The gain is fitted on the signal blocks only. A joint fit over every block was
+    diluted by the sky blocks, whose spread is noise in both panels: on a sparse star
+    field (M45, 4x4 Origin mosaic: ~20 of ~9500 blocks above the sky) it gave r =
+    0.06-0.18 for panels whose stars agree to 5%. Both panels' sky planes come from one
+    weighted fit on the same sky blocks, which is linear in the data, so bj = r bi +
+    plane carries over to the residuals (a galaxy's faint wing in those blocks cancels)."""
+    A = np.column_stack([np.ones_like(u), u, v])
+    sky = np.ones(bi.shape, bool)
+    for _ in range(2):                      # sky planes, then again without the signal
+        w = np.where(sky, 1.0, 0.0)
+        for _ in range(iters):
+            sw = np.sqrt(w)
+            ci, *_ = np.linalg.lstsq(A * sw[:, None], bi * sw, rcond=None)
+            w = np.where(sky, _tukey(bi - A @ ci), 0.0)
         sw = np.sqrt(w)
-        coef, *_ = np.linalg.lstsq(A * sw[:, None], bj * sw, rcond=None)
-        r = bj - A @ coef
-        s = 1.4826 * np.median(np.abs(r - np.median(r))) + 1e-12
-        t = r / (4.685 * s)
-        w = np.where(np.abs(t) < 1, (1 - t * t) ** 2, 0.0)
-    return float(coef[0])
+        ci, *_ = np.linalg.lstsq(A * sw[:, None], bi * sw, rcond=None)
+        cj, *_ = np.linalg.lstsq(A * sw[:, None], bj * sw, rcond=None)
+        ri, rj = bi - A @ ci, bj - A @ cj
+        signal = (ri > thr_i) & (rj > thr_j)
+        sky = ~((ri > thr_i) | (rj > thr_j))
+    n = int(signal.sum())
+    if n < min_signal:
+        return float('nan'), n
+    xi, xj = ri[signal], rj[signal]
+    return _ratio_through_origin(xi, xj, iters), n
+
+
+def _ratio_through_origin(xi: np.ndarray, xj: np.ndarray, iters: int = 6) -> float:
+    """r of xj ~ r xi, Tukey-biweight IRLS started from the median ratio."""
+    pos = (xi > 0) & (xj > 0)
+    r = float(np.median(xj[pos] / xi[pos])) if pos.any() else 1.0
+    for _ in range(iters):
+        w = _tukey(xj - r * xi)
+        r = float(np.sum(w * xi * xj) / max(np.sum(w * xi * xi), 1e-30))
+    return r
+
+
+def _overlap_stars(a: np.ndarray, b: np.ndarray, m: np.ndarray, sig_a: np.ndarray,
+                   sig_b: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """(flux in a, flux in b), each (N, 3), of the stars both panels hold in one overlap:
+    aperture photometry (radius ``_STAR_AP``, annulus ``_STAR_ANNULUS``) at the local
+    maxima of the summed channels that stand ``_STAR_SNR`` noise sigmas above the sky and
+    are not saturated in either. None with fewer than ``_MIN_GAIN_STARS``.
+
+    An aperture keeps a star's whole flux whatever the seeing, and its annulus measures
+    the sky around that star. The tiles of one Origin mosaic differ in FWHM by up to
+    2x (M45, 4x4: 3.2-6.5 px); a block's mean or median follows the profile there."""
+    from src.photometry_core import aperture_photometry_batch
+    r_out = _STAR_ANNULUS[1]
+    inner = ndi.binary_erosion(m, iterations=int(r_out) + 2)
+    if not inner.any():
+        return None
+    la, lb = a.sum(axis=-1), b.sum(axis=-1)
+    sky_a, sky_b = np.median(la[m]), np.median(lb[m])
+    sa, sb = float(np.sqrt(np.sum(sig_a ** 2))), float(np.sqrt(np.sum(sig_b ** 2)))
+    peak = (la == ndi.maximum_filter(la, size=2 * _STAR_AP + 1)) & inner
+    peak &= (la > sky_a + _STAR_SNR * sa) & (lb > sky_b + _STAR_SNR * sb)
+    ys, xs = np.nonzero(peak)
+    if ys.size < _MIN_GAIN_STARS:
+        return None
+    if ys.size > _MAX_GAIN_STARS:                       # the brightest carry the gain
+        keep = np.argsort(la[ys, xs])[::-1][:_MAX_GAIN_STARS]
+        ys, xs = ys[keep], xs[keep]
+    fa, _, _, pa, _ = aperture_photometry_batch(a, xs, ys, _STAR_AP, *_STAR_ANNULUS)
+    fb, _, _, pb, _ = aperture_photometry_batch(b, xs, ys, _STAR_AP, *_STAR_ANNULUS)
+    sat_a = 0.7 * float(np.nanmax(a[m])) if m.any() else np.inf
+    sat_b = 0.7 * float(np.nanmax(b[m])) if m.any() else np.inf
+    ok = (np.all(np.isfinite(fa) & np.isfinite(fb), axis=1)
+          & np.all(pa < sat_a, axis=1) & np.all(pb < sat_b, axis=1))
+    if ok.sum() < _MIN_GAIN_STARS:
+        return None
+    return fa[ok], fb[ok]
 
 
 def _match(panels: List[_Placed], shape_out, ref: int, verbose: bool) -> None:
@@ -524,28 +618,34 @@ def _match(panels: List[_Placed], shape_out, ref: int, verbose: bool) -> None:
     if not pairs:
         return
     far_off: List[Tuple[int, int, float]] = []
-    # 1) gains: per overlap, P_j ~ r P_i + plane, fitted jointly on block medians (a
-    #    gain fitted before removing the pair's relative gradient was biased by it,
-    #    ~1% on a synthetic 2x2 mosaic: visible seams on a bright galaxy), then the
-    #    log ratios solved for all panels at once
+    # 1) gains: per overlap, the flux ratio of the stars both panels hold (aperture
+    #    photometry, local sky), or where there are too few, P_j ~ r P_i + plane on the
+    #    signal blocks (a gain fitted before removing the pair's relative gradient was
+    #    biased by it, ~1% on a synthetic 2x2 mosaic: visible seams on a bright galaxy);
+    #    then the log ratios solved for all panels at once
+    stars = [_overlap_stars(panels[i].data[sa], panels[j].data[sb], m,
+                            panels[i].sigma, panels[j].sigma)
+             for i, j, sa, sb, y0, x0, m in pairs]
     for c in range(3):
         rows, rhs, wts = [], [], []
-        for i, j, sa, sb, y0, x0, m in pairs:
-            ai, mi = _block_median(panels[i].data[sa][..., c], m)
-            aj, _ = _block_median(panels[j].data[sb][..., c], m)
-            ok = mi & np.isfinite(ai) & np.isfinite(aj)
-            if ok.sum() < _MIN_OVERLAP_BLOCKS:
+        for (i, j, sa, sb, y0, x0, m), st in zip(pairs, stars):
+            if st is not None:
+                ratio, n_signal = _ratio_through_origin(st[0][:, c], st[1][:, c]), len(st[0])
+            else:
+                ai, mi = _block_mean(panels[i].data[sa][..., c], m)
+                aj, _ = _block_mean(panels[j].data[sb][..., c], m)
+                ok = mi & np.isfinite(ai) & np.isfinite(aj)
+                if ok.sum() < _MIN_OVERLAP_BLOCKS:
+                    continue
+                by, bx = np.nonzero(ok)
+                u = (x0 + (bx + 0.5) * _BLOCK) / Wo - 0.5
+                v = (y0 + (by + 0.5) * _BLOCK) / Ho - 0.5
+                # the gain needs signal: blocks well above the overlap's sky in both
+                ratio, n_signal = _robust_gain(ai[ok], aj[ok], u, v,
+                                               10.0 * panels[i].sigma[c] / _BLOCK,
+                                               10.0 * panels[j].sigma[c] / _BLOCK)
+            if not math.isfinite(ratio):
                 continue
-            si, sj = ai[ok], aj[ok]
-            # the gain needs signal: blocks well above the overlap's sky in both
-            bright = ((si > np.median(si) + 10.0 * panels[i].sigma[c] / _BLOCK)
-                      & (sj > np.median(sj) + 10.0 * panels[j].sigma[c] / _BLOCK))
-            if bright.sum() < 20:
-                continue
-            by, bx = np.nonzero(ok)
-            u = (x0 + (bx + 0.5) * _BLOCK) / Wo - 0.5
-            v = (y0 + (by + 0.5) * _BLOCK) / Ho - 0.5
-            ratio = _robust_gain(si, sj, u, v)
             if not (0.3 < ratio < 3.0):
                 # A real factor this large is a tile shot through cloud, haze or dew
                 # (M24, Origin Mosaic Mode: three of four tiles 7-28x fainter, the
@@ -558,7 +658,7 @@ def _match(panels: List[_Placed], shape_out, ref: int, verbose: bool) -> None:
             row[i], row[j] = 1.0, -1.0           # log g_i - log g_j = log(ratio)
             rows.append(row)
             rhs.append(math.log(ratio))
-            wts.append(math.sqrt(bright.sum()))
+            wts.append(math.sqrt(n_signal))
         lg = np.zeros(n)
         if rows:
             A = np.array(rows) * np.array(wts)[:, None]
@@ -644,6 +744,43 @@ def _blend(panels: List[_Placed], shape_out) -> Tuple[np.ndarray, np.ndarray]:
         cov[y0:y1, x0:x1] += p.valid
     out = np.where(den > 0, num / np.maximum(den, 1e-300), 0.0).astype(np.float32)
     return out, cov
+
+
+_FILL_BIN = 32            # px; sky bins the uncovered part of the grid is filled from
+
+
+def fill_uncovered(img: np.ndarray, seed: int = 0) -> Tuple[np.ndarray, np.ndarray]:
+    """(filled copy, covered mask) of a stitched mosaic (H, W, 3) whose uncovered pixels
+    are 0: they get the sky of the nearest covered 32 px bins, smoothed, plus noise of
+    the covered sky's sigma. Phase 4 has no notion of "no data": on the zeros, DBE fitted
+    the sky into a cliff at every footprint edge (M45 4x4 mosaic: coloured smears along
+    the outline) and the pedestal and neutralise steps coloured the empty corners. The
+    caller zeroes ``~covered`` again after Phase 4."""
+    covered = np.any(img != 0, axis=-1)
+    if covered.all() or not covered.any() or not HAS_SCIPY:
+        return img, covered
+    H, W = covered.shape
+    gh, gw = -(-H // _FILL_BIN), -(-W // _FILL_BIN)
+    ph, pw = gh * _FILL_BIN - H, gw * _FILL_BIN - W
+    cov_b = np.pad(covered, ((0, ph), (0, pw))).reshape(gh, _FILL_BIN, gw, _FILL_BIN)
+    cov_b = cov_b.transpose(0, 2, 1, 3).reshape(gh, gw, -1)
+    ok = cov_b.mean(axis=-1) > 0.5
+    if not ok.any():
+        return img, covered
+    _, (iy, ix) = ndi.distance_transform_edt(~ok, return_indices=True)
+    rng = np.random.default_rng(seed)
+    sig = _noise_sigma(img, covered)          # pixel noise, not the sky's spread
+    out = img.copy()
+    hole = ~covered
+    for c in range(img.shape[-1]):
+        ch = np.pad(img[..., c], ((0, ph), (0, pw))).reshape(gh, _FILL_BIN, gw, _FILL_BIN)
+        ch = ch.transpose(0, 2, 1, 3).reshape(gh, gw, -1)
+        med = np.zeros((gh, gw))
+        med[ok] = np.nanmedian(np.where(cov_b[ok], ch[ok], np.nan), axis=-1)
+        sky = ndi.gaussian_filter(med[iy, ix], 1.5)
+        full = ndi.zoom(sky, _FILL_BIN, order=1)[:H, :W]
+        out[..., c][hole] = full[hole] + rng.normal(0.0, sig[c], int(hole.sum())).astype(np.float32)
+    return out, covered
 
 
 # ── public API ──────────────────────────────────────────────────────────────

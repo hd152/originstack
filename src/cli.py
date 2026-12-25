@@ -2440,13 +2440,22 @@ def _finish_mosaic(output: str, panels: list, args, effective_args: dict) -> Non
         except Exception:
             depth.append(0.0)
     ref = panels[int(np.argmax(depth))] if depth else panels[0]
+    from src.mosaic import fill_uncovered
     mosaic, _meta = load_merge_stack(output)
     preview_path = os.path.splitext(output)[0] + '.jpg'
     _eff = effective_args.get(ref)
     _processed = None
     if _eff is not None:
         try:
-            _processed = _postprocess_combined(mosaic, _eff, output)
+            # --auto's 0.25 keeps a nebula that fills one frame; a mosaic has sky around it, and
+            # there the low threshold kept a colour gradient as nebula (M45 4x4: a red wedge)
+            if getattr(_eff, 'dbe_diffuse_threshold_sigma', 1.0) == 0.25:
+                _eff.dbe_diffuse_threshold_sigma = 1.0
+            # Phase 4 sees sky where no panel reached, and that area goes back to 0 after
+            _filled, _covered = fill_uncovered(mosaic)
+            _processed = _postprocess_combined(_filled, _eff, output)
+            if _processed is not None and _processed.shape[:2] == _covered.shape:
+                _processed[~_covered] = 0.0
         except Exception as exc:
             safe_print(f"  WARNING: post-processing the mosaic failed ({exc}); the linear "
                        f"mosaic is saved and its preview is unprocessed")
