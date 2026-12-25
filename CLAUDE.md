@@ -246,7 +246,7 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 **Translations**
 - Every user-visible desktop string goes through `_()` (`N_()` in module-level tables). Keys stay English; never translate submitted/compared values (group titles, dests, choices). Log, progress and CLI stay English.
 - Setup-form text is looked up by its English: changing help in `cli.py` makes translations stale. `python tools/i18n_strings.py [--missing <code>]`; `python tools/check_translations.py` must pass.
-- After editing `docs/index.html`, `stack-celestron-origin.html` or `privacy.html`, run `python tools/build_site_i18n.py` (a test checks staleness); new paragraphs need `i18n/site/<code>.json` entries. Never edit `docs/<lang>/` by hand.
+- After editing any page in `docs/`, run `python tools/build_site_i18n.py` (a test checks staleness): it writes the navigation bar and `docs/search-index.json` (both from `tools/site_nav.py`; a new page goes in its `MENUS` and in `ENGLISH_ONLY`) and the translated pages. Never edit between the `<!-- i18n:nav -->` markers. On the translated pages, new paragraphs need `i18n/site/<code>.json` entries. Never edit `docs/<lang>/` by hand.
 - Translations are machine-drafted and unreviewed.
 
 **Domain conventions**

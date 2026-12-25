@@ -5,7 +5,8 @@ The English pages in ``docs/`` are the source. Each language's catalog,
 this script writes ``docs/<folder>/<page>`` for every language, with the
 links, ``lang``, canonical URL and structured data adjusted, and keeps the
 language switcher, the ``hreflang`` alternates and the sitemap in step on the
-English pages too.
+English pages too. The navigation bar of every page and ``docs/search-index.json``
+come from ``tools/site_nav.py`` and are written here as well.
 
 A segment is a run of text and inline markup between block-level tags (a
 paragraph, a heading, a list item, a table cell...), with its inline tags
@@ -27,6 +28,8 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+
+import site_nav
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / 'docs'
@@ -266,8 +269,13 @@ def langs_block(page: str, current: Optional[str]) -> str:
             + '</span><!-- /i18n:langs -->')
 
 
-def with_generated_blocks(text: str, page: str, current: Optional[str]) -> str:
-    """Insert or refresh the alternates in <head> and the footer switcher."""
+def with_generated_blocks(text: str, page: str, current: Optional[str],
+                          catalog: Optional[Dict[str, str]] = None) -> str:
+    """Insert or refresh the navigation bar, the alternates in <head> and the footer switcher."""
+    if current:
+        text = site_nav.with_nav(text, page, lambda s: (catalog or {}).get(s) or s, translated=PAGES)
+    else:
+        text = site_nav.with_nav(text, page)
     alt = alternates_block(page)
     if '<!-- i18n:alternates -->' in text:
         text = re.sub(r'<!-- i18n:alternates -->.*?<!-- /i18n:alternates -->\n', lambda m: alt,
@@ -372,9 +380,13 @@ def outputs() -> Tuple[Dict[Path, str], Dict[str, int]]:
     for page in PAGES:
         src = Page(page)
         files[DOCS / page] = with_generated_blocks(src.text, page, None)
+    for page in ENGLISH_ONLY + ['404.html']:
+        files[DOCS / page] = site_nav.with_nav((DOCS / page).read_text(encoding='utf-8'), page)
+    files[DOCS / 'search-index.json'] = site_nav.search_index(
+        {page: files[DOCS / page] for page in PAGES + ENGLISH_ONLY})
     for code, folder, hreflang, og_locale, _name in LANGS:
         catalog = load_catalog(code)
-        missing: List[str] = []
+        missing: List[str] = [s for s in site_nav.strings() if not catalog.get(s)]
         for page in PAGES:
             # Translate from the English page with fresh generated blocks, so
             # the source's own switcher/alternates never reach the catalog.
@@ -382,7 +394,7 @@ def outputs() -> Tuple[Dict[Path, str], Dict[str, int]]:
             src.text = files[DOCS / page]
             src.toks = _Tokens(src.text).toks
             body = src.render(catalog, missing)
-            body = with_generated_blocks(body, page, folder)
+            body = with_generated_blocks(body, page, folder, catalog)
             files[DOCS / folder / page] = localize(body, page, folder, hreflang, og_locale)
         missing_counts[code] = len(set(missing))
     files[DOCS / 'sitemap.xml'] = sitemap(_lastmods())
@@ -390,7 +402,8 @@ def outputs() -> Tuple[Dict[Path, str], Dict[str, int]]:
 
 
 def all_keys() -> List[str]:
-    seen, keys = set(), []
+    keys = site_nav.strings()
+    seen = set(keys)
     for page in PAGES:
         p = Page(page)
         p.text = with_generated_blocks(p.text, page, None)
