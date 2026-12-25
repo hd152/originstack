@@ -7,6 +7,11 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Sharpen planets, the Moon and the Sun live.** After stacking a planetary video the desktop app opens the
+  *Finish* tab on the picture: a *Sharpening* slider, detail at three sizes, curves and colour, shown as you move
+  them and at full size when you zoom in. *Apply and save* rewrites the JPEG, and a saved look can be used on the
+  next video (also `--look`). Before, the picture was sharpened by a fixed amount and could not be changed.
+  `--export png` now works for planetary stacks too.
 - **Sky archive** (experimental; *File > Sky archive…* in the desktop app, `python originstack.py archive` on the
   command line): add a folder, and it measures every finished
   stack under a folder once and keeps its stars in a database on your computer. It takes linear stacks from any
@@ -16,6 +21,8 @@ match the `VERSION` file and `v*` git tags.
   by night. Changed stars need four or more nights of the same field.
 
 ### Fixed
+- Amplifier glow in a master dark is no longer taken for hot pixels. Glow is bright but smooth; on a ZWO ASI183MM
+  it had marked 3.4% of the sensor, and each of those pixels was replaced by its neighbours in every light.
 - The neural-network step of the finishing phase reports its progress (desktop app, browser version and the
   Android app). It is the longest single step, and on a phone the run looked hung for most of a minute.
 - Mosaics: the tiles' brightness is matched on the stars they share. On a sparse star field the old match failed: on

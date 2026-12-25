@@ -30,7 +30,11 @@ _log = logging.getLogger("originstack")
 PARAM_KEYS = ('ghs_b', 'ghs_sp', 'ghs_hp', 'black_sigma', 'white_pct', 'temperature')
 # Keys of the stretch kwargs the user can change (the editor's, plus which stretch and colour mode,
 # and the finishing after the stretch, ``src/finish.py``).
-STRETCH_KEYS = ('stretch', 'color', 'nebula_auto', 'finish') + PARAM_KEYS
+STRETCH_KEYS = ('stretch', 'color', 'nebula_auto', 'finish', 'sharpen') + PARAM_KEYS
+# The "stretch" of a planetary, lunar or solar stack (``planetary.display``): not one a user picks,
+# it goes with the picture. Of the settings it takes only ``sharpen`` and ``finish``.
+PLANET = 'planet'
+PLANET_KEYS = ('sharpen', 'finish')
 
 # name: (minimum, maximum, step, decimals, label); labels are translated where shown.
 PARAM_RANGES: Dict[str, Tuple[float, float, float, int]] = {
@@ -40,6 +44,7 @@ PARAM_RANGES: Dict[str, Tuple[float, float, float, int]] = {
     'black_sigma': (-5.0, 10.0, 0.1, 1),
     'white_pct': (95.0, 99.99, 0.01, 2),
     'temperature': (-100.0, 100.0, 1.0, 0),     # mireds from the calibrated white, + warmer
+    'sharpen': (0.0, 6.0, 0.1, 1),              # planetary pictures only: strength of the unsharp mask
 }
 PARAM_DEFAULTS = {'ghs_b': 8.0, 'ghs_sp': 0.15, 'ghs_hp': 0.95, 'black_sigma': 0.0, 'white_pct': None,
                   'temperature': 0.0, 'nebula_auto': True, 'finish': None}
@@ -216,7 +221,7 @@ def kw_for_render(kw: dict, params: Optional[Dict[str, float]] = None,
     """``kw`` (a ``preview_stretch_kw``) with the editor's changes applied; settings the
     stretch does not use keep their values."""
     out = dict(kw)
-    if stretch:
+    if stretch and PLANET not in (stretch, out.get('stretch')):      # a planet keeps its own display
         out['stretch'] = stretch
     if color:
         out['color'] = color
@@ -232,7 +237,8 @@ def kw_for_render(kw: dict, params: Optional[Dict[str, float]] = None,
 def write_look(path: str, kw: dict) -> None:
     """Save the stretch and finishing in ``kw`` (what made a picture) as JSON."""
     from src.utils import atomic_path
-    look = {'look': 1, **{k: kw[k] for k in STRETCH_KEYS if k in kw}}
+    keys = PLANET_KEYS if kw.get('stretch') == PLANET else tuple(k for k in STRETCH_KEYS if k != 'sharpen')
+    look = {'look': 1, **{k: kw[k] for k in keys if k in kw}}
     with atomic_path(path) as tmp, open(tmp, 'w', encoding='utf-8') as f:
         json.dump(look, f, indent=1)
         f.write('\n')
@@ -255,7 +261,7 @@ def read_look(path: str) -> dict:
             if data[key] not in known:
                 raise ValueError(f"{key} is {data[key]!r}, not one of {', '.join(known)}")
             out[key] = data[key]
-    for key in PARAM_KEYS:
+    for key in PARAM_RANGES:
         v = data.get(key)
         if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)):
             raise ValueError(f'{key} is {v!r}, not a number')

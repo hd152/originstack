@@ -11,6 +11,9 @@ the picture shows the stretch the run used.
 
 The editor also owns the controls of the *Finish* tab (``finish_panel.FinishPanel``, its
 ``finish`` attribute, shown as a tab of its own): one state, one undo history, one save.
+
+A planetary, lunar or solar stack (``planet``) has no stretch to set: the window then shows the
+*Finish* tab alone, with the sharpening and the saved looks on it.
 """
 from __future__ import annotations
 
@@ -111,8 +114,9 @@ class StretchEditor(QWidget):
         self._history: List[dict] = []
         self._hist_i = -1
         self.available = False
+        self.planet = False                        # the picture is a planetary stack
 
-        lay = QVBoxLayout(self)
+        self._lay = lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         top = QHBoxLayout()
         top.addWidget(QLabel(_('Stretch')))
@@ -138,7 +142,9 @@ class StretchEditor(QWidget):
         top.addWidget(self.log_box)
         lay.addLayout(top)
 
-        presets = QHBoxLayout()
+        self.looks_bar = QWidget()
+        presets = QHBoxLayout(self.looks_bar)
+        presets.setContentsMargins(0, 0, 0, 0)
         presets.addWidget(set_role(QLabel(_('Saved looks')), 'dim'))
         self.preset_combo = NoWheelComboBox()
         self.preset_combo.setMinimumWidth(160)
@@ -150,7 +156,7 @@ class StretchEditor(QWidget):
         presets.addWidget(self.preset_save)
         presets.addWidget(self.preset_delete)
         presets.addStretch(1)
-        lay.addLayout(presets)
+        lay.addWidget(self.looks_bar)
 
         self.levels = LevelsView()
         lay.addWidget(self.levels)
@@ -218,7 +224,19 @@ class StretchEditor(QWidget):
 
     # ── state ───────────────────────────────────────────────────────────
 
+    def _set_planet(self, on: bool) -> None:
+        if on == self.planet:
+            return
+        self.planet = on
+        self.finish.set_planet(on)
+        if on:                                       # the saved looks go to the tab that is shown
+            self.finish.lay.insertWidget(0, self.looks_bar)
+        else:
+            self._lay.insertWidget(1, self.looks_bar)
+
     def params(self) -> dict:
+        if self.planet:
+            return {'sharpen': self.finish.sharpen.value(), 'finish': self.finish.state()}
         out = {k: r.value() for k, r in self.rows.items()}
         if self._white_auto:
             out['white_pct'] = None
@@ -242,12 +260,21 @@ class StretchEditor(QWidget):
     def state_now(self) -> dict:
         """Everything the editor sets: the stretch, the colour mode, the parameters and the
         finishing."""
+        if self.planet:
+            return {'stretch': se.PLANET, 'color': 'preserve', **self.params()}
         return {'stretch': self.stretch_combo.currentText(), 'color': self.color_combo.currentText(),
                 **self.params()}
 
     def load_state(self, state: dict) -> None:
         """Show ``state`` (``UIEvents.stretch_state``) in the controls without rendering. One
-        without ``finish`` (saved before there was any) leaves the finishing as it is."""
+        without ``finish`` (saved before there was any) leaves the finishing as it is. Between
+        a planet and a star field only the finishing is taken over."""
+        if self.planet or state.get('stretch') == se.PLANET:
+            if self.planet and 'sharpen' in state:
+                self.finish.sharpen.set_value(float(state['sharpen']))
+            if 'finish' in state:
+                self.finish.load(state['finish'])
+            return
         self.stretch_combo.setCurrentText(state.get('stretch', 'ghs'))
         self.color_combo.setCurrentText(state.get('color', 'preserve'))
         for k in self.rows:
@@ -294,11 +321,14 @@ class StretchEditor(QWidget):
             if state is None:
                 return
             state.setdefault('finish', None)
+            self._set_planet(state.get('stretch') == se.PLANET)
             self._base = dict(state)
             self.finish.set_base(state['finish'])
             self.finish.curve.set_hist(None)
             self._white_used = se.WHITE_PCT_SHOWN
             self.load_state(state)
+            if self.planet:
+                self.finish.sharpen.set_base(self.finish.sharpen.value())
             for k, row in self.rows.items():
                 row.set_base(row.value())
             self._history = [self.state_now()]
@@ -472,7 +502,8 @@ class StretchEditor(QWidget):
 
     def _on_reset_finish(self) -> None:
         if self._base is not None:
-            self._after_reset({**self.state_now(), 'finish': self._base.get('finish')})
+            self._after_reset({**self.state_now(), **{k: self._base[k] for k in se.PLANET_KEYS
+                                                      if k in self._base}})
 
     def _after_reset(self, state: dict) -> None:
         self.load_state(state)
@@ -493,8 +524,8 @@ class StretchEditor(QWidget):
         self._seq += 1
         seq, show = self._seq, self._want_show
         self._want_show = False
-        params, stretch, color = self.params(), self.stretch_combo.currentText(), \
-            self.color_combo.currentText()
+        now = self.state_now()
+        params, stretch, color = self.params(), now['stretch'], now['color']
         max_dim = DRAG_DIM if self._dragging else FULL_DIM
         if show and not self._sticky:
             self._say(_('Rendering…'))
@@ -514,7 +545,12 @@ class StretchEditor(QWidget):
         if not self.available:                 # a new run began while this rendered: drop it
             self._pending = False
             return
-        if status == 'ok':
+        if status == 'ok' and self.planet:
+            self.finish.curve.set_hist(value.get('curve_hist'))
+            if not self._sticky and not self._pending:
+                self._say(_('Live preview is a reduced copy; Apply and save renders at full size.'))
+            self._show_result(value, show)
+        elif status == 'ok':
             self._last = value
             m = value['markers']
             eff = value.get('effective') or {}
@@ -547,16 +583,19 @@ class StretchEditor(QWidget):
                                       b=eff['ghs_b'], sp=eff['ghs_sp']))
             elif not self._pending:
                 self.status.setText(reduced)
-            if show and not self._pending and not self._peeking:
-                self.leave_compare.emit()
-                self.live_image.emit(value['jpeg'], _('Final (live preview)'))
-                if value.get('part') is not None:
-                    self.live_part.emit(*value['part'])
+            self._show_result(value, show)
         else:
             self._say(_('Preview failed: {error}', error=value))
         if self._pending:
             self._pending = False
             self._request(show=False)
+
+    def _show_result(self, value: dict, show: bool) -> None:
+        if show and not self._pending and not self._peeking:
+            self.leave_compare.emit()
+            self.live_image.emit(value['jpeg'], _('Final (live preview)'))
+            if value.get('part') is not None:
+                self.live_part.emit(*value['part'])
 
     # ── hold to see the stretch the run used ────────────────────────────
 
@@ -573,7 +612,7 @@ class StretchEditor(QWidget):
 
         def bg() -> None:
             try:
-                r = self.ui.live_stretch({k: base[k] for k in se.PARAM_KEYS + ('nebula_auto', 'finish')
+                r = self.ui.live_stretch({k: base[k] for k in se.PARAM_KEYS + ('nebula_auto', 'finish', 'sharpen')
                                           if k in base}, base.get('stretch'), base.get('color'),
                                          FULL_DIM, persist=False)
                 self._res.peek.emit('ok', r['jpeg'])
@@ -600,8 +639,8 @@ class StretchEditor(QWidget):
     def _on_apply(self) -> None:
         if self.rm.is_running():
             return
-        stretch, color, params = (self.stretch_combo.currentText(), self.color_combo.currentText(),
-                                  self.params())
+        now = self.state_now()
+        stretch, color, params = now['stretch'], now['color'], self.params()
         self._commit_timer.stop()
         self._commit()
         for r in self._rows:
@@ -624,7 +663,7 @@ class StretchEditor(QWidget):
             self._sticky = True
             self._say(_('Saved {name}', name=os.path.basename(self._shown_path or '')))
             self.leave_compare.emit()
-            self.image_ready.emit(value, 'final',
+            self.image_ready.emit(value, 'final', _('Final (planetary)') if self.planet else
                                   _('Final ({stretch})', stretch=self.stretch_combo.currentText()))
         else:
             self._sticky = True

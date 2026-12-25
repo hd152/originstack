@@ -1582,11 +1582,11 @@ class MainWindow(QMainWindow):
 
     def _on_editor_availability(self, available: bool) -> None:
         if available:
-            self.tools.setCurrentIndex(self._tab_index['stretch'])
+            self.tools.setCurrentIndex(self._tab_index['finish' if self.editor.planet else 'stretch'])
 
     def _sync_tabs(self) -> None:
         """Show the tool tabs that have something to show; none at all hides the tool area."""
-        shown = {'stretch': self.editor.available, 'finish': self.editor.available,
+        shown = {'stretch': self.editor.available and not self.editor.planet, 'finish': self.editor.available,
                  'steps': not self.post.pp_group.isHidden() and self.editor.available,
                  'frames': self._frames_visible or self._reviewing,
                  'results': self.results.available,
