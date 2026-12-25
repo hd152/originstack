@@ -25,6 +25,9 @@ from typing import List, Tuple
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / 'docs' / 'command-line.html'
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import site_nav  # noqa: E402
 
 
 def _visible_actions(group) -> List[argparse.Action]:
@@ -125,15 +128,6 @@ TEMPLATE = '''<!doctype html>
 
 <header class="hero slim">
   <div class="wrap">
-    <div class="bar">
-      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
-      <nav aria-label="Pages">
-        <a href="./">Home</a>
-        <a href="./#scopes">Guides</a>
-        <a href="docs.html">Documentation</a>
-        <a href="./#get">Download</a>
-      </nav>
-    </div>
     <h1>Command-line reference</h1>
     <p class="lede">Every option of <code>originstack.py</code>, version {version}, generated from the program's own definitions, so it matches what <code>--help</code> prints. The desktop app shows the same options under <em>Additional options</em>, with shorter labels.</p>
     <p class="toc">
@@ -236,8 +230,8 @@ def render() -> str:
                   'finds what changed between nights: <code>python originstack.py archive add FOLDER</code>, then '
                   '<code>python originstack.py archive changes</code>. Experimental.</p>\n'
                   f'    <dl class="opts">\n{archive_body}\n    </dl>\n  </div>\n</section>')
-    return TEMPLATE.format(version=html.escape(read_version()), toc='\n'.join(toc),
-                           sections='\n'.join(blocks))
+    return site_nav.with_nav(TEMPLATE.format(version=html.escape(read_version()), toc='\n'.join(toc),
+                                             sections='\n'.join(blocks)), PAGE.name)
 
 
 def main() -> int:
@@ -255,6 +249,8 @@ def main() -> int:
         with open(PAGE, 'w', encoding='utf-8', newline='\n') as f:
             f.write(text)
         print(f'wrote {PAGE.relative_to(ROOT)}')
+        import build_site_i18n
+        build_site_i18n.main([])        # the site search has this page's text
     else:
         print(f'{PAGE.relative_to(ROOT)} is up to date')
     return 0
