@@ -4178,6 +4178,18 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _typed_dests(argv) -> set:
+    """The dests that *argv*, already accepted by ``build_parser``, sets. Parsed again without
+    defaults, so argparse itself says what each argument was: comparing the strings missed the
+    spellings it also takes (``--stack-meth median``, ``-oout.fits``), and ``--auto`` then
+    replaced what the user had chosen."""
+    p = build_parser()
+    p._defaults.clear()
+    for a in p._actions:
+        a.default = argparse.SUPPRESS
+    return {k for k in vars(p.parse_args(argv)) if not k.startswith('_')}
+
+
 def parse_args(argv=None):
     """Parse *argv* (default: ``sys.argv[1:]``) into an args Namespace.
 
@@ -4190,17 +4202,11 @@ def parse_args(argv=None):
     """
     p = build_parser()
     _argv = sys.argv[1:] if argv is None else argv
-    # Record which dests the user actually typed a flag for, before parsing
-    # fills in defaults -- apply_preset/load_config_file need this to honour
-    # "explicit CLI flags win over preset/config values" (they can't tell an
-    # explicit flag from a default by inspecting the parsed value alone, since
-    # a user might explicitly pass the same value as the default).
-    def _passed_on_cli(action) -> bool:
-        return any(a == opt or a.startswith(opt + '=')
-                   for a in _argv for opt in action.option_strings)
-    _explicit_dests = {a.dest for a in p._actions if _passed_on_cli(a)}
-
     args = p.parse_args(_argv)
+    # Which dests the user actually typed a flag for: apply_preset, load_config_file and
+    # --auto need this to honour "explicit CLI flags win" (the parsed value alone cannot
+    # tell, since a user might pass the same value as the default).
+    _explicit_dests = _typed_dests(_argv)
     args.config, args._config_overrides = split_config_args(args.config)
     # KEY=VALUE overrides count as explicit settings: --auto and presets leave them alone
     _explicit_dests |= set(args._config_overrides)

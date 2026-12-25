@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
@@ -75,15 +75,25 @@ def _visible_raw_pattern(raw) -> np.ndarray:
     return pattern.astype(int)
 
 
-def _bayer_pattern_str(raw) -> str:
-    """Convert rawpy's raw_pattern matrix + color_desc to 'RGGB' / 'BGGR' etc.,
-    in visible-image coordinates (margin-corrected)."""
+_GUESSED_PATTERN = 'RGGB'
+
+
+def _decoded_pattern(raw) -> Optional[str]:
+    """rawpy's raw_pattern matrix + color_desc as 'RGGB' / 'BGGR' etc., in visible-image
+    coordinates (margin-corrected). None when the file does not say: its pixels cannot be
+    decoded, or LibRaw has no pattern for it."""
     try:
         desc = raw.color_desc.decode('ascii')   # e.g. b'RGBG' → 'RGBG'
         pattern = _visible_raw_pattern(raw)      # 2×2 int array (visible origin)
         return ''.join(desc[int(pattern[r, c])] for r in range(2) for c in range(2))
     except Exception:
-        return 'RGGB'
+        _log.debug("_decoded_pattern: no CFA pattern", exc_info=True)
+        return None
+
+
+def _bayer_pattern_str(raw) -> str:
+    """``_decoded_pattern``, or the commonest pattern as a guess."""
+    return _decoded_pattern(raw) or _GUESSED_PATTERN
 
 
 def _is_monochrome(raw) -> bool:
@@ -99,18 +109,25 @@ def _pattern_str(raw) -> str:
     return 'MONO' if _is_monochrome(raw) else _bayer_pattern_str(raw)
 
 
-def _exif_from_pillow(path: str) -> dict:
+def _exif_from_pillow(path: str, lens: Optional[list] = None) -> dict:
     """Exposure, ISO and camera from the file's EXIF, through Pillow's public
     ``getexif()``: most RAW formats (CR2, NEF, ARW, DNG, ...) are TIFF containers, and
     exposure and ISO sit in the Exif sub-IFD. ``_getexif()`` exists on JPEG images only,
     so on a CR2 it raised and every RAW frame came without EXPTIME and ISO (darks then
-    could not be matched or scaled). Formats Pillow cannot open (CR3) give {}."""
+    could not be matched or scaled). Formats Pillow cannot open (CR3) give {}.
+
+    ``lens``: a list that receives what tells one camera module of a phone from another
+    (UniqueCameraModel, LensModel, FocalLength, FNumber), for ``_scan_key``; it is not part of
+    the header."""
     try:
         from PIL import ExifTags
         from PIL import Image as _Img
         with _Img.open(path) as img:
             base = img.getexif()
             sub = base.get_ifd(ExifTags.IFD.Exif)
+        if lens is not None:
+            lens.extend(str(d.get(tag)) for d, tag in ((base, 0xC614), (sub, 0xA434),
+                                                       (sub, 0x920A), (sub, 0x829D)))
         out: dict = {}
         et = sub.get(0x829A)                       # ExposureTime
         if et is not None:
@@ -142,42 +159,66 @@ def _exif_from_pillow(path: str) -> dict:
 
 # BAYERPAT per camera and frame geometry, for the header scan (``_scan_pattern_str``)
 _PATTERNS: Dict[tuple, str] = {}
-_PATTERNS_LOCK = threading.Lock()
+# cameras whose first frame is being decoded: the scan's other threads wait for its answer
+_PENDING: Dict[tuple, threading.Event] = {}
+# cameras with a frame that gave no pattern: nobody waits for those any more
+_NO_WAIT: Set[tuple] = set()
+_PATTERNS_LOCK = threading.Lock()      # held for the lookups only, never while decoding
 
 
-def _scan_key(raw, exif: dict) -> Optional[tuple]:
-    """What fixes a RAW file's CFA pattern without decoding it: camera, frame size and
+def _scan_key(raw, exif: dict, lens: Sequence[str] = ()) -> Optional[tuple]:
+    """What fixes a RAW file's CFA pattern without decoding it: camera, lens, frame size and
     margins, and the colours. None when the camera is unknown (a CR3, which Pillow cannot
-    open): two cameras could then share a key."""
+    open): two cameras could then share a key. The lens is there for phones, whose modules
+    (wide, tele) report one camera name and can have one frame size but different patterns."""
     if not exif.get('INSTRUME'):
         return None
     try:
         sz = raw.sizes
-        return (exif['INSTRUME'], exif.get('TELESCOP'), int(sz.raw_height), int(sz.raw_width),
-                int(sz.height), int(sz.width), int(sz.top_margin), int(sz.left_margin),
-                bytes(raw.color_desc), int(raw.num_colors))
+        return (exif['INSTRUME'], exif.get('TELESCOP'), tuple(lens), int(sz.raw_height),
+                int(sz.raw_width), int(sz.height), int(sz.width), int(sz.top_margin),
+                int(sz.left_margin), bytes(raw.color_desc), int(raw.num_colors))
     except Exception:
         _log.debug("_scan_key: no geometry", exc_info=True)
         return None
 
 
-def _scan_pattern_str(raw, exif: dict) -> str:
+def _scan_pattern_str(raw, exif: dict, lens: Sequence[str] = ()) -> str:
     """``_pattern_str`` for the header scan: decoded for the first frame of a camera and
-    geometry, remembered for the rest. The lock is held while decoding, so the scan's threads
-    wait for the first answer instead of each decoding a frame."""
-    key = _scan_key(raw, exif)
+    geometry, remembered for the rest. The scan's other threads wait for that first answer
+    instead of each decoding a frame. A frame that gives no pattern (cut off in its pixels, or
+    a sensor LibRaw has none for) gets the usual guess for itself only, never for the camera,
+    and from then on that camera's frames are decoded side by side until one has an answer."""
+    if _is_monochrome(raw):
+        return 'MONO'
+    key = _scan_key(raw, exif, lens)
     if key is None:
-        return _pattern_str(raw)
+        return _bayer_pattern_str(raw)
+    first = None
     with _PATTERNS_LOCK:
-        if key not in _PATTERNS:
-            try:
-                _ = raw.raw_pattern
-            except Exception:
-                # cut off in its pixels: the usual guess for this file, not for the camera
-                _log.debug("_scan_pattern_str: pixels unreadable", exc_info=True)
-                return _pattern_str(raw)
-            _PATTERNS[key] = _pattern_str(raw)
-        return _PATTERNS[key]
+        if key in _PATTERNS:
+            return _PATTERNS[key]
+        pending = _PENDING.get(key)
+        if pending is None and key not in _NO_WAIT:
+            first = _PENDING[key] = threading.Event()
+    if pending is not None:
+        pending.wait()
+        with _PATTERNS_LOCK:
+            if key in _PATTERNS:
+                return _PATTERNS[key]
+    pattern = None
+    try:
+        pattern = _decoded_pattern(raw)
+    finally:                    # whatever happened, nobody may be left waiting
+        with _PATTERNS_LOCK:
+            if pattern is not None:
+                _PATTERNS[key] = pattern
+            else:
+                _NO_WAIT.add(key)
+            if first is not None:
+                del _PENDING[key]
+                first.set()
+    return pattern or _GUESSED_PATTERN
 
 
 # ---------------------------------------------------------------------------
@@ -196,10 +237,11 @@ def read_raw_header(path: str) -> dict:
     if not HAS_RAWPY:
         return hdr
     try:
-        exif = _exif_from_pillow(path)
+        lens: list = []
+        exif = _exif_from_pillow(path, lens)
         with _rawpy.imread(path) as raw:
             sz = raw.sizes
-            pattern = _scan_pattern_str(raw, exif)
+            pattern = _scan_pattern_str(raw, exif, lens)
             hdr.update({
                 'NAXIS':   2,
                 'NAXIS1':  sz.width,

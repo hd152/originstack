@@ -6,6 +6,8 @@ white-level normalization math -- both fully testable without real RAW bytes.
 """
 from __future__ import annotations
 
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -127,10 +129,28 @@ class _CountingRaw:
         return False
 
 
+class _SlowRaw(_CountingRaw):
+    """One whose decode takes a while, counting how many run at once."""
+    running = most = 0
+    _count = threading.Lock()
+
+    @property
+    def raw_pattern(self):
+        with self._count:
+            _SlowRaw.running += 1
+            _SlowRaw.most = max(_SlowRaw.most, _SlowRaw.running)
+        time.sleep(0.2)
+        with self._count:
+            _SlowRaw.running -= 1
+        return _CountingRaw.raw_pattern.fget(self)
+
+
 class TestHeaderScanDecodesOncePerCamera(unittest.TestCase):
     def setUp(self):
         for p in (mock.patch.object(io_raw, 'HAS_RAWPY', True),
-                  mock.patch.dict(io_raw._PATTERNS, clear=True)):
+                  mock.patch.dict(io_raw._PATTERNS, clear=True),
+                  mock.patch.object(io_raw, '_PENDING', {}),
+                  mock.patch.object(io_raw, '_NO_WAIT', set())):
             p.start()
             self.addCleanup(p.stop)
 
@@ -161,8 +181,73 @@ class TestHeaderScanDecodesOncePerCamera(unittest.TestCase):
         self.assertGreater(other.decoded, 0)
 
     def test_a_damaged_first_frame_is_kept_and_not_remembered(self):
-        self.assertEqual(self._scan(_CountingRaw(broken=True))['NAXIS1'], 4)
+        broken = _CountingRaw(broken=True)
+        self.assertEqual(self._scan(broken)['NAXIS1'], 4)
+        self.assertEqual(broken.decoded, 1)                 # one try, not two
         self.assertEqual(self._scan(_CountingRaw())['BAYERPAT'], 'BGGR')
+        later = _CountingRaw()
+        self._scan(later)
+        self.assertEqual(later.decoded, 0)                  # the good answer is remembered
+
+    def test_a_guess_for_a_sensor_without_a_pattern_is_not_remembered(self):
+        none = _CountingRaw()
+        none.pattern = None
+        self.assertEqual(self._scan(none)['BAYERPAT'], 'RGGB')
+        self.assertEqual(self._scan(_CountingRaw())['BAYERPAT'], 'BGGR')
+
+    def test_a_monochrome_sensor_is_not_decoded(self):
+        raw = _CountingRaw()
+        raw.num_colors = 1
+        self.assertEqual(self._scan(raw)['BAYERPAT'], 'MONO')
+        self.assertEqual(raw.decoded, 0)
+
+    def test_two_lens_modules_of_a_phone_have_their_own_pattern(self):
+        def scan(raw, lens):
+            def exif(path, out=None):
+                out.extend(lens)
+                return {'INSTRUME': 'Pixel 9 Pro'}
+            with mock.patch.object(io_raw, '_rawpy') as mod, \
+                    mock.patch.object(io_raw, '_exif_from_pillow', side_effect=exif):
+                mod.imread.return_value = raw
+                return io_raw.read_raw_header('fake.dng')
+        wide, tele = ['Pixel 9 Pro', 'None', '6.9', '1.68'], ['Pixel 9 Pro', 'None', '18.0', '2.8']
+        self.assertEqual(scan(_CountingRaw(), wide)['BAYERPAT'], 'BGGR')
+        hdr = scan(_CountingRaw(((0, 1), (3, 2))), tele)
+        self.assertEqual(hdr['BAYERPAT'], 'RGGB')
+        self.assertEqual(set(hdr), {'_RAW_FILE', 'IMAGETYP', 'NAXIS', 'NAXIS1', 'NAXIS2',
+                                    'BAYERPAT', 'COLORTYP', 'INSTRUME'})
+
+    def _scan_together(self, raws):
+        out = [None] * len(raws)
+
+        def work(i):
+            out[i] = io_raw._scan_pattern_str(raws[i], {'INSTRUME': 'Canon EOS 40D'})
+        threads = [threading.Thread(target=work, args=(i,), daemon=True) for i in range(len(raws))]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(20)
+        self.assertFalse(any(t.is_alive() for t in threads), 'a scan thread hangs')
+        return out
+
+    def test_threads_wait_for_the_first_answer(self):
+        raws = [_SlowRaw() for _ in range(6)]
+        self.assertEqual(self._scan_together(raws), ['BGGR'] * 6)
+        self.assertEqual(sum(r.decoded for r in raws), 1)
+
+    def test_unreadable_files_are_decoded_side_by_side(self):
+        _SlowRaw.running = _SlowRaw.most = 0
+        raws = [_SlowRaw(broken=True) for _ in range(6)]
+        self.assertEqual(self._scan_together(raws), ['RGGB'] * 6)
+        self.assertEqual([r.decoded for r in raws], [1] * 6)
+        self.assertGreater(_SlowRaw.most, 1)
+
+    def test_an_interrupted_first_decode_leaves_nobody_waiting(self):
+        raw = _CountingRaw()
+        with mock.patch.object(io_raw, '_decoded_pattern', side_effect=KeyboardInterrupt), \
+                self.assertRaises(KeyboardInterrupt):
+            io_raw._scan_pattern_str(raw, {'INSTRUME': 'Canon EOS 40D'})
+        self.assertEqual(self._scan_together([_CountingRaw()]), ['BGGR'])
 
 
 class TestExif(unittest.TestCase):
@@ -179,12 +264,15 @@ class TestExif(unittest.TestCase):
         sub = exif.get_ifd(ExifTags.IFD.Exif)
         sub[0x829A] = 75.0
         sub[0x8827] = 640
+        sub[0x920A] = 50.0
         with tempfile.TemporaryDirectory() as d:
             # Pillow writes no Exif sub-IFD into a TIFF it saves (it reads a camera's);
             # a JPEG keeps it, through the same getexif() path
             path = d + '/IMG_0001.jpg'
             img.save(path, exif=exif.tobytes())
-            out = io_raw._exif_from_pillow(path)
+            lens = []
+            out = io_raw._exif_from_pillow(path, lens)
+        self.assertEqual(lens, ['None', 'None', '50.0', 'None'])
         self.assertEqual(out['EXPTIME'], 75.0)
         self.assertEqual((out['ISO'], out['ISOSPEED']), (640, 640))
         self.assertEqual((out['INSTRUME'], out['TELESCOP']), ('Canon EOS 40D', 'Canon'))
