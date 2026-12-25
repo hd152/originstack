@@ -453,7 +453,7 @@ def _merge_gaia_matches(a, b):
 
 def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
                              min_stars: int = 15, slope_prior=None,
-                             min_prior_stars: int = 6):
+                             min_prior_stars: int = 6, reasons=None):
     """Per-channel scales that render a solar-colour (G2V) star white.
 
     For every detected, isolated, unsaturated star matched to Gaia DR3
@@ -479,7 +479,8 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
 
     Returns ``((s_R, s_G, s_B), info)`` with G fixed at 1, or ``None`` when too
     few good stars are found or the result is implausible (a channel scale
-    outside 0.5-2).
+    outside 0.5-2). When enough stars were found but the fit was refused, why is
+    appended to the list ``reasons``.
     """
     from scipy import stats
 
@@ -598,11 +599,16 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
                 prior=bool(prior_used),
                 scatter_br=float(1.4826 * np.median(np.abs(resid - np.median(resid)))))
     if info['scatter_br'] > _SOLAR_MAX_SCATTER:
+        if reasons is not None:
+            reasons.append(f"star colours disagree by {info['scatter_br']:.2f} mag "
+                           f"(limit {_SOLAR_MAX_SCATTER:g}; a crowded field or a narrowband filter?)")
         if verbose:
             print(f"  [colour cal] star colours scatter {info['scatter_br']:.2f} mag about "
                   f"the fit (> {_SOLAR_MAX_SCATTER}; crowded field?) -- not applied")
         return None
     if not all(SCALE_LIMITS[0] <= v <= SCALE_LIMITS[1] for v in (s_r, s_b)):
+        if reasons is not None:
+            reasons.append(f"implausible scales R x{s_r:.3f} B x{s_b:.3f}")
         if verbose:
             from src.utils import safe_print
             safe_print(f"  [colour cal] implausible scales R={s_r:.3f} B={s_b:.3f} (outside "
@@ -615,16 +621,18 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
 
 
 def calibrate_linear_stack(img: np.ndarray, header, method: str = 'solar',
-                           verbose: bool = False, slope_prior=None):
+                           verbose: bool = False, slope_prior=None, reasons=None):
     """Colour-calibrate a *linear* stack in place before Phase 4.
 
     Returns ``(scales, info)`` (``info`` is a short description for the log)
-    or ``None`` when no calibration was applied. ``method`` 'solar' is
+    or ``None`` when no calibration was applied (why, when it was not a lack of stars, is
+    appended to the list ``reasons``). ``method`` 'solar' is
     ``fit_channel_scales_solar``; 'colorindex' and 'spcc' are the older fits
     in ``run_photometric_calibration``.
     """
     if method == 'solar':
-        fit = fit_channel_scales_solar(img, header, verbose=verbose, slope_prior=slope_prior)
+        fit = fit_channel_scales_solar(img, header, verbose=verbose, slope_prior=slope_prior,
+                                       reasons=reasons)
         if fit is None:
             return None
         scales, d = fit
