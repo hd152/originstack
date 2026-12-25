@@ -22,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -30,8 +31,13 @@ ROOT = Path(__file__).resolve().parent.parent
 CRATE = ROOT / 'ext' / 'astro_native'
 PYTHON_VERSION = '3.14'
 PYTHON_BUILD = '3.14.8-0'           # com.chaquo.python:target
-PYTHON_URL = ('https://repo.maven.apache.org/maven2/com/chaquo/python/target/'
-              '{b}/target-{b}-{abi}.zip')
+# Maven Central, which turns shared CI addresses away at times (HTTP 429), and Google's mirror of it
+PYTHON_HOSTS = ('https://repo.maven.apache.org/maven2',
+                'https://maven-central.storage-download.googleapis.com/maven2')
+PYTHON_PATH = '/com/chaquo/python/target/{b}/target-{b}-{abi}.zip'
+PYTHON_SHA256 = {       # of PYTHON_BUILD
+    'arm64-v8a': '13e1b17b2bd52983e13bf830a47317109f51a00ed23ecd91e8bc7d007c3f9033',
+    'x86_64': '1708385fd325d69efd95b97c2c0006840d2f6a756426e6c20b0dd6fa1bdcfe0f'}
 MIN_API = 26                        # android/app/build.gradle.kts minSdk
 TRIPLES = {'arm64-v8a': 'aarch64-linux-android', 'x86_64': 'x86_64-linux-android'}
 
@@ -49,15 +55,31 @@ def find_ndk(given: str | None) -> Path:
     raise SystemExit('No Android NDK found: install one with sdkmanager or pass --ndk')
 
 
+def fetch_python(abi: str, waits=(0, 10, 30)) -> bytes:
+    """Chaquopy's Python package for ``abi``, checked; every host in turn, then again after a wait."""
+    for wait in waits:
+        time.sleep(wait)
+        for host in PYTHON_HOSTS:
+            url = host + PYTHON_PATH.format(b=PYTHON_BUILD, abi=abi)
+            try:
+                with urllib.request.urlopen(url, timeout=60) as r:
+                    data = r.read()
+            except OSError as e:            # HTTPError and URLError included
+                print(f'{url}: {e}', file=sys.stderr)
+                continue
+            if hashlib.sha256(data).hexdigest() == PYTHON_SHA256[abi]:
+                return data
+            print(f'{url}: not the expected file', file=sys.stderr)
+    raise SystemExit(f'Could not download Python {PYTHON_BUILD} for {abi}')
+
+
 def python_lib_dir(abi: str, cache: Path) -> Path:
     """The folder with libpython for ``abi``, downloaded once."""
     lib = cache / f'python-{PYTHON_BUILD}-{abi}'
     so = lib / f'libpython{PYTHON_VERSION}.so'
     if not so.exists():
         lib.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(PYTHON_URL.format(b=PYTHON_BUILD, abi=abi), timeout=120) as r:
-            data = r.read()
-        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        with zipfile.ZipFile(io.BytesIO(fetch_python(abi))) as zf:
             for name in zf.namelist():
                 if name.startswith(f'jniLibs/{abi}/libpython'):
                     (lib / Path(name).name).write_bytes(zf.read(name))

@@ -171,3 +171,6 @@ create the release itself (matching this repo's established manual
 `gh release create` workflow). Create the release first, then push the tag
 (or push the tag after creating the release, either order works as long as
 the release exists by the time the workflow's upload step runs).
+
+The Android app has a workflow of its own, `.github/workflows/android.yml`; it attaches an APK only once the
+signing key and the `ANDROID_PUBLISH` variable are set ([dev-notes/android.md](../dev-notes/android.md)).

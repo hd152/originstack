@@ -241,13 +241,19 @@ def denoise_z(z: np.ndarray, w: Dict[str, np.ndarray], workers: Optional[int] = 
 
     tiles = [(y0, x0) for y0 in range(0, h, TILE) for x0 in range(0, wd, TILE)]
     n = max(1, min(int(workers or TILE_WORKERS), len(tiles)))
+    # the longest single step of a run (most of a minute on a phone): without a count it looks hung
+    from src.ui_events import get_ui_events
+    ui = get_ui_events()
+    ui.progress('Neural network', 0, len(tiles))
     if n == 1:
-        for pos in tiles:
+        for done, pos in enumerate(tiles, 1):
             one(pos)
+            ui.progress('Neural network', done, len(tiles))
     else:
         with ThreadPoolExecutor(max_workers=n, thread_name_prefix='nn-tile') as pool:
-            for _ in pool.map(one, tiles):    # re-raises a tile's exception
-                pass
+            for done, _ in enumerate(pool.map(one, tiles), 1):    # re-raises a tile's exception
+                ui.progress('Neural network', done, len(tiles))
+    ui.progress('', 0, 0)
     if _HAS_NATIVE and _HAS_FORWARD:
         _native.nn_release_buffers()    # the pass kept its activation buffers for the next tile
     return out

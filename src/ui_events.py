@@ -260,7 +260,8 @@ class UIEvents:
             done = int(done)
             total = int(total)
             previous = self._state['progress']
-            started = previous.get('started') or time.time()
+            # done == 0 opens a new count: its time left is not measured from the last one's start
+            started = (previous.get('started') if done > 0 else None) or time.time()
             elapsed = max(0.0, time.time() - started)
             eta = None
             if done > 0 and total > done:

@@ -6,6 +6,9 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Fixed
+- The neural-network step of the finishing phase reports its progress (desktop app, browser version and the
+  Android app). It is the longest single step, and on a phone the run looked hung for most of a minute.
 ### Changed
 - **The field check finds known asteroids by itself** (`--field-check`). It now stacks the frames along the path
   each known asteroid down to magnitude 18 is predicted to take and measures it there, so one too faint for a
