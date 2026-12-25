@@ -39,9 +39,15 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - ~~Brightest unsaturated stars keep a small core~~: fixed at inference 2026-11-01 (`remove_residual_cores`):
   bright `real_left` 0.12-0.20 -> 0.00-0.02 on the five held-out stacks, no retraining
   ([star-n2n runbook](star-n2n-runbook.md)).
-- Saturated stars are left in place by design; their diffraction spikes and reflection rings
-  remain. A spike/ring model (symmetric halo is already subtracted) would let `--remove-stars`
-  finish the job. **code**, L.
+- ~~Galaxy nuclei removed as stars; dark holes and discs, close pairs, blue squares in the starless
+  picture~~: fixed at inference 2026-12-16 ([star-n2n runbook](star-n2n-runbook.md)).
+- Star removal on other cameras: `--remove-stars-method nn` does not rescale to the trained star width
+  as the NN denoiser does (`nn_denoise.scale_factor`). Stacks outside 2.3-5.2 px to score with
+  `tools/eval_star_n2n.py`: a 4784x3194 Ha/RGB (1.7 px), a 1920x1080 duo-band (1.2 px), result_26400s
+  (5.6 px), all under OtherCameras. Not measured yet. **code**, M.
+- ~~Spikes and reflection rings of removed saturated stars~~: done 2026-12-16 (ring/lopsided-halo
+  harmonics, crescent, fill noise; [star-n2n runbook](star-n2n-runbook.md)). Saturated stars in
+  bright emission are still kept whole, rings and all.
 - Stars below detection are not injected in training, so they stay. **train**, M. Not started: a star under the
   detection limit cannot be a donor (no clean stamp), and removing them risks eating faint real structure;
   the faint-kept check (0.93-0.96) is the guard against that.
@@ -50,9 +56,9 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - Galaxy nuclei removed as stars by `--remove-stars-method nn`: **done for catalogued galaxies**
   (2026-12-16, `src/gaia_dr4.py`). The Gaia DR4 galaxy candidates (filtered: still, not blue) are put back
   into `<stem>_starless.fits` from the star layer; Black Eye keeps 1.00 / 1.00 / 1.00 of its nucleus light
-  within 3 / 12 / 25 px (was 0.12 / 0.34 / 0.57). Left open: a galaxy DR4 does not list (M31's nucleus,
-  M82, whose sources are all classified stars), offline runs on uncached fields, and `--starless-process`
-  (the split there is unchanged). **code** / **train**, S.
+  within 3 / 12 / 25 px (was 0.12 / 0.34 / 0.57). The target's own nucleus is also kept by shape
+  under `--galaxy-mode` (`star_n2n.keep_nuclei`: no catalogue needed, `--starless-process` included). Left open:
+  other galaxies in the field that DR4 does not list. **code** / **train**, S.
 
 ## 3. Calibration and robustness
 

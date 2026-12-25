@@ -340,7 +340,8 @@ def _split_starless(stacked: np.ndarray, sources, final, args, nn_sky=None):
             # Only the split before the denoisers passes nn_sky: deconvolution and local
             # contrast split the denoised image, outside what the network was trained on
             from src import star_n2n
-            starless, _ = star_n2n.remove_stars_nn(stacked, sky_level=nn_sky)
+            starless, _ = star_n2n.remove_stars_nn(stacked, sky_level=nn_sky,
+                                                   nuclei=star_n2n.nuclei_for(stacked, args))
             return starless, stacked - starless
         from src.star_removal import remove_stars
         starless, n = remove_stars(stacked, sources, _median_fwhm(final))
@@ -1714,7 +1715,10 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
             if star_n2n.model_available():
                 safe_print("\n  Removing stars (nn, linear stack)...")
                 _rs_start = time.time()
-                starless, _ = star_n2n.remove_stars_nn(_rs_linear)
+                _nuclei = star_n2n.nuclei_for(_rs_linear, args)
+                if _nuclei:
+                    safe_print(f"    galaxy nucleus kept at x={_nuclei[0][1]}, y={_nuclei[0][0]}")
+                starless, _ = star_n2n.remove_stars_nn(_rs_linear, nuclei=_nuclei)
                 starless = _protect_galaxies(_rs_linear, starless, args)
                 _rs_linear = starless      # still not None (nn ran); drops the input copy
                 _output_path_rs = getattr(args, 'output', None)

@@ -21,6 +21,15 @@ match the `VERSION` file and `v*` git tags.
   by night. Four or more nights of the same field are needed for `changes`.
 
 ### Fixed
+- Learned star removal (`--remove-stars-method nn`), no longer marked experimental:
+  - A galaxy's nucleus is also kept when the Gaia DR4 catalogue does not list it or cannot be reached, with
+    `--galaxy-mode` (which `--auto` sets for galaxies).
+  - Dark holes at saturated stars and dark discs at some bright stars on nebula are refilled.
+  - A removed saturated star no longer leaves a dark disc with a bright crescent (the Origin's off-centre
+    reflection rings and lopsided halos).
+  - Both stars of a close pair were missed by the detector and left half-removed.
+- Wavelet denoiser: no more blue 16 px squares around small, strongly coloured sources. Its colour planes are
+  averaged over 8 grid shifts: sky colour noise about 15% lower, about 1.7 s more on a 5 MP stack.
 - Amplifier glow in a master dark is no longer taken for hot pixels. Glow is bright but smooth; on a ZWO ASI183MM
   it had marked 3.4% of the sensor, and each of those pixels was replaced by its neighbours in every light.
 - The neural-network step of the finishing phase reports its progress (desktop app, browser version and the

@@ -1,4 +1,4 @@
-# Learned star removal by Noisier2Noise: runbook (EXPERIMENTAL, started 2026-10-19)
+# Learned star removal by Noisier2Noise: runbook (started 2026-10-19)
 
 Status (2026-10-26): **shipped as `--remove-stars-method nn` (experimental, v7 weights + inference
 fixes); passes every check on the five held-out stacks.** History: v1-v4 (modelled injected
@@ -453,3 +453,101 @@ brighter than G 15. Nuclei kept: M33, M51, M63, M64, M81, M87, M101, M104, M106;
 nucleus, M82 (all its sources classified stars). Orion stack: 1 faint candidate restored (G 16.8, 0.004% of
 the frame), Pleiades: 1 (G 20.6). Peak test: a star 4.4 px from a G 19.5 candidate on the Black Eye frame
 stayed removed (WCS residual 0.2 px median against DR3). `--starless-process`'s split is unchanged.
+
+## Galaxy nuclei, saturated holes and nebula defects (2026-12-16)
+
+Inference fixes, no retraining. Scored with `tools/eval_star_n2n.py` on Eagle, Lagoon and Black Eye
+(new metrics: `sat_hole` / `sat_hole_worst`, the hole depth at saturated stars, r = 24) and on the
+stretched starless pictures.
+- **Galaxy nuclei** (`galaxy_nucleus`, `keep_nuclei`, `nuclei_for`; only under `--galaxy-mode`,
+  `--galaxy-center` honoured): the nucleus is the brightest smoothed peak near the fitted galaxy
+  ellipse's centre; the removal is undone out to where the removed layer's radial mean falls below
+  1% of its centre (feathered to 1.5 r). Black Eye keeps 1.0 / 1.0 / 1.0 / 0.97 of its light
+  within 3 / 12 / 25 / 50 px (was 0.14 / 0.38 / 0.62 / 0.77).
+- **Holes at saturated stars** (`_restore_saturated`, first in `fill_saturated`): the network
+  over-subtracts a clipped star and the extrapolation doubles it; the data is put back where the
+  removal's radial mean is >= 1 sigma, except inside a neighbouring donor's footprint. Eagle
+  `sat_hole_worst` -23.7 -> -0.4.
+- **Blue squares in the starless picture**: not in the linear data. The wavelet denoiser's chroma
+  planes (bior1.3 synthesises with a box filter; the doubled chroma threshold left the coarse bands
+  little but the approximation) rebuilt a small, strongly coloured leftover's colour as 16 px blocks.
+  The chroma planes are now cycle-spun over 8 shifts with every row/column offset different
+  (`denoising._CHROMA_SHIFTS`; shifts of a few px and all-multiples-of-4 sets did not remove
+  them; a change clamp and a garrote threshold did not either). Sky chroma noise 10.2 -> 8.7,
+  +1.7 s on a 5.4 MP frame. Applies to every image, not only starless ones.
+- **Close pairs** (`nd_detect`): each star of a pair 11-18 px apart is pulled out of round by its
+  neighbour (0.55 / 0.57) and the detector's 0.5 cut dropped both: the network left half of each
+  and the star-layer guard put one's red core back. Elongated detections up to 0.75 are kept when
+  another lies within `PAIR_R` (20 px); a lone elongated source (a galaxy) is not. A close partner of
+  a saturated star peaking above 0.9 x the saturation level is saturated too
+  (`SAT_PARTNER_FRAC`): as a donor it was over-subtracted into a dark blob and stopped the
+  neighbour's restore. Lagoon's partners at 0.7-0.86 were removed well by the network and came
+  back as blobs when made saturated at 0.5.
+- **Dark discs at over-subtracted bright stars** (`fill_holes`): `guard_holes` floors an
+  over-subtraction at ~2.3 sigma under the sky, a smooth disc after the denoiser. Within 16 px of a
+  donor, a dip of the smoothed luminance 4 smoothed ring sigmas deep, >= 20 px, reaching the
+  centre, is refilled like a residual core. The ring is 16-21 px out: the footprint's own edge
+  (up to 40 px) on nebula hid a -3 sigma hole. An absolute depth gate (1 noise unit) filled dark
+  lanes on Lagoon's bright nebula with speckle: dropped.
+- Tried and dropped: a peak/flux test for stars clipped below 0.7 x the maximum (an Eagle stack
+  clips at 90950, 60000 and 45205): it found them, but on Lagoon it made stars the network removed
+  well saturated, and in bright nebula those are kept by design.
+
+| | Eagle | Lagoon | Black Eye |
+|---|---|---|---|
+| hole (before -> after) | -1.88 -> -0.25 | -1.19 -> -0.74 | -0.30 -> -0.30 |
+| sat_hole_worst | -0.38 -> -0.27 | -1.66 -> -1.09 | -0.74 -> -0.74 |
+| faint_kept | 0.945 -> 0.945 | 0.911 -> 0.903 | 0.926 -> 0.926 |
+| real_left faint | -0.08 -> -0.08 | 0.09 -> 0.13 | -0.09 -> -0.09 |
+
+(before = with the saturated-hole restore already in.) Left: one Eagle disc whose depth sits right
+at the gate (-4.0 smoothed sigma); saturated stars in bright nebula are still kept whole; spikes and
+reflection rings.
+
+
+## Reflection rings and the saturated-star fill (2026-12-16)
+
+On the Pleiades (Origin, 339 frames) each removed saturated star left a darker disc with a bright
+crescent on one side: the radial halo model cannot describe an off-centre reflection ring or a
+lopsided halo, and the fill's edge showed. Inference only; in `fill_saturated`:
+- **Ring / lopsided halo** (`_subtract_asymmetry`): in polar coordinates, after a 15 deg angular
+  median (drops stars and spikes), each radius is fitted with harmonics 1-2, smoothed along the
+  radius, out to the lit halo's radius. A nebula gradient is also a first harmonic but grows with
+  radius: its slope is taken from 1.0-1.3 x that radius and only the excess subtracted. Skipped with
+  another saturated star inside the fit (beside Alcyone it subtracted a 250 px arc).
+- **Halo at each pixel's own radius** (`_subtract_halo`): one value per 2 px ring left a
+  +40 / 0 ADU sawtooth 40-70 px out. Interpolated between ring centres, each ring then shifted back
+  to its own median: plain interpolation of a convex halo over-subtracted (Lagoon `sat_hole`
+  -0.05 -> -0.32).
+- **Crescent** (`_crescent_radius`): a sharp bright residual touching the core grows the fill over
+  it (at most 60 px); not beside another saturated star (Lagoon's 26 px pair became a -3 sigma disc).
+- **Band**: the feather band takes the fill's level but keeps its own texture (a smooth band halved
+  the noise and outlined the disc). Its level is a 3 px blur of the pixels outside the core only;
+  with the core in the blur the star's leftover pushed the band dark (Lagoon worst -3.0).
+- **Fill noise**: the statistics of a 10 px ring outside the band (sigma, lag-1 and channel
+  correlation, `_ring_noise`), high-passed at 3 px and capped at the fill's photon noise. White
+  noise was denoised smoother than the sky (a dark disc after the black point); unfiltered halo
+  residue read as correlation (coarse blotches the denoiser kept).
+
+`tools/eval_star_n2n.py`'s hole profile now uses 3 px annuli: with 1 px bins the innermost (1-8
+pixels) measured the fill's noise, and the old fill, raised +0.5-0.7 sigma above the sky over its
+inner 8 px (median of 70 Lagoon stars), scored better than a level one. Before -> after, both with
+3 px annuli:
+
+| | Eagle | Lagoon | Black Eye | Pleiades |
+|---|---|---|---|---|
+| sat_hole | 0.05 -> -0.04 | -0.05 -> -0.08 | -0.08 -> -0.08 | -0.08 -> -0.12 |
+| sat_hole_worst | -0.22 -> -0.13 | -0.92 -> -0.99 | -0.31 -> -0.50 | -0.47 -> -0.53 |
+| hole | -0.03 -> -0.03 | -0.10 -> -0.08 | -0.09 -> -0.09 | -0.18 -> -0.13 |
+| faint_kept | 0.945 -> 0.945 | 0.903 -> 0.899 | 0.926 -> 0.926 | 0.927 -> 0.926 |
+
+Angular non-uniformity of the halo region (33 isolated saturated Pleiades stars, median) 0.32 ->
+0.27. Fill noise / sky noise within 6 px of Lagoon's saturated cores: median 0.88 -> 0.77, 90th
+percentile 3.5 -> 1.2. Diffraction spikes were already subtracted (`_subtract_spikes`). Left:
+saturated stars in bright emission (`SAT_SKIP_BG`) are kept whole, rings and all.
+
+**Re-scored 2026-12-25 on the way to main** (the two sections above sat in side branches: PRs #438 and #440 never
+reached main). Same tool, main -> merged: Black Eye 2026-03-14 `hole` -1.70 -> 0.00, bright `inject_left` -0.072 ->
+0.002, `sat_hole_worst` -0.13 -> -0.15; Pleiades 2025-10-11 `hole` -0.46 -> -0.23, `sat_hole_worst` -0.60 -> -0.72,
+`faint_kept` 0.944 -> 0.942. Black Eye's nucleus without the catalogue: 0.51 / 0.71 / 0.82 -> 1.00 / 1.00 / 1.00 within
+3 / 12 / 25 px. With both on, `keep_nuclei` runs first and `_protect_galaxies` handles the field's other galaxies.

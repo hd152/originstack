@@ -82,7 +82,7 @@ Optional native (Rust) acceleration of 80+ hot-path kernels: see the README's [b
 |---------|:---:|---------|
 | Alternative primary denoiser | ❌ | `--denoiser {acdnr,bilateral,aniso,nn}` (default `auto` = wavelet; `--wavelet-protect 0-1` tunes it, `curvelet` is an alias) |
 | Other deconvolution | ❌ | `--deconvolve {rl,rl-sv,tv,sparse,survey}` (RL on GPU with `--use-gpu`; `survey` uses the field's Pan-STARRS image) |
-| Star removal (`<output>_starless.fits` sidecar and `_starless.jpg` picture; the main output keeps its stars) | ❌ | `--remove-stars`; `--remove-stars-method nn` for the learned method (its sidecar is the starless linear stack; galaxy nuclei are removed as stars) |
+| Star removal (`<output>_starless.fits` sidecar and `_starless.jpg` picture; the main output keeps its stars) | ❌ | `--remove-stars`; `--remove-stars-method nn` for the learned method (its sidecar is the starless linear stack; the nucleus of a galaxy target and galaxies in the Gaia DR4 catalogue are kept) |
 | Coarse chroma-NR (colour blotches) | auto | config key `chroma_nr_large_sigma` |
 | Preview black point (sky-σ) | -0.0868, set per target by `--auto` | `--preview-black-sigma 2` |
 | Drizzle super-resolution | ❌ | `--drizzle-scale 2.0` |
