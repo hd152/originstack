@@ -41,6 +41,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
         aidl = true
     }
     compileOptions {
@@ -48,7 +49,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildTypes {
-        release { isMinifyEnabled = false }
+        // Google's test banner: clicks on real ads from one's own phone can close the AdMob account
+        debug { buildConfigField("String", "ADMOB_BANNER", "\"ca-app-pub-3940256099942544/9214589741\"") }
+        release {
+            isMinifyEnabled = false
+            val unit = (findProperty("admobBanner") as String? ?: "").trim()
+            require(unit.isEmpty() || Regex("ca-app-pub-\\d{16}/\\d{10}").matches(unit)) {
+                "admobBanner is not an ad unit ID (ca-app-pub-.../...): $unit"
+            }
+            buildConfigField("String", "ADMOB_BANNER", "\"$unit\"")
+        }
     }
 }
 
@@ -88,4 +98,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+    implementation("com.google.android.gms:play-services-ads:25.5.0")       // 25.6 wants Kotlin 2.3
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")  // consent for ads
 }

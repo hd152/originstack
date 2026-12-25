@@ -69,6 +69,26 @@ gh secret set ANDROID_KEYSTORE_PASSWORD --env android-signing      # asks for it
 and `OriginStack-android.apk` for the website) only while the repository variable `ANDROID_PUBLISH` is `true`:
 `gh variable set ANDROID_PUBLISH --body true`. Until then it is the workflow artifact `android-signed`.
 
+## Ads
+
+One AdMob banner at the bottom of every screen (`Ads.kt`, placed in `Frame`), 50-90 dp high. It lives in the
+window's process and pauses while the window is not in front; the engine's process knows nothing of it.
+
+- **The ad unit** is `admobBanner` in `android/gradle.properties`. Empty, a release build shows no ads and asks
+  Google nothing. It is the ID with the `/`; the one with the `~` is the app's, in the manifest.
+- **Debug builds** always show Google's test banner. Never tap real ads on your own phone: register it as a test
+  device in AdMob first, or the account can be closed.
+- **Consent** (EEA, UK, Switzerland, some US states) is Google's UMP form, asked at the start of the window. The
+  form itself is made in AdMob (Privacy & messaging); until one is published UMP reports "no form(s) configured".
+  Where the law asks for it, the home screen has *Ad privacy choices*.
+- `docs/app-ads.txt` tells ad buyers that the account may sell this app's ads. AdMob looks for it at the root of
+  the developer website named in the Play listing.
+- *Look up online catalogues* does not switch the ads off: the privacy policy may not say that the app then
+  sends nothing.
+- The ad libraries are proprietary, which the GPL does not allow by itself: the README's License section gives an
+  additional permission (GPL section 7). GPL code from anyone else in the app would need the same from its author.
+- `play-services-ads` 25.6 needs Kotlin 2.3: move both together.
+
 ## Python 3.14 and our own SciPy
 
 NumPy publishes Android wheels from 2.6.0rc1 on, for Python 3.14; SciPy and Pillow publish none,

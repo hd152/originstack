@@ -9,6 +9,7 @@
     <string name="home_empty">Pick the folder with one night\'s frames of one target. OriginStack aligns, stacks and finishes them on this phone.</string>
     <string name="choose_folder">Choose a folder</string>
     <string name="continue_session">Continue with the copied frames</string>
+    <string name="ad_privacy">Ad privacy choices</string>
     <string name="pictures">Pictures</string>
     <string name="frames_time">%1$d frames, %2$s</string>
     <string name="copying">Copying the frames</string>

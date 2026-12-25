@@ -1,7 +1,8 @@
 # Third-Party Notices
 
 OriginStack itself is licensed under the GNU General Public License v3.0 or later (see
-[LICENSE](LICENSE)); every dependency below is under a license compatible with it. This
+[LICENSE](LICENSE)); every dependency below is under a license compatible with it, except the
+ad libraries of the [Android app](#android-app--ads). This
 file lists the third-party software it depends on, so users and redistributors know
 what else they're pulling in and under what terms. It's generated from the packages
 declared in [requirements.txt](requirements.txt), [requirements-gpu.txt](requirements-gpu.txt),
@@ -30,6 +31,12 @@ without it (see `CLAUDE.md`'s "Optional dependencies" section).
 | [rawpy](https://github.com/letmaik/rawpy) | Camera RAW input (`src/io_raw.py`) | MIT (wraps [LibRaw](https://www.libraw.org/), dual LGPL-2.1 / CDDL-1.0 — rawpy's own docs note its GPL2/GPL3 demosaic packs are deliberately excluded as GPL-incompatible with MIT) |
 | [tifffile](https://www.cgohlke.com/) | TIFF input/output (`src/io_tiff.py`, `--export tiff`) | BSD-3-Clause |
 | [CuPy](https://cupy.dev/) | GPU acceleration (`--use-gpu`) | MIT |
+
+## Android app — ads
+
+| Package | Used for | License |
+|---|---|---|
+| [Google Mobile Ads SDK and User Messaging Platform](https://developers.google.com/admob/android/quick-start) | The banner in the Android app and its consent form (`android/app/src/main/java/site/originstack/app/Ads.kt`) | Proprietary ([Android SDK licence](https://developer.android.com/studio/terms), [AdMob terms](https://support.google.com/admob/answer/2753860)): not free software and not GPL-compatible. The [README](https://github.com/hd152/originstack#license) gives the additional permission (GPL section 7) that lets the app be passed on with them. No other version of OriginStack contains them |
 
 ## Rust — native extension build dependencies
 
