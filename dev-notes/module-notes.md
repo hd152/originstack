@@ -140,7 +140,7 @@ Full text of entries trimmed from CLAUDE.md (2026-11), unchanged.
 
 ### star_n2n.py
 
-| `star_n2n.py` | `--remove-stars-method nn` (EXPERIMENTAL): Noisier2Noise star removal on the linear stack (weights `src/data/nn_starless.npz`); post steps `constrain_star_layer`, `guard_holes`, `remove_residual_cores`, `fill_saturated`. Train/score tools and results: [star-n2n runbook](star-n2n-runbook.md) |
+| `star_n2n.py` | `--remove-stars-method nn`: Noisier2Noise star removal on the linear stack (the `nn_denoise` U-Net, weights `src/data/nn_starless.npz`); injected training stars are copies of the image's own stars with noise discs on real ones; inference adds the discs (tta; sources restricted to structure-free sky), holds the star layer to stars (`constrain_star_layer`, colour per radius from the star's own profile), floors holes (`guard_holes`), refills residual cores and over-subtraction discs (`remove_residual_cores`, `fill_holes`), puts the data back around saturated stars and subtracts their halos, spikes and reflection rings (`fill_saturated`), keeps galaxy nuclei under `--galaxy-mode` (`keep_nuclei`); `nd_detect` keeps close pairs. Train with `tools/gen_starless_bank.py` + `tools/train_nn_denoise.py`, score with `tools/eval_star_n2n.py` (`--method inpaint` for the old remover), colour blobs with `tools/diag_star_blobs.py`; [star-n2n runbook](star-n2n-runbook.md) |
 
 ### camera_profile.py
 
@@ -265,7 +265,7 @@ Verbatim copy; CLAUDE.md now keeps a one-line summary per module and per tried i
 | `psf_field.py` | Star width across the field (adaptive-moment FWHM, cell map) and `equalise_tilt`: a second NN pass per strip along a tilted PSF, blended to the sharpest strip's width (`--deconvolve nn` + `--config nn_tilt_equalise=true`); [psf-tilt-equalise](psf-tilt-equalise.md) |
 | `psf_deconvolution.py` | PSF estimation; RL / RL-SV / TV / sparse FISTA (`--deconvolve`) |
 | `star_removal.py` / `star_repair.py` | `--remove-stars` (opt-in), `--starless-process`, `--layered-stretch`; saturated-core repair (`--repair-stars`) |
-| `star_n2n.py` | `--remove-stars-method nn` (EXPERIMENTAL): Noisier2Noise star removal on the linear stack (weights `src/data/nn_starless.npz`); post steps `constrain_star_layer`, `guard_holes`, `remove_residual_cores`, `fill_saturated`. Train/score tools and results: [star-n2n runbook](star-n2n-runbook.md) |
+| `star_n2n.py` | `--remove-stars-method nn`: Noisier2Noise star removal on the linear stack (weights `src/data/nn_starless.npz`); post steps `constrain_star_layer`, `guard_holes`, `remove_residual_cores`, `fill_holes`, `fill_saturated`, `keep_nuclei`. Train/score tools and results: [star-n2n runbook](star-n2n-runbook.md) |
 | `source_separation.py` / `exposure_fusion.py` | NMF star/nebula split (`--nmf-separate`); Mertens fusion (`--hdr-blend-mode fusion`) |
 | `uncertainty.py` | Monte Carlo Phase 4 uncertainty (`--uncertainty-propagate`), confidence map, `--error-aware-stretch` |
 | `color_calibrate.py` / `photometric_calibration.py` | Gaia colour calibration on the linear stack, on by default (`--no-color-calibrate`, methods solar/colorindex/spcc); gray-locus white balance |

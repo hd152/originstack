@@ -30,6 +30,7 @@ without it (see `CLAUDE.md`'s "Optional dependencies" section).
 | [certifi](https://github.com/certifi/python-certifi) | CA certificates for the catalogue lookups | MPL-2.0 |
 | [rawpy](https://github.com/letmaik/rawpy) | Camera RAW input (`src/io_raw.py`) | MIT (wraps [LibRaw](https://www.libraw.org/), dual LGPL-2.1 / CDDL-1.0 — rawpy's own docs note its GPL2/GPL3 demosaic packs are deliberately excluded as GPL-incompatible with MIT) |
 | [tifffile](https://www.cgohlke.com/) | TIFF input/output (`src/io_tiff.py`, `--export tiff`) | BSD-3-Clause |
+| [PyAV](https://github.com/PyAV-Org/PyAV) (`av`) | MP4, MOV and compressed AVI video (`src/io_video.py`) | BSD-3-Clause. Its wheels carry [FFmpeg](https://ffmpeg.org/) built as GPL-3.0-or-later, with libx264 and libx265 (GPL-2.0-or-later), dav1d, libvpx, SVT-AV1, Opus and other libraries under permissive or LGPL licenses. Source and build recipe: [pyav-ffmpeg](https://github.com/PyAV-Org/pyav-ffmpeg) |
 | [CuPy](https://cupy.dev/) | GPU acceleration (`--use-gpu`) | MIT |
 
 ## Android app — ads

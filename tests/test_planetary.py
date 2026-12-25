@@ -295,7 +295,7 @@ class TestVideoOnlyFolder(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(_route_root_video(d))
             write_avi(os.path.join(d, 'field.avi'), _star_frames(), 128, 128, 'mono8')
-            self.assertEqual(_route_root_video(d), 'avi')
+            self.assertEqual(_route_root_video(d), 'video')
             sim.write_ser(os.path.join(d, 'field.ser'), _star_frames(), 128, 128, color_id=0)
             self.assertEqual(_route_root_video(d), 'lights')
         with tempfile.TemporaryDirectory() as d:

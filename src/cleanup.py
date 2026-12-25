@@ -103,7 +103,7 @@ def cleanup_now() -> None:
 _ORPHAN_PATTERNS = ('stack_aligned_*.dat', 'stack_rgb_*.dat', 'stack_lum_*.dat',
                     'stack_rgb_compressed_*.lz4', 'stack_lum_compressed_*.lz4',
                     'stream_rgb_*.dat', 'stack_rejmap_*.dat', 'wavelet_combine_*.dat',
-                    'originstack_master_*.dat')
+                    'originstack_master_*.dat', 'originstack_video_*.osvid')
 
 # A hierarchical run's per-session stacks and their sidecars are named after the user's
 # session folders (M31_stack.fits), so they get a folder of their own and are swept there only.
