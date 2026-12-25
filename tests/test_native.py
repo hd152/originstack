@@ -686,6 +686,56 @@ def test_warp_shift_fast_path():
     assert np.corrcoef(a, b)[0, 1] > 0.999
 
 
+def _native_version():
+    return tuple(int(v) for v in native.__version__.split('.')[:3])
+
+
+@pytest.mark.skipif(_native_version() < (0, 74, 1), reason='fixed in astro_native 0.74.1')
+@pytest.mark.parametrize('tiny', [-1e-17, -5e-17, -1e-300])
+@pytest.mark.parametrize('axes', [(1, 0), (0, 1), (1, 1)])
+def test_lanczos_warp_a_hair_below_an_integer(axes, tiny):
+    """A source coordinate of -1e-17 has floor -1 and a fraction that rounds to exactly 1.
+    The rotated path then read one node past its weight table (a panic, which no
+    ``except Exception`` catches), and the separable path's closed form was 0/0: a row or
+    column of NaN. The sample sits on pixel 0, so the image must come back unchanged."""
+    rng = np.random.default_rng(3)
+    off = [axes[0] * tiny, axes[1] * tiny]
+    # the second matrix is not diagonal, so it takes the per-pixel (rotated) path
+    for mat in ([1.0, 0.0, 0.0, 1.0], [1.0, -1e-30, 1e-30, 1.0]):
+        for c in (1, 3, 4):                          # 3 is the AVX2 path, the others are scalar
+            img = rng.normal(500, 50, (24, 31, c)).astype(np.float32)
+            np.testing.assert_array_equal(
+                native.warp_affine_lanczos3(img, mat, off, 24, 31, 0.0), img)
+            np.testing.assert_array_equal(           # not contiguous: the indexed loop
+                native.warp_affine_lanczos3(np.asfortranarray(img), mat, off, 24, 31, 0.0), img)
+            out = np.empty_like(img)
+            native.warp_affine_lanczos3_into(img, out, mat, off, 0.0, (0, 0))
+            np.testing.assert_array_equal(out, img)
+        img = rng.normal(500, 50, (24, 31, 3)).astype(np.float32)
+        out = np.empty_like(img)
+        native.warp_field_lanczos3_into(img, out, mat, off, np.zeros((3, 3, 2), np.float32),
+                                        0.0, (0, 0))
+        np.testing.assert_array_equal(out, img)
+    yy, xx = np.mgrid[0:24, 0:31].astype(np.float32)
+    got = native.warp_coords_lanczos3(img, yy + np.float32(off[0]), xx + np.float32(off[1]))
+    np.testing.assert_array_equal(got, img)
+
+
+@pytest.mark.skipif(_native_version() < (0, 74, 1), reason='fixed in astro_native 0.74.1')
+def test_apply_transform_of_identical_star_lists_does_not_panic():
+    """Two copies of one frame fit a transform that is the identity to within rounding, whose
+    coordinates along the first row and column fall just below 0."""
+    from src.affine_fit import _umeyama_2d
+    from src.blind_match import RigidTransform
+    from src.registration import apply_transform
+    rng = np.random.default_rng(0)
+    img = rng.normal(500, 50, (40, 60, 3)).astype(np.float32)
+    for _ in range(100):
+        xy = rng.uniform(0, 3000, (30, 2))
+        out = apply_transform(img, transform=RigidTransform(_umeyama_2d(xy, xy)))
+        np.testing.assert_allclose(out, img, atol=1e-2)
+
+
 def test_lacosmic_reject_matches_numpy():
     """Native L.A.Cosmic (f32 internally, not f64 — see filters.rs for why) must
     closely match the numpy/scipy f64 reference, including protecting compact

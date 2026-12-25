@@ -1140,11 +1140,19 @@ def white_balance_whitepatch(rgb: np.ndarray, pct: Optional[float] = None) -> np
     return xp.clip(out, 0, None)
 
 
+_HOT_MAP_WINDOW = 9          # px, the square a suspect pixel is compared with
+
+
 def build_hot_pixel_map(dark: np.ndarray, sigma_threshold: float = 5.0) -> np.ndarray:
     """Build a boolean hot pixel map from an unsmoothed dark frame.
 
     Detects pixels with dark current significantly above the background.
     Must be called BEFORE Gaussian smoothing of the master dark.
+
+    A pixel over the frame's level must also stand out from the pixels around it: amplifier
+    glow is bright but smooth, and against one level for the whole frame it was marked as
+    hot (3.4% of a ZWO ASI183MM's sensor in a 600 s dark, 92% of one corner), so those pixels
+    were replaced by their neighbours in every light.
     """
     dark_f = dark.astype(np.float32)
     med = np.median(dark_f)
@@ -1153,7 +1161,32 @@ def build_hot_pixel_map(dark: np.ndarray, sigma_threshold: float = 5.0) -> np.nd
     sigma = mad * 1.4826  # MAD to Gaussian sigma conversion
     if sigma < 1e-6:
         sigma = float(np.std(dark_f))
-    return dark_f > (med + sigma_threshold * sigma)
+    hot = dark_f > (med + sigma_threshold * sigma)
+    if dark_f.ndim == 2 and min(dark_f.shape) >= _HOT_MAP_WINDOW:
+        _drop_smooth_glow(dark_f, hot, float(med), float(sigma), sigma_threshold)
+    return hot
+
+
+def _drop_smooth_glow(dark: np.ndarray, hot: np.ndarray, med: float, sigma: float,
+                      threshold: float) -> None:
+    """Clear, in place, the pixels of ``hot`` that lie in glow (the ``_HOT_MAP_WINDOW`` square
+    around them has a median over a sigma above the frame's, ``med``) and do not stand
+    ``threshold`` sigmas over it. Elsewhere the map stays as it was (an Origin dark keeps
+    99.5% of its hot pixels, a DWARF mini's all). The median of a square centred on the pixel
+    follows a slope exactly (a coarse grid of block medians does not: steep glow stayed
+    marked), and a cluster of hot pixels covering under half the square stays hot. The
+    square's own scatter counts when it is larger: glow brings its own photon noise."""
+    from numpy.lib.stride_tricks import sliding_window_view
+    r = _HOT_MAP_WINDOW // 2
+    ys, xs = np.nonzero(hot)
+    windows = sliding_window_view(np.pad(dark, r, mode='reflect'), (_HOT_MAP_WINDOW, _HOT_MAP_WINDOW))
+    for i in range(0, len(ys), 100_000):
+        y, x = ys[i:i + 100_000], xs[i:i + 100_000]
+        around = windows[y, x].reshape(len(y), -1)
+        level = np.median(around, axis=1)
+        scatter = 1.4826 * np.median(np.abs(around - level[:, None]), axis=1)
+        hot[y, x] = ((level <= med + sigma)
+                     | (dark[y, x] > level + threshold * np.maximum(scatter, sigma)))
 
 
 def apply_hot_pixel_map_mono(data: np.ndarray, hot_map: np.ndarray) -> np.ndarray:

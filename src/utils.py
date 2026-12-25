@@ -358,6 +358,15 @@ def embed_to_shape(arr, H: int, W: int):
     return out
 
 
+def embed_on_canvas(arr, H: int, W: int):
+    """``embed_to_shape`` that never cuts ``arr``: its canvas is at least ``(H, W)`` and
+    grows to hold all of a larger ``arr``. ``registration.warp_onto`` brings it back to
+    ``(H, W)`` once the transform is known. Cutting first kept the top-left corner of a
+    larger earlier stack, whatever part of it the current field lies in: a third of the
+    overlap was left for a field at its centre, none for one at the bottom right."""
+    return embed_to_shape(arr, max(H, arr.shape[0]), max(W, arr.shape[1]))
+
+
 def get_memory_usage_mb() -> float:
     """Get current process memory usage in MB."""
     if HAS_PSUTIL:

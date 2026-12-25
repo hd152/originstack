@@ -556,6 +556,27 @@ class TestRunTransientDetection(unittest.TestCase):
             [t for t in summary['transients'] if t.kind == 'brightening'], [],
             "stars beyond the reference's real extent are not transients")
 
+    def test_a_larger_reference_covers_the_whole_new_stack(self):
+        """The reference was cut to its top-left corner at the new stack's size before it
+        was matched, so a field at its centre or bottom right lost most or all of it."""
+        size, n = 700, 230
+        stars = _wide_field(n_stars=260, seed=5, shape=(size, size))
+        ref = _render_field((size, size), stars, fwhm=3.4, sky=0.0, noise=1.0, seed=50)
+        for (y0, x0), rot in (((235, 235), 0.0), ((235, 235), 8.0), ((450, 440), -6.0)):
+            with self.subTest(at=(y0, x0), rot=rot):
+                c, s = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+                turned = [(c * (y - y0 - n / 2) - s * (x - x0 - n / 2) + n / 2,
+                           s * (y - y0 - n / 2) + c * (x - x0 - n / 2) + n / 2, f)
+                          for y, x, f in stars]
+                ty, tx = 118.0, 104.0
+                new = _render_field((n, n), turned + [(ty, tx, 30000.0)], fwhm=2.8,
+                                    sky=0.0, noise=1.0, seed=51)
+                summary = self._run(new, ref)
+                self.assertIsNotNone(summary)
+                self.assertGreater(summary['covered_fraction'], 0.95)
+                best = max(summary['transients'], key=lambda t: t.significance)
+                self.assertLess(math.hypot(best.y - ty, best.x - tx), 3.0)
+
     def test_outputs_are_written_next_to_the_output_path(self):
         import os
         new, ref = self._epochs(transient=(110.0, 120.0, 14000.0))

@@ -7,6 +7,11 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Sharpen planets, the Moon and the Sun live.** After stacking a planetary video the desktop app opens the
+  *Finish* tab on the picture: a *Sharpening* slider, detail at three sizes, curves and colour, shown as you move
+  them and at full size when you zoom in. *Apply and save* rewrites the JPEG, and a saved look can be used on the
+  next video (also `--look`). Before, the picture was sharpened by a fixed amount and could not be changed.
+  `--export png` now works for planetary stacks too.
 - **Sky archive** (experimental, command line only): `python originstack.py archive add FOLDER` measures every finished
   stack under a folder once and keeps its stars in a database on your computer. It takes linear stacks from any
   program: OriginStack, Siril, PixInsight, the Origin's own `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then
@@ -25,6 +30,8 @@ match the `VERSION` file and `v*` git tags.
   - Both stars of a close pair were missed by the detector and left half-removed.
 - Wavelet denoiser: no more blue 16 px squares around small, strongly coloured sources. Its colour planes are
   averaged over 8 grid shifts: sky colour noise about 15% lower, about 1.7 s more on a 5 MP stack.
+- Amplifier glow in a master dark is no longer taken for hot pixels. Glow is bright but smooth; on a ZWO ASI183MM
+  it had marked 3.4% of the sensor, and each of those pixels was replaced by its neighbours in every light.
 - The neural-network step of the finishing phase reports its progress (desktop app, browser version and the
   Android app). It is the longest single step, and on a phone the run looked hung for most of a minute.
 - Mosaics: the tiles' brightness is matched on the stars they share. On a sparse star field the old match failed: on
@@ -32,6 +39,23 @@ match the `VERSION` file and `v*` git tags.
   star brightness now varies across that mosaic by 0.08 magnitudes in red and 0.25 in green and blue, instead of
   1.0 to 1.25.
 - Mosaics: no more coloured smears or white areas along the outline and in the corners no tile reached.
+- Adding an earlier stack (`--merge`) counts it once. When nights were stacked separately it was added to every
+  night, so it got too much weight and the output reported too many frames and too much exposure time. When a run
+  made one stack per filter it went into all of them; now it joins the stack with the same filter in its header,
+  and is left out with a warning when there is none. In a mosaic it is used as one more tile. A missing or
+  already-processed file stops the run before the stacking, not after it.
+- An earlier stack that covers more sky than tonight's is matched as a whole. Only its top-left corner was used,
+  so it added little or was refused as a wrong target. The same goes for `combine` and `--transient-detect`.
+- `--keep-checkpoint`: adding, removing or changing darks, flats or bias frames makes the next run stack again; it
+  returned the old stack. A checkpoint of an earlier version made with calibration frames is not reused.
+- Colour camera: session folders named `S2`, `O3`, `L`, `R`, `G` or `B` are no longer taken for filters, which
+  split the nights into separate stacks. Clear names such as `Ha` or `OIII` still are.
+- Shortened flags (`--stack-meth median`, `-oout.fits`) count as your choice: `--auto` could replace them.
+- Two runs on the same folder at the same time no longer delete each other's temporary stacks.
+- RAW files: the lenses of one phone can have different colour patterns; they are told apart now. A guessed pattern
+  is no longer kept for a camera's other files, and a folder of unreadable files is scanned several times faster.
+- Aligning a frame by a tiny negative offset could stop with an internal error or leave a row or column of empty
+  pixels (native module 0.74.1).
 ### Changed
 - **The field check finds known asteroids by itself** (`--field-check`). It now stacks the frames along the path
   each known asteroid down to magnitude 18 is predicted to take and measures it there, so one too faint for a

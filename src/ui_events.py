@@ -541,7 +541,7 @@ class UIEvents:
             self._bump()
 
     def remember_final_preview(self, rgb, path: str, args=None, starless=None,
-                               starless_img=None, share=None) -> None:
+                               starless_img=None, share=None, kw: Optional[dict] = None) -> None:
         """Keep the image ``path`` (the run's preview JPEG) was just stretched
         from, with the settings used, so ``restretch`` can redo it with another
         stretch. Holds a full-resolution float image until the next run starts,
@@ -549,10 +549,11 @@ class UIEvents:
         wins: in a multi-target run that is the last JPEG written. ``starless``
         is the layered stretch's layer; ``starless_img`` the run's own starless
         picture (``--remove-stars``), which ``starless_view`` then shows. ``share``: what the share card says
-        (``{'title', 'fields', 'text', 'on'}``, see ``set_share``)."""
+        (``{'title', 'fields', 'text', 'on'}``, see ``set_share``). ``kw``: its stretch
+        settings, when they are not those of ``args`` (a planetary stack)."""
         if not self.active:
             return
-        kw = self._stretch_kw(args)
+        kw = self._stretch_kw(args) if kw is None else dict(kw)
         from src.io_fits import preview_exports
         exports = tuple(preview_exports(args)) if args is not None else ()
         if self._sink is not None:       # the window needs its own copy of the pixels
@@ -859,7 +860,8 @@ class UIEvents:
         the first one moved does not wait for it. Call it off the GUI thread."""
         with self._lock:
             fs = self._final_src
-        if fs is not None:
+        from src.stretch_editor import PLANET
+        if fs is not None and fs['kw']['stretch'] != PLANET:     # that one is drawn at full size
             full = self._full_picture(fs, fs['rgb'])
             _ready = full.noise, full.opened
 
@@ -957,13 +959,15 @@ class UIEvents:
     def stretch_state(self) -> Optional[dict]:
         """The stretch settings the remembered final preview has now (stretch, color and the
         editor's ghs_b, ghs_sp, ghs_hp, black_sigma, white_pct), or None without one. The
-        settings a run started with are kept apart (``reset_stretch``)."""
-        from src.stretch_editor import PARAM_DEFAULTS, STRETCH_KEYS
+        settings a run started with are kept apart (``reset_stretch``). For a planetary stack
+        (stretch ``stretch_editor.PLANET``) the sharpening and the finishing only."""
+        from src.stretch_editor import PARAM_DEFAULTS, PLANET, STRETCH_KEYS
         with self._lock:
             fs = self._final_src
             if fs is None:
                 return None
-            return {**PARAM_DEFAULTS, **{k: fs['kw'][k] for k in STRETCH_KEYS if k in fs['kw']}}
+            now = {k: fs['kw'][k] for k in STRETCH_KEYS if k in fs['kw']}
+            return now if now.get('stretch') == PLANET else {**PARAM_DEFAULTS, **now}
 
     def reset_stretch(self) -> Optional[dict]:
         """Put the stretch settings back to what the run used; returns them."""
@@ -1012,6 +1016,8 @@ class UIEvents:
             rgb, starless = fs['rgb'], fs['starless']
             kw = se.kw_for_render(fs['kw'], params, stretch, color)
             cache = fs.get('_edit', {}).get(max_dim)
+        if kw['stretch'] == se.PLANET:
+            return self._live_planet(fs, rgb, kw, max_dim, persist, box)
         if cache is None or cache['rgb'] is not rgb:
             small = se.subsample(rgb, max_dim)
             sl = starless
@@ -1066,6 +1072,38 @@ class UIEvents:
                 'markers': {'black': black, 'white': white}, 'kw': kw, 'effective': info,
                 'lum': lum, 'med': med, 'sigma': sigma, 'curve_hist': extra['curve_hist'],
                 'part': None if box is None else self._render_part(fs, rgb, kw, box)}
+
+    def _live_planet(self, fs: dict, rgb, kw: dict, max_dim: int, persist: bool,
+                     box: Optional[tuple]) -> dict:
+        """``live_stretch`` for a planetary stack. It is worked out at full size and only the
+        JPEG is reduced: every other pixel of a sharpened picture shows neither its detail nor
+        its noise, and these pictures are small. There is no sky to draw a histogram of."""
+        from src import stretch_editor as se
+        from src.finish import apply_finish
+        from src.io_fits import preview_jpeg_from_uint8, render_preview_rgb_float, to_uint8
+        plain, key = self._split_finish(rgb, kw)
+        with self._lock:
+            shown = fs.setdefault('_planet', {}).get(key)
+        if shown is None:
+            shown = {'img': render_preview_rgb_float(rgb, **plain), 'memo': {}}
+            with self._lock:                         # the settings now, and the run's (peek)
+                kept = fs.setdefault('_planet', {})
+                while len(kept) >= 2:
+                    kept.pop(next(iter(kept)))
+                kept[key] = shown
+        extra: dict = {}
+        out = to_uint8(apply_finish(shown['img'], kw.get('finish'), rgb, info=extra, memo=shown['memo']))
+        if persist:
+            with self._lock:
+                if self._final_src is fs and fs['rgb'] is rgb:
+                    fs['kw'] = {**fs['kw'], **{k: kw[k] for k in se.PLANET_KEYS if k in kw}}
+        part = None
+        if box is not None:
+            x0, y0, x1, y1 = box
+            part = (x0, y0, np.ascontiguousarray(out[y0:y1, x0:x1]))
+        return {'jpeg': preview_jpeg_from_uint8(out, max_dim=max_dim), 'hist': None, 'curve': None,
+                'markers': None, 'kw': kw, 'effective': {}, 'lum': None, 'med': 0.0, 'sigma': 1.0,
+                'curve_hist': extra['curve_hist'], 'part': part}
 
     # ── full-size view and linear sampling (1:1 zoom, the pixel inspector) ──
 

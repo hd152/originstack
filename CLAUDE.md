@@ -151,7 +151,7 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 | `qt_app/` | The PySide6 window: `form_model.py` (all Setup state), `setup_form.py`, `viewer.py`, `stretch_panel.py`, `finish_panel.py`, `main_window.py` and dialogs; `animation_dialog.py` uses Pillow frames (no `QMovie` in the packaged app) ([qt-ui](dev-notes/qt-ui.md)) |
 | `sky_archive.py` / `archive_search.py` / `archive_cli.py` | `archive` subcommand: SQLite database of the stars of finished stacks from any program (`measure_stack`), searched for brightness changes, new sources (`check_pictures` looks at the pixels: a star the detector missed is not absent) and known asteroids. Fields grouped by image scale, not telescope name. `TryAgain` (a server is down) is never remembered; `CannotUse` is. [sky-archive](dev-notes/sky-archive.md) |
 | `measurements.py` | Reads the science CSVs back for the desktop *Measurements* tab (`qt_app/results_panel.py`): `COLUMNS` per kind; a renamed CSV column must be renamed there |
-| `stretch_editor.py` | Stretch editor numbers (plain numpy): `controls_for`, histogram, markers, `subsample`; look files (`--look`, `<stem>_look.json`) |
+| `stretch_editor.py` | Stretch editor numbers (plain numpy): `controls_for`, histogram, markers, `subsample`; look files (`--look`, `<stem>_look.json`); `PLANET`: the display of a planetary stack (`planetary.display`, settings `PLANET_KEYS`; [finish-editor](dev-notes/finish-editor.md)) |
 | `finish.py` | After the stretch: detail at three sizes, curves, saturation, six hue bands (*Finish* tab, `--look`); star-safe (line openings) and noise-safe (`_Noise`: the linear noise place by place, not the sky's alone) without masks ([finish-editor](dev-notes/finish-editor.md)) |
 | `i18n.py` | `_()`/`N_()`, `src/locales/<code>.json` keyed by English |
 
@@ -164,7 +164,7 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 ## Rules that must hold
 
 **Settings, checkpoints, `--from-stack`**
-- `stack_fingerprint` hashes lights + Phase 1 (`p1`) and Phase 2-3 (`p23`) settings, before `--auto` mutates `args`. A new Phase 1-3 attribute outside those CLI groups goes in `_P1_EXTRA`/`_P23_EXTRA` (Phase-4-only members of the groups in `_P23_IGNORE`), or a stale checkpoint is reused. `tests/test_fingerprint_coverage.py` enforces it (`NOT_PIXEL_AFFECTING` for settings that cannot change the stack).
+- `stack_fingerprint` hashes lights, calibration files and Phase 1 (`p1`) and Phase 2-3 (`p23`) settings, before `--auto` mutates `args`. A new Phase 1-3 attribute outside those CLI groups goes in `_P1_EXTRA`/`_P23_EXTRA` (Phase-4-only members of the groups in `_P23_IGNORE`), or a stale checkpoint is reused. `tests/test_fingerprint_coverage.py` enforces it (`NOT_PIXEL_AFFECTING` for settings that cannot change the stack).
 - Changed Phase 2-3 settings resume from `phase1.json` (all frames Phase 1 accepted), never from a later phase's
   `final_indices`. `reload_accepted_frames` returns the frames it lost; the caller drops them.
 - `--from-stack` never writes its input. The early-step cache key comes from `_postprocess_early`'s source (`_early_args_read`): a new local crossing that boundary joins its return value; names read only for side-file paths go in `_EARLY_KEY_IGNORE`; a step writing a side file there makes `_early_cache_usable` false. `save_effective_config` writes lists too (`skip_step`) and strings through `_toml_str`.
@@ -175,7 +175,10 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 
 **Linear data**
 - The main output FITS is the linear pre-Phase-4 stack (`RAWSTACK=True`, `NFRAMES`/`INTGTIME`/`TOTEXP`); `--merge` and `--transient-detect` refuse inputs without it. Photometry, colour calibration and difference imaging run on the linear stack only.
-- `--merge`: gain from pixels bright in both, sky offset as a robust quadratic surface (`_sky_offset_surface`; a constant left seams), clipped cores neutralised (`_clipped_weight`), inverse-variance mean per footprint, `embed_to_shape` before registration, headers summed, no `--drizzle-scale > 1`. Hierarchical combine uses the same code, reference = most `INTGTIME`, Phase 4 once on the result (`args._defer_phase4`).
+- `--merge` stacks go in once: `stack_target` skips them under `args._defer_phase4`, and the final combine takes them
+  (`cli._merge_stacks(earlier=...)`, never as the reference), by FILTER in a filter-split run
+  (`_earlier_stacks_by_filter`), as a panel in a mosaic, by kind in gas layers (`tests/test_merge_once.py`).
+- `--merge`: gain from pixels bright in both, sky offset as a robust quadratic surface (`_sky_offset_surface`; a constant left seams), clipped cores neutralised (`_clipped_weight`), inverse-variance mean per footprint, `embed_on_canvas` before registration and `warp_onto` after (never cut a larger stack first), headers summed, no `--drizzle-scale > 1`. Hierarchical combine uses the same code, reference = most `INTGTIME`, Phase 4 once on the result (`args._defer_phase4`).
 - Pooling vs splitting sessions follows predicted field rotation (`_predict_rotation_spread`, 3 deg); lights come from `discover_frames`, never a glob.
 
 - `stack_target` saves the linear stack to `<stem>_checkpoint/linear_stack.fits` before Phase 4 and makes it the output
@@ -199,7 +202,8 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 - The aligned stack is float16 by default (`HalfFloatStack`, `--aligned-stack full` off); every read decodes into a fresh float32 array. A new consumer of `mem_aligned` reads by frame/band or joins the exclusions in `stacking._half_stack_wanted` (`tests/test_half_aligned_stack.py`).
 - Where temp files cannot be memory-mapped (`frame_store.CAN_MAP_FILES`, false in a browser, where a mapped file is copied into the 4 GB WebAssembly heap), an array created with `frames_ok=True` (Phase 1's RGB/luminance, the float16 aligned stack) is a `_FrameFileArray` (one file per frame, or regions of `frame_store.SCRATCH`, the tab's private-disk file) and every other array goes to RAM. A new frame-indexed consumer reads and writes whole frames or row ranges (`a[j]`, `a[j, r0:r1]`), never relies on writing through a view. `fits_file` falls back from `np.memmap` to reading on `OSError`.
 - `--temp-dir` can be a folder of the user's own images: `cleanup._ORPHAN_PATTERNS` holds only names no person would
-  use, and per-session stacks live in `cleanup.session_stack_dir(directory)`, never straight in the temp folder.
+  use, and per-session stacks live in `cleanup.session_stack_dir(directory)` (locked for one process; a second
+  run of that folder gets its own), never straight in the temp folder.
 - Shared-memory arrays open in workers with `track=False`. A combine over a disk-backed stack goes through `stacking._combine_in_bands`. `frame_store` refuses an array the temp disk cannot hold (`FrameStoreSpaceError`).
 - Long per-frame loops report through `ui_events.progress` and check `args._cancel_event`; an `except Exception` around them re-raises `RunCancelled`. Pools shut down with `cancel_futures=True`.
 

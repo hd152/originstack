@@ -1211,5 +1211,8 @@
  "{name}: not a FITS, TIFF, XISF, JPEG or PNG file": "{name}: keine FITS-, TIFF-, XISF-, JPEG- oder PNG-Datei",
  "{name}: too small to check ({width} x {height} pixels)": "{name}: zu klein für eine Prüfung ({width} x {height} Pixel)",
  "{name}: the image holds no numbers": "{name}: Das Bild enthält keine Zahlenwerte",
- "Only the desktop app compares them with the Gaia catalogue.": "Nur die Desktop-App vergleicht sie mit dem Gaia-Katalog."
+ "Only the desktop app compares them with the Gaia catalogue.": "Nur die Desktop-App vergleicht sie mit dem Gaia-Katalog.",
+ "Sharpening": "Schärfung",
+ "Brings out the finest detail of the planet, the Moon or the Sun. Stop before the noise or bright rims show; the detail sliders below work on top of it.": "Holt die feinsten Details des Planeten, des Mondes oder der Sonne hervor. Aufhören, bevor Rauschen oder helle Ränder sichtbar werden; die Detailregler darunter wirken zusätzlich.",
+ "Final (planetary)": "Endbild (Planet)"
 }

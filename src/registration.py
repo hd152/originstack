@@ -156,6 +156,48 @@ def _blind_match_transform(ref_stars: Optional[Any], img_stars: Optional[Any]) -
         return None
 
 
+def blind_match_in(ref_stars, img_stars, ref_shape: Tuple[int, int],
+                   img_shape: Tuple[int, int]) -> Optional[Any]:
+    """``_blind_match_transform``, also for an image that covers more sky than the reference.
+
+    The matcher compares the 40 brightest stars of each list. In a larger image most of
+    those lie outside the reference's field, so when the whole-image match fails or few
+    stars agree with it, windows of the reference's size are tried, from the centre
+    outward in half-window steps, and the fit most stars agree with is returned. An image
+    no larger than the reference on either axis gets the plain match."""
+    best = _blind_match_transform(ref_stars, img_stars)
+    (H, W), (h, w) = ref_shape, img_shape
+    if (h <= H and w <= W) or ref_stars is None or img_stars is None:
+        return best
+
+    def _agree(tf):
+        n, share = fit_support(tf, ref_stars, img_stars)
+        return n, n >= Config.AFFINE_SUPPORT_MIN_STARS and share >= Config.AFFINE_SUPPORT_MIN_FRAC
+
+    n_best, good = _agree(best) if best is not None else (0, False)
+    if good:
+        return best
+
+    def _starts(size, win):
+        last = max(size - win, 0)
+        return sorted({*range(0, last, max(win // 2, 1)), last})
+
+    corners = sorted(((y, x) for y in _starts(h, H) for x in _starts(w, W)),
+                     key=lambda p: abs(p[0] + H / 2 - h / 2) + abs(p[1] + W / 2 - w / 2))
+    xs, ys = np.asarray(img_stars['xcentroid']), np.asarray(img_stars['ycentroid'])
+    for y, x in corners:
+        inside = (ys >= y) & (ys < y + H) & (xs >= x) & (xs < x + W)
+        tf = _blind_match_transform(ref_stars, img_stars[inside])
+        if tf is None:
+            continue
+        n, good = _agree(tf)
+        if n > n_best:
+            best, n_best = tf, n
+        if good:
+            return tf
+    return best
+
+
 def centre_shift(shift, transform, H: int, W: int) -> Tuple[float, float]:
     """``(dy, dx)`` of the frame's centre. A transform's own translation is where the
     corner (0, 0) lands, which moves by hundreds of pixels when the field only turns."""
@@ -306,6 +348,16 @@ def apply_transform(img: np.ndarray, shift: Optional[Tuple[float, float]] = None
         out[...] = res
         return out
     return res
+
+
+def warp_onto(img: np.ndarray, H: int, W: int, shift: Optional[Tuple[float, float]] = None,
+              transform: Optional[Any] = None) -> np.ndarray:
+    """``apply_transform`` of an image at least ``(H, W)`` large (``utils.embed_on_canvas``)
+    onto the ``(H, W)`` grid its transform maps to."""
+    if img.shape[:2] == (H, W):
+        return apply_transform(img, shift=shift, transform=transform)
+    return np.ascontiguousarray(
+        apply_transform(img, shift=shift, transform=transform, crop=(0, H, 0, W)))
 
 
 def _apply_transform_impl(img: np.ndarray, shift: Optional[Tuple[float, float]] = None,

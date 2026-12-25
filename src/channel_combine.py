@@ -107,16 +107,15 @@ def _resize_to(arr: np.ndarray, H: int, W: int) -> np.ndarray:
 def _rescale_binning(arr: np.ndarray, H: int, W: int) -> Tuple[np.ndarray, Tuple[int, int]]:
     """*arr* scaled by the whole binning factor between it and an ``(H, W)`` reference
     (2 for a 2x2-binned stack beside a 1x1 one; 1/2 the other way; 1 for similar sizes)
-    and placed top-left on an ``(H, W)`` canvas (``embed_to_shape``). Returns it and the
-    ``(h, w)`` its own pixels cover there."""
-    from src.utils import embed_to_shape
+    and placed top-left on a canvas of at least ``(H, W)`` that holds all of it
+    (``embed_on_canvas``). Returns it and the ``(h, w)`` its own pixels cover there."""
+    from src.utils import embed_on_canvas
     ratio = math.sqrt((H * W) / float(arr.shape[0] * arr.shape[1]))
     f = float(round(ratio)) if ratio >= 1.5 else (1.0 / round(1.0 / ratio) if ratio <= 1 / 1.5 else 1.0)
     if f != 1.0:
         from scipy.ndimage import zoom
         arr = zoom(arr, f, order=1).astype(np.float32)
-    own = (min(arr.shape[0], H), min(arr.shape[1], W))
-    return embed_to_shape(arr, H, W), own
+    return embed_on_canvas(arr, H, W), arr.shape[:2]
 
 
 class _WarpParams:
@@ -177,7 +176,7 @@ def align_channels(ref: np.ndarray, others: dict, verbose: bool = True) -> Tuple
     from red and the luminance elsewhere again, and the combine put three coloured copies
     beside every star. A channel that cannot be registered is kept as it is, with a note."""
     from src.merge import _detect_stars, _register_stack, coverage_crop
-    from src.registration import apply_transform
+    from src.registration import warp_onto
     H, W = ref.shape
     ref_stars = _detect_stars(ref)
     cover = np.ones((H, W), np.float32)
@@ -187,7 +186,7 @@ def align_channels(ref: np.ndarray, others: dict, verbose: bool = True) -> Tuple
             out[name] = None
             continue
         arr, own = _rescale_binning(arr, H, W)
-        own_mask = np.zeros((H, W), np.float32)
+        own_mask = np.zeros(arr.shape, np.float32)
         own_mask[:own[0], :own[1]] = 1.0
         try:
             tf, shift = _register_stack(ref, arr, ref_stars, prev_shape=own)
@@ -196,8 +195,8 @@ def align_channels(ref: np.ndarray, others: dict, verbose: bool = True) -> Tuple
             tf, shift = None, None
         if tf is None and shift is None:
             print(f"  NOTE: could not register {name} to the reference -- combined unaligned")
-            out[name] = arr
-            cover = np.minimum(cover, own_mask)
+            out[name] = arr[:H, :W]
+            cover = np.minimum(cover, own_mask[:H, :W])
             continue
         if tf is not None:
             refined = _affine_refine(tf, ref_stars, _detect_stars(arr[:own[0], :own[1]]))
@@ -210,8 +209,8 @@ def align_channels(ref: np.ndarray, others: dict, verbose: bool = True) -> Tuple
             desc = f"shift ({shift[0]:+.1f}, {shift[1]:+.1f}) px"
         if verbose:
             print(f"  Aligned {name}: {desc}")
-        out[name] = apply_transform(arr, shift=shift, transform=tf).astype(np.float32)
-        cover = np.minimum(cover, apply_transform(own_mask, shift=shift, transform=tf))
+        out[name] = warp_onto(arr, H, W, shift=shift, transform=tf).astype(np.float32)
+        cover = np.minimum(cover, warp_onto(own_mask, H, W, shift=shift, transform=tf))
     top, bottom, left, right = coverage_crop(cover, 0.999)
     if (top, bottom, left, right) != (0, H, 0, W):
         if verbose:
