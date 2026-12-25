@@ -128,13 +128,17 @@ def _model(p, yy, xx):
 
 
 def fit_pair(lum: np.ndarray, p1: Tuple[float, float], p2: Tuple[float, float],
-             fwhm0: float = 3.5, keep_order: bool = False) -> PairFit:
+             fwhm0: float = 3.5, keep_order: bool = False,
+             exclude: Sequence[Tuple[float, float, float]] = (),
+             near_px: Optional[float] = None) -> PairFit:
     """Joint fit of two Moffat profiles with one shared shape (alpha, beta) and a flat
     sky in a box around both stars. A Moffat follows real star wings, which a
     Gaussian does not: with a Gaussian the separation of a wide, faint companion came
     out about 2% short and its magnitude 0.5 too faint. Fluxes are
     ``a pi alpha^2 / (beta - 1)``; ``fwhm`` is the shared FWHM in pixels. The brighter star
-    comes back as the primary, or with ``keep_order`` the one that started at ``p1``."""
+    comes back as the primary, or with ``keep_order`` the one that started at ``p1``.
+    ``exclude``: discs (x, y, radius) left out of the fit, for other stars in the box;
+    ``near_px``: use only pixels this close to one of the two (a wide pair on uneven sky)."""
     h, w = lum.shape
     sep = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
     pad = int(math.ceil(max(8.0, 3.0 * fwhm0)))
@@ -147,7 +151,16 @@ def fit_pair(lum: np.ndarray, p1: Tuple[float, float], p2: Tuple[float, float],
     if box.size < 16 or not np.all(np.isfinite(box)):
         return bad
     yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float64)
-    sky0 = float(np.percentile(box, 20))
+    use = np.ones(box.shape, bool)
+    for ex, ey, er in exclude:
+        use &= np.hypot(xx - ex, yy - ey) > er
+    if near_px is not None:
+        use &= np.minimum(np.hypot(xx - p1[0], yy - p1[1]),
+                          np.hypot(xx - p2[0], yy - p2[1])) <= near_px
+    if use.sum() < 16:
+        return bad
+    yf, xf, bf = yy[use], xx[use], box[use]
+    sky0 = float(np.percentile(bf, 20))
 
     def amp(p):
         xi, yi = int(round(p[0])) - x0, int(round(p[1])) - y0
@@ -163,7 +176,7 @@ def fit_pair(lum: np.ndarray, p1: Tuple[float, float], p2: Tuple[float, float],
           max(6.0 * alpha0, 8.0), 15.0, np.inf]
     start = np.clip(start, np.array(lo) + 1e-9, np.array(hi) - 1e-9)
     try:
-        r = optimize.least_squares(lambda p: (_model(p, yy, xx) - box).ravel(), start,
+        r = optimize.least_squares(lambda p: _model(p, yf, xf) - bf, start,
                                    bounds=(lo, hi), x_scale='jac', max_nfev=600)
     except Exception as exc:          # pragma: no cover - defensive
         _log.debug("double star fit failed: %s", exc)
@@ -253,6 +266,11 @@ def besselian_epoch(isos: Sequence[Optional[str]]) -> float:
     return besselian_year(float(np.median(ts))) if ts else float('nan')
 
 
+def _max_sep(args, default: float = 30.0) -> float:
+    v = getattr(args, 'double_star_max_sep', None)
+    return default if v is None else float(v)
+
+
 def run_double_star(final, final_indices, mem_rgb, shifts, transforms, displacement_fields,
                     crop, stacked_linear, session_info, args, output_path) -> Optional[dict]:
     """Measure the pair on every registered frame and on the stack; write
@@ -278,13 +296,13 @@ def run_double_star(final, final_indices, mem_rgb, shifts, transforms, displacem
                    f"({exc})")
         return None
     scale = float(np.mean(np.abs(np.linalg.svd(wcs.pixel_scale_matrix, compute_uv=False)))) * 3600.0
-    max_sep_px = float(getattr(args, 'double_star_max_sep', 30.0)) / max(scale, 1e-6)
+    max_sep_px = _max_sep(args) / max(scale, 1e-6)
     pair = find_pair(stack_lum, near, max_sep_px=max_sep_px,
                      search_px=max(10.0, 5.0 / max(scale, 1e-6)))
     if pair is None:
         where = "near the given position" if near is not None else "in the stack"
         safe_print(f"    --double-star skipped: no pair of stars {where} within "
-                   f"{getattr(args, 'double_star_max_sep', 30.0):.0f} arcsec of each other")
+                   f"{_max_sep(args):.0f} arcsec of each other")
         return None
     sfit = fit_pair(stack_lum, *pair)
     if not sfit.ok:

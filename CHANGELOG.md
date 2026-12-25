@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Measure a comet** (`--comet-measure`; a *Comet* card in Science mode): its brightness within 10 to 60 arcseconds
+  against Gaia stars, its colour compared with sunlight, how the coma fades outwards and its position, for the
+  session and in up to 12 steps through it. With the comet's name also its brightness corrected for distance and
+  the dust measure A(θ)fρ, and with `--mpc-observer` an MPC report of the positions.
+- **Every double star in the field** (`--double-star all`; type `all` in the *Double star* field): measures each pair
+  of the Washington Double Star Catalog that the picture can split, and says why the others were left out and when
+  each was last measured. The errors include what the same fit gets wrong on ordinary neighbouring stars, whose
+  places Gaia knows.
 - **MP4 and MOV video** of planets, the Moon and the Sun: what phones, DSLRs and smart telescopes save by default.
   Drop the clip in a folder of its own and stack it, as with SER and AVI; M4V, MKV and compressed AVI work too. Phone
   clips come out the right way up. The clip is unpacked to the temp folder first (about 6 GB per minute of full-HD
@@ -36,6 +44,9 @@ match the `VERSION` file and `v*` git tags.
   can measure, how to start each measurement, how well it did in tests, and its limits.
 
 ### Fixed
+- When Gaia's archive does not answer, its stars now come from VizieR's mirror at Harvard. An outage used to skip the
+  colour calibration and every measurement that needs Gaia.
+- Light curves and double stars failed on a computer short of memory, where the frames are kept compressed on disk.
 - Planetary video: weak and hot pixels of the camera no longer leave dark or bright specks across the planet. They
   are found from the video itself, since they stay put while the target drifts, and filled in from their neighbours.
   Works on SER and uncompressed AVI that is mono or raw colour, when the target moves by a few pixels.

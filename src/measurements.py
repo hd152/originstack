@@ -25,6 +25,8 @@ SUFFIXES = {
     'changes': '_field_check_variables.csv',
     'transients': '_transients.csv',
     'double': '_double_star.csv',
+    'doubles': '_double_stars.csv',
+    'comet': '_comet_photometry.csv',
 }
 # kind -> the CSV columns shown, in order. A column the file lacks is left out.
 COLUMNS = {
@@ -37,9 +39,14 @@ COLUMNS = {
     'transients': ('kind', 'significance_sigma', 'catalog_name', 'catalog_match', 'gaia_g',
                    'real_probability', 'ra_deg', 'dec_deg'),
     'double': ('frame', 'sep_arcsec', 'pa_deg', 'delta_mag'),
+    'doubles': ('wds', 'discoverer', 'components', 'status', 'sep_arcsec', 'sep_err_arcsec', 'pa_deg',
+                'pa_err_deg', 'delta_mag', 'gaia_sep_arcsec', 'gaia_pa_deg', 'wds_last_year'),
+    'comet': ('span', 'date_obs', 'mag_10', 'mag_30', 'mag_60', 'mag_err', 'mag_dist_corr', 'g_minus_r',
+              'b_minus_g', 'afrho_cm', 'n_frames', 'ra_deg', 'dec_deg'),
 }
 # Text even where every value looks like a number: a Gaia id does not fit a float.
-_TEXT = {'source_id', 'id', 'kind', 'vsx', 'catalog_name', 'catalog_match', 'frame'}
+_TEXT = {'source_id', 'id', 'kind', 'vsx', 'catalog_name', 'catalog_match', 'frame', 'wds',
+         'discoverer', 'components', 'status', 'span', 'date_obs'}
 _FLAGS = {'variable', 'saturated'}
 _XY = (('x', 'y'), ('x_mid', 'y_mid'), ('x1', 'y1'))
 

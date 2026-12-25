@@ -277,6 +277,15 @@ def science_pixmap(key: str, size=(132, 60)) -> QPixmap:
         ring(half + 36, 29, 7, accent)
         p.setPen(QPen(dim, 1))
         p.drawLine(int(half), 6, int(half), h - 6)
+    elif key == 'comet':                     # a coma with its tail, inside its apertures
+        field(26, 2, w - 2, seed=9)
+        for i in range(26):
+            dot(52 + 2.6 * i, 36 - 0.9 * i, 5.5 - 0.12 * i, QColor(80, 210, 215, 34 - i))
+        for r, a in ((9, 40), (6, 70), (3.4, 130)):
+            dot(48, 37, r, QColor(150, 235, 225, a))
+        dot(48, 37, 1.6)
+        ring(48, 37, 8, accent)
+        ring(48, 37, 14, accent, Qt.PenStyle.DotLine)
     elif key == 'double':                    # a pair, its separation and its angle from north
         field(24, 2, w - 2, seed=7)
         ax, ay, bx, by = 54.0, 41.0, 84.0, 23.0

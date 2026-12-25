@@ -38,6 +38,8 @@ KIND_LABELS = {
     'changes': N_('What changed?'),
     'transients': N_('Compare with an earlier stack'),
     'double': N_('Double star'),
+    'doubles': N_('Double stars in the field'),
+    'comet': N_('Comet'),
 }
 # column -> (heading, decimals; None: text or a yes/blank flag)
 HEADINGS = {
@@ -60,6 +62,14 @@ HEADINGS = {
     'ra_deg': ('RA (°)', 5), 'dec_deg': ('Dec (°)', 5),
     'frame': (N_('Frame'), None), 'sep_arcsec': (N_('Separation (″)'), 3),
     'pa_deg': (N_('Position angle (°)'), 2),
+    'span': (N_('Part'), None), 'date_obs': (N_('Time (UTC)'), None),
+    'mag_10': (N_('Within 10″'), 2), 'mag_30': (N_('Within 30″'), 2), 'mag_60': (N_('Within 60″'), 2),
+    'mag_err': (N_('Error'), 2), 'mag_dist_corr': (N_('At 1 au from Earth'), 2),
+    'g_minus_r': ('G−R', 2), 'b_minus_g': ('B−G', 2), 'afrho_cm': ('Afρ (cm)', 0),
+    'wds': ('WDS', None), 'discoverer': (N_('Discoverer'), None), 'components': (N_('Pair'), None),
+    'status': (N_('Result'), None), 'sep_err_arcsec': (N_('Error (″)'), 2),
+    'pa_err_deg': (N_('Error (°)'), 2), 'gaia_sep_arcsec': (N_('Gaia separation (″)'), 3),
+    'gaia_pa_deg': (N_('Gaia angle (°)'), 2), 'wds_last_year': (N_('Last measured'), 0),
 }
 SERIES = {'g': N_('Green'), 'r': N_('Red'), 'b': N_('Blue'), 'g_tfa': N_('Green, detrended'),
           'r_tfa': N_('Red, detrended'), 'b_tfa': N_('Blue, detrended')}
