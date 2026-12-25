@@ -15,11 +15,50 @@ This note is what to do to keep it that way, and where the knowledge lives.
 | Dependency updates | `requirements*.txt`, `ext/astro_native/Cargo.toml` | Python 3.12+ is the supported version; the installers ship 3.12 |
 | The Zenodo records | the sixteen DOIs on `docs/sample-sessions.html` | they must keep resolving; metadata (not files) can still be edited after publishing |
 
+## Release policy
+
+Decided 2026-12-25, after 24 releases in nine weeks. There is one release line, not a stable and an unstable one:
+too few people download a release to test a second line, and every fix would have to go into both.
+
+| Kind | When | Version | Where it goes |
+|---|---|---|---|
+| Stable | every 3-4 weeks | `2.35.0` | everywhere: website, Microsoft Store, winget, Siril, Google Play |
+| Beta | about a week before a stable release | `2.35.0-beta.1` | a GitHub pre-release only |
+| Hotfix | at any time, for a crash or a wrong result | `2.34.1` | everywhere, with nothing but the fix |
+
+- After the first beta only fixes go into that release; new features wait on `main` for the next one.
+- An unfinished feature ships labelled "experimental" (as `spectrum` and `archive` do), not in a separate line.
+- GitHub's "latest" release skips pre-releases. The website's download links, the in-app update check and the Siril
+  script all use it, so nobody is offered a beta. A beta's own update check offers the stable release once it is out
+  (`net_query._parse_version`), but not the next beta: tell the testers.
+
+### Cutting a beta
+
+The website deploys from `main`, so a beta stays on its own branch until the stable release.
+
+1. `git push origin origin/main:refs/heads/release/2.35`, and work on that branch in a worktree. Set `VERSION` to
+   `2.35.0-beta.1` and run `python tools/build_cli_reference.py` (the page prints the version). Leave
+   `[Unreleased]`, `docs/whats-new.html`, `codemeta.json` and the browser engine for the stable release.
+2. Open a **draft** PR from the branch to `main`: CI runs on pull requests, not on pushes to this branch. Do not merge it yet.
+3. Run `python tools/check_samples.py SAMPLES_DIR` on the sample sessions.
+4. `gh release create v2.35.0-beta.1 --prerelease --target release/2.35 --title "OriginStack 2.35.0 beta 1" --notes-file notes.md`.
+   Without `--prerelease` it becomes "latest" and every user is offered it. The tag starts the same builds as a stable one.
+5. A fix goes to `main` first, then `git cherry-pick -x` onto the branch; cut `-beta.2` if it needs testing.
+6. For the stable release follow the steps below on this branch, in the same PR.
+
+Not for a beta: the Store package (`build_msix.ps1` refuses the version), winget, the Siril repository, Zenodo, and
+Google Play (a beta gets the same `versionCode` as its stable release, and Play takes each code once).
+
+### Cutting a hotfix
+
+Branch `release/2.34` from the tag `v2.34.0`, cherry-pick the fix from `main`, then follow the steps below on that
+branch with `VERSION` 2.34.1.
+
 ## Cutting a release
 
 The 2.21.0 release followed these steps; `6395855` (2.20.0) has the same shape.
 
-1. On a branch from `origin/main`: set `VERSION`; turn `## [Unreleased]` of `CHANGELOG.md` into
+1. On the release branch (after a beta or for a hotfix), else on a branch from `origin/main`: set `VERSION`; turn `## [Unreleased]` of `CHANGELOG.md` into
    `## [X.Y.Z] - date` (leave a fresh empty `[Unreleased]`); add a block to `docs/whats-new.html`
    (plain language, one `<section id="vX-Y">`); run `python tools/build_cli_reference.py` (the
    command-line page prints the version); set `version`, `softwareVersion` and `dateModified` in
@@ -29,7 +68,9 @@ The 2.21.0 release followed these steps; `6395855` (2.20.0) has the same shape.
    check-up page's with `python tools/build_web_engine.py --checkup`.
 2. Full suite (`pytest -q -n auto`, ~2 minutes) and `python -m ruff check .`, then a PR "Release
    X.Y.Z" and merge it.
-3. `gh release create vX.Y.Z --target <merge commit> --title "OriginStack X.Y.Z" --notes-file notes.md`.
+3. `gh release create vX.Y.Z --target <commit> --title "OriginStack X.Y.Z" --notes-file notes.md`. The commit is the
+   PR's merge commit, or the release branch's last commit when `main` has moved on since the branch was made (the
+   merge commit would carry the untested newer work).
    The notes are the "Which download?" table (see an earlier release) plus the changelog entry.
    Creating the release pushes the tag, which starts `.github/workflows/release.yml`: it checks
    `VERSION` equals the tag, builds Windows (installer, portable exe, zip), macOS arm64 and x86_64

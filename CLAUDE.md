@@ -309,5 +309,5 @@ kernels or weights, `tifffile` bundled) that does **not** wait for a release: af
 .\packaging\build_windows.ps1
 .\packaging\verify_build.ps1
 ```
-PyInstaller onedir in `packaging\dist\OriginStack\` + `OriginStack-<VERSION>-windows-x64.zip`. Bump `VERSION` with each release tag. `astro_native` must be a real wheel (not `maturin develop`). `release.yml` attaches the zip to an existing `v*` release. Release dependencies are pinned in
+PyInstaller onedir in `packaging\dist\OriginStack\` + `OriginStack-<VERSION>-windows-x64.zip`. Bump `VERSION` with each release tag. Betas are GitHub pre-releases (`X.Y.0-beta.N`) cut from a `release/X.Y` branch, never from `main` ([release policy](dev-notes/maintenance.md#release-policy)). `astro_native` must be a real wheel (not `maturin develop`). `release.yml` attaches the zip to an existing `v*` release. Release dependencies are pinned in
 [packaging/constraints.txt](packaging/constraints.txt), workflow actions to commit SHAs (Dependabot updates both). [packaging/README.md](packaging/README.md).

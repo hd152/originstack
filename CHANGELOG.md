@@ -28,6 +28,7 @@ match the `VERSION` file and `v*` git tags.
   by night. Four or more nights of the same field are needed for `changes`.
 
 ### Fixed
+- The update check works in beta versions (such as 2.35.0-beta.1): they offer the stable release once it is out.
 - Learned star removal (`--remove-stars-method nn`), no longer marked experimental:
   - A galaxy's nucleus is also kept when the Gaia DR4 catalogue does not list it or cannot be reached, with
     `--galaxy-mode` (which `--auto` sets for galaxies).
