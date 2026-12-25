@@ -350,7 +350,7 @@
 [17,"v2-5-0","2.5.0 5 Oct","True star colours: Gaia colour calibration on by default. Star reduction that narrows stars instead of blurring them. Large galaxies no longer come out as a red slab when they cover much of the frame."],
 [17,"v2-4","2.4 2 October 2026",""],
 [17,"v2-4-0","2.4.0 2 Oct","Proper image coaddition, on by default: sharper stars at no cost in noise. A built-in plate solver: about a second per solve, no account, offline once the area is cached. --from-stack: re-run only the finishing steps on an earlier stack. Photometry error bars from a measured noise model. Older releases are in the changelog and on the releases page."],
-[18,"","","Every option of originstack.py, version 2.34.0, generated from the program's own definitions, so it matches what --help prints. The desktop app shows the same options under Additional options, with shorter labels."],
+[18,"","","Every option of originstack.py, version 2.35.0-beta.1, generated from the program's own definitions, so it matches what --help prints. The desktop app shows the same options under Additional options, with shorter labels."],
 [18,"usage","Usage","python originstack.py -d LIGHTS_FOLDER -o OUTPUT.fits [options] python originstack.py --from-stack STACK.fits -o NEW.fits [options] python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII.fits -o sho.fits Most runs need only -d: the target is detected and the settings tuned for it (--auto, on by default). An option you give always wins over the tuning. Every run saves its effective settings as OUTPUT_config.toml; --config applies a saved file again."],
 [18,"opt-core","Core",""],
 [18,"opt-directory","-d, --directory DIRECTORY","Session folder of light frames (required unless --from-stack)."],
