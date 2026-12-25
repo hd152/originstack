@@ -8,16 +8,12 @@ role ZTF's BTSbot / Rubin's DIA triage play downstream of classical image
 differencing -- and attaches a ``real_probability`` to it. Advisory only: it
 never drops a candidate.
 
-Two backends: the native ``astro_native.transient_triage_score`` (tract ONNX
-runtime, only in builds with the crate's ``triage`` feature -- off by default
-and in release builds) and a numpy forward pass (``_score_numpy``) that reads
-the weights from the same ``.onnx`` file with a minimal protobuf reader
-(``load_onnx_weights``), so the feature works everywhere with no ONNX
-dependency. The numpy path supports exactly the ``TriageNet`` architecture
-``tools/train_transient_triage.py`` exports (three 3x3 conv + ReLU, two 2x2
-max-pools, global average pool, one linear unit) and refuses any other graph
-rather than guessing; a ``--transient-triage-model`` with a different
-architecture needs the native build.
+The network runs as a numpy forward pass (``_score_numpy``) that reads the
+weights from the ``.onnx`` file with a minimal protobuf reader
+(``load_onnx_weights``), so there is no ONNX dependency. It supports exactly
+the ``TriageNet`` architecture ``tools/train_transient_triage.py`` exports
+(three 3x3 conv + ReLU, two 2x2 max-pools, global average pool, one linear
+unit) and refuses any other graph rather than guessing.
 
 The bundled model (``src/data/transient_triage.onnx``) is trained on synthetic
 pairs (``tools/gen_transient_triage_data.py``) plus real two-night pairs of
@@ -38,20 +34,7 @@ import numpy as np
 
 logger = logging.getLogger('originstack')
 
-try:
-    import astro_native as _native
-    _HAS_NATIVE_TRIAGE = hasattr(_native, 'transient_triage_score')
-except Exception:  # pragma: no cover
-    _native = None
-    _HAS_NATIVE_TRIAGE = False
-
 DEFAULT_STAMP_SIZE = 31
-
-
-def scoring_backend_available() -> bool:
-    """Always True: the numpy forward pass needs nothing beyond numpy. The
-    native kernel (``triage`` Cargo feature) is used when present."""
-    return True
 
 
 # --- numpy backend -----------------------------------------------------------
@@ -264,7 +247,7 @@ def build_stamps(new_lum: np.ndarray, ref_lum: np.ndarray,
                  difference: np.ndarray, positions: Sequence,
                  sigma_new: float, sigma_ref: float,
                  sigma_diff: float, size: int = DEFAULT_STAMP_SIZE) -> np.ndarray:
-    """Build the ``(N, 3, size, size)`` NCHW input for ``transient_triage_score``.
+    """Build the ``(N, 3, size, size)`` NCHW input for ``_score_numpy``.
 
     Channels are ``new``, ``ref``, ``difference`` (the standard real/bogus
     "triplet"), each normalized by its own frame-level robust sigma so a
@@ -288,8 +271,8 @@ def score_candidates(new_lum: np.ndarray, ref_lum: np.ndarray,
                      size: int = DEFAULT_STAMP_SIZE) -> List[Optional[float]]:
     """Return one ``real_probability`` (or ``None``) per entry in
     ``transients``, in the same order. ``None`` for every candidate -- logged
-    once, not per candidate -- when the model file is missing or neither
-    backend can run it."""
+    once, not per candidate -- when the model file is missing or has another
+    architecture."""
     if not transients:
         return []
 
@@ -305,12 +288,6 @@ def score_candidates(new_lum: np.ndarray, ref_lum: np.ndarray,
                           np.asarray(ref_lum, dtype=np.float32),
                           np.asarray(difference, dtype=np.float32),
                           positions, sigma_new, sigma_ref, sigma_diff, size=size)
-    if _HAS_NATIVE_TRIAGE:
-        try:
-            return [float(p) for p in _native.transient_triage_score(stamps, mp, size)]
-        except Exception as exc:
-            logger.warning(f"transient triage: native inference failed ({exc}) "
-                           f"-- trying the numpy backend")
     try:
         probs = _score_numpy(stamps, mp)
     except Exception as exc:

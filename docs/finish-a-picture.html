@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finish an astrophoto: detail, curves and colour without masks | OriginStack</title>
+<meta name="description" content="How to use the Finish tab in OriginStack: lift detail without rings around stars, bend the curves, adjust single colours, save the look, add a caption and check the picture.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/finish-a-picture.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/finish-a-picture.html">
+<meta property="og:title" content="Finish an astrophoto: detail, curves and colour without masks | OriginStack">
+<meta property="og:description" content="How to use the Finish tab in OriginStack: lift detail without rings around stars, bend the curves, adjust single colours, save the look, add a caption and check the picture.">
+<meta property="og:image" content="https://originstack.site/img/finish-tab.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Finish a picture</h1>
+    <p class="lede">Your picture is stacked and stretched, and you want a little more: spiral arms that stand out, a deeper sky, richer colour. The <em>Finish</em> tab does that in the app, live, with no masks to make. It is new in OriginStack 2.34.</p>
+    <p class="toc">
+      <a href="#open">Open a picture</a>
+      <a href="#detail">Lift detail</a>
+      <a href="#curve">Bend the curve</a>
+      <a href="#colour">Adjust colour</a>
+      <a href="#save">Save it, and reuse the look</a>
+      <a href="#share">Add a caption</a>
+      <a href="#check">Check the result</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="glance">
+  <div class="wrap">
+    <h2>In short</h2>
+    <ol class="camera-flow" aria-label="In short">
+      <li><img class="art" src="img/art/stretch.svg" width="480" height="240" loading="lazy" alt=""><strong>Set the stretch</strong><p>How bright the faint parts are, how dark the sky.</p></li>
+      <li><img class="art" src="img/art/tighten.svg" width="480" height="240" loading="lazy" alt=""><strong>Lift the detail</strong><p>Three sliders, no masks.</p></li>
+      <li><img class="art" src="img/art/curve.svg" width="480" height="240" loading="lazy" alt=""><strong>Curves and colour</strong><p>Bend the curve, adjust single colours.</p></li>
+      <li><img class="art" src="img/art/share.svg" width="480" height="240" loading="lazy" alt=""><strong>Save and share</strong><p>With a caption if you like.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="open">
+  <div class="wrap">
+    <h2>1. Open a picture</h2>
+    <p class="intro measure">The tab works on any picture the app has just finished.</p>
+    <dl class="feat">
+      <div><dt>After a run</dt>
+        <dd><p>When a run ends, choose <em>Finish</em> under the picture, next to <em>Stretch and levels</em>.</p></dd></div>
+      <div><dt>A stack you already have<code>File &gt; Open a stacked image</code></dt>
+        <dd><p>Open the linear FITS of an earlier run, or a linear stack from another program, and press Start. Only the finishing steps run, not the stacking.</p></dd></div>
+      <div><dt>Get the stretch right first<code>Stretch and levels</code></dt>
+        <dd><p>The stretch sets how bright the faint parts are and how black the sky is. The Finish tab builds on it, and you can go back and forth: both tabs share one undo history.</p></dd></div>
+    </dl>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/finish-tab-797.webp 797w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/finish-tab.png" width="797" height="905" loading="lazy" alt="The right half of the OriginStack window: the Triangulum Galaxy in the preview, and under it the Finish tab with a brightness curve bent into a gentle S over a histogram, sliders for fine, medium and large detail and saturation, six single-colour sliders, a ticked box Protect stars and sky, and the buttons Reset and Apply and save."></picture>
+      <figcaption>The Finish tab with the Triangulum Galaxy (M33), 404 frames of 20 seconds. The dot beside <em>Brightness</em> says that curve is bent; a small arrow beside a slider sets it back.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="detail">
+  <div class="wrap">
+    <h2>2. Lift detail</h2>
+    <dl class="feat">
+      <div><dt>Medium<code>start here</code></dt>
+        <dd><p>Detail a few pixels across: filaments, dust lanes, spiral arms. Move it until they stand out, then back a little.</p></dd></div>
+      <div><dt>Large</dt>
+        <dd><p>Structure ten pixels across and more. It gives clouds and arms more body.</p></dd></div>
+      <div><dt>Fine</dt>
+        <dd><p>Detail one or two pixels across. Zoom to <em>1:1</em> to judge it: the part in view is then shown at its real pixels.</p></dd></div>
+      <div><dt>Protect stars and sky<code>on by default</code></dt>
+        <dd><p>Stars get no dark rings, and each part of the picture is sharpened only as far as its own noise allows. Turn it off for the Moon, the Sun and planets.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="curve">
+  <div class="wrap">
+    <h2>3. Bend the curve</h2>
+    <p class="intro measure">The curve sets how bright each tone comes out: dark tones on the left, bright ones on the right.</p>
+    <dl class="feat">
+      <div><dt>Add and move points</dt>
+        <dd><p>Click the line to add a point and drag it. Double-click or right-click a point to remove it. The arrow keys move the chosen point one level at a time, ten with <kbd>Shift</kbd>.</p></dd></div>
+      <div><dt>A good first curve</dt>
+        <dd><p>Pull a point in the lower left down a little and one in the upper middle up a little. The sky gets darker and the object brighter.</p></dd></div>
+      <div><dt>Red, green and blue</dt>
+        <dd><p><em>R</em>, <em>G</em> and <em>B</em> have a curve each, for a colour cast that sits only in the dark or only in the bright parts.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="colour">
+  <div class="wrap">
+    <h2>4. Adjust colour</h2>
+    <dl class="feat">
+      <div><dt>Saturation</dt>
+        <dd><p>Stronger or weaker colour everywhere. With <em>Protect stars and sky</em> on, the grey sky stays grey.</p></dd></div>
+      <div><dt>Single colours</dt>
+        <dd><p>Six sliders for reds, yellows, greens, cyans, blues and magentas. Each changes only its own part of the spectrum: more red for a hydrogen nebula, less green for a leftover cast.</p></dd></div>
+    </dl>
+    <figure class="shot-wide">
+      <picture><source type="image/webp" srcset="img/finish-before-after-800.webp 800w, img/finish-before-after-1200.webp 1200w, img/finish-before-after-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/finish-before-after.jpg" width="1600" height="669" loading="lazy" alt="The Triangulum Galaxy twice, side by side: left as the run made it, right after the Finish tab, with brighter spiral arms, stronger pink nebulae and bluer star clouds."></picture>
+      <figcaption>The middle of the same picture, as the run made it (left) and with the settings shown above (right).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="save">
+  <div class="wrap">
+    <h2>5. Save it, and reuse the look</h2>
+    <dl class="feat">
+      <div><dt>Compare first<code>B</code></dt>
+        <dd><p>Hold <kbd>B</kbd> to see the picture as the run made it. <em>Undo</em> takes back one change at a time, <em>Reset</em> takes off all the finishing and leaves the stretch.</p></dd></div>
+      <div><dt>Apply and save</dt>
+        <dd><p>Writes the JPEG at full size. The FITS files do not change, so you can always start again. The settings are kept beside the picture in <code>NAME_look.json</code>.</p></dd></div>
+      <div><dt>Use the look on another picture<code>Saved looks</code></dt>
+        <dd><p>In <em>Stretch and levels</em>, <em>Save as</em> keeps the current look under a name, and <em>Saved looks</em> brings it back on another picture.</p></dd></div>
+      <div><dt>On the command line<code>--look</code></dt>
+        <dd><p>The saved file works there too: <code>python originstack.py --from-stack m33.fits -o m33_new.fits --look NAME_look.json</code>, or add <code>--look</code> to a normal run.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="share">
+  <div class="wrap">
+    <h2>6. Add a caption for sharing</h2>
+    <p class="intro measure">A forum post usually wants the details: what, when, how long, with which telescope. The app can put them under the picture.</p>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/share-caption-797.webp 797w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/share-caption.png" width="797" height="600" loading="lazy" alt="The top of the preview after a run: Caption for sharing is ticked, a line of the user&#x27;s own is typed beside it, and the Rosette Nebula picture has a dark strip under it with NGC 2237, the date, 712 frames of 15 seconds, DWARF mini, 150 mm, gain 60 and Astro filter."></picture>
+      <figcaption>The caption strip under a Rosette Nebula from a DWARF mini.</figcaption>
+    </figure>
+    <dl class="feat">
+      <div><dt>Caption for sharing</dt>
+        <dd><p>Tick it, above the picture. A copy with the caption is saved as <code>NAME_share.jpg</code>; the picture itself is unchanged. The copy follows when you use <em>Apply and save</em> again.</p></dd></div>
+      <div><dt>Your own line</dt>
+        <dd><p>Type your name, the sky conditions or anything else in the field beside it.</p></dd></div>
+      <div><dt>Copy details</dt>
+        <dd><p>Puts the same details on the clipboard as text, to paste into a post.</p></dd></div>
+      <div><dt>What it leaves out</dt>
+        <dd><p>Your observing site is never printed. A detail the frames do not record is left out, not guessed.</p></dd></div>
+    </dl>
+    <p class="plain measure">On the command line: <code>--share-card</code>, with <code>--share-text "your line"</code>.</p>
+  </div>
+</section>
+
+<section id="check">
+  <div class="wrap">
+    <h2>7. Check the result</h2>
+    <p class="intro measure">Press <em>Check this picture</em> above the picture to see what is most worth improving. If it says that much of the sky is pure black, for example, lower the black point in <em>Stretch and levels</em> and check again. The <a href="picture-check-up.html">check-up guide</a> explains the findings.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a href="desktop-app.html">The desktop app</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

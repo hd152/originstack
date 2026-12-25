@@ -10,9 +10,14 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from src.models import FrameInfo, ProcessingStats
-from src.utils import safe_print
+from src.utils import atomic_path, load_arrays, safe_print, save_arrays
 
 _log = logging.getLogger("originstack")
+
+# 2: per-frame arrays in .npz files. Format 1 (no 'format' key) kept them as pickled object
+# arrays, which are not read any more: loading a pickle runs the code in it, and a checkpoint
+# folder can come with someone else's stack.
+CHECKPOINT_FORMAT = 2
 
 # Sentinel for _to_json — module-level so it's not re-created on every call.
 _SKIP = object()
@@ -25,7 +30,7 @@ _SKIP = object()
 # are config-file/--auto-managed attributes with no flag of their own.
 _P1_GROUPS = ('Frames & calibration (Phase 1)',)
 _P23_GROUPS = ('Registration & stacking (Phases 2-3)', 'Comet mode')
-_P1_EXTRA = ('cal_dir', '_auto_cal_dirs', 'vignette_map', 'use_gpu', 'gpu_phase1', 'auto', 'preset',
+_P1_EXTRA = ('cal_dir', '_auto_cal_dirs', 'vignette_map', 'learned_vignette', '_learned_vignette_digest', 'use_gpu', 'gpu_phase1', 'auto', 'preset',
              'advanced_metrics', 'banding_amount', 'banding_sigma', 'pre_gradient_removal',
              'max_ellipticity', 'session_dark_scale')
 _P23_EXTRA = ('consensus_ref', 'drizzle_psf_wiener_k', 'esd_max_outliers', 'esd_significance',
@@ -35,6 +40,8 @@ _P23_EXTRA = ('consensus_ref', 'drizzle_psf_wiener_k', 'esd_max_outliers', 'esd_
               'percentile_high', 'percentile_low', 'rejection_estimator',
               'skip_phase_correlation', 'wavelet_combine_levels', 'weight_fwhm',
               'weight_noise', 'weight_snr', 'weight_stars',
+              # Science flags that change how Phase 3 keeps and reads the aligned frames.
+              'moving_objects', 'moving_objects_stack',
               # Core flag, but --auto derives the stacking settings from it.
               'target_type')
 # In the Phases 2-3 group but only read by Phase 4 / the preview.
@@ -79,7 +86,8 @@ def stack_fingerprint(args, lights: List[FrameInfo]) -> Dict:
 
 # Keys added to the fingerprint after checkpoints were already being written, with the
 # values that mean "as before": a checkpoint without the key still matches them.
-_ADDED_KEYS = {'_auto_cal_dirs': ('None', '[]')}
+_ADDED_KEYS = {'_auto_cal_dirs': ('None', '[]'), 'learned_vignette': ('None', 'False'),
+               '_learned_vignette_digest': ('None',)}
 
 
 def _changed(saved: Dict[str, str], now: Dict[str, str]) -> List[str]:
@@ -98,18 +106,46 @@ def _raw_stack_path(ckpt_dir: str) -> str:
     return os.path.join(ckpt_dir, 'raw_stack.npy')
 
 
+def early_linear_path(output_path: str) -> str:
+    """Where the linear stack waits while Phase 4 runs (``pipeline._save_linear_early``)."""
+    return os.path.join(_checkpoint_dir(output_path), 'linear_stack.fits')
+
+
 def _ckpt_json_path(ckpt_dir: str) -> str:
     return os.path.join(ckpt_dir, 'checkpoint.json')
 
 
+def _phase1_json_path(ckpt_dir: str) -> str:
+    """The state as it was after Phase 1, kept beside the later phases' checkpoint: those hold
+    only the frames registration kept, and their star catalogues without the sensor's fixed
+    pattern, so new registration settings cannot start from them."""
+    return os.path.join(ckpt_dir, 'phase1.json')
+
+
 def _transforms_path(ckpt_dir: str) -> str:
-    return os.path.join(ckpt_dir, 'transforms.npy')
+    return os.path.join(ckpt_dir, 'transforms.npz')
 
 
 def _field_list_path(ckpt_dir: str, name: str) -> str:
     """Path for a per-frame ndarray-list checkpoint (displacement fields,
     patch quality maps) that cannot be JSON-serialised inside dither_info."""
-    return os.path.join(ckpt_dir, f'{name}.npy')
+    return os.path.join(ckpt_dir, f'{name}.npz')
+
+
+def _save_npy(path: str, arr: np.ndarray) -> None:
+    with atomic_path(path) as tmp, open(tmp, 'wb') as fh:       # np.save(name) appends .npy
+        np.save(fh, arr)
+
+
+def _save_array_list(path: str, arrays: List[Optional[np.ndarray]]) -> None:
+    """A per-frame list of arrays of any shapes (None where a frame has none)."""
+    save_arrays(path, n=np.int64(len(arrays)),
+                **{f'a{i}': a for i, a in enumerate(arrays) if a is not None})
+
+
+def _load_array_list(path: str) -> List[Optional[np.ndarray]]:
+    z = load_arrays(path)
+    return [z.get(f'a{i}') for i in range(int(z['n']))]
 
 
 def save_raw_stack(output_path: str, stacked: np.ndarray) -> None:
@@ -117,7 +153,7 @@ def save_raw_stack(output_path: str, stacked: np.ndarray) -> None:
     ckpt_dir = _checkpoint_dir(output_path)
     os.makedirs(ckpt_dir, exist_ok=True)
     arr32 = stacked.astype(np.float32)
-    np.save(_raw_stack_path(ckpt_dir), arr32)
+    _save_npy(_raw_stack_path(ckpt_dir), arr32)
     size_mb = arr32.nbytes / (1024 ** 2)
     safe_print(f"  Raw stack saved to checkpoint ({size_mb:.0f} MB)")
 
@@ -152,6 +188,7 @@ def save_checkpoint(output_path: str, phase: int,
     os.makedirs(ckpt_dir, exist_ok=True)
 
     state = {
+        'format': CHECKPOINT_FORMAT,
         'phase': phase,
         'timestamp': time.time(),
         'n_lights': len(lights),
@@ -176,8 +213,10 @@ def save_checkpoint(output_path: str, phase: int,
     # The Phase 1 star catalogues (structured arrays, not JSON): registration matches on them
     # and finds the sensor's fixed pattern from them, so a resume without them registered
     # differently (DWARF 3 Rosette: 279 of 651 frames over the residual gate instead of 44).
+    catalogues = 'star_sources_phase1' if phase == 1 else 'star_sources'
+    state['star_catalogues'] = catalogues
     try:
-        _save_field_list(ckpt_dir, 'star_sources',
+        _save_field_list(ckpt_dir, catalogues,
                          [(f.metrics or {}).get('_star_sources') for f in lights])
     except Exception as _e:
         safe_print(f"  WARNING: could not checkpoint the star catalogues ({_e})")
@@ -189,14 +228,14 @@ def save_checkpoint(output_path: str, phase: int,
     if shifts is not None:
         state['shifts'] = [list(s) if s else [0.0, 0.0] for s in shifts]
 
-    # Affine transforms are numpy arrays (or None); save separately as .npy
+    # Affine transforms are numpy arrays (or None); save separately
     if transforms is not None:
         _save_transforms(ckpt_dir, transforms)
         state['has_transforms'] = True
 
     if dither_info is not None:
         # Persist the per-frame ndarray lists that JSON can't hold (elastic
-        # displacement fields, patch quality maps) as .npy so a phase-2 resume
+        # displacement fields, patch quality maps) as .npz so a phase-2 resume
         # stacks with them, reproducing the uninterrupted result.
         for _field_name in ('displacement_fields', 'quality_maps'):
             _flds = dither_info.get(_field_name)
@@ -247,8 +286,12 @@ def save_checkpoint(output_path: str, phase: int,
             'rejected_frames': stats.rejected_frames,
         }
 
-    with open(_ckpt_json_path(ckpt_dir), 'w') as f:
-        json.dump(state, f, indent=2)
+    paths = [_ckpt_json_path(ckpt_dir)]
+    if phase == 1:
+        paths.insert(0, _phase1_json_path(ckpt_dir))
+    for path in paths:
+        with atomic_path(path) as tmp, open(tmp, 'w') as f:
+            json.dump(state, f, indent=2)
     safe_print(f"  Checkpoint saved: phase {phase} complete")
 
 
@@ -266,30 +309,21 @@ class _RestoredTransform:
 
 
 def _save_transforms(ckpt_dir: str, transforms: List) -> None:
-    """Serialize a list of affine transform matrices (or None) to transforms.npy."""
-    arr = np.empty(len(transforms), dtype=object)
-    for i, t in enumerate(transforms):
-        if t is None:
-            arr[i] = None
-        elif hasattr(t, 'params'):
-            arr[i] = np.array(t.params, dtype=np.float64)
-        else:
-            arr[i] = np.array(t, dtype=np.float64)
-    np.save(_transforms_path(ckpt_dir), arr, allow_pickle=True)
+    """Serialize a list of affine transform matrices (or None) to transforms.npz."""
+    _save_array_list(_transforms_path(ckpt_dir),
+                     [None if t is None else np.array(getattr(t, 'params', t), dtype=np.float64)
+                      for t in transforms])
 
 
 def _save_field_list(ckpt_dir: str, name: str, fields: List) -> None:
-    """Serialize a per-frame list of ndarrays (or None) to <name>.npy.
+    """Serialize a per-frame list of ndarrays (or None) to <name>.npz.
 
     Used for displacement fields (--elastic-registration) and patch quality
     maps (--patch-registration): both are lists of small ndarrays that live in
     dither_info but are dropped by the JSON serialiser, so without this a
     phase-2 resume would silently stack without them (a different result than
     an uninterrupted run)."""
-    arr = np.empty(len(fields), dtype=object)
-    for i, fld in enumerate(fields):
-        arr[i] = None if fld is None else np.asarray(fld)
-    np.save(_field_list_path(ckpt_dir, name), arr, allow_pickle=True)
+    _save_array_list(_field_list_path(ckpt_dir, name), fields)
 
 
 def load_field_list(output_path: str, name: str, n_frames: int) -> Optional[List]:
@@ -301,12 +335,12 @@ def load_field_list(output_path: str, name: str, n_frames: int) -> Optional[List
     if not os.path.exists(path):
         return None
     try:
-        arr = np.load(path, allow_pickle=True)
+        arr = _load_array_list(path)
         if len(arr) != n_frames:
             safe_print(f"  WARNING: {name} checkpoint length mismatch "
                        f"({len(arr)} vs {n_frames}) — skipped")
             return None
-        return [None if a is None else np.asarray(a) for a in arr]
+        return arr
     except Exception as e:
         safe_print(f"  WARNING: Could not load {name} from checkpoint ({e}) — skipped")
         return None
@@ -323,7 +357,7 @@ def load_transforms(output_path: str, n_frames: int) -> List:
     if not os.path.exists(path):
         return [None] * n_frames
     try:
-        arr = np.load(path, allow_pickle=True)
+        arr = _load_array_list(path)
         if len(arr) != n_frames:
             safe_print(f"  WARNING: transforms checkpoint length mismatch "
                        f"({len(arr)} vs {n_frames}) — affine skipped")
@@ -349,6 +383,19 @@ def load_checkpoint(output_path: str) -> Optional[Dict]:
         return None
 
 
+def _load_phase1_state(output_path: str, state: Dict) -> Optional[Dict]:
+    """The Phase 1 state *state* (a later phase's) grew from, or None."""
+    try:
+        with open(_phase1_json_path(_checkpoint_dir(output_path)), 'r') as f:
+            first = json.load(f)
+    except Exception:
+        _log.debug("no Phase 1 checkpoint state", exc_info=True)
+        return None
+    a, b = first.get('fingerprint') or {}, state.get('fingerprint') or {}
+    same = a.get('inputs') == b.get('inputs') and a.get('p1') == b.get('p1')
+    return first if same else None
+
+
 def can_resume(output_path: str, lights: List[FrameInfo],
                fingerprint: Optional[Dict] = None) -> Tuple[bool, int, Optional[Dict]]:
     """Check if we can resume from a checkpoint.
@@ -371,6 +418,11 @@ def can_resume(output_path: str, lights: List[FrameInfo],
         safe_print("  Checkpoint found but frame set changed — starting fresh")
         return False, 0, None
 
+    if state.get('format', 1) != CHECKPOINT_FORMAT:
+        safe_print("  Checkpoint found but written by another version of OriginStack "
+                   "— starting fresh")
+        return False, 0, None
+
     phase = state.get('phase', 0)
     age_hours = (time.time() - state.get('timestamp', 0)) / 3600
     saved_fp = state.get('fingerprint')
@@ -386,10 +438,15 @@ def can_resume(output_path: str, lights: List[FrameInfo],
             return False, 0, None
         p23 = _changed(saved_fp.get('p23', {}), fingerprint['p23'])
         if p23 and phase >= 2:
-            safe_print(f"  Checkpoint: registration/stacking settings changed "
-                       f"({', '.join(p23[:6])}{'...' if len(p23) > 6 else ''}) — "
+            first = _load_phase1_state(output_path, state)
+            _what = f"({', '.join(p23[:6])}{'...' if len(p23) > 6 else ''})"
+            if first is None:          # written by an earlier version
+                safe_print(f"  Checkpoint: registration/stacking settings changed {_what}, and it "
+                           f"does not hold every frame Phase 1 accepted — starting fresh")
+                return False, 0, None
+            safe_print(f"  Checkpoint: registration/stacking settings changed {_what} — "
                        f"reusing Phase 1 only")
-            phase = 1
+            state, phase = first, 1
         verified = True
     # A verified checkpoint is valid however old it is (--keep-checkpoint exists
     # to iterate on Phase 4 over days); an unverifiable legacy one expires.
@@ -417,7 +474,8 @@ def restore_frame_state(lights: List[FrameInfo], state: Dict,
     the Phase 1 star catalogues (``metrics['_star_sources']``) when they were saved."""
     frames = state.get('frames', [])
     frame_map = {fd['path']: fd for fd in frames}
-    cats = load_field_list(output_path, 'star_sources', len(frames)) if output_path else None
+    cats = (load_field_list(output_path, state.get('star_catalogues', 'star_sources'), len(frames))
+            if output_path else None)
     cat_map = {fd['path']: c for fd, c in zip(frames, cats)} if cats is not None else {}
 
     for f in lights:

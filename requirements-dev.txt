@@ -1,8 +1,9 @@
 # Development / CI tooling (not needed to run the stacker).
 #   pip install -r requirements-dev.txt
-ruff==0.17.7
+ruff==0.17.8
 pytest
 pytest-xdist
+astropy>=8.0.3     # the tests' reference for FITS, WCS and statistics; some experiment tools use it
 pip-audit
 bandit
 scalene

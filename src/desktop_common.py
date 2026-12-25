@@ -11,15 +11,10 @@ from typing import Any, Dict, Optional
 
 from src.i18n import N_, _
 
-#  Shown directly on the main form, in this order -- everything else lives
-# behind the "Additional options" toggle. This is the same small set the
-# old browser dashboard treated as "quick fields", chosen because they're
-# the ones almost every run touches (where the lights are, what to call the
-# output, and the handful of settings that most change the result) while
-# the other ~110 flags are fine-tuning most runs never need.
-_COMMON_DESTS = ['directory', 'output', 'temp_dir', 'live', 'auto', 'stack_method',
-                 'denoiser', 'deconvolve_mode', 'drizzle_scale', 'trail_reject',
-                 'use_gpu', 'parallel', 'detail_check', 'field_check', 'animate']
+# Shown on the main form itself; every other setting lives behind "Additional options", in its
+# group. Only what most runs must decide belongs here: a new setting goes in its group, or the
+# form fills up again (it once held 17 of these and was taller than two windows).
+_COMMON_DESTS = ['directory', 'live', 'output', 'temp_dir']
 
 # Human field labels. Anything not listed falls back to the dest name with
 # underscores spaced and the first letter capitalised ("stack_method" ->
@@ -29,6 +24,7 @@ _FIELD_LABELS = {
     'output': N_('Output'),
     'temp_dir': N_('Temp folder'),
     'live': N_('Live stacking'),
+    'look': N_('Saved look'),
     'parallel': N_('Workers'),
     'use_gpu': N_('Use GPU'),
     'trail_reject': N_('Trail rejection'),
@@ -48,8 +44,19 @@ _FIELD_LABELS = {
     'scnr': N_('SCNR (green removal)'),
     'origin_compare': N_("Compare with the Origin's own stack"),
     'animate': N_('Animation of what moved'),
+    'imagemm': N_('Multi-frame restoration'),
+    'imagemm_scale': N_('Restore at twice the resolution'),
+    'checkup': N_('Image check-up'),
     'detail_check': N_('Real-detail check'),
     'field_check': N_('Field check: what changed?'),
+    'transient_detect': N_('Compare with an earlier stack'),
+    'photometry_target': N_('Target star'),
+    'aavso_report': N_('AAVSO report'),
+    'aavso_star': N_('AAVSO star name'),
+    'aavso_obscode': N_('AAVSO observer code'),
+    'gas_layers': N_('Gas layers'),
+    'gas_strength': N_('Gas strength'),
+    'gas_with': N_('Finished stacks for the gas layers'),
     'mpc_code': N_('MPC observatory code'),
     'mpc_observer': N_('MPC observer name'),
     'mpc_measurer': N_('MPC measurer name'),
@@ -61,7 +68,7 @@ _FIELD_LABELS = {
 # found not to help on typical data. The CLI is unaffected.
 _EXPERT_GROUP_PREFIXES = ('Advanced', 'Diagnostics')
 _EXPERT_DESTS = {'cfa_drizzle', 'nmf_separate', 'starless_process', 'layered_stretch',
-                 'bg_method', 'distortion_model', 'use_gpu'}
+                 'bg_method', 'distortion_model'}
 
 
 def _is_expert_group(title: str) -> bool:
@@ -148,6 +155,51 @@ _RUN_MODES = (
     ('full', N_('Full quality'), N_('Recommended. Every step that measured as an improvement.'), ''),
     ('quick', N_('Quick look'), N_('Faster check: no outlier rejection, lighter processing.'), 'quick'),
 )
+
+# ── Stacking and Science ─────────────────────────────────────────────
+
+# The two front ends of the form. Both make the same linear stack; Stacking finishes it into a
+# picture, Science measures it. (key, title, description)
+APP_MODES = (
+    ('stack', N_('Stacking'), N_('Make a finished picture from your frames.')),
+    ('science', N_('Science'), N_('Measure stars, movers and changes in your frames.')),
+)
+SCIENCE_GROUP = 'Science'        # the argparse group: used in Science mode only
+
+# key, title, description, the settings a ticked card submits, the fields it brings up. Several
+# cards can be ticked at once: one run answers them all.
+_SCIENCE_CARDS = (
+    ('brightness', N_('Star brightnesses'),
+     N_('Every star on the stack, calibrated against Gaia (table).'),
+     {'photometry': True}, ()),
+    ('lightcurve', N_('Variable star'),
+     N_('Every star on every frame: light curves and a search for periods and dips.'),
+     {'photometry_timeseries': True, 'lightcurve_analysis': True},
+     ('photometry_target', 'aavso_report', 'aavso_star', 'aavso_obscode')),
+    ('movers', N_('Asteroids'),
+     N_('Finds what moves against the stars, and lists its track.'),
+     {'moving_objects': True}, ()),
+    ('changes', N_('What changed?'),
+     N_('Checks the field against catalogues for new or changed sources (needs internet).'),
+     {'field_check': True}, ('mpc_observer', 'mpc_code')),
+    ('double', N_('Double star'),
+     N_('Separation, angle and brightness difference, measured on every frame.'),
+     {'double_star': 'auto'}, ('double_star',)),
+)
+# What ticking cards sets; not counted as "changed" settings.
+_SCIENCE_CARD_DESTS = {d for c in _SCIENCE_CARDS for d in c[3]}
+# Fields under the cards, in this order; transient_detect is always there, the others come
+# with their card.
+_SCIENCE_FIELDS = ['photometry_target', 'aavso_report', 'aavso_star', 'aavso_obscode',
+                   'mpc_observer', 'mpc_code', 'double_star', 'transient_detect']
+
+# Not used in Science mode: the picture questions its form does not ask, and a stacked image
+# opened for post-processing alone.
+_STACKING_ONLY_DESTS = {'target_type', 'comet_mode', 'preset', 'from_stack', 'gas_layers', 'gas_with'}
+# Read only for the finished picture: used in Science mode when that is asked for too.
+_PICTURE_DESTS = {'denoiser', 'deconvolve_mode', 'imagemm', 'imagemm_scale', 'detail_check', 'checkup',
+                  'uncertainty_propagate', 'hdr_combine', 'remove_stars', 'nn_uncertainty'}
+
 # Fields the cards and run mode set; not counted as "changed" settings.
 _PICKER_DESTS = {'target_type', 'comet_mode', 'preset'}
 
@@ -180,9 +232,11 @@ def _frame_count(kind: str, n: int) -> str:
 # Labels of the Phase 4 steps the Post-processing panel can switch (postprocess.PHASE4_TOGGLES),
 # marked here so the catalogs pick them up; the panel translates them where it shows them.
 _PP_STEP_LABELS = {
+    'gas': N_('Gas layers'),
     'hot_pixel': N_('Hot pixels'),
     'background': N_('Background extraction'),
     'chroma_nr': N_('Chroma noise reduction'),
+    'sky_residual': N_('Sky residual correction'),
     'bilateral': N_('Bilateral denoise'),
     'acdnr': N_('ACDNR denoise'),
     'wavelet': N_('Wavelet denoise'),

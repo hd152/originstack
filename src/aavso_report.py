@@ -30,16 +30,12 @@ from typing import Dict, Optional
 
 import numpy as np
 
+from src.astro_math import parse_ra_dec
+
 _log = logging.getLogger("originstack")
 
 MIN_COMPS = 2          # ensemble stars needed in a frame (plus the check star)
 MATCH_PX = 2.5         # VSP star to measured star, px
-
-
-def _sexa_to_deg(ra: str, dec: str):
-    import astropy.units as u
-    from astropy.coordinates import Angle
-    return float(Angle(ra, unit=u.hourangle).deg), float(Angle(dec, unit=u.deg).deg)
 
 
 def parse_vsp(chart: dict) -> Optional[dict]:
@@ -54,7 +50,7 @@ def parse_vsp(chart: dict) -> Optional[dict]:
         if not v or v.get("mag") is None:
             continue
         try:
-            ra, dec = _sexa_to_deg(p["ra"], p["dec"])
+            ra, dec = parse_ra_dec(p["ra"], p["dec"])
         except Exception:
             continue
         b = bands.get("B")
@@ -65,20 +61,20 @@ def parse_vsp(chart: dict) -> Optional[dict]:
            "ra": None, "dec": None, "comps": comps}
     if chart.get("ra") and chart.get("dec"):
         try:
-            out["ra"], out["dec"] = _sexa_to_deg(chart["ra"], chart["dec"])
+            out["ra"], out["dec"] = parse_ra_dec(chart["ra"], chart["dec"])
         except Exception:
             _log.debug("parse_vsp: ignored error", exc_info=True)
     return out
 
 
 def read_lightcurves(path: str):
-    """``(frames, stars)`` from ``<output>_lightcurves.csv``: frames[j] = {mjd, airmass};
+    """``(frames, stars)`` from ``<output>_lightcurves.csv``: frames[j] = {mjd, exptime, airmass};
     stars[source_id] = {x, y, mag (n_frames,), err (n_frames,)} for the green channel, NaN
     where missing or saturated."""
     with open(path, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     n = 1 + max(int(r["frame"]) for r in rows)
-    frames = [{"mjd": math.nan, "airmass": math.nan} for _ in range(n)]
+    frames = [{"mjd": math.nan, "exptime": math.nan, "airmass": math.nan} for _ in range(n)]
     stars: Dict[str, dict] = {}
 
     def num(s):
@@ -91,6 +87,7 @@ def read_lightcurves(path: str):
         j = int(r["frame"])
         frames[j]["mjd"] = num(r["mjd"])
         frames[j]["airmass"] = num(r["airmass"])
+        frames[j]["exptime"] = num(r.get("exptime"))        # absent before 2.33
         s = stars.get(r["source_id"])
         if s is None:
             s = stars[r["source_id"]] = {"x": num(r["x"]), "y": num(r["y"]),
@@ -134,8 +131,9 @@ def build_report(lc_csv: str, wcs_header, vsp: dict, *, target_ra: Optional[floa
                  target_dec: Optional[float] = None, star_name: Optional[str] = None,
                  obscode: str = "", exptime_s: float = 0.0, bin_minutes: float = 0.0,
                  software: str = "OriginStack") -> dict:
-    """The report text and a summary dict, or ``{"error": reason}``."""
-    from astropy.wcs import WCS
+    """The report text and a summary dict, or ``{"error": reason}``. ``exptime_s`` is used for
+    frames whose exposure the light curves do not give."""
+    from src.wcs import WCS
     frames, stars = read_lightcurves(lc_csv)
     w = WCS(wcs_header).celestial
     ra = target_ra if target_ra is not None else vsp.get("ra")
@@ -178,7 +176,10 @@ def build_report(lc_csv: str, wcs_header, vsp: dict, *, target_ra: Optional[floa
     mag = t["mag"] + zp
     err = np.sqrt(t["err"] ** 2 + zp_err ** 2)
     kmag = stars[check["sid"]]["mag"] + zp
-    mjd = np.array([f["mjd"] for f in frames]) + exptime_s / 2.0 / 86400.0
+    # Mid-exposure times, each frame with its own exposure: a session can mix lengths
+    exps = np.array([f["exptime"] for f in frames])
+    exps = np.where(np.isfinite(exps) & (exps > 0), exps, exptime_s)
+    mjd = np.array([f["mjd"] for f in frames]) + exps / 2.0 / 86400.0
     am = np.array([f["airmass"] for f in frames])
     ok = np.isfinite(mag) & np.isfinite(err) & (err > 0) & np.isfinite(mjd)
     if ok.sum() == 0:
@@ -200,15 +201,18 @@ def build_report(lc_csv: str, wcs_header, vsp: dict, *, target_ra: Optional[floa
         rows.append({"jd": float(np.mean(mjd[g])) + 2400000.5, "mag": m, "err": e,
                      "kmag": float(np.mean(kk)) if kk.size else math.nan,
                      "airmass": float(np.nanmean(am[g])) if np.isfinite(am[g]).any() else math.nan,
-                     "n": int(g.size), "n_comp": int(np.median(n_used[g]))})
+                     "exps": exps[g], "n": int(g.size), "n_comp": int(np.median(n_used[g]))})
     name = star_name or vsp.get("star") or f"{ra:.5f} {dec:+.5f}"
     kname = check["auid"] or check["label"]
     lines = ["#TYPE=EXTENDED", f"#OBSCODE={obscode or 'CHANGEME'}", f"#SOFTWARE={software}",
              "#DELIM=,", "#DATE=JD", "#OBSTYPE=DSLR",
              "#NAME,DATE,MAG,MERR,FILT,TRANS,MTYPE,CNAME,CMAG,KNAME,KMAG,AMASS,GROUP,CHART,NOTES"]
     for r in rows:
-        note = (f"ensemble of {r['n_comp']} VSP comps|{r['n']} x {exptime_s:g}s"
-                if r["n"] > 1 else f"ensemble of {r['n_comp']} VSP comps")
+        note = f"ensemble of {r['n_comp']} VSP comps"
+        if r["n"] > 1:
+            e = r["exps"]
+            note += (f"|{r['n']} x {e[0]:g}s" if np.ptp(e) == 0
+                     else f"|{r['n']} frames {float(e.sum()):g}s in total")
         lines.append(",".join([
             name.replace(",", " "), f"{r['jd']:.5f}", f"{r['mag']:.3f}", f"{r['err']:.3f}", "TG", "NO", "STD",
             "ENSEMBLE", "na", kname, f"{r['kmag']:.3f}" if np.isfinite(r["kmag"]) else "na",

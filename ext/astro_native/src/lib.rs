@@ -10,10 +10,10 @@
 //! - `half_stack`: float16 aligned-stack reads, with the local-normalization correction fused in.
 //! - `stats`: shared order statistics (medians, mean/std).
 //! - `combine`: per-pixel stack combines (sigma-clip, median, ESD, IVW, ...).
+//! - `lanes`: the MAD-clip and median combines on eight pixels at a time (SIMD sorting network).
 //! - `warp`, `drizzle`, `coadd`, `registration`: resampling and alignment.
 //! - `calibrate`, `hotpix`, `cfa_equalize`, `color`, `debayer`, `rcd`: Phase 1.
 //! - `filters`, `background`, `detect`, `psf`, `pca`, `wavelet`, `nn`: Phase 4 and fitting.
-//! - `transient_triage`: tract ONNX inference, behind the `triage` Cargo feature.
 //! - `gpu`, `gpu_coadd`: wgpu compute (device context; the proper-coadd FFT and accumulation),
 //!   behind the `gpu` Cargo feature.
 
@@ -73,6 +73,7 @@ mod gpu;
 mod gpu_coadd;
 mod half_stack;
 mod hotpix;
+mod lanes;
 mod moving;
 mod nn;
 mod parallel;
@@ -84,8 +85,6 @@ mod rcd;
 mod registration;
 mod stats;
 mod trails;
-#[cfg(feature = "triage")]
-mod transient_triage;
 mod warp;
 mod wavelet;
 
@@ -102,6 +101,7 @@ pub(crate) use drizzle::*;
 pub(crate) use filters::*;
 pub(crate) use half_stack::*;
 pub(crate) use hotpix::*;
+pub(crate) use lanes::*;
 pub(crate) use moving::*;
 pub(crate) use nn::*;
 pub(crate) use parallel::*;
@@ -118,6 +118,9 @@ pub(crate) use wavelet::*;
 
 #[pymodule]
 fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // A browser (Emscripten) build has no threads: rayon runs on the calling thread only.
+    #[cfg(target_os = "emscripten")]
+    let _ = rayon::ThreadPoolBuilder::new().num_threads(1).use_current_thread().build_global();
     m.add_function(wrap_pyfunction!(compress_frame, m)?)?;
     m.add_function(wrap_pyfunction!(decompress_frame, m)?)?;
     m.add_function(wrap_pyfunction!(compress_frame_chunked, m)?)?;
@@ -125,8 +128,6 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(decompress_frame_file_into, m)?)?;
     m.add_function(wrap_pyfunction!(decompress_frame_into, m)?)?;
     m.add_function(wrap_pyfunction!(vote_velocity, m)?)?;
-    #[cfg(feature = "triage")]
-    m.add_function(wrap_pyfunction!(transient_triage::transient_triage_score, m)?)?;
     #[cfg(feature = "gpu")]
     {
         m.add_function(wrap_pyfunction!(gpu::gpu_available, m)?)?;
@@ -152,12 +153,16 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(dwt2_native, m)?)?;
     m.add_function(wrap_pyfunction!(idwt2_native, m)?)?;
     m.add_function(wrap_pyfunction!(sigma_clipped_median_native, m)?)?;
+    m.add_function(wrap_pyfunction!(robust_sigma, m)?)?;
     m.add_function(wrap_pyfunction!(hot_pixel_box_replace_native, m)?)?;
     m.add_function(wrap_pyfunction!(blind_match_hypotheses, m)?)?;
     m.add_function(wrap_pyfunction!(warp_affine_lanczos3, m)?)?;
     m.add_function(wrap_pyfunction!(ndimage_affine_order1, m)?)?;
     m.add_function(wrap_pyfunction!(ndimage_shift_order1, m)?)?;
     m.add_function(wrap_pyfunction!(warp_affine_lanczos3_into, m)?)?;
+    m.add_function(wrap_pyfunction!(warp_field_lanczos3_into, m)?)?;
+    m.add_function(wrap_pyfunction!(warp_coords_lanczos3, m)?)?;
+    m.add_function(wrap_pyfunction!(shift_order1_nearest_batch, m)?)?;
     m.add_function(wrap_pyfunction!(anisotropic_diffusion, m)?)?;
     m.add_function(wrap_pyfunction!(lacosmic_reject_native, m)?)?;
     m.add_function(wrap_pyfunction!(median_filter_native, m)?)?;
@@ -194,6 +199,7 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(drizzle_splat_frame, m)?)?;
     m.add_function(wrap_pyfunction!(calibrate_frame_inplace, m)?)?;
     m.add_function(wrap_pyfunction!(calibrate_frame_from_be16, m)?)?;
+    m.add_function(wrap_pyfunction!(vignette_apply_inplace, m)?)?;
     m.add_function(wrap_pyfunction!(patch_brenner_scores, m)?)?;
     m.add_function(wrap_pyfunction!(hot_pixel_bayer, m)?)?;
     m.add_function(wrap_pyfunction!(hot_pixel_bayer_inplace, m)?)?;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy policy · OriginStack</title>
-<meta name="description" content="What the OriginStack website and app collect: cookieless visit statistics with GoatCounter, GitHub Pages hosting logs, and no data collection by the desktop app.">
+<meta name="description" content="What the OriginStack website and apps collect: cookieless visit statistics with GoatCounter, GitHub Pages hosting logs, and what the desktop and Android apps look up online.">
 <meta name="author" content="Tom Davenport">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -13,7 +13,7 @@
 <link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- i18n:alternates -->
 <link rel="alternate" hreflang="en" href="https://originstack.site/privacy.html">
 <link rel="alternate" hreflang="de" href="https://originstack.site/de/privacy.html">
@@ -35,19 +35,19 @@
       <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="Pages">
         <a href="./">Home</a>
-        <a href="stack-celestron-origin.html">Guide</a>
-        <a href="advanced.html">Advanced</a>
-        <a href="how-it-works.html">How it works</a>
-        <a href="./#get">Install</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
       </nav>
     </div>
     <h1>Privacy policy</h1>
-    <p class="lede">What this website and the OriginStack app collect about you, why, and how to opt out. Last updated 30 October 2026.</p>
+    <p class="lede">What this website and the OriginStack app collect about you, why, and how to opt out. Last updated 24 December 2026.</p>
     <p class="toc">
       <a href="#who">Who runs this site</a>
       <a href="#stats">Visit statistics</a>
       <a href="#hosting">Hosting</a>
       <a href="#app">The OriginStack app</a>
+      <a href="#android">The Android app</a>
       <a href="#rights">Your rights</a>
     </p>
   </div>
@@ -75,11 +75,30 @@
   </div>
 </section>
 
+<section>
+  <div class="wrap">
+    <h2>Stacking in your browser: jsDelivr</h2>
+    <p class="intro measure">The <a href="stack-in-browser.html">Stack in your browser</a> page reads the frames you choose from your own disk and uploads nothing: the frames, the run and the results stay on your computer. During a run it keeps working copies of the frames in your browser's private storage for this site and deletes them when the run ends. To run at all, the page loads Python and its numerical libraries (Pyodide) from the jsDelivr content delivery network, which may log your IP address as described in the <a href="https://jsdelivr.com/privacy-policy-jsdelivr-net">jsDelivr privacy policy</a>.</p>
+    <p class="intro measure">The <a href="check-picture.html">Check a picture</a> page works the same way: it reads the picture you choose from your own disk and uploads nothing.</p>
+  </div>
+</section>
+
 <section id="app">
   <div class="wrap">
     <h2>The OriginStack app</h2>
-    <p class="intro measure">The desktop app has no account, no telemetry and no advertising, and the site owner receives no data from it. It goes online only for specific lookups, each sent straight to a public service: a target name it does not recognise (SIMBAD), the sky coordinates of your field for star catalogues (Gaia, VizieR), a comet's name for its ephemeris (JPL Horizons), and an anonymous check of GitHub for a newer version. Your images stay on your computer unless you choose the astrometry.net plate solver with your own API key, which uploads the image to astrometry.net to solve it.</p>
+    <p class="intro measure">The desktop app has no account, no telemetry and no advertising, and the site owner receives no data from it. It goes online only for specific lookups, each sent straight to a public service: a target name it does not recognise (SIMBAD, CDS Sesame); the sky coordinates of your field, for some checks with the time of the session, for star catalogues, known asteroids and survey images (Gaia, VizieR, IMCCE SkyBoT, CDS hips2fits, Pan-STARRS, AAVSO); for a comet, its name, the times of your observations and the telescope's position from the session file, rounded to 0.1° (about 10 km), for its ephemeris (JPL Horizons); up to two all-sky maps from NASA LAMBDA, if you switch those options on; and an anonymous check of GitHub for a newer version. Your images stay on your computer unless you choose the astrometry.net plate solver with your own API key, which uploads the image to astrometry.net to solve it.</p>
     <p class="plain measure">The <a href="https://github.com/hd152/originstack#network-use-and---offline">README's network section</a> lists each request and what it sends. Run the app with <code>--offline</code>, or tick Offline in the app, to turn off the lookups; set <code>ORIGINSTACK_NO_UPDATE_CHECK</code> to turn off the version check.</p>
+  </div>
+</section>
+
+<section id="android">
+  <div class="wrap">
+    <h2>The Android app</h2>
+    <p class="intro measure">The Android app has no account. It copies the frames you choose into its own private storage and processes them on your phone; your frames and pictures are never uploaded. It can read only the folders you pick, and it does not ask for your phone's location.</p>
+    <p class="plain measure">While <b>Look up online catalogues</b> is on, as it is at first, a run sends some of the following straight to public astronomy services: the name of your target (SIMBAD, CDS Sesame); the sky coordinates of your field, for star colours (Gaia, VizieR); and for a comet, its name, the times of your observations and the telescope's position from the session file, rounded to 0.1° (about 10 km), for its ephemeris (JPL Horizons). These services see your IP address, as any website does. If you switch the option off before a run, the run sends nothing; the ads described below are not affected.</p>
+    <p class="plain measure">The copied frames stay in the app until you choose another folder, and a finished picture and its FITS stack stay until you delete them there. They are left out of Android's backup, and uninstalling the app deletes them. Pictures you save or share elsewhere stay where you put them. If your session file holds the telescope's location, the FITS file holds the exact location too; the JPEG picture does not.</p>
+    <p class="plain measure">The app shows a banner ad from Google AdMob at the bottom of the screen. To choose, show and measure ads and to prevent fraud, Google's ad software collects and shares your IP address, which can show roughly where you are; your phone's advertising ID and similar identifiers; how you use the app, such as launches and taps; and technical data such as crash logs. The app does not pass your frames, your pictures or the position of your target to it. Where the law requires it, the app asks for your consent first, and you can change your answer with <b>Ad privacy choices</b> on its first screen. You can delete the advertising ID in Android's settings. The site owner sees only totals, such as how many ads were shown and what they earned. See <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from apps that use its services</a>.</p>
+    <p class="plain measure">If you install the app from Google Play, Google collects data of its own under the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. It shows the site owner installation figures and, from phones that share them, crash reports, neither of which names you.</p>
   </div>
 </section>
 

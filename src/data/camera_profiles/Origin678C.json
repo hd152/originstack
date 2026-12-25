@@ -1,0 +1,70 @@
+{
+  "model": "Origin678C",
+  "description": "Celestron Origin Mark II built-in colour camera, Sony IMX678 (FITS CAMERA = 'Origin678C-<unit id>'). The camera stores each ADC count as 25 ADU (every pixel a multiple of 25) while EGAIN is per count, so EGAIN / 25 is the header's gain per stored ADU; the measured gain is about 6% below it at ISO 500/1000 and 8% at ISO 200",
+  "shape": [
+    2180,
+    3856
+  ],
+  "pixel_size_um": 2.0,
+  "bayer": "GBRG",
+  "measured": {
+    "tool": "tools/measure_camera_profile.py",
+    "units": 1,
+    "sessions": {
+      "1000": 16,
+      "500": 2,
+      "200": 1
+    },
+    "firmware": [
+      "Origin 1.2.5282",
+      "Origin 1.3.5330",
+      "Origin 1.4.6084",
+      "Origin 1.5.6286"
+    ],
+    "sensor_temp_c": [
+      8.5,
+      26.2
+    ],
+    "method": "two-point photon transfer on consecutive raw lights, pedestal from each session's master bias; ISO 1000 gain and per-channel noise floor from a fit of 1/g_measured = 1/g + floor/signal across 9 sessions (sky 5,500-38,500 ADU above the pedestal; per-channel gain 0.01064/0.01037/0.01063, +-0.1-1.3%). ISO 500 from one session: its raw two-point gain 0.0203 is a lower bound, so the entry is EGAIN/25 times the ISO 1000 ratio of measured to header gain (0.944), and the floor is the ISO 1000 floor / (0.02109/0.01055)^2. ISO 200 from the twilight end of one session (NGC 7635, 2025-12-28, sun -11 to -25 deg, sky 4,500 -> 3,000 ADU over its first 80 frames): 60 consecutive pairs, per CFA plane, 32 px block-median background removed from the difference, stars masked, var/2 = S/g + C fitted per channel (R 0.0511, G1 0.0507, G2 0.0513, B 0.0525 e-/ADU, +-0.4-0.9% bootstrap, residual <= 0.8% rms); the entry is their mean, 0.922 x EGAIN/25, and the floor is the fitted C. Re-measured 2026-12-21 on the whole set of the owner's sessions (21 folders): ISO 1000 floor-corrected 0.01063/0.01036/0.01043 over 16 sessions, ISO 500 0.0205-0.0211 after the floor over 2, both within 1.5% of the entries",
+    "source": "sessions from roelb's Mark II (Cloudy Nights), one unit, shared with the maintainer in December 2026; not public"
+  },
+  "iso": {
+    "200": {
+      "gain_e_per_adu": 0.0515,
+      "noise_floor_var_adu2": [
+        2664,
+        1101,
+        3050
+      ],
+      "pedestal_adu": 4989,
+      "header_egain": 1.3965
+    },
+    "500": {
+      "gain_e_per_adu": 0.02109,
+      "noise_floor_var_adu2": [
+        11595,
+        5796,
+        14118
+      ],
+      "pedestal_adu": 4989,
+      "header_egain": 0.5586
+    },
+    "1000": {
+      "gain_e_per_adu": 0.01055,
+      "noise_floor_var_adu2": [
+        46338,
+        23163,
+        56418
+      ],
+      "pedestal_adu": 4991,
+      "header_egain": 0.2793
+    }
+  },
+  "telescope": {
+    "design": "Schmidt",
+    "aperture_m": 0.152,
+    "f_ratio": 2.2,
+    "detector": "CMOS",
+    "note": "Rowe-Ackermann Schmidt astrograph, 152 mm f/2.2, 77 mm central obstruction per astro-analyzer (the MPC ADES telescope block)"
+  }
+}

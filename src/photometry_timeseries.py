@@ -10,10 +10,12 @@ transparency / airmass drift. Output is two CSVs:
   <output>_lightcurve_stats.csv  one row per star: mean, rms, reduced chi2,
                                  a crude variability flag
 
-Needs a WCS on the stacked grid to build the star list. Only the session
-info.json solve (Celestron Origin) is available this early in the pipeline
--- --plate-solve runs after Phase 4 -- so this is skipped with a message
-when there is no session WCS. Differential only: no absolute zero point,
+Needs a WCS on the stacked grid to build the star list: the stack WCS that
+``pipeline._settle_stack_wcs`` settles right after Phase 3 (the session
+info.json solve on a Celestron Origin, else the first sub solved from its
+header pointing on Seestar, DWARF and other cameras). --plate-solve runs
+after Phase 4, too late for this, so it is skipped with a message when
+neither exists. Differential only: no absolute zero point,
 extinction cancels in the ensemble (same field), airmass is recorded but
 not applied.
 """
@@ -28,13 +30,23 @@ from typing import Optional
 
 import numpy as np
 
+from src.astro_math import add_seconds
+from src.astro_math import mjd as _to_mjd
 from src.noise_model import temporal_noise
-from src.photometry import _GAIA_BAND_FOR_CHANNEL, _airmass, _read_gain, match_gaia_field, poisson_coefficients
+from src.photometry import (
+    _GAIA_BAND_FOR_CHANNEL,
+    _airmass,
+    _read_gain,
+    _variable_mask,
+    match_gaia_field,
+    poisson_coefficients,
+)
 from src.photometry_core import _id_str, aperture_photometry_batch, row_nanmax
 from src.utils import header_get_first, obs_time_utc_iso
 
 _log = logging.getLogger("originstack")
 _CH = ("r", "g", "b")
+_WARP_REACH = 3.0     # px: the registration kernel (Lanczos-3) mixes in pixels this far away
 
 
 def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=None):
@@ -43,7 +55,7 @@ def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=Non
     ``pipeline._settle_stack_wcs`` mapped through the registration and refined
     against Gaia) wins when given; the crop-only shift below is the fallback."""
     if stack_wcs:
-        from astropy.io import fits
+        from src import fits_file as fits
         h = fits.Header()
         h["NAXIS"] = 2
         h["NAXIS1"] = int(shape_hw[1])
@@ -54,8 +66,7 @@ def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=Non
     if session_info is None or not getattr(session_info, "has_wcs", False):
         return None
     try:
-        from astropy.io import fits
-
+        from src import fits_file as fits
         from src.session_info import build_wcs_keywords
         kw = build_wcs_keywords(session_info)
         if not kw:
@@ -80,8 +91,9 @@ def _cropped_session_wcs_header(session_info, shape_hw, left, top, stack_wcs=Non
 def _frame_time_iso(frame, session_info, j, n):
     """Naive-UTC ISO timestamp for sub *j*: the frame's own DATE-OBS (with
     its TIMEZONE applied -- Origin stamps local time) if present, else
-    interpolated from the session start + total duration. Always offset-free:
-    astropy Time cannot parse info.json's '-0700', which blanked every MJD."""
+    interpolated from the session start + total duration: *j* is then the frame's place among
+    the *n* frames taken, not among those kept, or every rejected frame would shift the later
+    ones. Always offset-free."""
     hdr = getattr(frame, "header", {}) or {}
     own = obs_time_utc_iso(hdr)
     if own:
@@ -90,24 +102,8 @@ def _frame_time_iso(frame, session_info, j, n):
                              if session_info else None)
     dur_ms = getattr(session_info, "total_duration_ms", None) if session_info else None
     if start and dur_ms and n > 1:
-        try:
-            from astropy.time import Time, TimeDelta
-            t0 = Time(str(start))
-            dt = TimeDelta((dur_ms / 1000.0) * (j / (n - 1)), format="sec")
-            return (t0 + dt).isot
-        except Exception:
-            return start
+        return add_seconds(start, (dur_ms / 1000.0) * (j / (n - 1))) or start
     return start
-
-
-def _to_mjd(iso):
-    if not iso:
-        return np.nan
-    try:
-        from astropy.time import Time
-        return float(Time(str(iso)).mjd)
-    except Exception:
-        return np.nan
 
 
 def _parse_target(spec, gm, header):
@@ -127,7 +123,7 @@ def _parse_target(spec, gm, header):
         else:
             ra_s, dec_s = s.replace(";", ",").split(",")
             ra, dec = float(ra_s), float(dec_s)
-            from astropy.wcs import WCS
+            from src.wcs import WCS
             w = WCS(header).celestial
             tx, ty = [float(v) for v in w.all_world2pix(ra, dec, 0)]
     except Exception as exc:
@@ -144,6 +140,12 @@ def _parse_target(spec, gm, header):
     return i
 
 
+def _off_sensor(rx, ry, shape_hw, reach) -> np.ndarray:
+    """True for the stars closer than ``reach`` px to the edge of the frame's sensor."""
+    h, w = shape_hw
+    return ~((rx >= reach) & (rx <= w - 1 - reach) & (ry >= reach) & (ry <= h - 1 - reach))
+
+
 def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
                               displacement_fields, crop, stacked_linear,
                               session_info, args, output_path) -> Optional[dict]:
@@ -151,7 +153,8 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
     header = _cropped_session_wcs_header(session_info, stacked_linear.shape, left, top,
                                          stack_wcs=getattr(args, "_stack_wcs", None))
     if header is None:
-        _log.info("Time-series photometry: no session info.json WCS -- skipping "
+        _log.info("Time-series photometry: no stack WCS (no session solve, and "
+                  "the first sub did not solve from its header pointing) -- skipping "
                   "(--plate-solve runs too late in the pipeline for per-frame "
                   "photometry)")
         return None
@@ -174,6 +177,7 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
     fpeak = np.full((n_frames, n_star), np.nan)
     mjd = np.full(n_frames, np.nan)
     airmass = np.full(n_frames, np.nan)
+    exptime = np.full(n_frames, np.nan)
     fnames = []
     obs_ceiling = 0.0     # max pixel value actually seen across the subs
     area_all = np.full(n_star, np.nan)
@@ -182,6 +186,29 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
     corr_r = []                                    # block-sum correlation factor, per frame pair
     blk = max(4, int(round(np.sqrt(np.pi) * float(gm.ap_radius))))   # block of the aperture's area
     prev = None
+
+    # --photometry-bayer: the same stars on each raw Bayer plane (R, G1, G2, B) of the
+    # unregistered frame. --lightcurve-detrend: per-frame conditions and each star's
+    # sensor position, the regressors of the EPD fit.
+    from src import bayer_photometry as _bp
+    planes = None
+    if getattr(args, "photometry_bayer", False):
+        why = _bp.usable(args, mem_rgb, displacement_fields)
+        if why:
+            from src.utils import safe_print
+            safe_print(f"    --photometry-bayer skipped: {why}")
+        else:
+            planes = _bp.bayer_planes(args._session_bayer)
+    detrend_on = bool(getattr(args, "lightcurve_detrend", False))
+    if planes is not None:
+        b_flux = np.full((n_frames, n_star, 4), np.nan)
+        b_sig = np.full((n_frames, n_star, 4), np.nan)
+        b_peak = np.full((n_frames, n_star, 4), np.nan)
+        b_area = np.full((n_star, 4), np.nan)
+    sens_x = np.full((n_frames, n_star), np.nan)
+    sens_y = np.full((n_frames, n_star), np.nan)
+    fwhm = np.full(n_frames, np.nan)
+    sky_lvl = np.full(n_frames, np.nan)
 
     for j in range(n_frames):
         idx = final_indices[j]
@@ -196,6 +223,25 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
         f, _sky, sig, pk, area = aperture_photometry_batch(
             sub, gm.x, gm.y, float(gm.ap_radius), gm.r_in, gm.r_out)
         flux[j] = f
+        sens_x[j], sens_y[j] = _bp.sensor_positions(gm.x, gm.y, transforms[j], shifts[j],
+                                                   top, left)
+        # A star whose aperture or sky ring runs off this frame's sensor has no value in it:
+        # the pixels filled in beyond the edge moved it by up to 5 mag on a real session, and
+        # those stars headed the list of variables.
+        off = _off_sensor(sens_x[j], sens_y[j], frame.shape[:2], gm.r_out + _WARP_REACH)
+        flux[j, off] = np.nan
+        if planes is not None or detrend_on:
+            _fw = (getattr(final[j], "metrics", None) or {}).get("fwhm")
+            fwhm[j] = float(_fw) if _fw else np.nan
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                sky_lvl[j] = float(np.nanmedian(_sky[:, 1]))
+        if planes is not None:
+            bf, _bs, bsg, bpk, bar = _bp.plane_photometry(
+                frame, planes, sens_x[j], sens_y[j], float(gm.ap_radius), gm.r_in, gm.r_out)
+            bf[off] = np.nan
+            b_flux[j], b_sig[j], b_peak[j] = bf, bsg, bpk
+            b_area = bar
         area_all = area
         sig_ann[j] = sig
         if prev is not None:
@@ -208,7 +254,9 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
                 corr_r.append(r)
         prev = sub
         fpeak[j] = row_nanmax(pk, np.zeros(n_star))
-        iso = _frame_time_iso(final[j], session_info, j, n_frames)
+        iso = _frame_time_iso(final[j], session_info, idx, len(mem_rgb))
+        exptime[j] = header_get_first(getattr(final[j], "header", {}) or {},
+                                      ("EXPTIME", "EXPOSURE"), cast=float) or np.nan
         mjd[j] = _to_mjd(iso)
         airmass[j] = _airmass(header, session_info, gm.field_ra, gm.field_dec,
                               when=iso) or np.nan
@@ -254,12 +302,15 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
 
     # Ensemble comparison stars: well-detected, unsaturated, mid-brightness.
     g_lo, g_hi = np.nanpercentile(gm.g, [15, 85])
-    ensemble = (finite_frac >= 0.8) & (~ever_sat) & (gm.g >= g_lo) & (gm.g <= g_hi)
+    dr4_var = _variable_mask(gm)     # Gaia DR4 large-amplitude variables: never comparison stars
+    ensemble = (finite_frac >= 0.8) & (~ever_sat) & (gm.g >= g_lo) & (gm.g <= g_hi) & ~dr4_var
     target_idx = _parse_target(getattr(args, "photometry_target", None), gm, header)
     if target_idx is not None:
         ensemble[target_idx] = False
     if ensemble.sum() < 3:
-        ensemble = (finite_frac >= 0.8) & (~ever_sat)
+        ensemble = (finite_frac >= 0.8) & (~ever_sat) & ~dr4_var
+        if ensemble.sum() < 3:      # a young cluster: nearly every star varies
+            ensemble = (finite_frac >= 0.8) & (~ever_sat)
         if target_idx is not None:
             ensemble[target_idx] = False
     if ensemble.sum() < 3:
@@ -303,12 +354,32 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
     zp_err = np.nan_to_num(zp_err, nan=0.0)
     tot_err = np.sqrt(magerr ** 2 + (zp_err[:, None, :]) ** 2)
 
+    # --lightcurve-detrend: EPD then TFA per channel (src/lightcurve_detrend.py), written
+    # as extra mag_<c>_tfa columns beside the ensemble-calibrated magnitudes
+    m_tfa = None
+    detrend_info = None
+    if detrend_on:
+        m_tfa, detrend_info = _detrend_channels(
+            m_corr, tot_err, airmass, fwhm, sky_lvl, sens_x, sens_y, ensemble, target_idx)
+
+    bayer_summary = None
+    bayer_path = None
+    if planes is not None:
+        bayer_path = os.path.splitext(output_path)[0] + "_lightcurves_bayer.csv"
+        bayer_summary = _bayer_lightcurves(
+            b_flux, b_sig, b_peak, b_area, gm, ensemble, target_idx, pcoef, sat_level,
+            planes, airmass, fwhm, sky_lvl, sens_x, sens_y, detrend_on, mjd, fnames,
+            bayer_path)
+        if bayer_summary is None:
+            bayer_path = None
+
     lc_path = os.path.splitext(output_path)[0] + "_lightcurves.csv"
     stats_path = os.path.splitext(output_path)[0] + "_lightcurve_stats.csv"
 
-    lc_fields = (["frame", "filename", "mjd", "airmass", "source_id", "x", "y",
+    lc_fields = (["frame", "filename", "mjd", "exptime", "airmass", "source_id", "x", "y",
                   "gaia_g", "is_target"]
                  + [f"{p}_{c}" for c in _CH for p in ("mag", "magerr")]
+                 + ([f"mag_{c}_tfa" for c in _CH] if m_tfa is not None else [])
                  + ["flag"])
     try:
         with open(lc_path, "w", newline="", encoding="utf-8") as fh:
@@ -324,6 +395,7 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
                     row = {
                         "frame": j, "filename": fnames[j],
                         "mjd": round(float(mjd[j]), 8) if np.isfinite(mjd[j]) else "",
+                        "exptime": round(float(exptime[j]), 4) if np.isfinite(exptime[j]) else "",
                         "airmass": round(float(airmass[j]), 4) if np.isfinite(airmass[j]) else "",
                         "source_id": _id_str(gm.source_id[i]),
                         "x": round(float(gm.x[i]), 3), "y": round(float(gm.y[i]), 3),
@@ -336,6 +408,9 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
                         row[f"mag_{ch}"] = round(float(mv), 4) if np.isfinite(mv) else ""
                         ev = tot_err[j, i, c]
                         row[f"magerr_{ch}"] = round(float(ev), 4) if np.isfinite(ev) else ""
+                        if m_tfa is not None:
+                            tv = m_tfa[j, i, c]
+                            row[f"mag_{ch}_tfa"] = round(float(tv), 4) if np.isfinite(tv) else ""
                     w.writerow(row)
     except Exception as exc:
         _log.warning("Time-series photometry: could not write %s: %s", lc_path, exc)
@@ -346,7 +421,9 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
     st_fields = ["source_id", "x", "y", "gaia_g", "gaia_bp_rp", "is_target",
                  "is_ensemble", "n_points", "n_saturated",
                  "mean_mag_g", "rms_g", "mad_g", "ptp_g", "chi2red_g",
-                 "mean_mag_r", "rms_r", "mean_mag_b", "rms_b", "variable"]
+                 "mean_mag_r", "rms_r", "mean_mag_b", "rms_b", "variable", "gaia_dr4_variable"]
+    if m_tfa is not None:
+        st_fields = st_fields + ["rms_g_tfa", "mad_g_tfa"]
     stats_rows = []
     for i in range(n_star):
         g = m_corr[:, i, 1]
@@ -361,6 +438,7 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
             "is_ensemble": int(bool(ensemble[i])),
             "n_points": npts,
             "n_saturated": int(np.nansum(fpeak[:, i] >= sat_level)),
+            "gaia_dr4_variable": int(bool(dr4_var[i])),
         }
         if npts >= 3:
             gm_mean = float(np.nanmean(g))
@@ -390,6 +468,13 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
                 "rms_b": round(float(np.nanstd(m_corr[:, i, 2])), 4),
                 "variable": variable,
             })
+            if m_tfa is not None:
+                gt = m_tfa[:, i, 1]
+                okt = np.isfinite(gt)
+                if okt.sum() >= 3:
+                    row["rms_g_tfa"] = round(float(np.std(gt[okt])), 4)
+                    row["mad_g_tfa"] = round(float(1.4826 * np.median(
+                        np.abs(gt[okt] - np.median(gt[okt])))), 4)
         else:
             row.update({k: "" for k in st_fields[9:]})
             row["variable"] = 0
@@ -426,8 +511,111 @@ def run_timeseries_photometry(final, final_indices, mem_rgb, shifts, transforms,
         "median_zp_scatter_g": round(float(np.nanmedian(zp_err[:, 1])), 4),
         "gain_e_per_adu": round(gain, 4) if gain else None,
         "target": target_stats,
+        "detrend": detrend_info,
+        "bayer": bayer_summary,
+        "bayer_csv": bayer_path,
         "wcs_header": header,      # for --aavso-report (not printed)
     }
+
+
+def _detrend_channels(m_corr, tot_err, airmass, fwhm, sky_lvl, sens_x, sens_y,
+                      ensemble, target_idx):
+    """EPD + TFA of an (n_frames, n_star, C) magnitude array, channel by channel.
+    Returns (detrended array, summary dict for the log)."""
+    from src import lightcurve_detrend as _ld
+    frame_params = {"airmass": airmass, "fwhm": fwhm, "sky": sky_lvl}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        dx = sens_x - np.nanmean(sens_x, axis=0, keepdims=True)
+        dy = sens_y - np.nanmean(sens_y, axis=0, keepdims=True)
+    pool = np.asarray(ensemble, dtype=bool).copy()
+    if target_idx is not None:
+        pool[target_idx] = False
+    out = np.full(m_corr.shape, np.nan)
+    n_templates = 0
+    for c in range(m_corr.shape[2]):
+        res = _ld.detrend(m_corr[:, :, c], tot_err[:, :, c], frame_params, pool, dx, dy)
+        out[:, :, c] = res["tfa"]
+        n_templates = max(n_templates, int(len(res["templates"])))
+    g = min(1, m_corr.shape[2] - 1)
+    before = _ld.robust_rms(m_corr[:, :, g])
+    after = _ld.robust_rms(out[:, :, g])
+    ok = np.isfinite(before) & np.isfinite(after) & pool
+    info = {"n_templates": n_templates,
+            "median_rms_before": round(float(np.median(before[ok])), 4) if ok.any() else None,
+            "median_rms_after": round(float(np.median(after[ok])), 4) if ok.any() else None}
+    return out, info
+
+
+def _bayer_lightcurves(b_flux, b_sig, b_peak, b_area, gm, ensemble, target_idx, pcoef,
+                       sat_level, planes, airmass, fwhm, sky_lvl, sens_x, sens_y,
+                       detrend_on, mjd, fnames, path):
+    """Ensemble-calibrated magnitudes per Bayer plane, written to ``path`` (long format,
+    one row per frame x star). Returns a summary dict, or None if nothing was written."""
+    from src.bayer_photometry import GAIA_BAND
+    n_frames, n_star, n_p = b_flux.shape
+    names = [p[0] for p in planes]
+    # raw samples carry no debayer or warp correlation: the annulus sigma is the
+    # per-sample noise as measured
+    n_ann = np.pi * ((float(gm.r_out) / 2.0) ** 2 - (float(gm.r_in) / 2.0) ** 2)
+    area = b_area[None, :, :]
+    var = area * b_sig ** 2 * (1.0 + area / max(n_ann, 1.0))
+    if pcoef is not None:
+        ch = np.array([p[3] for p in planes])
+        var = var + np.clip(b_flux, 0.0, None) * np.asarray(pcoef)[ch][None, None, :]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        m_inst = np.where(b_flux > 0, -2.5 * np.log10(np.where(b_flux > 0, b_flux, 1.0)), np.nan)
+        merr = 1.0857 * np.sqrt(np.clip(var, 1e-12, None)) / np.where(b_flux > 0, b_flux, np.nan)
+    ens = np.asarray(ensemble, dtype=bool)
+    if ens.sum() < 3:
+        _log.warning("Bayer-plane photometry: fewer than 3 comparison stars, not written")
+        return None
+    m_cal = np.full(m_inst.shape, np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for p, name in enumerate(names):
+            ref = getattr(gm, GAIA_BAND[name])
+            zp = np.nanmedian(np.where(ens[None, :], ref[None, :] - m_inst[:, :, p], np.nan), axis=1)
+            m_cal[:, :, p] = m_inst[:, :, p] + zp[:, None]
+    m_tfa = None
+    if detrend_on:
+        m_tfa, _info = _detrend_channels(m_cal, merr, airmass, fwhm, sky_lvl, sens_x, sens_y,
+                                         ens, target_idx)
+    fields = (["frame", "filename", "mjd", "source_id", "x", "y", "gaia_g", "is_target"]
+              + [f"{q}_{n}" for n in names for q in ("mag", "magerr")]
+              + ([f"mag_{n}_tfa" for n in names] if m_tfa is not None else [])
+              + ["flag"])
+    try:
+        with open(path, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
+            w.writeheader()
+            for j in range(n_frames):
+                for i in range(n_star):
+                    row = {"frame": j, "filename": fnames[j],
+                           "mjd": round(float(mjd[j]), 8) if np.isfinite(mjd[j]) else "",
+                           "source_id": _id_str(gm.source_id[i]),
+                           "x": round(float(gm.x[i]), 3), "y": round(float(gm.y[i]), 3),
+                           "gaia_g": round(float(gm.g[i]), 4),
+                           "is_target": int(i == target_idx),
+                           "flag": "s" if np.nanmax(b_peak[j, i]) >= sat_level else ""}
+                    for p, n in enumerate(names):
+                        v, e = m_cal[j, i, p], merr[j, i, p]
+                        row[f"mag_{n}"] = round(float(v), 4) if np.isfinite(v) else ""
+                        row[f"magerr_{n}"] = round(float(e), 4) if np.isfinite(e) else ""
+                        if m_tfa is not None:
+                            t = m_tfa[j, i, p]
+                            row[f"mag_{n}_tfa"] = round(float(t), 4) if np.isfinite(t) else ""
+                    w.writerow(row)
+    except OSError as exc:
+        _log.warning("Bayer-plane photometry: could not write %s: %s", path, exc)
+        return None
+    from src.lightcurve_detrend import robust_rms
+    summ = {}
+    for p, n in enumerate(names):
+        r = robust_rms(m_cal[:, :, p])[ens]
+        r = r[np.isfinite(r)]
+        summ[n] = round(float(np.median(r)), 4) if r.size else None
+    return {"median_rms": summ}
 
 
 def format_timeseries_summary(s: dict) -> str:
@@ -441,7 +629,15 @@ def format_timeseries_summary(s: dict) -> str:
         t = s["target"]
         lines.append(f"    target {t['source_id']}: <G>={t['mean_mag_g']} "
                      f"rms={t['rms_g']} chi2red={t['chi2red_g']} (n={t['n_points']})")
-    for key in ("lightcurves_csv", "stats_csv"):
+    if s.get("detrend") and s["detrend"].get("median_rms_before") is not None:
+        d = s["detrend"]
+        lines.append(f"    detrended (EPD + TFA, {d['n_templates']} templates): comparison-star "
+                     f"scatter {d['median_rms_before']} -> {d['median_rms_after']} mag (G)")
+    if s.get("bayer"):
+        mr = s["bayer"]["median_rms"]
+        lines.append("    Bayer planes, comparison-star scatter (mag): "
+                     + ", ".join(f"{k} {v}" for k, v in mr.items() if v is not None))
+    for key in ("lightcurves_csv", "stats_csv", "bayer_csv"):
         if s.get(key):
             lines.append(f"    {os.path.basename(s[key])}")
     return "\n".join(lines)

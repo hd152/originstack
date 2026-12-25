@@ -5,6 +5,10 @@ import logging
 import os
 import re
 import sys
+import time
+import unicodedata
+from contextlib import contextmanager
+from operator import length_hint
 from typing import Optional
 
 try:
@@ -12,18 +16,6 @@ try:
     HAS_PSUTIL = True
 except Exception:
     HAS_PSUTIL = False
-
-try:
-    from tqdm import tqdm as _tqdm
-
-    def tqdm(iterable, **kwargs):
-        """Render compact progress bars that do not accumulate in the console."""
-        kwargs.setdefault("dynamic_ncols", True)
-        kwargs.setdefault("leave", False)
-        return _tqdm(iterable, **kwargs)
-except Exception:
-    def tqdm(iterable, **kwargs):
-        return iterable
 
 _log = logging.getLogger("originstack")
 
@@ -73,16 +65,76 @@ def get_logger() -> logging.Logger:
 
 
 def progress_disabled(verbose: bool = False) -> bool:
-    """Whether a tqdm progress bar should suppress terminal output.
+    """Whether :func:`progress_bar` should draw nothing.
 
     The desktop app runs under ``pythonw`` with ``sys.stderr is None`` and
-    publishes progress through UI events instead. tqdm otherwise raises during
-    construction when it tries to write to that missing stream.
+    publishes progress through UI events instead.
     """
     stream = sys.stderr
     return bool(verbose or stream is None
                 or not callable(getattr(stream, 'write', None))
                 or getattr(stream, 'closed', False))
+
+
+def _progress_line(desc: str, unit: str, n: int, total: int, elapsed: float, width: int,
+                   block: str = '█') -> str:
+    """One progress line, padded to exactly ``width`` terminal cells so that it covers the last one."""
+    width -= sum(unicodedata.east_asian_width(c) in 'WF' for c in desc)   # these take two cells
+    rate = n / elapsed if elapsed > 0 else 0.0
+    speed = '' if not rate else f', {rate:.1f} {unit}/s' if rate >= 1 else f', {1 / rate:.1f} s/{unit}'
+    if not total:
+        return f'{desc}: {n} {unit} [{format_time(elapsed)}{speed}]'[:width].ljust(width)
+    left = format_time(max(total - n, 0) / rate) if rate else '?'
+    head = f'{desc}: {100 * n // total:3d}%|'
+    tail = f'| {n}/{total} [{format_time(elapsed)}<{left}{speed}]'
+    cells = max(0, min(40, width - len(head) - len(tail)))
+    bar = (block * (cells * min(n, total) // total)).ljust(cells)
+    return (head + bar + tail)[:width].ljust(width)
+
+
+def _draw_progress(iterable, total: int, desc: str, unit: str):
+    stream = sys.stderr
+    block = '█' if 'utf' in (getattr(stream, 'encoding', None) or '').lower() else '#'
+    width = 0
+
+    def write(text: str) -> None:
+        nonlocal stream
+        try:
+            if stream is not None:
+                stream.write(text)
+                stream.flush()
+        except (OSError, ValueError):           # the console went away: carry on without a bar
+            stream = None
+
+    def draw(n: int, now: float) -> None:
+        nonlocal width
+        try:
+            columns = os.get_terminal_size(stream.fileno()).columns
+        except (OSError, ValueError, AttributeError):
+            columns = 0                         # redirected to a file or pipe
+        width = (columns or 80) - 1             # a full last column would wrap
+        write('\r' + _progress_line(desc, unit, n, total, now - start, width, block))
+
+    start = drawn = time.monotonic()
+    draw(0, start)
+    try:
+        for n, item in enumerate(iterable, 1):
+            yield item
+            now = time.monotonic()
+            if now - drawn >= 0.1:
+                draw(n, now)
+                drawn = now
+    finally:
+        write('\r' + ' ' * width + '\r')
+
+
+def progress_bar(iterable, total: Optional[int] = None, desc: str = '', unit: str = 'it',
+                 disable: bool = False):
+    """Iterate over ``iterable`` while redrawing one progress line on stderr, cleared at the end
+    (also when the loop is cancelled). Pass ``disable=progress_disabled(verbose)``."""
+    if disable:
+        return iter(iterable)
+    return _draw_progress(iterable, length_hint(iterable) if total is None else total, desc, unit)
 
 
 def safe_print(text: str):
@@ -313,25 +365,6 @@ def get_memory_usage_mb() -> float:
     return 0.0
 
 
-def disable_astropy_network() -> None:
-    """Stop astropy silently reaching for the network mid-run.
-
-    astropy refreshes its IERS earth-orientation table over HTTP when the
-    bundled one looks stale. That turns an offline or firewalled machine into
-    a multi-second socket timeout per mirror, inside functions that then fail
-    soft and report nothing -- and it fires during a stack, not at startup.
-    This project's ephemeris math is closed-form precisely to avoid depending
-    on those tables (see ``observing_geometry``), so there is nothing to refresh.
-
-    No-op when astropy is absent.
-    """
-    try:
-        from astropy.utils import iers
-        iers.conf.auto_download = False
-    except Exception:
-        _log.debug("disable_astropy_network: ignored error", exc_info=True)
-
-
 def parse_timestamp(when: str):
     """Parse an ISO-8601-ish timestamp to a naive UTC ``datetime``, or None.
 
@@ -389,7 +422,7 @@ def obs_time_utc_iso(header=None, fallback=None) -> Optional[str]:
     the horizon -- for a target at 72 deg). A valid TIMEZONE is appended when
     DATE-OBS carries no offset of its own. ``fallback`` (e.g. an info.json
     ``dateTime`` like ``2026-08-31T20:40:32-0700``) is used when the header
-    has no DATE-OBS. The result has no offset, so astropy ``Time`` parses it
+    has no DATE-OBS. The result has no offset, so any reader parses it
     too (it rejects ``-0700``).
     """
     when = header_get_first(header, _DATE_OBS_KEYS, cast=str) if header is not None else None
@@ -445,6 +478,18 @@ def header_get_first(header, keys, cast=None, default=None):
     return default
 
 
+def is_android() -> bool:
+    """Running in the Android app (``sys.platform`` says 'linux' there before Python 3.13)."""
+    return hasattr(sys, 'getandroidapilevel')
+
+
+def processes_available() -> bool:
+    """Whether a run may start worker processes. An Android app cannot (no POSIX semaphores or
+    shared memory): Phase 1 then uses its thread pool, with the same result.
+    ``ORIGINSTACK_NO_PROCESSES=1`` turns them off elsewhere, for a test."""
+    return not (is_android() or os.environ.get('ORIGINSTACK_NO_PROCESSES') == '1')
+
+
 def mp_context():
     """The multiprocessing context every process pool here must use: ``spawn``.
 
@@ -456,3 +501,74 @@ def mp_context():
     platforms behave alike, at the cost of each worker importing the stack once."""
     import multiprocessing
     return multiprocessing.get_context("spawn")
+
+
+_COMPRESSED_EXTS = ('.gz', '.bz2', '.xz', '.zip', '.z')     # fits_file compresses by the name's ending
+
+
+@contextmanager
+def atomic_path(path: str):
+    """Yield a temporary name beside ``path`` to write to; it becomes ``path`` only when the
+    block ends without an error. Written in place, a full disk or a crash cut the file off and
+    the good one it replaced was already gone."""
+    path = os.fspath(path)
+    ext = os.path.splitext(path)[1]
+    tmp = f"{path}.{os.getpid()}.tmp{ext if ext.lower() in _COMPRESSED_EXTS else ''}"
+    complete = False
+    try:
+        yield tmp
+        complete = True
+        _replace_file(tmp, path)
+    except BaseException:
+        if not complete or os.path.exists(path):      # else tmp is the only copy left
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass            # never made
+        raise
+
+
+def _replace_file(tmp: str, path: str, tries: int = 6) -> None:
+    """``os.replace``, tried again for about a second: Windows refuses while a virus scanner
+    or a viewer has ``path`` open. A viewer that allows deletion still blocks the replace but
+    not a delete and rename, which is safe here: ``tmp`` is complete."""
+    for attempt in range(tries):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt < tries - 1:
+                time.sleep(0.07 * (attempt + 1))
+    os.remove(path)         # still refused when the file is really locked: path stays as it was
+    os.rename(tmp, path)
+
+
+def save_arrays(path: str, **arrays) -> None:
+    """Write named arrays (None is left out) to an uncompressed .npz under exactly ``path``.
+    Files that sit beside a user's images go through this and ``load_arrays``, never pickle:
+    such a folder can be someone else's, and unpickling runs whatever code the file holds."""
+    import numpy as np
+    out = {k: np.asarray(v) for k, v in arrays.items() if v is not None}
+    for k, v in out.items():
+        if v.dtype.hasobject:           # np.savez would pickle it
+            raise TypeError(f"save_arrays: {k!r} holds Python objects")
+    with atomic_path(path) as tmp, open(tmp, 'wb') as fh:
+        np.savez(fh, **out)
+
+
+def load_arrays(path: str) -> dict:
+    """The arrays ``save_arrays`` wrote; a file holding pickled objects raises ValueError."""
+    import numpy as np
+    with open(path, 'rb') as fh:
+        if fh.read(4) != b'PK\x03\x04':          # np.load would try other formats
+            raise ValueError(f"not an array file: {path}")
+        fh.seek(0)
+        with np.load(fh, allow_pickle=False) as z:
+            return {k: z[k] for k in z.files}
+
+
+def write_fits(hdu, path: str) -> None:
+    """Write an HDU or HDUList (``src/fits_file.py``) to ``path``, replacing what is there only once the new
+    file is complete. Every FITS output goes through here."""
+    with atomic_path(path) as tmp:
+        hdu.writeto(tmp, overwrite=True)

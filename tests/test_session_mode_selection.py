@@ -282,9 +282,20 @@ class TestModeSelection(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf):
             self.assertTrue(_want_combine_sessions(_args(), [bare, bare]))
-        self.assertIn('Could not predict field rotation', buf.getvalue())
+        # no info.json at all (Seestar, DWARF): nothing is missing, so the line names no file
+        self.assertIn('pooling their frames into one stack', buf.getvalue())
+        self.assertNotIn('info.json', buf.getvalue())
         self.assertIn('--hierarchical', buf.getvalue(),
                       "the message should say how to override it")
+
+    def test_a_failed_prediction_on_origin_sessions_names_what_is_missing(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertTrue(_want_combine_sessions(_args(), [
+                _write_session(self.root, 'g1', ['2026-08-31T20:40:35'], with_gps=False),
+                _write_session(self.root, 'g2', ['2026-08-31T23:40:35'], with_gps=False)]))
+        self.assertIn('Could not predict field rotation', buf.getvalue())
+        self.assertIn('info.json', buf.getvalue())
 
     def test_a_successful_prediction_states_the_measured_spread(self):
         buf = io.StringIO()

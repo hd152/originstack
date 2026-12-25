@@ -127,6 +127,43 @@ stars, scales R 0.715 B 1.042 (other nights R 0.71-0.76, B 1.05-1.13), B-R slope
 - *No dark:* worse than either on Messier 37 and Eyes (outliers 2-4x on Messier 37); on Pinwheel R better than the scaled dark, G/B worse.
 Not changed: the dark is used as before, scaled by exposure, and the run now says when its ISO differs from the lights' (`cli._warn_dark_iso_mismatch`).
 
+### Origin Mark II (Origin678C): what a profile needs (2026-12-18)
+
+**Status (2026-12-21).** Measured profile at ISO 200, 500 and 1000 (ISO 200 added 2026-12-21, below) (`src/data/camera_profiles/Origin678C.json`, no longer provisional), from 11 sessions of one unit that roelb (Cloudy Nights; Belgium, Bortle 4 per roelb) shared: firmware 1.2.5282 to 1.5.6286, sensor 8.5-23.4 C, 64-302 lights each. `tools/measure_camera_profile.py` ran on the owner's side (80 GB of sessions stay off the repo); its output, one JSON line per session, is the only data used here. The Mark II uses a Sony IMX678-AAQR1 (colour, back-illuminated, 3856 x 2180, 2.0 um pixels, GBRG; [Celestron's Mark II page](https://www.celestron.com/products/used-celestron-origin-mark-ii-intelligent-home-observatory)) and its frames carry `CAMERA = 'Origin678C-<unit>'`.
+
+- **Gain, ISO 1000:** two-point photon transfer on consecutive lights, pedestal from each session's master bias, 9 of 10 sessions usable (one had 1,008 ADU of sky, under the tool's 1,500). Raw medians 0.01023/0.01010/0.01009 e-/ADU (R/G/B), 2.3% session scatter, rising with sky (corr +0.90), so the floor fit `1/g = 1/g0 + floor/sky` gives 0.01064 +- 0.00005, 0.01037 +- 0.00009, 0.01063 +- 0.00014; the profile uses the all-channel 0.01055. That is 0.944 x EGAIN/25 (0.2793 / 25 = 0.01117): the camera stores each ADC count as 25 ADU (99.96% of light pixels are multiples of 25) and the header's gain is about 6% high. astro-analyzer's 0.0091-0.0101 agrees with the raw, uncorrected values. The bright twilight session (38,500 ADU of sky) alone read 0.01052.
+- **Noise floor, ISO 1000:** 46,338 / 23,163 / 56,418 ADU^2 (R/G/B, +- 8/31/20%). It holds read noise, dark current and any pedestal error, as the Origin178's does; the earlier 7540 ADU^2 bound from bias masters alone was too low for real lights.
+- **ISO 500:** one session (NGC 2174, 8.5 C), raw two-point gain 0.0203, a lower bound with no floor fit. The entry is EGAIN/25 x 0.944 = 0.02109 (header EGAIN 0.5586), and the floor the ISO 1000 floor scaled by the gain ratio squared. Measure it from more sessions when they come.
+- **Pedestal:** 4989-4992 ADU from the session biases (4991 at ISO 1000, 4989 at ISO 500). The Mark II's darks sit 100-400 ADU below the bias, as the Origin178's do.
+- **CFA:** session CFA equalisation measured G2/G1 gain 0.980 (std 0.073, 24 frames) at ISO 1000 and 0.908 at ISO 500, and a 2x2 green grid of about +-4 ADU (rcd) that grows with sky (0.3 ADU per 1000 ADU). Nothing shipped from this yet.
+- **Not done:** colour slopes against Gaia (needs a star field run with network access), flats/vignetting, ISOs other than 200/500/1000, and the learned steps (`NN_TRAINED_CAMERAS` stays Origin178 only).
+
+**Whole set on the maintainer's drive (2026-12-21).** roelb's full archive is now local (`D:/astro/OtherCameras/OriginMk2`, 65 GB, not redistributable): 19 targets, 21 session folders with lights, bias, dark and flat (one folder, "NGC 5465", is a byte-identical copy of the NGC 4565 2026-04-07 session without calibration; five targets and 12 lights in two others are 0-byte files from an interrupted copy). Two sites (latitude 51.15 and 50.02), firmware 1.2.5282-1.5.6286, sensor 8-26 C, ISO 1000 (18 folders), 500 (NGC 2174, NGC 7380), 200 (NGC 7635).
+- **Re-measured with the tool** (now skips 0-byte lights): ISO 1000, 16 sessions with sky >= 1,500 ADU, floor-corrected 0.01063/0.01036/0.01043 (R/G/B; floors 48,421/25,163/36,360 ADU^2), within 1% of the entry except B (-1.9%); raw medians 0.01018/0.01007/0.01004. ISO 500, two sessions, raw 0.0203-0.0205; with the entry's floor 0.0205 (G) to 0.0211 (R, B), against 0.02109. Entries kept.
+- **Twilight series: only one usable.** NGC 6946 starts at sun -13 deg, but the city sky swamps the twilight (G 11,900 -> 10,600 ADU over 307 frames), and the frames are flat inside (about 3% vignetting), so no fit within one session at ISO 1000. NGC 7635 (ISO 200, sun -11 -> -25) falls 4,500 -> 3,000 ADU over its first 80 frames: 60 consecutive pairs (dense over the first 90 frames), per CFA plane, block-median background removed from the difference, stars masked (same-site correlation of the masked difference 0.01-0.05), `var/2 = S/g + C`: R 0.0511, G1 0.0507, G2 0.0513, B 0.0525 e-/ADU (bootstrap +-0.0002-0.0005, residual 0.5-0.8% rms), C 2664/891/1311/3050 ADU^2. G's C matches the ISO 1000 floor scaled by the gain ratio squared (927); R/B sit 40% above theirs. Shipped as ISO 200: 0.0515 (0.922 x EGAIN/25, against 0.944 at ISO 500/1000; one session, so the 2% gap may not be real), floors from C, pedestal 4989 (the session bias).
+- **CFA (GBRG probe):** G2/G1 gain 1.000 (std 0.003, 144 frames at ISO 1000; 1.000 at ISO 500 and 200), against 0.980 (std 0.073) and 0.908 reported from the owner-side run: those were probably taken before the probe used the session's Bayer pattern. 2x2 green grid +-3 ADU (rcd), growing with sky at ISO 500 only (0.8 ADU per 1000 ADU, corr 0.98).
+- **Test stack (Sh 2-86, 121 x 15 s, ISO 1000, 26 C, default settings + `--photometry`):** 120/121 frames, 9.7 min; tracking drift of 570 px over 30 min (26% of the frame), all registered (20 by blind match); WCS refined against Gaia, 75 stars, rms 0.53 px; colour calibration on 60 Gaia stars, B-R scatter 0.033 mag; photometry 458 Gaia matches, ZP +-0.004-0.013 mag. The gain check could not run (sky 1,183 ADU, under 1,500). `--auto` took the target from `info.json` ('NGC 6823', the cluster) and treated the field as a star field, with a 2.2 sigma black point: the faint Sh 2-86 emission (tens of ADU on a 1,200 ADU sky) is in the linear stack and gone from the preview. Not a Mark II problem: target inference prefers `info.json` over a folder name naming the nebula.
+
+The tool now finds an Origin session's bias in its `Calibration` folder (inside the session, beside it or one level up; `--bias` overrides) and runs the CFA probe with the session's own Bayer pattern (it was always RGGB).
+
+**Checked on real Mark II frames (2026-12-19).** roelb (Cloudy Nights) shared Mark II frames from his site in Belgium (Bortle 4, per roelb; OriginStack's background-level estimate read ~7, but that estimate is tuned to the Origin178 and is not valid for the Mark II's 25 ADU steps): two 20 s ISO 1000 lights of M33 (firmware 1.5.6286, 12.7 C, 2026-11-15), the session's `info.json`, and the scope's 9-frame bias and 30 s dark masters (firmware 1.2.5282, 26 C, 2025-12-03) and 30-frame ISO 100 flat (1.4.6084). Kept outside the repo (not cleared for sharing). Findings:
+- The run recognises the camera (`Origin678C`, provisional profile line), debayers GBRG with natural colour, and registers and stacks both lights (FWHM 6.4-7.0 px, ~195 stars per sub).
+- The 25 ADU step is real: 99.96% of light pixels are multiples of 25 (the rest are 65535).
+- Gain: two-point photon transfer on the two lights (2040 blocks of 32 px per colour plane, master bias as the pedestal) gives 0.0100-0.0102 e-/ADU in all four planes, about 10% under EGAIN/25 = 0.01117, the same gap astro-analyzer found. The profile keeps 0.01117 (the bias is not the true zero: the dark sits 314 ADU below it).
+- The warm dark (26 C for 12.7 C lights) fits the lights' pixel pattern at about 0.43x its 30 s level (least squares on 5 px high-passed planes, 0.34-0.48 across warm-to-very-hot pixels) against the 0.67x exposure ratio. This does not matter as things stand: the master dark is smoothed (`_smooth_master`), so only its smooth level, a flat ~-314 ADU, is subtracted.
+- The 5-sigma hot pixel map flags 584,394 pixels (7%). Capping it at the hottest 0.5% made the two-frame stack's sky 6.6% noisier (sigma 594 -> 633) with the same FWHM, so the map stays as it is. Subtracting the dark's pixel pattern at 0.43x before a 0.5% map lowered single-frame noise 3% against no correction, but replacing 7% lowers the measured noise more (partly because a neighbour median is smoother than a pixel). Worth testing on a whole session before changing anything.
+- The calibration report misread these frames (flat channels named as RGGB, dark rated "Poor" from its raw median, bias noise taken after smoothing); fixed in the report only.
+Still needed for a measured profile: a whole session folder, ideally into dawn (list below).
+
+**What to ask a Mark II owner for** (enough for an S50-style profile, section 8):
+1. Two or three whole session folders copied off the scope (FTP since firmware 1.2.5094, or USB): every `Light*.fits`, the session's `info.json`, and the `Calibration` folder (bias, dark, flat; on the FTP share since 1.2.5171). Not the finished TIFF: the raw subs.
+2. One session that runs into dawn or starts at dusk, so the sky climbs from dark to bright over a few hundred frames. That twilight series gives the gain per channel (variance against signal), as the m17 series did for the S50.
+3. At least one rich star field (an open cluster such as M37 or M35) for the colour slopes against Gaia.
+4. The firmware version and the ISO used; a second ISO if they can spare a night.
+5. Permission: whether the frames may ship as a public sample session (CC BY 4.0) or stay private.
+
+**Then:** run `tools/measure_camera_profile.py` on the sessions, fit the twilight series as in section 8, write `src/data/camera_profiles/Origin678C.json` (shape 3856 x 2180, 2.0 um, Bayer from `info.json`), and check the learned denoiser and deconvolver on one stack before adding `Origin678C` to `auto_settings.NN_TRAINED_CAMERAS` (the network was trained on Origin178 stars; the rescale handles the width, not the noise).
+
 ## 7. DWARF mini tele (2026-12-11)
 
 **Data.** From the public dataset GitHub `tepliyk/dwarf-mini-aavso` (data CC BY 4.0): the gain
@@ -195,7 +232,10 @@ the preview is there with and without calibration (not investigated).
 1.31, G/R 1.63 and 1.78 above the pedestal). The position is kept as `DWARFIR`, and
 `FILTER` is set from `frame_discovery._DWARF_IR_FILTER` (1 Astro, 2 Duo-Band, as
 DWARFLAB's help page for the DWARF mini names them, https://help.dwarflab.com/en/docs/help-doc,
-consistent with the colours: ir_2 is the narrowband one; 0 = VIS is an assumption, not documented there). Flats of several filters none of which matches
+consistent with the colours: ir_2 is the narrowband one; 0 = VIS is an assumption, not documented there).
+The value is the name the lights write: `Astro` and `HO` (firmware 1.1.5.19). Until 2026-12-21
+ir_2 was named `Duo-Band`, which no light matched, so a Duo-Band session got no flat, and `HO`
+was not a nebula filter (`is_nebula_filter`), so those lights were white-balanced as broadband. Flats of several filters none of which matches
 the lights are never averaged (`select_matching_flats` uses none and says so). On
 NGC 869 the Astro flat alone: sky sigma 1.31 -> 1.27, Gaia stars 105 -> 128, B-R
 scatter 0.060 -> 0.056.
@@ -268,8 +308,26 @@ so the profile is refused there -- cautious, and not a night-sky case; not chang
 `CALI_FRAME/{Bias,Dark,Flat}/{cam_0,cam_1}` (tele, wide) and the user's single darks in
 `DWARF_DARK`. A type folder with `cam_0` is read with `cam_0` only (`frame_discovery.
 _camera_subfolders`; only the tele camera is profiled), a type folder holding only the
-camera folders counts as a library, and `DWARF_DARK` is a dark type folder. Not seen on
-real data yet: built from the documented layout.
+camera folders counts as a library, and `DWARF_DARK` is a dark type folder.
+
+**Seen on real data (2026-12-21).** The maintainer's own DWARF mini (firmware 1.1.5.19,
+GAIN 60, 15 s): M 31 (62 lights, Astro), M 42 (100, HO), M 45 (18, Astro), NGC 2237 (15, HO),
+2026-12-19/21, beside the scope's `CALI_FRAME`. The real folders are lower case
+(`CALI_FRAME/{bias,dark,flat}/{cam_0,cam_1}`); `dark/` has `cam_0` only, the darks at five
+temperatures (19, 20, 24, 25, 28 C; 2-16 frames each); `flat/cam_0` holds `ir_1` and `ir_2`,
+`flat/cam_1` one wide-camera flat (`flat_gain_200_bin_1.fits`). Lights write `FILTER` (`Astro`,
+`HO`) and `DET-TEMP`; the M 42 folder also has 3 `failed_*` lights. A run on the root holding
+`CALI_FRAME`, M 31 and NGC 2237: the library is found and used for both targets, `cam_1` left
+out, the sessions split by filter, the dark built by the temperature model (5 temperatures,
+degree 2) at the session's temperature, the Astro flat for M 31 and the `ir_2` flat
+for NGC 2237 (before the `HO` fix: none), whose lights now skip grayworld white balance. M 31:
+61/62 frames, hot-pixel map 7429 pixels from the dark (the GAIN 0 twilight series showed none).
+NGC 2237 lost all 15 frames, on main too: `quality_gate`'s hard limit `dynamic_range < 20`
+(17.7-17.8; SNR 1.7, 56-67 stars, FWHM ~7 px, scores 55-58 and all alike). Not changed here;
+the same limit may be why OriginStack kept 30 and 19 of the M 42 session's 100 lights (the scope's
+own stack: 97).
+Opening a session folder alone does not see a library beside it: choose the folder that holds
+both (the user's first M 31 run had no calibration for that reason).
 
 ## 8. ZWO Seestar S50 (2026-12-16)
 

@@ -17,7 +17,8 @@ Compressed AVI (MJPEG, H.264, ...) is rejected with a clear error: it would need
 video decoder, which OriginStack does not depend on.
 
 AVI has no field for a Bayer pattern, so a raw colour capture saved as 8-bit AVI reads
-as mono. Save such captures as SER, which records the pattern.
+as mono here; ``planetary.detect_mosaic`` recognises the mosaic from the frames
+themselves, and ``--video-bayer`` sets it by hand.
 """
 from __future__ import annotations
 

@@ -225,6 +225,8 @@ QPushButton[role="accent"]:disabled {{ background: {RAISED}; color: {TEXT_FAINT}
 QPushButton[size="large"] {{ font-size: 10.5pt; padding: 8px 24px; min-height: 22px; }}
 QPushButton[role="flat"] {{ background: transparent; border: none; color: {TEXT_DIM}; padding: 4px 6px; }}
 QPushButton[role="flat"]:hover {{ color: {TEXT}; }}
+QPushButton[role="mode"] {{ font-weight: 600; padding: 6px 18px; }}
+QPushButton[role="mode"]:checked {{ background: {ACCENT_SOFT}; color: {ACCENT}; border: 1px solid {ACCENT}; }}
 QPushButton[role="disclosure"] {{ background: transparent; border: none; border-radius: 6px;
     color: {TEXT_DIM}; font-weight: 600; text-align: left; padding: 8px 4px; }}
 QPushButton[role="disclosure"]:hover {{ color: {TEXT}; background: {RAISED}; }}
@@ -247,13 +249,13 @@ QRadioButton::indicator:hover {{ border-color: {TEXT_DIM}; }}
 QRadioButton::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
 QPlainTextEdit#log {{ background: {WELL}; color: {LOG_FG}; border: 1px solid {LINE_SOFT};
     border-radius: 6px; padding: 6px; font-family: "{MONO}"; font-size: 8.5pt; }}
-QTableWidget {{ background: {WELL}; gridline-color: {LINE_SOFT}; border: 1px solid {LINE_SOFT};
+QTableView {{ background: {WELL}; gridline-color: {LINE_SOFT}; border: 1px solid {LINE_SOFT};
     border-radius: 6px; alternate-background-color: {PANEL}; }}
 QHeaderView::section {{ background: {PANEL}; color: {TEXT_FAINT}; border: none;
     border-bottom: 1px solid {LINE}; padding: 6px 8px; font-size: 8pt; font-weight: 600; }}
 QHeaderView::section:hover {{ color: {TEXT}; }}
-QTableWidget::item {{ padding: 0 6px; }}
-QTableWidget::item:selected {{ background: {RAISED}; color: {TEXT}; }}
+QTableView::item {{ padding: 0 6px; }}
+QTableView::item:selected {{ background: {RAISED}; color: {TEXT}; }}
 QListWidget {{ background: transparent; border: none; outline: 0; }}
 QListWidget::item {{ padding: 7px 10px; color: {TEXT_DIM}; border-radius: 6px; margin: 1px 0; }}
 QListWidget::item:hover {{ color: {TEXT}; background: {RAISED}; }}
@@ -285,6 +287,7 @@ QSplitter::handle:vertical {{ height: 6px; }}
 QSplitter::handle:horizontal {{ width: 6px; }}
 QSlider::groove:horizontal {{ background: {LINE}; height: 4px; border-radius: 2px; }}
 QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 2px; }}
+QSlider[role="twoWay"]::sub-page:horizontal {{ background: {LINE}; }}
 QSlider::handle:horizontal {{ background: {TEXT}; border: 2px solid {ACCENT}; width: 10px;
     margin: -6px 0; border-radius: 7px; }}
 QSlider::handle:horizontal:hover {{ background: {ACCENT}; }}

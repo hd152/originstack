@@ -7,6 +7,373 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- **Sky archive** (experimental, command line only): `python originstack.py archive add FOLDER` measures every finished
+  stack under a folder once and keeps its stars in a database on your computer. It takes linear stacks from any
+  program: OriginStack, Siril, PixInsight, the Origin's own `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then
+  `archive changes` lists stars that changed brightness between nights,
+  `archive new` points of light that other nights do not show (checked in the pictures themselves),
+  `archive asteroids` known asteroids the stacks caught by chance, and `archive star RA,DEC` one star night
+  by night. Four or more nights of the same field are needed for `changes`.
+
+### Fixed
+- Learned star removal (`--remove-stars-method nn`), no longer marked experimental:
+  - A galaxy's nucleus is also kept when the Gaia DR4 catalogue does not list it or cannot be reached, with
+    `--galaxy-mode` (which `--auto` sets for galaxies).
+  - Dark holes at saturated stars and dark discs at some bright stars on nebula are refilled.
+  - A removed saturated star no longer leaves a dark disc with a bright crescent (the Origin's off-centre
+    reflection rings and lopsided halos).
+  - Both stars of a close pair were missed by the detector and left half-removed.
+- Wavelet denoiser: no more blue 16 px squares around small, strongly coloured sources. Its colour planes are
+  averaged over 8 grid shifts: sky colour noise about 15% lower, about 1.7 s more on a 5 MP stack.
+- The neural-network step of the finishing phase reports its progress (desktop app, browser version and the
+  Android app). It is the longest single step, and on a phone the run looked hung for most of a minute.
+- Mosaics: the tiles' brightness is matched on the stars they share. On a sparse star field the old match failed: on
+  a 16-tile Pleiades mosaic it scaled tiles by 0.5 to 2.1 times and wrongly warned of cloud. Checked against Gaia,
+  star brightness now varies across that mosaic by 0.08 magnitudes in red and 0.25 in green and blue, instead of
+  1.0 to 1.25.
+- Mosaics: no more coloured smears or white areas along the outline and in the corners no tile reached.
+### Changed
+- **The field check finds known asteroids by itself** (`--field-check`). It now stacks the frames along the path
+  each known asteroid down to magnitude 18 is predicted to take and measures it there, so one too faint for a
+  single frame counts too. On six Origin sessions it measured four of seven asteroids of magnitude 15-16, each
+  position 0.3-0.8" from JPL's prediction; two others passed too close to a star and one was too faint. For an
+  asteroid it could not measure, the *Findings* mark says why. The site the session records is used on your
+  computer only and is not sent.
+
+### Fixed
+- Field check: a known asteroid is no longer listed as a "possible new source".
+- Field check and `--moving-objects`: a hot pixel that drifts through the aligned frames, and leftovers at the
+  frame's edge, are no longer reported as moving objects.
+- Field check: where nebulosity made the stars look several times wider than they are, no moving object could be
+  measured. The frames' own star width is used there, and the report leaves the magnitude out.
+- Field check: an error from the SkyBoT asteroid service was read as "no asteroids in the field". It is asked
+  again, and the check says so when it stays unreachable.
+
+## [2.34.0] - 2026-12-24
+
+### Added
+- **Star spectra** (experimental; *File > Star spectrum…* in the desktop app, or
+  `python originstack.py spectrum -d FOLDER -o star.fits`): for raw frames taken with a
+  grating such as a Star Analyser, or a prism, in front of a smart telescope. It finds the spectrum in every
+  frame, measures it from the raw colour samples, combines the frames along the spectrum (a normal stack
+  follows the turning field stars and smears it) and finds the wavelengths from a hot star's hydrogen
+  lines, also when the star itself is outside the frame. Other stars take their wavelengths from a hot
+  star measured the same night (`--reference`). Writes a labelled chart, a CSV table and a 1-D FITS
+  spectrum. When the lines do not settle the wavelengths it says so and shows a rough scale from the
+  sensor's colours. Not flux calibrated. Tested on simulated frames and on one published Seestar S30 Pro
+  picture of Vega, not yet on raw frames from a real grating.
+- **Solar eclipse photos** (an early version, for 2 August 2027): `python originstack.py eclipse PHOTOS -o
+  corona.fits`, or *File > Merge solar eclipse photos…* in the desktop app, turns bracketed photos of totality
+  (RAW, TIFF or JPEG) into one linear HDR picture of the corona and a preview JPEG. The photos are aligned on the
+  corona, the Moon's disk on the Moon. Photos outside totality, shaken ones, the diamond ring and photos with a
+  filter left on are left out, with the reason. Tried on simulated brackets and on one real set (48 of 53 photos
+  of totality from 8 April 2024 merged); prominences and the innermost corona are untested on real photos.
+  X-Trans RAW files are refused (export TIFFs). The corona filters come later.
+- Desktop app: **Help > Reporting asteroids: how to start…**, a first-time guide to sending asteroid positions to
+  the Minor Planet Center. With an observatory code it checks the code and switches the field check on; without
+  one it reads the `*_field_check.json` files under a folder, shows what each asteroid still lacks and writes the
+  request file for a code. Nothing is sent. The field check now keeps the measured positions (sessions stacked
+  earlier must be stacked again to count), leaves an object with a single position out of the report, and makes
+  no report from DWARF frames, whose headers give local time at the end of the exposure. Early: in a
+  first test on four real asteroids (magnitude 15-16) the field check linked none of them by itself, so do not
+  count on it for faint ones yet, and check a "possible new source" against known asteroids. The guide is in
+  English only.
+- **Image check-up**: `python originstack.py checkup FILE` measures a picture from any program and writes a
+  one-page report with the three things most worth fixing, each with a marked crop and one fix, then what is
+  already good. It takes a linear stack (FITS, TIFF, XISF), a finished JPEG or PNG, or a folder of raw
+  frames, which it stacks first. It checks star shape across the field, background gradient and tint, noise,
+  clipping, star colours against Gaia (linear stacks) and swollen stars. On raw frames it also checks how the
+  night went and whether the fine detail is real. `--checkup` adds the report to a normal run. The
+  measurements are behind a fold and in `<name>_checkup.json`. Nothing is uploaded. In the desktop app: *File > Check a picture…* takes a picture
+  from any program, *Check this picture* under a finished picture checks that one, and a run with the
+  *Image check-up* box on opens its report at the end. In the app the findings and the report are in the
+  app's language (machine-drafted translations); the command line and the `.json` stay English.
+- **Check a picture in your browser** (originstack.site/check-picture.html, beta): the same check-up on one
+  JPEG, PNG, FITS, TIFF or XISF file, with nothing to install, in all nine site languages. The picture is read from
+  your disk and never uploaded. It does not compare star colours with Gaia; the desktop app does.
+- Desktop app: a **Finish** tab under the picture, for the last touches that used to need another program:
+  detail at three sizes, a curve for brightness and one each for red, green and blue, saturation, and
+  six single colours. The picture follows live; zoomed in, the part in view is shown at its real pixels.
+  Stars get no dark rings and noise is left mostly as it is, with no masks to make; a check box turns that off, for
+  the Moon, the Sun and planets. Every change can be undone, *Apply and save* writes the JPEG, and the
+  FITS files do not change.
+- *Apply and save* also keeps the settings, in `<output>_look.json`. `--look FILE` makes another picture
+  with them: the same stretch, detail, curves and colours.
+- **Stack in your browser** (originstack.site/stack-in-browser.html): choose a session folder and
+  OriginStack's own stacker runs in the browser tab, with nothing to install and nothing uploaded.
+  The frames are read from your disk as they are needed; during the run working copies sit in the
+  browser's private storage for the site and are deleted at the end. It runs offline (no Gaia
+  colour, no SIMBAD) on one core: a simulated 200-frame Seestar session took about 5 minutes in
+  headless Chromium. The engine is built by `tools/build_web_engine.py`, with the Rust kernels
+  compiled for WebAssembly (`tools/build_wasm_native.sh`; crate 0.74.0: rayon on one thread under
+  Emscripten, a WebAssembly SIMD kernel for the learned sharpening, 3x faster there, same bits).
+- `--config dbe_dust_reference=true` (opt-in): background extraction keeps the light of reflection
+  nebulae and dusty fields as the all-sky IRIS dust map shows it, and can be combined with
+  `dbe_halpha_reference`. Between two nights the leftover background error fell from 1.00 to 0.72 sky
+  sigma on the Pleiades, and from 0.54 to 0.21 on the Horsehead with both maps. Not for NGC 2244,
+  where neither map lowered it. Downloads a 50 MB map once.
+- With `dbe_halpha_reference` or `dbe_dust_reference` on, the sky residual correction, the final sky
+  flatten, the edge-band correction and the preview stretch also leave the mapped nebula light alone.
+  They used to remove or blacken much of what background extraction had kept. The Rosette around
+  NGC 2244 now shows in the finished picture, and the glow around the Horsehead is wider; the Pleiades
+  gain a little. Nothing changes with both settings off.
+- Desktop app: *Caption for sharing*, a check box under the finished picture, saves the copy with
+  a caption strip (`<output>_share.jpg`) after the run, without `--share-card`. A line of your own
+  can be added, *Copy details* copies the same details as text for a forum post, and the
+  copy follows the picture when *Apply and save* or a post-processing step changes it.
+- `--share-text` adds a line of your own to the `--share-card` strip. The strip also says the
+  number and length of the exposures, focal length, ISO or gain and filter, names the
+  Celestron Origin instead of its header's `RASA6`, and gives the first and last date of a stack
+  of several nights. The observing site is never printed.
+- Gas layers (`--gas-layers`, `--gas-with`, `--gas-strength`, opt-in; in the app a tick box under the
+  folder and a slider under the finished picture): sessions of a nebula or galaxy taken without and
+  with a dual-band filter become one picture with natural star colours in which hydrogen and oxygen
+  stand out. Tested on Origin sessions with an SV240 filter and on a DWARF mini pair (Astro and Duo-Band).
+- Desktop app: a **Stacking / Science** switch at the top of the form. Stacking makes the finished
+  picture, as before. Science asks what to measure (star brightnesses, a variable star, asteroids,
+  what changed in the field, a double star, or a comparison with an earlier stack), stops at the
+  linear stack, and can finish the picture too. Each choice is a card with a small drawing. Settings made in one mode wait, unused, while
+  the other is on; *Field check* moved from the main form to Science. Saved settings that hold a
+  measurement open in Science with the picture finished, so they run as they did.
+- Desktop app: a **Measurements** tab under the picture after a Science run. A sortable table of
+  each measurement; choosing a star rings it on the picture and plots its light curve (red, green
+  or blue, detrended when asked for). Double stars are plotted frame by frame. *Open the CSV*
+  opens the file itself.
+- Website: a guide to using OriginStack in Siril (`docs/siril.html`).
+- Website: the desktop app guide covers the Stacking and Science modes and how to read the measurements.
+- Website: step-by-step guides with screenshots for the Finish tab, the picture check-up, gas layers, reporting
+  asteroids, star spectra, solar eclipse photos and stacking in the browser. The desktop app guide shows the
+  shorter Setup form, and the command-line reference lists the `checkup` and `eclipse` commands.
+- Website: drawings on the home page (the download section too), the documentation cards, the telescope
+  guides and the new guides (`tools/build_site_art.py`; no words in them, so every language uses the same
+  files).
+
+### Changed
+- Pictures of faint nebulae that fill the frame: far fewer stars turn into flat white dots, and
+  more of them show their colour. The white point is now set automatically, at up to the
+  99.97th brightness percentile there instead of the 99.5th, and the nebula itself keeps its brightness (its
+  brightest part is slightly darker). On a DWARF mini Rosette the star centres shown pure white fell
+  from 57% to 8%, on a California Nebula field from 35% to 10%. Nebulae with a bright core (Orion, the
+  Pleiades), galaxies, clusters and star fields render as before. In the desktop app the *White
+  point* slider shows the value in use, and one you set yourself is used as given.
+- The app's Setup form is much shorter. A line above the target cards names the detected target, and the
+  cards can be folded to that line; output folder, temp folder and PNG files are under **Output**; stack method, denoiser, deconvolution, drizzle and the other settings that
+  were on the form are now in their groups under **Additional options** (the search finds them). *This run*
+  appears when a run starts. No setting was removed and saved settings still load.
+- Command line: the measuring options (photometry, light curves, AAVSO, double stars, transients,
+  moving objects, field check) are listed in a `Science` group of `--help`. No flag was renamed.
+- Smoother sky on short stacks. The learned denoiser and deconvolver left the sky mottled with soft
+  blotches, many of them coloured. These are now damped, by as much as each stack's own noise explains, so
+  faint stars and nebulosity stay. On four stacks the sky noise in the finished picture fell by 42-76%;
+  star widths and colours did not change. The faintest smudges, at the limit of what a stack can show, get
+  dimmer. `--config nn_sky_smooth=false` gives the old sky. Adds about 5 s per picture.
+- Andromeda keeps its outer disc. When a galaxy runs off the frame there is no sky on that side to measure,
+  and the usual background step took part of the galaxy away, on some nights all but the core. The auto
+  advisor now removes the background of such a picture as a plane (`--bg-method dbe` for the usual method).
+  Tested on nine Andromeda nights from one Origin; smaller galaxies are processed as before.
+- Elastic registration and the session distortion model are much faster. Frames corrected by a
+  local field are now warped by the same native Lanczos-3 kernel as all others, instead of
+  SciPy's cubic spline, and held as 16-bit floats before the combine like any other session. On a
+  laptop with 15 GB of RAM, stacking 120 Andromeda frames with `--elastic-registration` (without
+  post-processing) went from 5 min 16 s to 1 min 27 s; aligning 25 Black Eye frames from 29 s to
+  5 s. These stacks change slightly: on both sessions stars are 0.7-0.8% narrower, the
+  pixel-to-pixel noise is 2-3% higher (the spline smoothed it a little; the noise at 8 px is the
+  same) and star brightness agrees within 0.2%. Stacks where no field is used are unchanged
+  (native module 0.73.0).
+- Finding the frames in a folder of camera RAW files is faster: a frame's pixels are decoded only for the
+  first file of each camera, not for every file (90 Canon CR2 files: 5.8 s to 1 s).
+- Needs less memory on Windows. Every process of a run reserved memory it never used, 1 GB each on a PC
+  with 16 CPU threads. On such a PC the most a 55-frame session reserves fell from 9.0 to 5.0 GB; the
+  picture and the run time are the same. Computers with little memory are less likely to run out.
+- The step that sharpens the stack from its single frames (proper coadd) needs less memory. The most the
+  same session reserves fell further, from 5.1 to 4.3 GB, or from 3.0 to 2.5 GB when the aligned frames
+  are kept on disk. The picture and the run time are the same. When little memory is free, the step now
+  works on fewer frames at a time, which takes longer but gives the same picture.
+
+### Fixed
+- Gaia lookups no longer fail when only the second of their two queries works. OriginStack asks for a
+  slightly wider field first and, when the archive refuses that or its row limit cuts it off, for exactly
+  the field. The second answer ended in an error, so the run went on without Gaia colour calibration
+  ("colour calibration failed: only integers, slices..."), and photometry, light curves and the field
+  check were skipped the same way. Running again worked, from the stored answer. Broken since 2.33.0.
+- Bright stars in front of a galaxy no longer sit in a dark disc with a hard edge. The star reduction step
+  took away galaxy or nebula light along with the star. Checked on five stacks (Andromeda, Bode's Galaxy,
+  the Pinwheel, the Pleiades, the Lagoon): the step no longer adds rings, and star widths are the same to
+  within 3%.
+- Saturated star cores no longer come out magenta. Their raw values clip at the sensor's ceiling,
+  but a flat (or a Seestar's own R and B scaling) moves each channel's clipped value apart, so the
+  white balance step's check against the frame's peak missed most of them, and under a dual-band
+  filter white balance is skipped altogether. Clipped pixels are now found on the raw frame and made
+  grey after white balance, and the Gaia colour scales leave grey cores grey at any level. On a real
+  DWARF mini NGC 869 session the saturated stars were R/G 1.21, B/G 1.25 against 1.05 / 0.98 for the
+  others; now 1.01 / 1.02. The blue fringe that stays around bright stars is in the light itself (the
+  blue star images are about 10% wider). Not yet checked on Seestar frames.
+- Several DWARF nights in one folder: a night copied as a `raw` folder beside its `calibration`
+  folder (as in the DWARF guide) is found, where the folder of nights used to give "no frames found".
+  Each night goes by its own folder's name in messages and per-night stacks, not `raw`. Sessions
+  without an Origin `info.json` (Seestar, DWARF) no longer get a message about a missing `info.json`
+  when they are pooled. The Seestar and DWARF guides now say that the nights are pooled and aligned
+  together (`--hierarchical` stacks each on its own), which is what happens.
+- README and website: the comparison with Siril was measured again and three statements changed. For the
+  same steps the two programs take the same time (the pages said OriginStack was faster). At equal
+  sharpness OriginStack's noise is 2-12% below Siril's, not up to 34%: the old figure compared the two
+  stacks' brightness on clipped star cores. And OriginStack now needs less memory than Siril on all three
+  sessions. The noise figures against Astro Pixel Processor and StackingWizard, measured the old way, are
+  gone. `tools/bench_vs_siril.py` takes the brightness from the same stars and has `--same-work`.
+- Stacks under a bright sky get the proper coadd's sharpness again. The stars it measures had to stay
+  below half of the picture's brightest level, and a bright sky alone can reach that: no star was left and the
+  run kept the normal stack ("PSF could not be measured"), or only very faint stars were used. The limit is now
+  set above the sky, from the brightest stars. On three nights that lost the coadd, stars are 4 to 11% narrower
+  at the same signal-to-noise. Stacks with a dark sky are unchanged.
+- Long sessions on an alt-az mount keep their frames. The field turns through the night, and a frame turned
+  more than 20 degrees from the reference was taken for a bad match and dropped. A large turn now counts when
+  many stars agree with it, also in `--live` and `--stream`. On a DWARF mini's Rosette Nebula that turned 70
+  degrees in 3 h 44 min, 715 of 757 frames are stacked instead of 446. The picture is the largest
+  rectangle that at least half the frames cover (`--full-field 0.3` keeps more). Sessions that turn less are stacked as before.
+- Before and after of a post-processing step: both pictures now use the settings of the stretch editor. The one
+  worked out again was drawn with the run's own, so changed sliders showed up as a difference.
+- Good frames of a 12-bit camera under a dark sky, above all through a dual-band filter, are no longer
+  rejected for "extremely low dynamic range" when they show stars.
+- A FITS frame on a file system that refuses memory mapping (a browser's folder of your files;
+  errno ENODEV) is read instead of failing with "No such device".
+- A strong brightness gradient across the whole frame (thin cloud, a lamp, twilight) is no longer kept as
+  if it were a nebula. It showed as a coloured slab with a sharp edge over part of the picture.
+- Light curves: a star near the edge of the picture is left out of the frames where it, or the sky
+  ring around it, was off the sensor. Such frames gave it a wrong brightness (by up to 5 mag on one
+  session), and it was then reported as variable.
+- Double stars: which star is the primary is decided once, on the stack. With two equally bright
+  stars it changed from frame to frame, which turned the angle by 180 degrees, spoiled its average and
+  made the brightness difference too large.
+- `--share-card` with `--from-stack` captioned the picture with the credit alone; it now reads the
+  input stack's header.
+- The app's disk space check looked at the drive with the light frames. It now looks at the drive the
+  temporary files go to.
+- The warning about a frame with trailed stars could never appear. A frame is now compared with the rest
+  of its session (log and `--frame-report`); it is still stacked, which does no harm.
+- Website: the search box on the documentation page works again (a stray quote stopped its script).
+
+## [2.33.0] - 2026-12-22
+
+### Added
+- OriginStack for Siril: a Siril 1.4 script (`packaging/siril/OriginStack.py`) that stacks the
+  folder open in Siril with OriginStack and loads the linear stack (or OriginStack's finished
+  picture) into Siril. Its first run downloads the OriginStack engine, the command-line stacker
+  without the desktop window, from the GitHub release into Siril's user data folder and installs
+  numpy, scipy and Pillow into Siril's Python; it runs as a separate process, with its log and
+  progress in Siril's. Window in PyQt6, and a command-line mode (`pyscript OriginStack.py -d
+  <folder>`). Its finished picture opens stretched, as a 16-bit PNG. The window and the
+  command-line mode were tested in Siril 1.4.5 on Windows; not yet in Siril on Linux or macOS.
+- Releases carry the engine for it: `originstack-engine-<version>-<platform>.zip` for Windows x64,
+  Linux x86_64 and macOS (arm64, x86_64) with the Rust kernels, a pure-Python
+  `originstack-engine-<version>.zip`, their `.sha256` files and `OriginStack.py`.
+  `tools/build_engine.py` builds an engine archive.
+- Moon and Sun video that fills the frame: the planetary stacker used to need a disk on a
+  dark sky. When the target runs off the frame edge or nearly fills it
+  (`--planetary-surface auto`, the default; `on` / `off` to force), the whole frame is the
+  region, the whole-frame shift follows the drift, alignment points cover everything lit
+  (dark maria included), and a pixel a drifting frame did not see gets no weight. A
+  folder holding only such an AVI goes to the planetary stacker by itself. On one
+  simulated drifting surface, multi-point alignment left 14% less error than whole-frame
+  alignment. Simulated video only so far.
+- The colour of an unlabelled AVI: an 8- or 16-bit AVI cannot record a Bayer pattern, and
+  the ZWO Seestar's RAW video saves its colour mosaic that way, so it was stacked grey. The
+  mosaic is now recognised from the frames (the four sites of a colour sensor's 2x2 cell
+  differ in brightness, a mono sensor's agree) and the green sites found; red and blue are
+  assumed as on the usual sensor (GRBG, the Seestar S50's, or RGGB), and the log says
+  which to give if they look swapped. `--video-bayer auto|none|RGGB|BGGR|GRBG|GBRG` sets it
+  by hand. Simulated video only so far; no real Seestar AVI was on hand.
+- `--share-card` (off by default) also writes `<output>_share.jpg`: the finished picture
+  with a caption strip under it (target, date, total exposure, telescope and "Processed
+  with OriginStack", each only when the output header holds it), ready to post. Planetary
+  runs caption it with the video's name and the frames used. The plain preview JPEG is
+  unchanged.
+- `--linear-only` (off by default) stops at the linear stack and leaves out post-processing, for a
+  stack that will be finished in Siril or PixInsight. The output FITS holds the same pixels as a full
+  run's, and the preview JPEG is a plain stretch of it. Options built on post-processing
+  (`--remove-stars`, `--detail-check`, `--uncertainty-propagate`, `--hdr-combine`, the comparison with
+  the Origin's own stack) are left out; `--from-stack` can still post-process the stack later. The
+  Siril script uses it when the linear stack is what opens in Siril.
+- Website: the Seestar guide covers Moon, Sun and planet video.
+- Windows downloads get a `.sha256` checksum file each, like the Linux and macOS ones.
+- New icon and logo: a galaxy that goes from coarse blocks to a clear picture. `tools/make_icon.py`
+  now also writes the website's and the Microsoft Store's copies.
+- Website: a Papers page (`papers.html`) lists all four papers with their abstracts and Zenodo DOIs:
+  the software paper (also on the site as the whitepaper), the Celestron Origin as a measuring
+  instrument, learned deconvolution, and the invented-detail audit. Linked from the Documentation page
+  and the whitepaper.
+- Website: step-by-step guides for the ZWO Seestar (`stack-seestar.html`: saving every frame, the
+  `_sub` folder, several nights) and the DWARF mini and DWARF 3 (`stack-dwarf.html`: session folders,
+  the scope's own darks, flats and bias), like the Celestron Origin guide. English only for now. The
+  desktop app's Seestar and DWARF tips link to them, and the Documentation page lists them.
+- Website: a "Pick your telescope" row near the top of the home page links each camera's guide
+  (Origin, Seestar, DWARF, DSLR, astronomy camera), every page has the same menu (Home, Guides,
+  Documentation, Download), and on Windows the Microsoft Store button comes first, since the Store
+  version installs without a SmartScreen warning. Translated into the site's eight languages
+  (machine-drafted, unreviewed).
+- `--learned-vignette` (on with the auto advisor, see Changed): OriginStack learns your camera's
+  fixed background shape (vignetting and flat residuals) from every session you stack with it, and subtracts it
+  from each frame once five earlier sessions of the same camera are stored, so `--bg-method
+  plane` gets its vignette map without building one by hand. The shape is stored as a fraction
+  of the sky, so it fits bright and dark skies alike; a session never corrects itself, and a
+  session whose target fills the frame is not learned from. `tools/learn_vignette.py --root
+  <folder>` learns from sessions you have already stacked. Each camera (by its name, frame size,
+  Bayer pattern and optics) has its own map. Tested on simulated sessions only: the learned shape
+  matched the true one (correlation 0.99) and removed about 80% of the curvature a plane leaves.
+- `--bg-method plane` (off by default): background extraction with one robust plane per
+  channel, on the same sky patches DBE samples. A plane cannot bend around a nebula that fills
+  the frame, so it keeps far more of it: on a simulated broad faint glow it kept 90% of the
+  glow against DBE's 42%. It leaves whatever curvature the gradient has; on 5 of 7 sample
+  sessions that was about as much as DBE's own night-to-night error, and on the other two it
+  was one fixed shape per instrument, which `--vignette-map` removes. Use it with a vignette
+  map on frame-filling nebulae. Not yet scored on real two-night nebula targets; galaxy and
+  cluster runs are unchanged (DBE stays the default).
+- Mono cameras and filter sets: a folder of L, R, G, B or Ha, OIII, SII lights from a mono
+  camera is stacked once per filter, and the stacks are combined into a colour picture
+  (`<output>_lrgb`, `_rgb`, `_sho` or `_hoo`, .fits and .jpg) after the per-filter stacks.
+  A frame is read as greyscale when its header says MONO, when it has a `FILTER` but no
+  `BAYERPAT`, when its folder is named after the filter (`Ha/`, `OIII/lights/`), or when its
+  camera name is a mono model's (ZWO ...MM, QHY ...M); `--mono` covers frames that say none
+  of these. Mono RAW (DNG) and mono TIFF frames are now read as greyscale too, and the per-filter
+  stacks carry a `FILTER` header. The colour picture is made also when L and RGB differ in
+  binning or size (L at 1x1, RGB at 2x2); two stacks of one filter (two gains) make none, and
+  the run says so. `--no-filter-combine` keeps only the per-filter stacks.
+  `combine --mode rgb` joins R, G and B stacks with no luminance. Tested on simulated mono
+  sessions only; colour-camera runs are unchanged (bit-identical on the CI synthetic sets).
+- `tools/simulate_mono_session.py` writes a simulated mono LRGB or narrowband session for testing.
+- `--imagemm N` (off by default) restores the aligned frames jointly into one sharper image
+  after the proper coadd (ImageMM, Sukurdeep et al. 2025): frames of similar seeing are merged
+  into up to 8 groups, each fitted with its own PSF, with cosmic rays and trails rejected inside
+  each group. On simulated sessions it ended 7-31% closer to the truth than deconvolving the
+  proper coadd, most when the seeing changed during the session; not yet tried on real
+  sessions. It is a deconvolution, so it is written beside the stack as
+  `<output>_imagemm.fits` and never replaces the stack or feeds photometry. About 7 s per
+  iteration on a 6-megapixel colour stack with 4 CPU cores.
+- `--imagemm-scale 2` (with `--imagemm`) restores onto a pixel grid twice as fine. It is a
+  deconvolution onto smaller pixels, fitted through each seeing group's PSF, and gains most on
+  small, undersampled stars: on simulated frames it ended 4-17% closer to the truth than the
+  normal `--imagemm` result scaled up, with the same star flux and sky noise, and about twice as
+  close as `--drizzle-scale 2 --super-res-iters`. About 35 s per iteration and 5 GB of memory on
+  a 6-megapixel colour stack with 4 CPU cores. The side file's `IMMSCALE` header gives the scale.
+- `--double-star auto|RA,DEC` measures one double star on every registered sub: both stars
+  are fitted together (two Moffat profiles with one shared shape, so a close pair whose
+  images overlap is still split), and the position angle, separation and magnitude
+  difference are reported as a clipped mean with its standard error, with the Besselian
+  epoch and the same fit on the stack. Per-frame values go to `<output>_double_star.csv`.
+  Needs a WCS on the stack. `--double-star-max-sep` (default 30 arcsec) sets how far to
+  look for the companion.
+- `--outlier-masks` (off by default) masks whole outlier regions in each aligned frame before the
+  combine, so the faint edges of a satellite or plane trail go too, not only its bright centre.
+  `--outlier-mask-sigma` (default 4) sets how far from the median of all frames a pixel must be.
+  Needs 5 or more frames.
+- `--planetary-align` also reads uncompressed AVI video (Y800, 8/24-bit RGB, Y16); compressed AVI is
+  refused. `--planetary-derotate jupiter|saturn|mars|HOURS` turns every frame to the middle of the
+  capture first, so the planet's spin does not smear a long one. It needs a SER file with a time for
+  each frame, and measures the spin axis unless `--planetary-pole-angle` gives it.
+- `--photometry-bayer` (with `--photometry-timeseries`) also measures every star on the raw Bayer
+  samples of each sub, the two greens kept apart, with no interpolation:
+  `<output>_lightcurves_bayer.csv`.
+- `--lightcurve-detrend` (with `--photometry-timeseries`) adds detrended magnitudes to the light
+  curves, beside the originals. It can flatten a real slow change that lasts the whole session.
 - A measured camera profile for the ZWO Seestar S50 at its usual GAIN 80: 0.0813 e-/ADU,
   from a dawn twilight series and checked on nine nights from two units. Photometry runs use
   it after checking it on the session's own frames, as for the Origin and DWARF mini.
@@ -14,7 +381,214 @@ match the `VERSION` file and `v*` git tags.
   subs; the noise model now takes that into account. The S50 Pro is recognised but not yet
   profiled.
 
+### Changed
+- The README, the reference documents and the website were checked against the program and corrected:
+  among others the quality and alignment limits, the default plate solver and colour calibration,
+  the memory use, and how much wider the telescope's own stars are (20% on the Sunflower and 36% on
+  the Crab, where the home page's text said 17% and 27%).
+  The help for `--frame-store` now gives the real reserve, 20% of the memory (it said 30%).
+- `--transient-triage` now also works in the packaged apps: its small model file (97 KB) is
+  included. They used to skip the scoring with a warning.
+- The built-in plate solver tries sky positions and scales in parallel: 2-3 times faster when the
+  telescope's pointing is off or the field does not solve (a solve at the right position took
+  0.1 s and still does). The clean-up step after the learned denoiser and sharpening takes a
+  third less time. Master darks, flats and biases from many frames are combined several times faster.
+  Results are identical.
+- Stacking is faster, with the same result to the last pixel (native module 0.70.0). On a 120-frame
+  Origin session the combine took 5 s instead of 12 s. Where a learned or built vignette map is
+  applied, that step takes about 50 ms per frame instead of 1.7 s: a 60-frame session with a
+  learned map took 1m30s instead of 1m53s. The alignment's resampling, star detection and wide
+  blurs are faster too (1.2-3x each), which shows less in a whole run.
+- The clean-up step after the learned denoiser and sharpening is faster again (1.3 s -> 0.5 s on an
+  Origin frame), and background extraction around a galaxy or nebula takes about 15% less time, with
+  identical results (native module 0.72.0).
+- The default star-sharpening stack (proper coadd) uses its fast path again with scipy 1.18 and
+  later, where it had silently fallen back to a slower one: its combining pass took 5.8 s instead
+  of 7.9 s on 60 Origin frames. Pixels are the same or differ by less than 0.01% of the noise. If a future scipy breaks the
+  fast path again, the run says so.
+- Installing from source takes about 460 MB less disk space: `requirements.txt` asks for
+  `PySide6_Essentials` instead of the full `PySide6`, whose web engine, PDF and add-on modules the
+  app never used. An environment that already has `PySide6` keeps working. The packaged downloads
+  never held those modules, so they do not change.
+- Planetary video stacking (`--planetary-align`) is about 3.4x faster: a simulated 1500-frame,
+  400 px Jupiter video took 11 s on 4 workers instead of 38 s (32 s instead of 133 s on one).
+  The alignment points of each frame are now measured in one batch, and each frame is resampled
+  by a new native (Rust) Lanczos-3 warp in place of scipy's cubic spline. Stacks of two
+  simulated videos with a known true image were as sharp as before (equivalent blur 1.45 and
+  1.50 px against 1.45 and 1.55 px). Without the native module the same warp runs in numpy.
+- The auto advisor (on by default) now turns on `--learned-vignette`: every stacked Bayer session
+  with a dark or bias teaches OriginStack its camera's fixed background shape (about 12 frames
+  read again, a few seconds), and from the sixth session of a camera on, the shape learned from the
+  others is subtracted from each frame. The store lives in your user data folder (one small file
+  per camera). `--no-learned-vignette` turns it off; `--vignette-map` still wins when given.
+  Simulated sessions only so far.
+- `--auto` now says where its per-target settings come from: the target the session name, OBJECT
+  header, folder or catalogue names, with an even share for every other type (75% for a target named
+  with full confidence). Its own reading of the frames never told targets apart: two of its six
+  measurements were wrong (the "how much of the frame is filled" one was always 0, and the brightness
+  range was in raw units, which swamped the rest), and measured correctly on the 14 sample sessions
+  they still look the same on every target, because a single 10 s sub is too shallow. The settings
+  on the sample sessions are unchanged apart from the black point below. A session with no name now
+  shows as Unknown instead of a guess (the SWAN comet session showed as Wide Field).
+- `--auto` leaves values from `--preset` and from a `--config` file as they are, as it already did
+  for flags typed on the command line: `--preset narrowband` no longer loses its stretch and
+  denoiser, and a saved `_config.toml` given to `--config` repeats the run that wrote it.
+- The preview black point's shallow-stack limit goes by total exposure, not frame count: 45 subs of
+  15 s or 30 s (the M13 and M37 sample sessions) count as deep and keep their 3 sigma black point,
+  shown at about 2.25 sigma after the blend, instead of being held at 2.
+- `--auto` no longer turns Richardson-Lucy deconvolution on for star fields with stars wider than
+  4 px (it only did with an explicit `--denoiser` or without the network's weights); RL rings every
+  star of a crowded field. `--deconvolve rl` still asks for it.
+- The Setup tip for astronomy cameras no longer says mono cameras come out wrong.
+- The Origin Mark II camera profile is measured, no longer provisional: 0.01055 e-/ADU at ISO 1000
+  (from 9 sessions) and 0.02109 at ISO 500 (one session), with per-channel noise floors and the bias
+  pedestal, about 6% under the header's EGAIN / 25. The sessions came from roelb on Cloudy Nights
+  (Belgium, Bortle 4 by his account), thank you. Photometry error bars and gain checks on Mark II
+  runs use them; a run no longer prints "provisional profile".
+- The Origin Mark II profile also covers ISO 200 (0.0515 e-/ADU, from the twilight start of one
+  session), so ISO 200 Mark II runs get a gain from the table instead of the session's own estimate.
+  ISO 500 and 1000 were re-measured on all 21 of roelb's sessions and agree within 1.5%.
+- `tools/measure_camera_profile.py` finds an Origin session's bias in its `Calibration` folder
+  (or takes `--bias`) and measures the session's colour layout with its own Bayer pattern. It skips
+  0-byte light files that an interrupted copy leaves behind.
+
 ### Fixed
+- Security: the files OriginStack keeps beside a stack to save time (`<stem>_phase4cache` and the
+  arrays in `<stem>_checkpoint`) are plain number arrays now. They were stored in a format that can
+  carry code, so opening a stack from someone else together with such a file could have run it. A
+  cache or an unfinished run's checkpoint from an earlier version is not read; it is made again.
+- A winsorized combine no longer crashes on a pixel that holds infinite samples.
+- Files of yours in the temp folder are no longer deleted. The clean-up of files left by a crashed
+  run went by name, and `--temp-dir` can be a folder with your own images in it: an `M31_stack.fits`
+  there (with its `.jpg`, `_config.toml` and `_coverage.fits`) or a `master_*.dat` older than a few
+  hours was removed at the next start, and a stack named after one of the session folders was
+  overwritten. The per-session stacks of a multi-session run now go into a subfolder of their own,
+  `originstack_sessions`, and the clean-up looks for them only there. Session stacks kept after a
+  failed combine stay until you delete them. Session stacks that a crashed earlier version left in
+  the temp folder are not cleaned up any more; delete them by hand.
+- Files from other programs that were misread:
+  - XISF from PixInsight: colour images came out scrambled (the file leaves out that its colours are
+    stored one after the other) and the header keywords (filter, exposure, camera) were not found.
+    A calibrated frame that is not debayered yet is debayered now. Checked on files from PixInsight
+    1.9.3 to 1.9.5. A `Master Light` in a session folder is left out, like other programs' stacks.
+  - 16-bit SER video: the two bytes of each value were swapped in files from most capture programs.
+    The order is found from the pixels now. A video that was cut short gives the frames it holds.
+  - Lights stored as 0..1 values (calibrated in PixInsight or Siril; FITS, TIFF or XISF) were all
+    rejected as a "flat image". They are put on the camera's 0..65535 scale.
+  - Colour TIFFs with the colours stored one after the other were cut to three columns. A TIFF that
+    holds many images is refused with a reason.
+  - `XBAYROFF`, `YBAYROFF` and `ROWORDER` are followed, as Siril does. Frames with an odd offset
+    (a subframe) or stored bottom row first had wrong colours. Origin, Seestar and DWARF frames do
+    not have these keywords and are unchanged.
+- XISF export (`--export xisf`) follows the XISF specification: keywords are written where other
+  programs look for them, and the range of the values is given. Checked in Siril 1.4.5; not yet in
+  PixInsight.
+- A damaged file (a copy that was cut short, or an empty file) costs that file, not the run. A
+  damaged first light ended the run before anything was stacked. A damaged first dark, flat or bias
+  left the session without that calibration, and nothing said so. An empty light among frames with
+  a filter name was stacked as a filter of its own, which also changed the name of your output.
+  Damaged files are now left out by name, and a calibration frame of another size is left out too
+  (it ended the run). When no light at all can be read, the error says why.
+- Dual-band filters other than the Origin's Nebula slot are recognised: the Seestar's LP position,
+  the DWARF's Duo-Band, and L-eXtreme, L-eNhance, L-Ultimate, ALP-T, NBZ, UHC and dual-, tri- and
+  quad-band names. Their sessions skip grayworld white balance, SCNR and the gray-locus colour
+  calibration, which took the OIII colour out of an OIII-filter Lagoon. Not yet checked on a real
+  Seestar LP session.
+- Several sessions stacked separately, of which only one gave a stack (the other nights were
+  clouded out): that stack is now finished and written to your output, and the sessions left out
+  are named. It used to be deleted with the temporary files while the run said "All processing
+  complete". The same happened with `--hierarchical` on a folder holding a single session.
+- `--plate-solver astap` works. ASTAP was given its options in the wrong units (the right ascension in
+  degrees instead of hours, the pixel scale in place of its star count), so it stopped on an error for
+  every stack with a known focal length, and only `--verbose` said so. Tested with ASTAP 2026.03.05 on
+  an Origin stack: the solution agrees with the built-in solver's within 0.1 pixel. When ASTAP cannot
+  solve an image, the reason is printed and the built-in solver tries. The image is no longer uploaded
+  to astrometry.net in that case (it was, with an `ASTROMETRY_API_KEY` set). It also runs under
+  `--offline` now.
+- A run that makes no stack at all, because every frame was rejected, now ends with an error (exit
+  code 1 on the command line) instead of "All processing complete".
+- Resuming an interrupted run: a frame that cannot be read again is tried once more and then left
+  out of the stack, with a warning; it used to go in as an all-black frame.
+- Changing a registration or stacking setting and running again reuses Phase 1 with every frame it
+  had accepted. Frames that the earlier registration had dropped were missing from the new stack,
+  whatever the new settings. A checkpoint written by an earlier version cannot tell which those
+  were, so with changed settings it starts over once.
+- AAVSO reports and light curves: each frame's time now uses its own exposure. Half the first
+  frame's exposure was added to every time, so in a session that mixes exposure lengths the other
+  frames' times were wrong by half the difference. `_lightcurves.csv` has a new `exptime` column.
+- Light curves and double stars, for frames without `DATE-OBS`: the estimated time no longer
+  shifts when earlier frames were rejected.
+- `--spike-reject` and `--banding-removal`: when the step fails on a frame the run now says so,
+  with the number of frames, instead of using those frames uncorrected without a word.
+- `offline = true` in a `--config` file now also stops the command line's update check, which used
+  to start before the file was read.
+- Privacy statements (website, `SECURITY.md`, `CODE_SIGNING_POLICY.md`): they now say, as the
+  README did, that a comet run sends JPL Horizons the observation times and the session's GPS
+  position rounded to 0.1° (about 10 km), and they name every service the app can contact.
+- A worker process that dies (out of memory, or a crash in native code on one frame) no longer ends
+  the run. The frames left are done again with fewer workers, and a frame that ends its worker
+  every time is rejected by name. When workers keep dying the run stops and says why.
+- Worker processes no longer stay behind, holding memory, when OriginStack is killed or crashes.
+- An error that ends Phase 1 shows at once instead of after the remaining frames were processed.
+- Cancel works while a resumed run reloads its frames, and `--matched-filter` and `--drizzle-kernel
+  psf` work when a run resumes after registration (they were skipped).
+- A stack made from the only session of its filter keeps its frame count and the rest of its header,
+  so `--merge` accepts it.
+- The calibration report reads Origin Mark II calibration frames correctly (checked on frames
+  that roelb on Cloudy Nights shared from his site in Belgium, Bortle 4 by his account, thank
+  you): the flat's colour channels are named by the session's Bayer pattern instead of always
+  RGGB (a GBRG flat's blue plane was printed as G1), the dark is rated by its level above the
+  bias (every Origin dark sits below its bias and was called "Poor, warm sensor"), and the bias
+  noise is measured before the master is smoothed (a Mark II bias master with 31 ADU of noise
+  read 1.0 ADU). Report only: calibration and the stack are unchanged.
+- A crash in post-processing (out of memory, for example) no longer costs the stack. The linear
+  stack is saved before that phase starts, and when the run fails it becomes the output FITS, so
+  `--from-stack` can finish it without stacking again. It used to be written only at the end. A run
+  you cancel still leaves an earlier output as it was.
+- A full disk, a crash or a power cut while a FITS file is written no longer destroys the earlier
+  file of that name: the new one replaces it only once it is complete. The same goes for
+  checkpoints.
+- The window no longer stops responding on long runs (reported on a 16-panel mosaic). The
+  frames table rebuilt every row for each new frame and the frame graph redrew in time that
+  grew with the square of the frame count; the table now adds only the new rows and the graph
+  works out its scale once. On a simulated 16-panel run with the frames tab open, each update
+  took about 0.5 s by 1,300 frames and now takes about 30 ms at 1,500. The log pane also kept
+  showing new lines only for the first 500 of a run; it now follows the whole run.
+- `--imagemm` in a run that stacks several sessions separately: every session wrote the same
+  `<output>_imagemm.fits`, each overwriting the one before, so only the last session's
+  restoration was left. Each session now writes `<output>_<session>_imagemm.fits`. The run also
+  says when ImageMM is skipped because the proper coadd could not measure the PSF.
+- A run over several session folders (one stack per session) left a session whose frames
+  were shot through more than one filter out of the final picture: its per-filter stacks were
+  made in the temp folder and never combined. Each filter's stacks are now combined across
+  sessions. The combine also makes the output folder when it does not exist yet.
+- A multi-session run that pools every session's frames into one stack (sessions whose
+  rotation cannot be predicted) averaged frames shot through different filters together; it
+  now stacks each filter separately, as the per-session path already did.
+- Short stacks (around 25 frames) no longer come out of the learned noise reduction and the
+  learned deconvolver with a blotchy sky. Both put back the large-scale part of what the network
+  removed, so that faint extended light it flattened returns; on a short stack that also put
+  back the sky's 8-16 px noise, which the network leaves and the stretch then shows as blotches.
+  That part is now put back only where it stands out of the noise (galaxies, nebulae, faint
+  discs, stars), and left out of empty sky. On simulated 25-frame stacks the 8 px sky mottle in
+  the preview dropped 34% with `--denoiser nn`, 28% with the automatic settings' galaxy mix and
+  18% with the default deconvolver mix, with star flux and sharpness unchanged; on deep stacks
+  the sky got a little smoother too. Faint discs of 0.2-1.2 sky sigma peak kept 80-119% of their
+  light, against 98-120% before. `--config nn_restore_gate=false` restores the old behaviour.
+  Not applied with `--deconvolve survey` or `--nn-uncertainty`, which were trained or calibrated
+  on the old output.
+- Proper coadd: a frame's PSF fit no longer starts from the reference stack's Moffat beta.
+  The reference blends frames of different seeing, so its wings are heavier than any one
+  frame's; started there, the widest-seeing frame's fit could stick at the beta floor and read
+  its transparency up to 1.4x too high, which weighted that frame up to 2x in the stack. The
+  fit now starts from the reference's width with the default beta. Depending on the platform's
+  optimiser, this made `tests/test_imagemm.py`'s flux check fail (3% off).
+- A folder holding only camera RAW, TIFF or XISF lights, with no FITS files and no
+  session subfolders, no longer stops with "No FITS files found"; it is stacked as a
+  single folder like a folder of FITS lights.
+- A folder holding only planetary video (SER or AVI) no longer stops with "No FITS files
+  found": a video that shows a planet goes to the planetary stacker (multipoint) without
+  `--planetary-align`, and SER video of anything else is stacked frame by frame as lights.
 - Seestar photometry no longer reads the header's `GAIN = 80` (a camera setting) as
   80 electrons per ADU.
 - Photometry's noise model now runs on cameras with faint raw skies (Seestar, DWARF mini);
@@ -35,20 +609,25 @@ match the `VERSION` file and `v*` git tags.
     stack that differed from the CPU one, and Phase 1 in 2m09s instead of 9.3 s (part of that CuPy
     compiling its kernels on a first run). Now 8.6 s, bit-identical.
     Frames now return to the host right after the GPU calibration.
-- Learned star removal (`--remove-stars-method nn`) no longer marked experimental. Fixed:
-  - Galaxy nuclei were removed as stars (Black Eye kept 14% of the light within 3 px of its
-    nucleus); with `--galaxy-mode` the nucleus is now kept.
-  - Dark holes at saturated stars (Eagle: 23.7 sky sigma deep at the worst) and dark discs at
-    some bright unsaturated stars on nebula are refilled.
-  - Both stars of a close pair were missed by the detector and left half-removed.
-- Blue 16 px squares around small, strongly coloured sources after the wavelet denoiser (most
-  visible in the starless picture). Its colour planes are now averaged over 8 grid shifts: sky
-  colour noise about 15% lower, about 1.7 s more on a 5 MP stack.
-- `--remove-stars-method nn`: a removed saturated star no longer leaves a dark disc with a bright
-  crescent (Origin's off-centre reflection rings and lopsided halos). The rings are fitted and
-  subtracted, the fill grows over a leftover crescent, and it carries the surrounding sky's noise.
 
 ### Removed
+- The `astropy` dependency, and with it `pyerfa`, `astropy-iers-data`, `PyYAML` and `packaging`
+  (about 58 MB). OriginStack now has its own FITS reader and writer, sky coordinates, period
+  searches and sigma-clipped statistics, each checked against astropy in the tests. What changes:
+  the packaged app's target altitude now counts precession, as a source install's always did; FITS
+  files compressed with HCOMPRESS or PLIO are refused with a message (Rice and gzip `.fz` files
+  still open); a stack whose sky coordinates use a projection other than TAN, SIN, STG, ARC or ZEA
+  (TPV, for one) counts as not plate-solved; Rice-compressed files open more slowly (1.2 s
+  instead of 0.25 s for a 12-megapixel frame).
+- The native module's optional `triage` build feature and its `tract-onnx` dependency (78 Rust
+  crates). `--transient-triage` always scores with the numpy version, as every normal build already
+  did. A `--transient-triage-model` must have the bundled model's architecture.
+- The `tqdm` dependency. The command line draws its own progress line, with the same count, elapsed
+  and remaining time and speed; the remaining time now comes from the average speed so far.
+- The `tomli` fallback for `--config` files on Python 3.10: the required numpy already
+  needs Python 3.11 or later, which reads TOML by itself.
+- The SignPath signing steps in the release workflow: the project does not use SignPath, and
+  releases ship unsigned. `CODE_SIGNING_POLICY.md` now says so.
 - `--bg-method physical` (the physical sky model). It declined on every field narrower than 5
   degrees, which is every Origin field, and fell back to DBE. A saved config that asks for it
   now runs DBE and says so. `--light-pollution-azimuth` went with it.

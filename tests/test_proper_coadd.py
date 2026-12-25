@@ -235,11 +235,21 @@ def test_scatter_tiles_and_accum32_tile_match_accum32():
     np.testing.assert_array_equal(den.transpose(0, 2, 1, 3).reshape(C, PH, -1)[..., :NF], d_ref)
 
 
+@pytest.mark.skipif(not (_NATIVE and hasattr(pc._native, 'proper_coadd_accum32_tile')),
+                    reason='astro_native lacks the tiled proper_coadd kernels')
+def test_the_fast_combine_runs_with_the_installed_scipy():
+    """scipy 1.18 moved the FFT binding the tiled combine needs; the import failed quietly and
+    every stack took the slower path, while the test below skipped itself."""
+    assert pc._pfft is not None
+    assert pc._tiled_ok(np.zeros((1, 1, 1, 3), np.float32))
+
+
 @pytest.mark.skipif(not _TILED, reason='astro_native lacks the tiled proper_coadd kernels')
 @pytest.mark.parametrize('batch', [1, 2])
-def test_tiled_combine_bit_identical(field, monkeypatch, tmp_path, batch):
-    """The tiled combine (_combine_tiled) gives exactly the per-frame path's output, from
-    RAM and from a memmap, including a frame skipped for unusable noise."""
+def test_tiled_combine_matches_the_per_frame_path(field, monkeypatch, tmp_path, batch):
+    """The tiled combine (_combine_tiled) gives the per-frame path's output to float32 rounding
+    (ducc0's last bit depends on the batch's shape; with pocketfft it was exact), the same bits
+    from RAM and from a memmap, including a frame skipped for unusable noise."""
     A, _ = field
     ref = A.mean(0)
     real_sky_noise = pc._sky_noise
@@ -260,13 +270,81 @@ def test_tiled_combine_bit_identical(field, monkeypatch, tmp_path, batch):
     want, st_want = run(A, False)
     assert st_want['frames'] == A.shape[0] - 1
     got, st_got = run(A, True)
-    np.testing.assert_array_equal(got, want)
-    assert st_got == st_want
+    noise = 1.4826 * np.median(np.abs(want - np.median(want)))
+    np.testing.assert_allclose(got, want, rtol=2e-6, atol=1e-4 * noise)
+    assert st_got.keys() == st_want.keys()
+    for key, value in st_want.items():
+        np.testing.assert_equal(st_got[key], value, err_msg=key)
     mm = np.memmap(tmp_path / 'aligned.dat', np.float32, 'w+', shape=A.shape)
     mm[:] = A
     got_mm, _ = run(mm, True)
-    np.testing.assert_array_equal(got_mm, want)
+    np.testing.assert_array_equal(got_mm, got)
     del mm
+
+
+@pytest.mark.parametrize('path', ['tiled', 'per frame', 'numpy'])
+def test_fewer_lanes_at_once_give_the_same_bits(field, monkeypatch, capsys, path):
+    """Short of memory, fewer of the combine's partial sums run at the same time. Which frames go
+    into which sum does not change, so neither does any bit of the stack."""
+    if path == 'tiled' and not _TILED:
+        pytest.skip('astro_native lacks the tiled proper_coadd kernels')
+    if path == 'per frame':
+        monkeypatch.setattr(pc, '_tiled_ok', lambda a: False)
+    if path == 'numpy':
+        monkeypatch.setattr(pc, '_native', None)
+    monkeypatch.setattr(pc.os, 'cpu_count', lambda: 12)             # six lanes on any machine
+    A = field[0][:9]
+    ref = A.mean(0)
+    out, stats = {}, {}
+    for n in (6, 3, 1):
+        monkeypatch.setattr(pc, '_combine_threads', lambda lanes, lane_bytes, n=n: min(n, lanes))
+        out[n] = pc.proper_coadd(A, ref, fwhm=5.0, stats=stats.setdefault(n, {}))
+        said = 'instead of 6, memory is short' in capsys.readouterr().out
+        assert said == (n < 6)
+    for n in (3, 1):
+        np.testing.assert_array_equal(out[n], out[6])
+        np.testing.assert_equal(stats[n], stats[6])
+
+
+@pytest.mark.parametrize('fit, threads', [(0, 1), (1, 1), (2, 2), (3, 3), (4, 3), (5, 3), (6, 6), (50, 6)])
+def test_combine_threads_by_free_memory(monkeypatch, fit, threads):
+    """Half the free memory holds ``fit`` lanes of six; four or five at once would take as long
+    as three."""
+    monkeypatch.setattr('src.frame_store.free_memory', lambda: fit * 2 * 1000 + 500)
+    assert pc._combine_threads(6, 1000) == threads
+
+
+def test_combine_threads_without_psutil(monkeypatch):
+    import sys
+    monkeypatch.setitem(sys.modules, 'psutil', None)
+    assert pc._combine_threads(6, 1e15) == 6
+
+
+@pytest.mark.skipif(not _TILED, reason='astro_native lacks the tiled proper_coadd kernels')
+def test_a_lane_needs_the_memory_it_is_counted_with(monkeypatch):
+    """The number of lanes at once follows from an estimate of what one takes: hold it to what
+    numpy really allocates, for a float16 stack (the largest: every frame is decoded)."""
+    import tracemalloc
+
+    from src.frame_store import HalfFloatStack
+    H, W = 700, 900
+    rng = np.random.default_rng(5)
+    hs = HalfFloatStack(np.empty((2, H, W, 3), np.float16))
+    for j in range(2):
+        hs.write_frame(j, rng.normal(200, 6, (H, W, 3)).astype(np.float32))
+    PH, PW = (pc.sfft.next_fast_len(n + 2 * pc._PAD, real=True) for n in (H, W))
+    spec = PH * (PW // 2 + 1)
+    counted = 3 * spec * 20 + H * W * 3 * 4
+    meas = [(pc.moffat_params(3.0, 3.0, 0.0, 3.0), 1.0)] * 2
+    ref_sig = np.zeros((3, H, W), np.float32)
+    pc._combine_tiled(hs, [0], meas, ref_sig, PH, PW)           # one-time allocations
+    tracemalloc.start()
+    try:
+        pc._combine_tiled(hs, [0, 1], meas, ref_sig, PH, PW)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert 0.9 * counted < peak < 1.15 * counted
 
 
 # --- bright cores: the filter rings around them, so they keep the normal stack's profile ---
@@ -354,3 +432,82 @@ def test_psf_stars_ranked_by_height_above_the_local_sky():
     assert len(stars) >= 8
     top = stars[:8]
     assert all(min(np.hypot(y - by, x - bx) for by, bx in bright) < 2 for y, x in top)
+
+
+def _star_field(sky, amps, top, seed=4):
+    """Isolated stars of the given heights on ``sky``, and saturated cores at ``top``."""
+    rng = np.random.default_rng(seed)
+    H, W = 400, 600
+    yy, xx = np.mgrid[:H, :W].astype(float)
+    img = sky + rng.normal(0, 20.0, (H, W))
+    p = pc.moffat_params(4.0, 4.0, 0.0, 3.0)
+    pos = [(40 + 45 * (k % 8), 50 + 65 * (k // 8)) for k in range(len(amps))]
+    for (y, x), a in zip(pos, amps):
+        sl = (slice(y - 25, y + 26), slice(x - 25, x + 26))
+        img[sl] += a * pc._moffat_grid(yy[sl] - y, xx[sl] - x, p)
+    img[5:15, 560:570] = top
+    return img.astype(np.float32), pos
+
+
+@pytest.mark.parametrize('sky, top', [(11000.0, 24000.0), (12400.0, 18500.0), (37700.0, 75800.0)])
+def test_psf_stars_found_on_a_bright_sky(sky, top):
+    """Half of the top level is at or below these skies (Black Eye 2026-07-19, Whirlpool
+    2026-09-15, comet Lemmon 2025-10-30): no star passed and the coadd was skipped."""
+    span = top - sky
+    amps = [0.15 * span] * 10 + [0.9 * span] * 6         # usable stars, and ones near clipping
+    img, pos = _star_field(sky, amps, top)
+    stars = pc.select_psf_stars(img, 4.0)
+    assert len(stars) == 10
+    assert all(min(np.hypot(y - py, x - px) for py, px in pos[:10]) < 2 for y, x in stars)
+    p, _ = pc.fit_psf(img, stars)
+    assert abs(pc.psf_fwhm(p) - 4.0) < 0.1
+
+
+def test_psf_star_limit_on_a_bright_sky_ignores_one_wild_star():
+    """The limit follows the third brightest star, so a single artefact does not raise it."""
+    img, pos = _star_field(20000.0, [4000.0] * 10 + [12000.0] * 4 + [30000.0] * 3, 50000.0)
+    clean = pc.select_psf_stars(img, 4.0)
+    assert len(clean) == 10
+    wild, _ = _star_field(20000.0, [4000.0] * 10 + [12000.0] * 4 + [30000.0] * 2 + [90000.0], 50000.0)
+    assert np.allclose(pc.select_psf_stars(wild, 4.0), clean, atol=0.5)
+
+
+def test_psf_star_limit_unchanged_on_a_dark_sky():
+    """With the sky low against the top level the limit stays half of the top level."""
+    img, pos = _star_field(1000.0, [8500.0] * 6 + [9500.0] * 6, 20000.0)
+    stars = pc.select_psf_stars(img, 4.0)
+    assert len(stars) == 6
+    assert all(min(np.hypot(y - py, x - px) for py, px in pos[:6]) < 2 for y, x in stars)
+
+
+def test_frame_fits_do_not_inherit_the_blended_reference_beta():
+    """The reference stack blends seeings, so its wings are heavier than any frame's. Frame fits
+    started at its beta ran the widest frame onto the beta floor and read its transparency 1.40
+    instead of 1.05 (seed and field of tests/test_imagemm.py's fixture)."""
+    rng = np.random.default_rng(11)
+    H, W, N = 240, 300, 18
+    gy, gx = np.mgrid[30:H - 20:36, 30:W - 20:36]
+    ys = gy.ravel() + rng.uniform(-4, 4, gy.size)
+    xs = gx.ravel() + rng.uniform(-4, 4, gx.size)
+    fl = rng.lognormal(9, 0.8, gy.size)
+    fwhms = np.linspace(2.5, 6.5, N)
+    rng.shuffle(fwhms)
+    Fs = rng.uniform(0.85, 1.1, N)
+    yy, xx = np.mgrid[:H, :W].astype(float)
+    frames = []
+    for s, F in zip(fwhms, Fs):
+        p = pc.moffat_params(s, s, 0.0, 3.0)
+        norm = pc._moffat_grid(*np.mgrid[-60:61, -60:61].astype(float), p).sum()
+        img = np.zeros((H, W))
+        for y, x, f in zip(ys, xs, fl):
+            sl = (slice(max(int(y) - 25, 0), int(y) + 26), slice(max(int(x) - 25, 0), int(x) + 26))
+            img[sl] += f * pc._moffat_grid(yy[sl] - y, xx[sl] - x, p) / norm
+        frames.append(F * img + 200 + rng.normal(0, 6.0, (H, W)))
+    A = np.ascontiguousarray(np.stack(frames).astype(np.float32)[..., None].repeat(3, -1))
+    stats = {}
+    assert pc.proper_coadd(A, A.mean(0), fwhm=4.5, verbose=False, stats=stats) is not None
+    meas = np.array([stats['frames_psf'][j][1] for j in range(N)])
+    true = Fs / np.median(Fs)
+    assert np.max(np.abs(meas / true - 1.0)) < 0.05, np.round(meas / true, 3)
+    start = pc._frame_start(pc.moffat_params(4.0, 4.0, 0.0, 1.6))
+    assert abs(pc._beta(start) - 3.0) < 1e-9 and abs(pc.psf_fwhm(start) - 4.0) < 1e-9

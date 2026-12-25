@@ -94,6 +94,8 @@ with its effective PSF, which `--deconvolve rl` does (and the learned deconvolve
 it could add is a PSF that varies over the field, where the tile-aware coadd measured 0-3.7%
 excess width (psf-census.md) and `nn_tilt_equalise` already addresses the horizontal gradient.
 This is an argument, not a measurement: its reference implementation (TensorFlow) was not run.
+*2026-12-17: measured on simulated frames and shipped as the opt-in `--imagemm`: the argument
+holds only for one weight per frame; see research-2026-12.md #13.*
 
 **Synthetic-blur training for the deconvolver.** Already done (2026-10-21, model s4: 1-3%
 narrower than v3 in the delivered image) and superseded by v4 with Pan-STARRS truth:

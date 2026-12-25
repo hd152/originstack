@@ -73,9 +73,11 @@ def _tiles_missing(ra: float, dec: float, radius: float) -> List[Tuple[int, int]
             if local_solve.load_tile(*t) is None]
 
 
-def _run(field, want_tiles: bool, want_gaia: bool, cancel, tiles_done=None, method: str = 'solar') -> None:
+def _run(field, want_tiles: bool, want_gaia: bool, cancel, tiles_done=None, method: str = 'solar',
+         want_dr4: bool = False) -> None:
     """Tiles first (``_settle_stack_wcs`` needs them right after Phase 3; ``tiles_done`` is set when
-    that stage is over, however it ended), then the colour-calibration cone (needed in Phase 4)."""
+    that stage is over, however it ended), then the colour-calibration cone (needed in Phase 4),
+    then the Gaia DR4 galaxies and variables (``gaia_dr4.field_flags``, ~2-6 s cold)."""
     from src import net_query
     ra, dec, radius = field
     cancelled = (lambda: bool(cancel is not None and cancel.is_set()))
@@ -91,6 +93,9 @@ def _run(field, want_tiles: bool, want_gaia: bool, cancel, tiles_done=None, meth
             tiles_done.set()
     if want_gaia and not cancelled():
         net_query.gaia_cone_search(ra, dec, radius * _RADIUS_MARGIN, **_cone_query(method))
+    if want_dr4 and not cancelled():
+        from src import gaia_dr4
+        gaia_dr4.field_flags(ra, dec, radius * _RADIUS_MARGIN, timeout=120.0)
 
 
 def start(args, lights) -> Optional[threading.Thread]:
@@ -103,7 +108,10 @@ def start(args, lights) -> Optional[threading.Thread]:
             return None
         want_tiles = bool(getattr(args, 'wcs_refine', True))
         want_gaia = bool(getattr(args, 'color_calibrate', False))
-        if not (want_tiles or want_gaia):
+        from src import gaia_dr4
+        want_dr4 = gaia_dr4.enabled() and (want_gaia or bool(getattr(args, 'remove_stars', False))
+                                           or bool(getattr(args, 'photometry', False)))
+        if not (want_tiles or want_gaia or want_dr4):
             return None
         field = field_from_session(args, lights)
         if field is None:
@@ -114,7 +122,7 @@ def start(args, lights) -> Optional[threading.Thread]:
         def body():
             try:
                 _run(field, want_tiles, want_gaia, getattr(args, '_cancel_event', None), tiles_done,
-                     str(getattr(args, 'color_calibrate_method', 'solar') or 'solar'))
+                     str(getattr(args, 'color_calibrate_method', 'solar') or 'solar'), want_dr4=want_dr4)
             except Exception:
                 _log.debug("catalogue prefetch failed", exc_info=True)
             finally:

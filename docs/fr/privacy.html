@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Politique de confidentialité · OriginStack</title>
-<meta name="description" content="Ce que collectent le site et l&#x27;application OriginStack : des statistiques de visite sans cookies avec GoatCounter, les journaux d&#x27;hébergement de GitHub Pages, et aucune collecte de données par l&#x27;application de bureau.">
+<meta name="description" content="Ce que collectent le site et les applications OriginStack : des statistiques de visite sans cookies avec GoatCounter, les journaux d&#x27;hébergement de GitHub Pages, et ce que les applications de bureau et Android recherchent en ligne.">
 <meta name="author" content="Tom Davenport">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -13,7 +13,7 @@
 <link rel="preload" href="../fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../site.css">
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- i18n:alternates -->
 <link rel="alternate" hreflang="en" href="https://originstack.site/privacy.html">
 <link rel="alternate" hreflang="de" href="https://originstack.site/de/privacy.html">
@@ -34,13 +34,13 @@
     <div class="bar">
       <a href="./"><picture><source type="image/webp" srcset="../img/logo-dark-200.webp 200w, ../img/logo-dark-400.webp 400w" sizes="188px"><img src="../img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="Pages">
-        <a href="./">Accueil</a> <a href="stack-celestron-origin.html">Guide</a> <a href="../advanced.html">Avancé</a> <a href="../how-it-works.html">Comment ça marche</a> <a href="./#get">Installation</a>
+        <a href="./">Accueil</a> <a href="./#scopes">Guides</a> <a href="../docs.html">Documentation</a> <a href="./#get">Télécharger</a>
       </nav>
     </div>
     <h1>Politique de confidentialité</h1>
-    <p class="lede">Ce que ce site et l'application OriginStack collectent à votre sujet, pourquoi, et comment vous y opposer. Dernière mise à jour : 30 octobre 2026.</p>
+    <p class="lede">Ce que ce site et l'application OriginStack collectent à votre sujet, pourquoi, et comment vous y opposer. Dernière mise à jour : 24 décembre 2026.</p>
     <p class="toc">
-      <a href="#who">Qui gère ce site</a> <a href="#stats">Statistiques de visite</a> <a href="#hosting">Hébergement</a> <a href="#app">L'application OriginStack</a> <a href="#rights">Vos droits</a>
+      <a href="#who">Qui gère ce site</a> <a href="#stats">Statistiques de visite</a> <a href="#hosting">Hébergement</a> <a href="#app">L'application OriginStack</a> <a href="#android">L'application Android</a> <a href="#rights">Vos droits</a>
     </p>
   </div>
 </header>
@@ -67,11 +67,30 @@
   </div>
 </section>
 
+<section>
+  <div class="wrap">
+    <h2>Empiler dans le navigateur : jsDelivr</h2>
+    <p class="intro measure">La page <a href="../stack-in-browser.html">Empiler dans le navigateur</a> lit les images que vous choisissez sur votre propre disque et n'envoie rien : les images, le traitement et les résultats restent sur votre ordinateur. Pendant un traitement, elle garde des copies de travail des images dans le stockage privé de votre navigateur pour ce site et les supprime à la fin. Pour fonctionner, la page charge Python et ses bibliothèques de calcul (Pyodide) depuis le réseau de diffusion de contenu jsDelivr, qui peut enregistrer votre adresse IP comme le décrit la <a href="https://jsdelivr.com/privacy-policy-jsdelivr-net">politique de confidentialité de jsDelivr</a>.</p>
+    <p class="intro measure">La page <a href="check-picture.html">Examiner une image</a> fonctionne de la même façon : elle lit l'image que vous choisissez sur votre propre disque et n'envoie rien.</p>
+  </div>
+</section>
+
 <section id="app">
   <div class="wrap">
     <h2>L'application OriginStack</h2>
-    <p class="intro measure">L'application de bureau n'a ni compte, ni télémétrie, ni publicité, et le propriétaire du site n'en reçoit aucune donnée. Elle ne se connecte à Internet que pour des recherches précises, chacune envoyée directement à un service public : un nom de cible qu'elle ne reconnaît pas (SIMBAD), les coordonnées célestes de votre champ pour les catalogues d'étoiles (Gaia, VizieR), le nom d'une comète pour ses éphémérides (JPL Horizons), et une vérification anonyme auprès de GitHub de l'existence d'une version plus récente. Vos images restent sur votre ordinateur, sauf si vous choisissez le solveur astrométrique astrometry.net avec votre propre clé d'API, qui envoie l'image à astrometry.net pour la résoudre.</p>
+    <p class="intro measure">L'application de bureau n'a ni compte, ni télémétrie, ni publicité, et le propriétaire du site n'en reçoit aucune donnée. Elle ne se connecte à Internet que pour des recherches précises, chacune envoyée directement à un service public : un nom de cible qu'elle ne reconnaît pas (SIMBAD, CDS Sesame) ; les coordonnées célestes de votre champ, avec l'heure de la session pour certaines vérifications, pour les catalogues d'étoiles, les astéroïdes connus et les images de relevés (Gaia, VizieR, IMCCE SkyBoT, CDS hips2fits, Pan-STARRS, AAVSO) ; pour une comète, son nom, les heures de vos observations et la position du télescope tirée du fichier de session, arrondie à 0,1° (environ 10 km), pour ses éphémérides (JPL Horizons) ; jusqu'à deux cartes de tout le ciel de NASA LAMBDA, si vous activez ces options ; et une vérification anonyme auprès de GitHub de l'existence d'une version plus récente. Vos images restent sur votre ordinateur, sauf si vous choisissez le solveur astrométrique astrometry.net avec votre propre clé d'API, qui envoie l'image à astrometry.net pour la résoudre.</p>
     <p class="plain measure">La <a href="https://github.com/hd152/originstack#network-use-and---offline">section réseau du README</a> liste chaque requête et ce qu'elle envoie. Lancez l'application avec <code>--offline</code>, ou cochez Hors ligne dans l'application, pour désactiver ces recherches ; définissez <code>ORIGINSTACK_NO_UPDATE_CHECK</code> pour désactiver la vérification de version.</p>
+  </div>
+</section>
+
+<section id="android">
+  <div class="wrap">
+    <h2>L'application Android</h2>
+    <p class="intro measure">L'application Android n'a pas de compte. Elle copie les images brutes que vous choisissez dans son propre stockage privé et les traite sur votre téléphone ; vos images brutes et vos photos ne sont jamais envoyées. Elle ne peut lire que les dossiers que vous choisissez et ne demande pas la position de votre téléphone.</p>
+    <p class="plain measure">Tant que <b>Look up online catalogues</b> (consulter les catalogues en ligne) est activé, ce qui est le cas au départ, un traitement envoie certaines de ces données directement à des services publics d'astronomie : le nom de votre cible (SIMBAD, CDS Sesame) ; les coordonnées célestes de votre champ, pour la couleur des étoiles (Gaia, VizieR) ; et pour une comète, son nom, les heures de vos observations et la position du télescope tirée du fichier de session, arrondie à 0,1° (environ 10 km), pour ses éphémérides (JPL Horizons). Ces services voient votre adresse IP, comme tout site web. Si vous désactivez l'option avant un traitement, celui-ci n'envoie rien ; les publicités décrites ci-dessous ne sont pas concernées.</p>
+    <p class="plain measure">Les images brutes copiées restent dans l'application jusqu'à ce que vous choisissiez un autre dossier, et une photo terminée et son empilement FITS jusqu'à ce que vous les y supprimiez. Elles sont exclues de la sauvegarde d'Android, et la désinstallation de l'application les supprime. Les photos que vous enregistrez ou partagez ailleurs restent là où vous les avez mises. Si votre fichier de session contient la position du télescope, le fichier FITS contient aussi la position exacte ; la photo JPEG, non.</p>
+    <p class="plain measure">L'application affiche une bannière publicitaire de Google AdMob en bas de l'écran. Pour choisir, afficher et mesurer les publicités et pour empêcher la fraude, le logiciel publicitaire de Google collecte et partage votre adresse IP, qui peut indiquer votre position approximative ; l'identifiant publicitaire de votre téléphone et des identifiants similaires ; votre utilisation de l'application, comme les lancements et les appuis ; et des données techniques comme les journaux de plantage. L'application ne lui transmet ni vos images brutes, ni vos photos, ni la position de votre cible. Là où la loi l'exige, l'application demande d'abord votre consentement, et vous pouvez modifier votre réponse avec <b>Ad privacy choices</b> (choix de confidentialité des publicités) sur son premier écran. Vous pouvez supprimer l'identifiant publicitaire dans les paramètres d'Android. Le propriétaire du site ne voit que des totaux, comme le nombre de publicités affichées et ce qu'elles ont rapporté. Voir <a href="https://policies.google.com/technologies/partner-sites">comment Google utilise les informations des applications qui font appel à ses services</a>.</p>
+    <p class="plain measure">Si vous installez l'application depuis Google Play, Google collecte ses propres données selon les <a href="https://policies.google.com/privacy">Règles de confidentialité de Google</a>. Google montre au propriétaire du site des chiffres d'installation et, pour les téléphones qui les partagent, des rapports de plantage ; ni les uns ni les autres ne donnent votre nom.</p>
   </div>
 </section>
 

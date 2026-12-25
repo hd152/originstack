@@ -71,12 +71,24 @@ _WIDGET_HINTS: Dict[str, str] = {
     'astap_path': 'file-open',
     'hdr_combine': 'file-open',
     'from_stack': 'file-open',
+    'look': 'file-open',
+    'transient_detect': 'file-open',
 }
 
 # Flags the desktop app doesn't drive a run through (they either loop with no
 # cancel support yet, or exit without stacking). 'live' is driven: Stop finishes it. 'gpu_coadd' needs an
 # astro_native built with the gpu feature, which the packaged app is not (dev-notes/gpu-coadd.md).
 _UNSUPPORTED_DESTS = {'stream', 'quality_sweep', 'sweep_undo', 'gpu_coadd'}
+# Accepted from the window but not shown as a field: Science mode sends 'linear_only' itself
+# (FormModel.read_form).
+_NO_FIELD_DESTS = _UNSUPPORTED_DESTS | {'linear_only'}
+
+# Integer options the form shows as a tick box: ticked submits this value, unticked leaves the
+# flag out (the command line's default). The number itself stays a command-line setting.
+_CHECKBOX_INTS: Dict[str, int] = {
+    'imagemm': 50,      # iterations; the help's "30 to 100 is typical", and it stops early
+    'imagemm_scale': 2,  # the finer grid; the default 1 is the unticked box
+}
 
 
 # One-line descriptions shown under a field in the desktop form, written for
@@ -124,11 +136,33 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'annotate': 'Save a copy of the preview with stars and named objects labelled '
                 '(needs internet).',
     'photometry': 'Measure star brightnesses against Gaia and save a calibrated catalogue (CSV).',
+    'photometry_timeseries': 'Measure every star on every frame and save light curves (CSV), to '
+                             'find and follow variable stars. Works on Origin, Seestar and DWARF '
+                             'sessions alike.',
+    'transient_detect': 'An earlier stack of the same field (its linear FITS): reports what appeared, '
+                        'faded or moved since.',
+    'photometry_target': 'Your star: RA,DEC in degrees, or px:X,Y on the stack. Its light curve is '
+                         'marked in the results.',
+    'aavso_report': 'Also write the light curve of your star as a file to upload to the AAVSO '
+                    '(needs internet).',
+    'aavso_star': 'The name the AAVSO uses, e.g. SS Cyg. Its position and comparison stars come '
+                  'from there.',
+    'aavso_obscode': 'Your AAVSO observer code, written into the report.',
+    'double_star': 'auto takes the brightest star with a neighbour; or give the main star as '
+                   'RA,DEC.',
     'origin_compare': ("When the folder holds the telescope's own stack (FinalStackedMaster.tiff), "
                        'match it to this one and compare: star width and noise, and Compare can '
                        'show it beside your picture.'),
     'animate': ('Save an animated GIF of a comet or asteroid moving past the stars '
                 '(about 30 frames, each several subs deep).'),
+    'imagemm': 'Also save a sharper restoration of the stack, made from all the frames together '
+               'with each one\'s own seeing (<output>_imagemm.fits; the stack itself is unchanged). '
+               'Slow: up to about 6 minutes on a 6-megapixel stack.',
+    'imagemm_scale': 'With multi-frame restoration: restore onto pixels half the size (twice the '
+                     'resolution). Helps most on small, undersampled stars. About 5 times slower '
+                     'and needs about 5 GB of memory on a 6-megapixel stack.',
+    'checkup': 'Afterwards, write a one-page report (<output>_checkup.html): the three things most '
+               'worth fixing in this picture, each with one fix. Adds two post-processing passes.',
     'detail_check': 'Afterwards, outline any detail your data does not confirm (likely made '
                     'from noise): tick "Real detail" over the picture. Adds two '
                     'post-processing passes.',
@@ -137,6 +171,11 @@ _FIELD_SUMMARIES: Dict[str, str] = {
     'export': ('Extra file formats to save alongside the FITS: tiff, xisf, png (a lossless '
                'copy of the preview), png16 (the preview in 16 bits, for further editing).'),
     'stretch': 'How the preview JPEG is brightened from the linear stack.',
+    'gas_layers': 'Put a session taken without a dual-band filter and one taken with it in one folder: '
+                  'the picture keeps natural star colours, and hydrogen and oxygen stand out.',
+    'gas_strength': 'With gas layers: how much hydrogen and oxygen light is added. A slider under the '
+                    'finished picture changes it too.',
+    'gas_with': 'Finished linear stacks to use as the other half of the gas layers.',
     'merge': 'Add earlier stacks of the same target to this one (their linear FITS files).',
     'session_cfa_eq': 'Measure sensor colour offsets once per session (faster). '
                       'Untick to re-measure on every frame.',
@@ -192,7 +231,7 @@ def summarize_help(help_text: str, kind: str, limit: int = 120) -> str:
 
 
 def _field_for_action(action: argparse.Action) -> Optional[Dict[str, Any]]:
-    if action.dest in ('help', argparse.SUPPRESS) or action.dest in _UNSUPPORTED_DESTS:
+    if action.dest in ('help', argparse.SUPPRESS) or action.dest in _NO_FIELD_DESTS:
         return None
     if action.help is argparse.SUPPRESS:  # hidden/deprecated flags stay out of the form
         return None
@@ -202,7 +241,9 @@ def _field_for_action(action: argparse.Action) -> Optional[Dict[str, Any]]:
         return None
 
     cls = type(action).__name__
-    if cls == '_StoreTrueAction':
+    if action.dest in _CHECKBOX_INTS:
+        kind, default = 'bool_true', False
+    elif cls == '_StoreTrueAction':
         kind, default = 'bool_true', bool(action.default)
     elif cls == '_StoreFalseAction':
         kind, default = 'bool_false', bool(action.default)
@@ -282,7 +323,11 @@ def build_argv_from_form(form: Dict[str, Any]) -> List[str]:
             continue
 
         cls = type(action).__name__
-        if cls == '_StoreTrueAction':
+        if dest in _CHECKBOX_INTS:
+            n = _CHECKBOX_INTS[dest] if value is True else int(value or 0)
+            if n:
+                argv.extend([flag, str(n)])
+        elif cls == '_StoreTrueAction':
             if bool(value):
                 argv.append(flag)
         elif cls == '_StoreFalseAction':
@@ -447,6 +492,21 @@ class RunManager:
                 from src.live_stack import live_watch_folder
                 self.live = live_watch_folder(str(form.get('directory') or ''))[0] is not None
             self._cancel_event = threading.Event()  # fresh flag per run
+        return self._launch(argv)
+
+    def start_eclipse(self, folder: str) -> Dict[str, Any]:
+        """Merge the eclipse photos in ``folder`` (``src/eclipse.py``); the form plays no part."""
+        from src.eclipse import default_output
+        with self._lock:
+            if self.status == 'running':
+                return {'ok': False, 'error': 'a run is already in progress'}
+            argv = ['eclipse', '-o', default_output(folder), '--', folder]
+            self.status = 'running'
+            self.live = False
+            self._cancel_event = threading.Event()
+        return {**self._launch(argv), 'argv': argv}
+
+    def _launch(self, argv: List[str]) -> Dict[str, Any]:
         if self.isolated:
             return self._start_process(argv)
         self.thread = threading.Thread(target=self._run, args=(argv,),
@@ -506,8 +566,13 @@ class RunManager:
         wv = get_ui_events()
         status, error = 'ok', None
         args = None
+        eclipse = argv[:1] == ['eclipse']
         try:
-            args = parse_args(argv)
+            if eclipse:
+                from src.eclipse import build_eclipse_parser
+                args = build_eclipse_parser().parse_args(argv[1:])
+            else:
+                args = parse_args(argv)
             args._cancel_event = self._cancel_event
             args._review_hook = self._review_hook if self.review_frames else None
 
@@ -523,10 +588,17 @@ class RunManager:
             # Same post-parse setup main() applies (output default, --config,
             # --preset, logging, GPU context) -- RunManager calls
             # process_directory() directly, bypassing main() itself.
-            apply_post_parse_setup(args)
+            if eclipse:
+                from src.utils import setup_logging
+                setup_logging(level='WARNING', log_file=args.log_file)
+            else:
+                apply_post_parse_setup(args)
 
             wv.run_started()
-            if getattr(args, 'from_stack', None):
+            if eclipse:
+                from src.eclipse import run_eclipse_desktop
+                run_eclipse_desktop(args, self._cancel_event)
+            elif getattr(args, 'from_stack', None):
                 from src.cli import save_effective_config
                 from src.pipeline import postprocess_from_stack
                 postprocess_from_stack(args.from_stack, args.output, args)
@@ -661,7 +733,7 @@ def problem_report_text(log_text: str = '', error: Optional[str] = None) -> str:
             + _report_body(head, lines, note))
 
 
-_OPTIONAL_DEPS = ('astro_native', 'cupy', 'rawpy', 'tifffile', 'PIL', 'psutil', 'tqdm')
+_OPTIONAL_DEPS = ('astro_native', 'cupy', 'rawpy', 'tifffile', 'PIL', 'psutil')
 
 
 def _gpu_summary() -> str:

@@ -102,10 +102,10 @@ def frame_coverage(shift, transform, rows: np.ndarray, cols: np.ndarray,
     return (sr >= margin) & (sr <= H - 1 - margin) & (sc >= margin) & (sc <= W - 1 - margin)
 
 
-def coverage_count(shifts, transforms, rows, cols, H, W) -> np.ndarray:
+def coverage_count(shifts, transforms, rows, cols, H, W, margin: float = EDGE_MARGIN_PX) -> np.ndarray:
     cnt = np.zeros((len(rows), len(cols)), dtype=np.int32)
     for s, t in zip(shifts, transforms):
-        cnt += frame_coverage(s, t, rows, cols, H, W)
+        cnt += frame_coverage(s, t, rows, cols, H, W, margin)
     return cnt
 
 
@@ -128,10 +128,40 @@ def grow_rectangle(ok: np.ndarray, core: Tuple[int, int, int, int]) -> Tuple[int
     return i0, i1, j0, j1
 
 
+def largest_rectangle(ok: np.ndarray, core: Tuple[int, int, int, int]) -> Tuple[int, int, int, int]:
+    """The largest all-``ok`` grid rectangle around ``core`` (inclusive indices). Growing
+    side by side stops early where a turned field leaves a slanted edge: 1161x945 px where
+    1592x880 was possible on a session that turned 70 deg."""
+    i0, i1, j0, j1 = core
+    gh, gw = ok.shape
+    filled = np.concatenate([np.zeros((1, gw), np.int64), np.cumsum(ok, axis=0)])
+    best, best_area = core, 0
+    for a in range(i0 + 1):
+        ends = np.arange(i1, gh)
+        full = (filled[ends + 1] - filled[a]) == (ends + 1 - a)[:, None]
+        use = full[:, j0:j1 + 1].all(axis=1)
+        if not use.any():
+            continue
+        left = j0 - np.cumprod(full[:, :j0][:, ::-1], axis=1).sum(axis=1)
+        right = j1 + np.cumprod(full[:, j1 + 1:], axis=1).sum(axis=1)
+        area = np.where(use, (ends + 1 - a) * (right - left + 1), 0)
+        k = int(area.argmax())
+        if area[k] > best_area:
+            best, best_area = (a, int(ends[k]), int(left[k]), int(right[k])), int(area[k])
+    return best
+
+
+def _turned(transforms) -> bool:
+    from src.models import Config
+    return any(t is not None and abs(np.degrees(np.arctan2(t.params[1, 0], t.params[0, 0])))
+               > Config.AFFINE_MAX_ROTATION_DEG for t in transforms)
+
+
 def choose_rectangle(shifts, transforms, H: int, W: int, core: Tuple[int, int, int, int],
                      frac: float, step: int = GRID_STEP) -> Tuple[int, int, int, int]:
-    """Largest rectangle (grown outward from the core crop) whose every pixel is
-    covered by >= max(3, frac * N) frames. Returns (top, bottom, left, right)."""
+    """Rectangle around the core crop whose every pixel is covered by >= max(3, frac * N)
+    frames: grown outward from the core, or the largest one when the field turned far.
+    Returns (top, bottom, left, right)."""
     n = len(shifts)
     need = max(3, int(np.ceil(frac * n)))
     rows = np.arange(0, H, step)
@@ -145,7 +175,8 @@ def choose_rectangle(shifts, transforms, H: int, W: int, core: Tuple[int, int, i
     j0 = int(np.searchsorted(cols, left)); j1 = int(np.searchsorted(cols, right - 1, 'right') - 1)
     if i0 > i1 or j0 > j1:
         return core
-    i0, i1, j0, j1 = grow_rectangle(ok, (i0, i1, j0, j1))
+    find = largest_rectangle if _turned(transforms) else grow_rectangle
+    i0, i1, j0, j1 = find(ok, (i0, i1, j0, j1))
     t, b = min(int(rows[i0]), top), max(int(rows[i1]) + 1, bottom)
     lft, rgt = min(int(cols[j0]), left), max(int(cols[j1]) + 1, right)
     return t, b, lft, rgt

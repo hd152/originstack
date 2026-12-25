@@ -56,6 +56,16 @@ RESERVE_FRAC = 0.20
 COMPRESS_OVER_AVAILABLE = 1.5
 SHM_PREFIX = 'shm:'
 COMPRESSED_PREFIX = 'lz4:'
+FILES_PREFIX = 'files:'
+# Whether temp files can be memory-mapped. In a web browser (Pyodide) a "mapped" file is
+# copied whole into WebAssembly memory, which a tab caps at 4 GB, while plain files live
+# outside it: there the frame arrays go to one file per frame (``_FrameFileArray``).
+CAN_MAP_FILES = sys.platform != 'emscripten'
+# Where frame files go when they cannot be mapped: None for one temp file per frame, or a
+# scratch store holding every frame array in one place (a browser tab's private disk,
+# ``browser_run.OpfsScratch``): ``alloc(nbytes) -> offset``, ``read_into(offset, u8)`` and
+# ``write(offset, u8)`` on flat uint8 arrays.
+SCRATCH = None
 # Compressed / raw size assumed by the up-front disk check. Byte-shuffled LZ4 gave
 # 1.33x on a noisy float32 frame (only the exponent byte compresses), so 0.8 errs safe.
 COMPRESSED_SIZE_ESTIMATE = 0.8
@@ -229,6 +239,152 @@ class _CompressedFrameArray:
         pass
 
 
+class _FrameFileArray:
+    """Frame-indexed store with one plain temp file per frame: the disk placement where
+    files cannot be memory-mapped (``CAN_MAP_FILES``; a web browser, where file contents live
+    outside the tab's 4 GB of WebAssembly memory). The same subset of ndarray operations as
+    ``_CompressedFrameArray``; a read of whole rows of one frame (``a[j, r0:r1, ...]``, what the
+    banded combine and ``HalfFloatStack`` read) reads only those rows' bytes. ``view`` of a
+    dtype of the same size shares the files (``HalfFloatStack`` reads float16 bits as uint16).
+    A frame never written reads as zeros, as a fresh memmap does."""
+
+    on_disk = True          # stacking._combine_in_bands combines it band by band
+
+    def __init__(self, prefix: str, dtype, shape: tuple, base: Optional[int] = None,
+                 scratch=None):
+        self.prefix = prefix
+        self.dtype = np.dtype(dtype)
+        self.shape = tuple(shape)
+        self.ndim = len(self.shape)
+        self._frame_shape = self.shape[1:]
+        self._row_bytes = (int(np.prod(self._frame_shape[1:])) if self.ndim > 2 else 1) \
+            * self.dtype.itemsize
+        self._frame_bytes = (int(self._frame_shape[0]) if self.ndim > 1 else 1) * self._row_bytes
+        # with a scratch store: frame i is at base + i * frame bytes there, not in a file
+        self._base = base
+        self._scratch = scratch
+
+    def __len__(self) -> int:
+        return self.shape[0]
+
+    def _path(self, index: int) -> str:
+        return f'{self.prefix}{index:08d}.raw'
+
+    def view(self, dtype) -> '_FrameFileArray':
+        dt = np.dtype(dtype)
+        if dt.itemsize != self.dtype.itemsize:
+            raise ValueError("a frame-file array views only a dtype of the same size")
+        return _FrameFileArray(self.prefix, dt, self.shape, self._base, self._scratch)
+
+    def _index(self, index) -> int:
+        index = int(index)
+        if index < 0:
+            index += self.shape[0]
+        if not 0 <= index < self.shape[0]:
+            raise IndexError("frame index out of range")
+        return index
+
+    def _read_rows(self, index: int, r0: int, r1: int) -> np.ndarray:
+        """Rows ``r0:r1`` of frame ``index`` (zeros where the frame was never written)."""
+        rows = max(0, r1 - r0)
+        out = np.zeros((rows,) + tuple(self._frame_shape[1:]), self.dtype)
+        if not rows:
+            return out
+        if self._scratch is not None:
+            self._scratch.read_into(self._base + index * self._frame_bytes + r0 * self._row_bytes,
+                                    out.reshape(-1).view(np.uint8))
+            return out
+        try:
+            with open(self._path(index), 'rb') as f:
+                f.seek(r0 * self._row_bytes)
+                f.readinto(memoryview(out.reshape(-1).view(np.uint8)))
+        except FileNotFoundError:
+            pass
+        return out
+
+    def _read_frame(self, index: int) -> np.ndarray:
+        return self._read_rows(index, 0, self._frame_shape[0])
+
+    def _write_frame(self, index: int, frame) -> None:
+        try:
+            data = np.ascontiguousarray(
+                np.broadcast_to(np.asarray(frame, dtype=self.dtype), self._frame_shape))
+        except ValueError as exc:
+            raise ValueError(
+                f"Expected a value broadcastable to frame shape {self._frame_shape}") from exc
+        if self._scratch is not None:
+            self._scratch.write(self._base + index * self._frame_bytes,
+                                data.reshape(-1).view(np.uint8))
+            return
+        with open(self._path(index), 'wb') as f:
+            f.write(memoryview(data.reshape(-1).view(np.uint8)))
+
+    def _get_one(self, index: int, subkey: tuple) -> np.ndarray:
+        if subkey and self.ndim >= 2:
+            first = subkey[0]
+            h = self._frame_shape[0]
+            if isinstance(first, slice):
+                a, b, step = first.indices(h)
+                if step == 1:
+                    block = self._read_rows(index, a, max(a, b))
+                    rest = subkey[1:]
+                    return block[(slice(None),) + rest] if rest else block
+            elif isinstance(first, (int, np.integer)) and not isinstance(first, bool):
+                r = int(first) + (h if int(first) < 0 else 0)
+                if 0 <= r < h:
+                    row = self._read_rows(index, r, r + 1)[0]
+                    rest = subkey[1:]
+                    return row[rest] if rest else row
+        frame = self._read_frame(index)
+        return frame[subkey] if subkey else frame
+
+    def __getitem__(self, key):
+        frame_key, subkey = (key[0], tuple(key[1:])) if isinstance(key, tuple) else (key, ())
+        if isinstance(frame_key, (int, np.integer)):
+            return self._get_one(self._index(frame_key), subkey)
+        indices = np.arange(self.shape[0])[frame_key]
+        if np.ndim(indices) == 0:
+            return self._get_one(int(indices), subkey)
+        parts = [self._get_one(int(i), subkey) for i in np.asarray(indices).flat]
+        if not parts:
+            return np.empty((0,) + np.zeros(self._frame_shape, self.dtype)[subkey].shape, self.dtype)
+        return np.stack(parts).reshape(np.shape(indices) + parts[0].shape)
+
+    def __setitem__(self, key, value) -> None:
+        frame_key, subkey = (key[0], tuple(key[1:])) if isinstance(key, tuple) else (key, ())
+        if isinstance(frame_key, (int, np.integer)):
+            indices = [self._index(frame_key)]
+            values = [value]
+        else:
+            idx = np.arange(self.shape[0])[frame_key]
+            if np.ndim(idx) == 0:
+                indices, values = [int(idx)], [value]
+            else:
+                indices = [int(i) for i in np.asarray(idx).flat]
+                v = np.asarray(value)
+                values = [v[k] if v.ndim > len(self._frame_shape) else v
+                          for k in range(len(indices))]
+        for index, v in zip(indices, values):
+            if subkey:
+                frame = self._read_frame(index)
+                frame[subkey] = v
+                v = frame
+            self._write_frame(index, v)
+
+    def __array__(self, dtype=None, copy=None) -> np.ndarray:
+        result = np.stack([self._read_frame(i) for i in range(self.shape[0])]) if self.shape[0] \
+            else np.empty(self.shape, self.dtype)
+        if dtype is not None:
+            result = result.astype(dtype, copy=False)
+        return result
+
+    def paths(self) -> List[str]:
+        return [] if self._scratch is not None else [self._path(i) for i in range(self.shape[0])]
+
+    def flush(self) -> None:
+        pass
+
+
 class HalfFloatStack:
     """The aligned stack (N, H, W, C) held as float16: half the memory, and half the disk
     traffic when it does not fit in RAM (``--aligned-stack half``, the default where the
@@ -370,6 +526,22 @@ class HalfFloatStack:
         raise TypeError("HalfFloatStack is indexed by frame (an integer or a slice) first; "
                         "use to_float32() for anything else")
 
+    def read_rows_into(self, j: int, out: np.ndarray, r0: int, r1: int) -> None:
+        """Rows ``r0:r1`` of frame j, decoded, into ``out`` (r1 - r0, W, C) float32: for a caller
+        that reads many frames through one buffer."""
+        if _HALF_READ is not None:
+            if out.size:
+                self._native_into(j, out, r0, r1, 0, self.shape[2])
+            return
+        np.copyto(out, self.raw[j, r0:r1], casting='same_kind')
+        if self.scale[j] != 1.0:
+            np.multiply(out, self.scale[j], out=out)
+        np.add(out, self.offset[j], out=out)
+        if self.background is not None:
+            for a in range(r0, r1, 128):        # in row chunks: no frame-size temporary
+                part = out[a - r0:min(a + 128, r1) - r0]
+                np.subtract(part, self.background.rows(j, a, a + len(part)), out=part)
+
     def read_band(self, r0: int, r1: int, workers: int = 8) -> np.ndarray:
         """Rows ``r0:r1`` of every frame, decoded: (N, r1 - r0, W, C) float32. The frames
         are read and converted in threads (numpy releases the GIL for both)."""
@@ -377,16 +549,7 @@ class HalfFloatStack:
         out = np.empty((N, r1 - r0, W, C), np.float32)
 
         def one(j):
-            if _HALF_READ is not None:
-                if out[j].size:
-                    self._native_into(j, out[j], r0, r1, 0, W)
-                return
-            np.copyto(out[j], self.raw[j, r0:r1], casting='same_kind')
-            if self.scale[j] != 1.0:
-                np.multiply(out[j], self.scale[j], out=out[j])
-            np.add(out[j], self.offset[j], out=out[j])
-            if self.background is not None:
-                np.subtract(out[j], self.background.rows(j, r0, r1), out=out[j])
+            self.read_rows_into(j, out[j], r0, r1)
 
         n = max(1, min(int(workers), N, os.cpu_count() or 4))
         if n == 1:
@@ -521,6 +684,28 @@ def _windows_memory_mb() -> Tuple[Optional[float], Optional[float]]:
 _LIVE_STORES: 'weakref.WeakSet[FrameStore]' = weakref.WeakSet()
 
 
+def free_memory() -> Optional[int]:
+    """Bytes a step can allocate before anything has to go to the page file, or None when unknown.
+
+    The system's available memory, plus on Windows this process's resident pages of mapped temp
+    files: they are not counted as available there, although Windows takes them back as soon as
+    memory is asked for. In a long session they fill the RAM (532 frames: at times 0-2.5 of 64 GB
+    "available"). Frames in shared memory are mapped too but have no file to go back to, so they
+    stay counted as used. Linux counts both kinds this way by itself (and has no ``private``)."""
+    try:
+        import psutil
+        free = psutil.virtual_memory().available
+        info = psutil.Process().memory_info()
+    except Exception:
+        _log.debug("free_memory: ignored error", exc_info=True)
+        return None
+    private = getattr(info, 'private', None)
+    if private is not None:
+        shared = sum(shm.size for store in list(_LIVE_STORES) for shm in store._shms)
+        free += max(0, info.rss - private - shared)
+    return free
+
+
 def cleanup_all_stores() -> None:
     """Close and delete every frame store still open (end of a run, any outcome).
     A store whose owner raised before its own ``cleanup()`` -- the aligned stack on
@@ -604,12 +789,15 @@ class FrameStore:
 
     def create(self, prefix: str, dtype, shape: tuple, shared: bool = False,
                reserve_mb: float = 0.0, prefer: str = 'ram',
-               compressed: bool = False) -> Tuple[Any, str]:
+               compressed: bool = False, frames_ok: bool = False) -> Tuple[Any, str]:
         """(array, spec). ``shared``: other processes will attach by spec.
         ``reserve_mb``: memory the caller still needs on top (e.g. its workers).
         ``prefer`` (auto mode): 'ram' -- RAM whenever it fits; 'disk' -- a temp file
         unless that would leave the temp disk short (< max(10%, 5 GB) free), then
-        RAM if it fits. Disk is the last resort either way."""
+        RAM if it fits. Disk is the last resort either way. ``frames_ok``: the caller reads
+        and writes the array by frame (as it does a compressed one), so where files cannot
+        be memory-mapped (``CAN_MAP_FILES``) disk is a ``_FrameFileArray``; any other array
+        goes to RAM there, since a mapped file would be copied into memory whole anyway."""
         dt = np.dtype(dtype)
         nbytes = int(np.prod(shape)) * dt.itemsize
         if compressed:
@@ -644,6 +832,12 @@ class FrameStore:
             except (MemoryError, OSError) as e:
                 _log.debug("frame store: RAM allocation of %.1f GB failed (%s); using disk",
                            nbytes / 1e9, e)
+        if not CAN_MAP_FILES:
+            if frames_ok:
+                return self._create_frame_files(prefix, dt, shape, nbytes)
+            arr = np.empty(shape, dtype=dt).view(_RamArray)
+            self.placement[prefix] = f'RAM ({nbytes / 1e9:.1f} GB)'
+            return arr, ''
         _require_disk(nbytes, prefix)
         fd, path = tempfile.mkstemp(suffix='.dat', prefix=prefix)
         os.close(fd)
@@ -657,6 +851,25 @@ class FrameStore:
         self._memmaps.append(mm)
         self.placement[prefix] = f'disk ({nbytes / 1e9:.1f} GB)'
         return mm, path
+
+    def _create_frame_files(self, prefix: str, dt, shape: tuple, nbytes: int) -> Tuple[Any, str]:
+        if SCRATCH is not None:
+            base = int(SCRATCH.alloc(nbytes))
+            arr = _FrameFileArray(prefix, dt, shape, base, SCRATCH)
+            self.placement[prefix] = f'frame files, scratch disk ({nbytes / 1e9:.1f} GB)'
+            return arr, f'{FILES_PREFIX}@{base}'
+        file_prefix = os.path.join(tempfile.gettempdir(), f'{prefix}frames_{uuid.uuid4().hex}_')
+        arr = _FrameFileArray(file_prefix, dt, shape)
+        paths = arr.paths()
+        self._files.extend(paths)
+        try:
+            from src.cleanup import register as _cleanup_register
+            for path in paths:
+                _cleanup_register(path)
+        except Exception:
+            _log.debug("create: ignored error", exc_info=True)
+        self.placement[prefix] = f'frame files ({nbytes / 1e9:.1f} GB)'
+        return arr, FILES_PREFIX + file_prefix
 
     def report(self) -> str:
         return ', '.join(f"{k.rstrip('_')}: {v}" for k, v in self.placement.items())
@@ -737,6 +950,11 @@ def open_frame_array(spec: str, dtype, shape: tuple) -> np.ndarray:
     if spec.startswith(COMPRESSED_PREFIX):
         prefix = spec[len(COMPRESSED_PREFIX):]
         return _CompressedFrameArray(prefix, dtype, shape)
+    if spec.startswith(FILES_PREFIX):
+        rest = spec[len(FILES_PREFIX):]
+        if rest.startswith('@'):          # in the scratch store (same process only)
+            return _FrameFileArray('', dtype, shape, int(rest[1:]), SCRATCH)
+        return _FrameFileArray(rest, dtype, shape)
     if spec.startswith(SHM_PREFIX):
         name = spec[len(SHM_PREFIX):]
         shm = _ATTACHED.get(name)

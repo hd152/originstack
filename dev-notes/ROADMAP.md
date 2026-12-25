@@ -2,12 +2,10 @@
 
 Working list of what could make OriginStack better. Not a promise. Each item says what it needs
 (**data** = a stack or session we do not have; **train** = needs torch and hours of GPU/CPU;
-**code** = can start now) and a rough size (S: a day or less, M: a few days, L: a week or more).
+**code** = can start now; **users** = needs outreach to users or other sites) and a rough size (S: a day or less, M: a few days, L: a week or more).
 "Tried and reverted" in CLAUDE.md lists what not to retry blind.
 
-Last reviewed 2026-12-15 (docs pass 2026-12-16). Done items are listed at the bottom so they are not proposed again.
-
-An outside feature review with a competitor parity table (2026-12-15): [feature-roadmap-2026-12](feature-roadmap-2026-12.md).
+Last reviewed 2026-12-15 (docs pass 2026-12-16; background, trailing and mottle items 2026-12-22; gaps against other stackers, section 8, 2026-12-23; the open items of the 2026-12-15 outside feature review folded into section 8, 2026-12-24). Done items are listed at the bottom so they are not proposed again.
 
 **Status 2026-12-15: paused for Origin-only work.** On Origin data the pipeline is at a plateau: the
 2026-11 and 2026-12 research rounds measured most remaining ideas and dropped them (a third pass on
@@ -26,10 +24,11 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 | Item | Needs | Size |
 |---|---|---|
 | Test on a ZWO/QHY mono set (a raw session, not Siril stacks) and a mirrorless RAW stack. ~~DSLR~~: done 2026-12-13 on the Canon 40D sets above | data | S each |
-| DSLR darks at the wrong exposure / ISO leave dark streaks: the 40D set's darks are 45 s ISO 1600, scaled to 75 s lights and used for the ISO 640 stack too (PR #397). Refuse or down-weight a dark of another ISO, and check the scaled dark against the lights | code | S |
+| ~~DSLR darks at another ISO or exposure~~: ISO done 2026-12-15 (PR #424); exposure measured 2026-12-23, no code needed ([research-2026-12](research-2026-12.md) #18). The 40D set's 45 s ISO 1600 darks match its 73 ISO 1600 lights (also 45 s); only the 38 ISO 640 lights are 75 s, and those no longer use the darks. The streaks came from hot pixels smoothed into the master dark, fixed the same day they were reported (fda8d95) | code | S |
+| ~~RAW frame discovery decodes every file in full~~: done 2026-12-23. rawpy unpacks the pixels before it gives any CFA information, so the header scan decodes the first file of each camera and frame geometry and remembers its pattern (90 CR2 files, threaded scan: 5.8 s -> 1 s). CR3 files are still decoded each (Pillow cannot read their camera name) | code | S |
 | ~~ZWO colour camera~~: done 2026-12-04 on 15 x 180 s of M8/M20 from an ASI2600MC Pro (26 MP, 2.0"/px, no calibration frames; not redistributable). Default run 4.5 min: solved from the header pointing, Gaia colour calibration (374 stars), `--deconvolve nn` ran (stack PSF 2.7 px). The residual gate dropped the last 2 frames (1.61 / 1.68 px against a 1.5 px floor, residuals rising steadily from 1.1 px through the night); stacking all 15 widened stars 2-4.6% (most at the bottom of the field), so the gate was right. `--elastic-registration` made the 13-frame stack 0.5% narrower (2.7% in the bottom corner). Since 2026-12-10, with `--elastic-registration` a frame failing the gate is re-scored after its displacement field on held-out stars (`registration.elastic_residual`): both frames are kept, stars 0.9-1.0% wider than the 13-frame elastic stack (uniform across the field; the two frames' own FWHM is the session median) and sky noise 4.9% lower | code | S |
 | Star removal on other cameras (same rescale idea; in progress) | code | M |
-| Ellipticity guard (0.35) against a real trailed-star session: Dumbbell 2026-09-01, Light0034 and Light0039 have every star trailed (found 2026-12-14; on the sample drive) | code | S |
+| Ellipticity guard (0.35) against a real trailed-star *stack*: needs a session trailed throughout (Stephan's Quintet 2025-09-15; the drive with it was unreadable on 2026-12-22). Single trailed frames are settled (2026-12-22, Dumbbell 2026-09-01, also the public M27 sample): Light0034, 0035, 0039, 0040 and 0041 have jumped or streaked stars; the gates drop 0035 and 0040, and stacking the other three changes nothing (star width 0.04% apart, equal noise, no ghost above 0.6 noise sigma in 5x5 means), so no rejection rule was added. The per-frame warning could never fire (threshold 0.5, the detector's own cut); it now uses twice the session's median | data | S |
 | Faint-source flux vs Pan-STARRS truth on S50 data (only Origin has it) | code | S |
 | ~~Narrowband workflow end to end~~: done 2026-12-05 on Soul Nebula Ha / OIII / SII (3 x 120 x 300 s, ZWO ASI294MM Pro, 416 mm, 1.15"/px; Siril stacks, not redistributable): `--from-stack FILTER --export tiff` per filter (solved, learned deconvolver ran, ~3 min Phase 4 each at 44 MP), then `combine --mode sho --scnr 1` / `--mode hoo`. Both follow-ups done: `combine --mode sho` applies SCNR by default (a4f3b74, 2026-12-05); the stretch lifts a frame-filling diffuse nebula under a nebula preset (b0e2592, 2026-12-06: Soul faint L* 7.3 -> 10.6) | data | M |
 | Camera profiles for S50 / S30 / common DSLRs (gain per ISO, colour slopes) like Origin178 (`src/data/camera_profiles/`). ~~DWARF mini~~: done (GAIN 0 9.6 e-/ADU, GAIN 60 1.15 e-/ADU; PR #383/#384). DWARF layout leftovers (unnamed `flats/` beside sessions, a calibration-only root, unmapped `ir_N` flats): [camera-profile](camera-profile.md). ~~S50 gain~~: done 2026-12-16 (GAIN 80, 0.0813 e-/ADU for G; firmware 7.75+ scales R/B; camera-profile section 8). Open: S50 colour slopes (two IRCUT nights disagree), S50 Pro (needs a twilight series), S30, DSLRs (darktable noise profiles as a start, checked on the Canon 40D set) | data | M |
@@ -54,11 +53,12 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   the faint-kept check (0.93-0.96) is the guard against that.
 - Star recolouring / per-star colour correction on the stretched image (Gaia colour is known).
   **code**, M.
-- Galaxy nuclei are removed as stars by `--remove-stars-method nn` (Black Eye keeps 0.13 / 0.38 / 0.62
-  of its light within 3 / 12 / 25 px of the nucleus; visible in `<stem>_starless.jpg`). Neither
-  extendedness nor core width separates nuclei from stars ([star-n2n runbook](star-n2n-runbook.md),
-  2026-12-15). Needs another signal: the target's catalogue position and size, or nuclei as non-stars in
-  training. **code** / **train**, M.
+- Galaxy nuclei removed as stars by `--remove-stars-method nn`: **done for catalogued galaxies**
+  (2026-12-16, `src/gaia_dr4.py`). The Gaia DR4 galaxy candidates (filtered: still, not blue) are put back
+  into `<stem>_starless.fits` from the star layer; Black Eye keeps 1.00 / 1.00 / 1.00 of its nucleus light
+  within 3 / 12 / 25 px (was 0.12 / 0.34 / 0.57). The target's own nucleus is also kept by shape
+  under `--galaxy-mode` (`star_n2n.keep_nuclei`: no catalogue needed, `--starless-process` included). Left open:
+  other galaxies in the field that DR4 does not list. **code** / **train**, S.
 
 ## 3. Calibration and robustness
 
@@ -87,10 +87,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   aligned stack on disk, now held as 16-bit floats (10.5 GB: combine 82 -> 40 s; run 425 -> 300 s with
   both changes). Open: the remaining time is spread over Phase 1 (~60 s), alignment (~53 s), proper
   coadd (~47 s) and the combine (~40 s). **code**, S.
-- Elastic registration's warp: per-frame displacement fields take the warp off the fused native
-  Lanczos path (Black Eye alignment 17 s -> 2 min 27 s when forced on; ~+15-20 min for 600 frames).
-  Since PR #402 it runs only where it helps (`elastic_would_help`), so this costs only on those
-  sessions. A native warp that takes the field would remove the penalty. **code**, M.
+- ~~Elastic registration's warp penalty~~: done 2026-12-22 (`warp_field_lanczos3_into`, crate 0.73.0;
+  [native-kernels](native-kernels.md)). Left on the slow path: `--drizzle-scale > 1` with a
+  displacement field (`stacking._drizzle_one`: scipy quintic spline on full coordinate grids); the
+  field could go into `drizzle_accumulate_lanczos3` the same way. **code**, S.
 - Mottled sky after the learned denoiser / deconvolver on short stacks (found 2026-12-15, Black Eye
   2026-07-19, 25 x 25 s, Bortle 9). Switching Phase 4 steps off one at a time: only `nn` / `deconvolve`
   (either alone) turn the grain into 8-16 px blotches (blotch score, block-8 std over the white-noise
@@ -98,12 +98,34 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   stretch: rendering with `noise_scale` 1 is blotchier. The stack already holds the blotch-scale noise:
   on the linear stack the block-mean std is 1.45 / 1.68 / 1.99 x white at 4 / 8 / 16 px; the network cuts
   the sky sigma 7.5x (224 -> 30 ADU) but the 8 px noise only ~2x, so what is left is mostly blotches.
-  Open: (a) where the excess at 16 px comes from -- more than debayer + warp correlation; candidates are
+  **Partly fixed 2026-12-18** (`nn_restore_gate`, default on): the 4 px low-frequency restore put most of
+  the remaining 8 px noise back. On simulated stacks with the measured block ratios (scratch sims, not
+  kept): plain denoiser 8 px sky error 2.35 ADU, without the restore 1.42, with the gated restore 1.64;
+  preview 8 px mottle -34% (`--denoiser nn`), -28% (`--auto` galaxy blend 0.35), -18% (blend 0.75); deep
+  stacks also smoother; star aperture flux and concentration unchanged; faint discs of 0.2-1.2 sigma peak keep
+  80-119% of their light (98-120% before; 65-97% with no restore). The blotch *score* barely moves
+  (the pixel noise drops with the blotches); it is the mottle's amplitude that falls. Still open:
+  (a) where the excess at 16 px comes from -- more than debayer + warp correlation; candidates are
   calibration pattern not dithered out over 25 frames, and the proper coadd's weighting (compare the
-  block ratios per frame, on the plain mean stack and with `--no-proper-coadd`); (b) whether a
-  sky-masked 8-32 px smoothing after the learned step helps without flattening faint halos (score on
-  the held-out stacks, faint-structure check). Deeper stacks (Eagle, 228 frames) look clean.
-  Scratch outputs: `bisect/` under the 2026-12-15 session scratchpad (not kept). **code**, M.
+  block ratios per frame, on the plain mean stack and with `--no-proper-coadd`); (b) the networks'
+  own pass-through of 8-16 px noise (the deconvolver's is the larger: its gated output keeps 2.5 ADU at
+  8 px against the denoiser's 1.6). A sky-adaptive deconvolver blend (denoiser only where the denoised
+  image shows no light above the sky) cut blend 0.75's 8 px sky noise a further 22% in simulation, but
+  took ~10% from a 0.2-sigma disc: not built. Re-check both on the real Black Eye session. **code**, M.
+  **(a) answered 2026-12-22** ([research-2026-12](research-2026-12.md) #16): the random part of the blotch
+  noise is demosaic correlation, the rest is faint stars; not calibration pattern, not the proper coadd.
+  **(b) done 2026-12-23** (`nn_sky_smooth`, [research-2026-12](research-2026-12.md) #17). Left: the Black
+  Eye re-check (its session is on the drive that failed 2026-12-22).
+  **Real data 2026-12-18** (Black Eye unreadable on the USB drive; two 30-frame M45 mosaic tiles, 01 and
+  16, 2026-12-13, `--auto` = reflection nebula, deconvolver blend 0.75; `bench_phase4` gate on vs
+  `@nn_restore_gate=false`, plus an 8 px band-pass (8-32 px) mottle on the preview sky): mottle
+  -37% / -25% (`--denoiser nn`), -28% / -21% (blend 0.35), -14% / -12% (blend 0.75), as simulated.
+  Chroma blotch -30 to -66%, sky noise -16 to -23%, faint CNR +8 to +20%, star FWHM unchanged.
+  Costs: faint star colour paler (`colour_slope_lin` -6 to -16% with the plain denoiser, -5% at 0.75)
+  while Gaia agreement rises (`gaia_rho_lin` 0.855 -> 0.879, 0.757 -> 0.793): the restore was putting
+  the stack's colour noise back; faint_dL -5 to -12%; `flatness` +10 to +14% with the plain denoiser
+  only (not at 0.75): the next thing to look at if the gate is tuned. Before this, every `@flag=false`
+  bench variant was a no-op (`bool("false")`), so earlier bool A/Bs measured nothing.
 - `--gpu-coadd`: solved the mystery of the slow laptop GPU, not yet the speed. The RTX 3050 laptop ran its
   compute clock at 210 MHz of 2100 under the Windows "Balanced" plan; on Ultimate Performance it ran at
   800-1700 MHz and every stage dropped to GTX 1650 Ti speed (synthetic 48 frames: GPU 4.7 s vs CPU 8.3 s;
@@ -116,11 +138,21 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - Re-bench the whole pipeline against current Siril and PixInsight WBPP on the same data once per
   release; keep `bench_vs_siril.py` results in the compare page. **code**, S per release.
 - GPU stays opt-in; revisit only if VRAM-bound workers go away. Low priority.
-- Nebula-filled frames: the survey H-alpha reference (`--config dbe_halpha_reference=true`) keeps the nebula
-  through DBE (two-night mismatch 0.35 -> 0.20 and 0.34 -> 0.22, light kept x2) but the finished picture
-  barely changes: the sky floor step and the stretch's black point take it out again. Open: let those two
-  read the same reference (a look change; needs the Horsehead / Lagoon / Flaming Star sessions, which are
-  not on the laptop, and a dust map for reflection nebulae). **code**, M.
+- ~~Nebula-filled frames: let the later sky steps and the stretch read the survey reference~~: **built
+  2026-12-23** for `dbe_halpha_reference` / `dbe_dust_reference` ([research-2026-12](research-2026-12.md) #14).
+  The scalar sky floor named here was innocent; the residual meshes, the final flatten, the edge-band
+  step and the stretch's sky level and noise took the light. Open: agreement between nights got worse on
+  NGC 2244 and Andromeda while more light is kept, so neither setting is ready for `--auto`; a deep
+  reference image of each field would settle which of the kept light is real. **data**, S.
+- ~~Eagle Nebula, 2026-08-25 ('Nebula' filter): green slab over the bottom third of the default picture~~: fixed
+  2026-12-23. The sky climbs ~25% down the frame (the frames' gradients differ by 2300 ADU, so it is
+  sky), and DBE's diffuse-emission mask kept the bright half as nebula. `background._steep_sky_ramp`
+  switches that mask off when a plane explains the frame and spans over 15% of the sky level. Of 68 linear
+  stacks on disk (some are the same field) it acts on that one and on M24, whose picture hardly changes. Limits:
+  a nebula about as bright as the sky hides the ramp, and faint light filling such a frame is protected only
+  by its red colour (`dbe_halpha_mask`). That colour mask leaves a faint dark patch at the Eagle's right edge:
+  the 'Nebula' filter passes OIII only, so its red channel says nothing there. **code**, S.
+- The colour-mask version of the first item (rejected):
   Measured 2026-12-04 on eight nebula stacks (Eagle, Horsehead, NGC 2244, Flaming Star, Rosette, Lagoon,
   Orion, Omega; `tools/bench_phase4.py`, each with its own settings and with `dbe_halpha_mask` on): a
   sky floor that leaves out the H-alpha excess mask, and a final neutralise that uses the same mask and
@@ -132,7 +164,38 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   extends the H-alpha reference to every target. Blocked on a linear, background-preserving all-sky
   survey we may use: DSS2 Red explains only 37-50% of a stack's large-scale light, Mellinger is JPEG,
   Pan-STARRS is sky-subtracted, MARS DR2 is PixInsight-only ([research-2026-12](research-2026-12.md)).
-  **data**, M once a survey exists.
+  2026-12-19: candidate found, not tested: the Northern Sky Narrowband Survey (~10", H-alpha, OIII,
+  SII and a star-subtracted continuum, dec >= -16 deg, HiPS), which Seti Astro Suite Pro's SRGC
+  already uses the same way. Reported CC BY-NC-SA, so only as an optional run-time download; copy
+  SRGC's shared sample points and "reference share" report ([research-2026-12](research-2026-12.md) #15).
+  **code**, M.
+- Dust-map term in the H-alpha reference fit (`channel = a * H-alpha + d * dust + quadratic`, IRIS
+  100 um) for reflection nebulae and cirrus. The map carries usable shape on every nebula sample
+  (0.63-0.84 beyond a quadratic, Pleiades and Flaming Star included) and the Horsehead sample follows it
+  where the H-alpha map fails ([research-2026-12](research-2026-12.md) #14). 2026-12-20: one raw sub of
+  each fell short of the 0.30 red gate (Flaming Star R +0.28, its glow on the dust peak where the
+  H-alpha map is too smooth to help; Pleiades R +0.11), too noisy and unflattened to decide.
+  **Gate passed 2026-12-23** ([research-2026-12](research-2026-12.md) #14): red +0.54 / +0.29 on two
+  Pleiades nights and +0.61 on Flaming Star, all with a positive scale; the two Pleiades nights give the
+  same dust scale within ~25% once their ISO is taken out. **Built 2026-12-23** as the opt-in
+  `dbe_dust_reference`: two-night mismatch 1.00 -> 0.72 (Pleiades), 0.54 -> 0.21 (Horsehead, both maps),
+  no gain on NGC 2244. Open: a second broadband Flaming Star night, and whether the faint brown
+  patches it leaves in the Horsehead picture are real, before `--auto` uses it. **data**, S.
+- ~~Plane plus a per-instrument template instead of DBE on nebula targets~~: measured 2026-12-22 on 14 two-night
+  targets with a map learned from 123 real sessions ([research-2026-12](research-2026-12.md) #15). The learned
+  vignette map works (every night checked is flatter) and stays on by default. `--bg-method plane` stays opt-in:
+  better than DBE on Pleiades, Horsehead and Eagle, twice as bad on NGC 2244, worse on most small targets.
+  Andromeda (9 nights, 36 pairs, 2026-12-22): the plane agrees twice as well as DBE and keeps the disc DBE
+  takes, so `--auto` now uses it for a galaxy that runs off the frame (`background.galaxy_runs_off_frame`).
+  Checked 2026-12-23 on Origin nights of Triangulum (5) and Sculptor (5): it stays on DBE there, which
+  scores better than the plane on 7 of 8 pairs. Open: one galaxy on the "yes" side and one camera; check it
+  on a Seestar or DWARF session of Andromeda, Triangulum or NGC 253. **data**, S.
+- Multi-night merge against the median gradient (`merge._sky_offset_surface` maps every night onto the
+  deepest one, keeping its gradient). Check the parallactic-angle spread between nights first.
+  **code**, S.
+- Off-target sky frames for frame-filling targets: a few minutes on blank sky at the same altitude
+  measure the sensor-fixed gradient with no nebula in it. Needs a capture step and a session to test.
+  **data**, M.
 - ~~Per-session SURE fine-tuning~~: dropped 2026-12-05; even fine-tuning on the session's own N2N pairs
   takes only 3-5% of the denoiser's residual error ([research-2026-12](research-2026-12.md) section 3).
 - ~~Diffusion-posterior deconvolution as an evaluation reference~~: dropped 2026-12-05; survey truth
@@ -170,28 +233,33 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 ## 5. Desktop app and ease of use
 
 - Linux and macOS desktop builds exist; verify them on real machines each release. **data**, S.
-- `--from-stack` drops `--export` when the stack's saved `_config.toml` is present: the config's
-  derived `output_xisf = false` wins over the command line (found on main during PR #415). **code**, S.
+- ~~`--from-stack` drops `--export` when the stack's saved `_config.toml` is present~~: fixed 2026-12-15 (PR #423).
 
 ## 6. Science outputs
 
-- Photometry is calibrated for Origin; extend gain/PTC to other cameras via the profile work above.
+- Photometry gain: the Origin178, the Seestar S50 (GAIN 80) and the Origin Mark II (`Origin678C`, ISO 1000
+  from 16 sessions, ISO 500 from two, ISO 200 from one twilight series; 2026-12-21) have measured profiles;
+  other cameras use the gain measured on the session's own lights (needs a bias) or the header's. Still open:
+  S50 Pro, S30, the Mark II's colour slopes (star fields are on the maintainer's drive), and DSLRs.
   **data**, M.
-- Transient detection against a catalogue (Gaia / Minor Planet Center) to cut false positives before the
-  CNN triage. **code**, M.
+- ~~Transient detection against a catalogue~~: done 2026-12-15 (`transient_crossmatch.py`: SkyBoT, VSX and
+  Gaia labels per candidate; advisory, nothing is dropped).
 - Astrometric report for asteroid / comet sessions: `--field-check` writes an MPC ADES (PSV) file with
   `--mpc-observer` (PR #409, merged 2026-12-15): per track up to three positions measured on stacks
   along its motion (note K), mid-exposure times, per-position uncertainties (centroid + the field's
   Gaia scatter), Gaia G magnitudes, telescope from the camera profile. Passes the IAU ADES tools
-  (`psvtoxml` + `valsubmit`). No positive real-data check yet (no session on hand has a bright, linked
-  asteroid) and not yet tried on the MPC (needs an observatory code: 10 numbered NEOs > mag 16 on two
-  nights). Open: an observatory-code request mode (both nights in one `XXX` submission with the site
-  line), DWARF's end-of-exposure `DATE-OBS`, and a comet (`--comet-mode`) report. **code**, M.
+  (`psvtoxml` + `valsubmit`). Checked on real asteroids 2026-12-24: the blind search
+  linked none of seven (V 15-16), so known ones are now stacked along SkyBoT's paths (`known_asteroids.py`,
+  [module-notes](module-notes.md#known-asteroids-along-their-predicted-paths-2026-12-24)): four of seven,
+  0.3-0.8" from JPL. Not yet tried on the MPC (needs an observatory code: 10 numbered NEOs > mag 16 on two
+  nights), and no near-Earth asteroid measured yet. The observatory-code request (`mpc_report.py`, desktop
+  guide `mpc_dialog.py`, 2026-12-24) gathers both nights of ten numbered NEAs into one `XXX`
+  submission with the site line; its file passes the ADES tools, tried on made-up positions only.
+  Open: DWARF's end-of-exposure `DATE-OBS`, and a comet (`--comet-mode`) report. **code**, M.
 
-- Photometry (`--photometry`, `--field-check`, `--annotate`) skips a non-Origin session
-  without `--plate-solve`, although `_settle_stack_wcs` already solved and mapped its first sub
-  into `args._stack_wcs` (found 2026-12-16 on Seestar S50 data). Let `_wcs_available` count that
-  solve. **code**, S.
+- Star spectra from grating frames (PR #574, experimental, [star-spectrum](star-spectrum.md)): raw frames from a
+  real grating are needed before the label can go (**users**, S). Then: naming lines by clicking in the window,
+  flats, flux calibration. **code**, M.
 
 ## 7. Project and community
 
@@ -202,14 +270,36 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   of section 1 and is the highest-value, lowest-effort item.
 - Reviewed translations: the 8 languages are machine-drafted. Ask native speakers to review the home page
   and desktop app strings. **data**, S each.
-- Code-signing for the Windows installer (policy page exists) to remove the SmartScreen warning: the
-  SignPath Foundation application was sent on 2026-12-15, and `release.yml` already has the signing
-  steps. Once approved, set the repo variable `SIGNPATH_ORGANIZATION_ID` and the secret
-  `SIGNPATH_API_TOKEN`; each release then needs two approvals in SignPath.
+- Code-signing for the Windows installer to remove the SmartScreen warning: not pursued. SignPath was
+  dropped on 2026-12-16 and its steps removed from `release.yml`; releases ship unsigned
+  (`CODE_SIGNING_POLICY.md`).
+
+## 8. Gaps against other stackers
+
+From a survey of about 120 stacking programs on 2026-12-23 (deep-sky, planetary, smart-scope apps,
+phone and browser tools, GitHub projects). Only PhotonForge (GitHub `pietini69/photonforge`, 5 stars)
+also claims Celestron Origin raw sessions ("Origin RASA"); Astro Pixel Processor reads only the
+Origin's `FinalStackedMaster.tiff`. The gaps below are where other tools are ahead. Competitor facts
+come from each project's own page that day and were not re-tested here.
+
+| Item | Needs | Size |
+|---|---|---|
+| **MP4 / MOV input for the lucky-imaging stacker.** Seestar planetary video and most phone and DSLR video come as MP4/MOV; the stacker reads SER and uncompressed AVI only. Eise.app, PlanetarySystemStacker and Lynkeos read MP4/MOV; AutoStakkert! does through FFmpeg. Keep the decoder an optional dependency (like `rawpy` for RAW), so the core install stays NumPy/SciPy/Pillow | code | M |
+| **Test the planetary stacker on real video.** Multi-point alignment, derotation and `--planetary-surface` are tested on simulated video only. Needs a real SER/AVI of Jupiter or Saturn, a Moon or Sun surface capture, and a Seestar RAW AVI (`--video-bayer`) | data | S each |
+| **Sharpening sliders for planetary, lunar and solar stacks**, live in the desktop app. RegiStax is still used mainly for this; AstroSurface, Eise.app, PlanetFlow, LuckyStack and Planet Stacker X have it built in. The *Finish* tab has them for the pictures of a normal run, and `--look` applies its finishing to a planetary picture; the tab does not open after a planetary run. Needs the planetary display (gamma, unsharp mask) among the editor's stretches and `remember_final_preview` in `planetary.save_result`; then compare its three sizes with RegiStax's six on real video ([finish-editor](finish-editor.md)) | code | S |
+| **Crop, rotate and masks in the editor.** Together with arithmetic between images, the reasons left to open a finished picture in another program | code | M |
+| **Drizzle in the lucky-imaging stacker** (AutoStakkert! and Eise.app offer 1.5x/2x for undersampled planetary video). Measure on real video first: it helps only when the image scale is undersampled | code | M |
+| **Vaonis Vespera and Unistellar raw frames.** Stellina is tested (PR #396); Vespera I/II/Pro FITS and Unistellar Enhanced Vision FITS are not. StackingWizard reads both. Get one raw session of each, check pointing, scale and Bayer keywords, and add a camera note | data | S each |
+| **Celestron Origin as the headline.** No other stacker found treats Origin raw sessions as a first-class input (PhotonForge's claim is untested). Say so plainly on the home and compare pages, and keep `docs/compare.html` current against StackingWizard, COSMO and Seti Astro Suite Pro, the closest rivals in Dec 2026 | code | S |
+| **Be where smart-scope owners are pointed.** Forums and vendor help pages send Seestar owners to Siril's Seestar script or StackingWizard, and DWARFLAB recommends PixInsight or Siril; OriginStack has 3 GitHub stars against 131 for Seti Astro Suite Pro and 1,152 for DeepSkyStacker. Ask for listings (AlternativeTo, Siril's smart-telescope tutorial list, vendor help pages) and reuse section 7's sample-session funnel | users | S |
+| ~~**Phone or browser version.**~~ Browser version done 2026-12-23 (PR #559, `docs/stack-in-browser.html`, [browser](browser.md)); an Android app on the same engine was first built 2026-12-23 and is not released ([android](android.md)). PixAstro (Android), AstroStacker (iOS), Eise.app and Star Trail Stacker were the comparison | done | - |
+| **Camera and mount control.** Live stacking works on a folder another program fills (PR #401); SharpCap, KStars/Ekos, N.I.N.A., OpenLiveStacker and ASIAIR drive the camera. Out of scope unless users ask: an INDI/ASCOM/Alpaca client is its own project. A cheaper step is a documented N.I.N.A./SharpCap/Ekos output-folder setup for live stacking | code | S (docs) / L (control) |
+| **Import straight from the telescope.** OriginStack has no network import (no FTP or SMB client); the phone apps need no computer. Let the user pick the telescope as the input and copy new frames read-only, never deleting anything on the scope; start with a docs page on pointing the input folder at the scope's share. Seestar's tutorial describes Wi-Fi transfer in Station Mode; Celestron firmware 1.2.5171 added the Calibration directory to the Origin's FTP server. Vendors change firmware without notice (from the 2026-12-15 outside review) | code | M-L |
+| **Publish a colour comparison against SPCC.** Siril, PixInsight and Seti Astro Suite Pro offer SPCC, and Siril's Seestar tutorial uses it; OriginStack's Gaia DR3 colour has not been shown against it. A measurement on the compare page, not a feature: SPCC-style calibration inside OriginStack is on the tried-and-reverted list (from the 2026-12-15 outside review) | data | S-M |
 
 ## Done (do not propose again)
 
-- Release 2.20 and later (VERSION is 2.32.0); the changelog entry is kept per release.
+- Release 2.20 and later (VERSION is 2.33.0); the changelog entry is kept per release.
 - `samples.yml` run by hand (2026-12-13) and re-baselined (PR #394); the weekly run passes.
 - Other cameras (merged 2026-12-11 to 12-14): DSLR RAW in camera units with EXIF exposure/ISO and Siril-style
   `lights/` folders (PR #397); bright sensor-edge rows kept out of the master blur, plate-scale search
@@ -218,6 +308,8 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   calibration library (PR #383/#384).
 - Elastic registration and local normalization decided per run (PR #400/#402).
 - Desktop app: live stacking at the telescope (PR #401).
+- `--photometry`, `--field-check` and `--annotate` run on a non-Origin session without `--plate-solve`,
+  on the first sub's solve mapped to the stack (`pipeline._stack_wcs_in_header`, 2026-12-18).
 - `--field-check` skips itself when the WCS misses the stars (PR #410).
 - Calibrated per-pixel uncertainty of the learned deconvolution (`--nn-uncertainty`, PR #350, conformal
   intervals calibrated on SDSS / Legacy Surveys truth).
@@ -240,8 +332,14 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - Research round 2026-11-10 ([research-2026-11.md](research-2026-11.md)): full-field reads each frame once;
   16-bit aligned stack; proper coadd PSF-spectrum floor (reproducible with wide stars);
   survey H-alpha reference for DBE (opt-in); dropped after measuring: NN U-Net on wgpu, more of the dark's
-  pixel pattern, a multi-exposure denoiser, `--stream` for low memory, 3 x 2^k GPU FFT planes, joint
-  multi-frame restoration (ImageMM).
+  pixel pattern, a multi-exposure denoiser, `--stream` for low memory, 3 x 2^k GPU FFT planes (joint
+  multi-frame restoration (ImageMM) was dropped here on an argument, then measured and shipped as
+  the opt-in `--imagemm`: research-2026-12.md #13).
+- Background research 2026-12-19 ([research-2026-12.md](research-2026-12.md) #14-15): dropped after
+  measuring: gradient from sky-level regression (the gradient does not scale with the sky), one-sided
+  (asymmetric) weights in DBE's fit (no measurable effect), a global quadratic background (eats a broad
+  nebula as DBE does). Interpolator swaps (RBF, splines, kriging, GP) not retried: the 2026-10-23 sweeps
+  already showed the interpolator is not the limit.
 - Research round 2026-12-03 ([research-2026-12.md](research-2026-12.md)): dropped after measuring:
   sensor-curve (SPCC-style) and reddening-aware colour calibration (dust reddens IMX178 colours along
   the temperature sequence; real stacks agree within estimator noise); flickering-pixel (telegraph)

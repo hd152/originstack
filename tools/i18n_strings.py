@@ -1,7 +1,7 @@
 """List and check the desktop app's translatable strings.
 
 The keys are the English texts the app shows (``src/i18n.py``): every literal
-passed to ``_()`` or ``N_()`` in the desktop modules, plus what the Setup form
+passed to ``_()``, ``N_()`` or ``T_()`` in the desktop modules and the image check-up, plus what the Setup form
 builds from ``cli.build_parser()`` -- group titles, field labels, the one-line
 summaries and the full help shown in tooltips -- and the target-type names.
 
@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 
 LOCALE_DIR = ROOT / 'src' / 'locales'
 SOURCES = [ROOT / 'src' / 'desktop_common.py', ROOT / 'src' / 'camera_choice.py',
+           ROOT / 'src' / 'checkup.py', ROOT / 'src' / 'checkup_report.py', ROOT / 'src' / 'browser_run.py',
            *sorted((ROOT / 'src' / 'qt_app').glob('*.py'))]
 _PLACEHOLDER = re.compile(r'\{(\w*)\}')
 
@@ -35,7 +36,7 @@ def _literal_calls(path: Path) -> Iterable[str]:
     tree = ast.parse(path.read_text(encoding='utf-8'))
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and node.func.id in ('_', 'N_') and node.args
+                and node.func.id in ('_', 'N_', 'T_') and node.args
                 and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
             yield node.args[0].value
 

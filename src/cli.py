@@ -7,17 +7,20 @@ import logging
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
 import time
+import tomllib
 from typing import List, Optional, Tuple
 
 import numpy as np
-from astropy.io import fits
 
+from src import fits_file as fits
 from src.background import _gaussian_blur
 from src.cleanup import deregister as _cleanup_deregister
+from src.cleanup import keep_session_stacks
 from src.cleanup import register as _cleanup_register
 from src.debayer import build_hot_pixel_map
 from src.frame_discovery import (
@@ -31,18 +34,18 @@ from src.frame_discovery import (
     select_matching_bias,
     select_matching_darks,
     select_matching_flats,
+    session_name,
     unique_frames,
 )
 from src.frame_processor import apply_frame_exclusions
 from src.gpu_context import get_gpu, reset_gpu
 from src.health_check import run_health_check
 from src.io_fits import make_master, mono_reason
-from src.models import Config, ProcessingStats
+from src.models import Config, FrameInfo, ProcessingStats, check_cancel
 from src.pipeline import save_final_preview, stack_target
 from src.utils import (
     CAMERA_SETTING_KEYS,
     TZ_OFFSET_RE,
-    disable_astropy_network,
     format_time,
     header_get_first,
     print_header,
@@ -50,6 +53,7 @@ from src.utils import (
     safe_print,
     setup_logging,
     should_check_for_update,
+    write_fits,
 )
 
 _log = logging.getLogger("originstack")
@@ -68,13 +72,6 @@ def _repair_legacy_toml(text: str) -> str:
 def _toml_value(text: str):
     """A ``--config KEY=VALUE`` value as TOML reads it (0.5, true, "a", [1, 2]); anything
     TOML cannot parse is kept as the plain string."""
-    try:
-        import tomllib
-    except ImportError:
-        try:
-            import tomli as tomllib
-        except ImportError:
-            return text
     try:
         return tomllib.loads(f"v = {text}")["v"]
     except Exception:
@@ -112,6 +109,18 @@ def split_config_args(values) -> Tuple[Optional[str], dict]:
     return path, overrides
 
 
+def _mark_user_set(args: argparse.Namespace, key: str) -> None:
+    """Record that ``key`` came from a ``--preset`` or a ``--config`` file. --auto leaves these alone
+    as it does flags typed on the command line (``auto_settings.user_set_dests``): it used to
+    overwrite them, so ``--preset narrowband`` lost its stretch and denoiser, and a saved
+    ``_config.toml`` replayed with ``--config`` did not repeat the run it came from."""
+    dests = getattr(args, '_preset_config_dests', None)
+    if not isinstance(dests, set):
+        dests = set()
+        args._preset_config_dests = dests
+    dests.add(key)
+
+
 def apply_config_overrides(args: argparse.Namespace) -> list:
     """Apply ``--config KEY=VALUE`` overrides (after any config file); unknown keys warn."""
     changes = []
@@ -128,15 +137,6 @@ def load_config_file(config_path: str, args: argparse.Namespace) -> list:
     """Load configuration from a TOML file, applying values that aren't set on CLI."""
     changes = []
     try:
-        try:
-            import tomllib
-        except ImportError:
-            try:
-                import tomli as tomllib
-            except ImportError:
-                safe_print("  WARNING: TOML support not available (pip install tomli)")
-                return changes
-
         with open(config_path, 'rb') as f:
             raw = f.read().decode('utf-8')
         try:
@@ -192,6 +192,8 @@ def load_config_file(config_path: str, args: argparse.Namespace) -> list:
             if hasattr(args, key):
                 setattr(args, key, value)
                 changes.append(f"{key}={value}")
+                # --auto leaves a setting the file gives alone (auto_settings.user_set_dests)
+                _mark_user_set(args, key)
 
         if flat.get('bg_method') == 'physical' and getattr(args, 'bg_method', None) == 'physical':
             # Saved before the physical sky model was removed (after 2.32).
@@ -356,6 +358,7 @@ def apply_preset(args: argparse.Namespace) -> list:
             continue  # user explicitly passed this flag on the command line
         setattr(args, key, value)
         changes.append(f"{key}={value}")
+        _mark_user_set(args, key)   # the preset's choice wins over --auto's
 
     return changes
 
@@ -394,9 +397,11 @@ def save_effective_config(args: argparse.Namespace, output_path: str) -> None:
     # merge: the previous stacks are an input, like directory, not a setting
     skip_keys = {'directory', 'output', 'config', 'health_check', 'dry_run',
                  'verbose', 'debug_registration', 'keep_intermediates',
-                 'preset', 'diagnostic', 'diagnostic_dir', 'merge',
+                 'preset', 'diagnostic', 'diagnostic_dir', 'merge', 'gas_with',
                  # a --config re-run of a desktop live run stacks the folder, it does not watch
-                 'live', 'live_interval', 'live_duration'}
+                 'live', 'live_interval', 'live_duration',
+                 # --from-stack reads this file to run the Phase 4 that run left out
+                 'linear_only'}
 
     def _toml_value(value):
         if isinstance(value, bool):
@@ -490,8 +495,16 @@ def _guard_dark_calibration(masters: dict, lights) -> None:
     try:
         from src.frame_discovery import _frame_exptime
         from src.io_fits import load_frame
-        mid = lights[len(lights) // 2]
-        data, _hdr = load_frame(mid.path, replicate_mono=False)
+        middle = len(lights) // 2
+        for i in sorted(range(len(lights)), key=lambda j: abs(j - middle)):
+            mid = lights[i]
+            try:
+                data, _hdr = load_frame(mid.path, replicate_mono=False)
+                break
+            except Exception:               # a damaged light: the next one will do
+                _log.debug("dark check: %s not read", mid.path, exc_info=True)
+        else:
+            return
         raw_med = float(np.median(data))
         light_exp = _frame_exptime(mid)
     except Exception:
@@ -558,8 +571,14 @@ def _postprocess_combined(combined, eff_args, output_path):
     target's own run ended up with (including --auto's choices). The frame
     list is empty, so measured-FWHM lookups fall back to their defaults.
     Returns the post-processed image, or None if it failed (the linear stack
-    on disk is unaffected either way).
+    on disk is unaffected either way). With ``--linear-only`` nothing runs and the
+    linear stack comes back with a neutral sky, for the preview.
     """
+    if getattr(eff_args, 'linear_only', False):
+        from src.pipeline import _sky_neutral_preview
+        safe_print("\n  Post-processing (Phase 4) left out (--linear-only): the linear stack is "
+                   "the result; --from-stack post-processes it later")
+        return _sky_neutral_preview(combined)
     from src.postprocess import postprocess_stack
     eff = argparse.Namespace(**vars(eff_args))
     eff.output = output_path
@@ -572,8 +591,7 @@ def _postprocess_combined(combined, eff_args, output_path):
     eff_args._starless_final = getattr(eff, '_starless_final', None)
     sl_path = getattr(eff, '_starless_linear_path', None)
     if sl_path and os.path.isfile(output_path):
-        from astropy.io import fits
-
+        from src import fits_file as fits
         from src.postprocess import complete_starless_header
         complete_starless_header(sl_path, fits.getheader(output_path))
     return out
@@ -588,6 +606,19 @@ def _unit_interval(text: str) -> float:
     if not 0.0 <= v <= 1.0:
         raise argparse.ArgumentTypeError(f"{v:g} is outside 0-1")
     return v
+
+
+def _look_file(text: str) -> str:
+    """argparse type: a look file that can be read, so a wrong one does not cost a run. Its full
+    path: the run's saved settings hold it, and ``--from-stack`` may read them in another folder."""
+    from src.stretch_editor import read_look
+    try:
+        read_look(text)
+    except OSError as e:
+        raise argparse.ArgumentTypeError(f"{text}: {e.strerror or e}")
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(f"{text}: {e}")
+    return os.path.abspath(text)
 
 
 # Per-run cache of frame discovery (process_directory sets it): the session scan, the
@@ -730,6 +761,41 @@ def _line_structure(master: np.ndarray, sigma: float) -> np.ndarray:
     return out
 
 
+def _report_bayer_pattern(frames: dict) -> str:
+    """The Bayer pattern the calibration report names the flat's channels by: the first
+    light's (else flat's) ``BAYERPAT``, RGGB when neither says."""
+    for kind in ('light', 'flat'):
+        for f in (frames.get(kind) or [])[:1]:
+            try:
+                p = str(f.header.get('BAYERPAT') or f.header.get('COLORTYP') or '').strip().upper()
+            except Exception:
+                _log.debug("_report_bayer_pattern: no header", exc_info=True)
+                continue
+            if len(p) == 4 and set(p) <= set('RGB') and p.count('G') == 2:
+                return p
+    return 'RGGB'
+
+
+def _flat_channel_ratios(flat: np.ndarray, flat_med: float, pattern: str) -> list:
+    """``[(label, ratio)]`` in R, G1, G2, B order: each colour plane's median over the
+    flat's. *pattern* (RGGB, GBRG, GRBG, BGGR) says which 2x2 position holds which colour;
+    the report used to read every flat as RGGB, so a Mark II (GBRG) flat's blue plane was
+    printed as G1."""
+    pattern = pattern if len(pattern) == 4 else 'RGGB'
+    offsets = [(0, 0), (0, 1), (1, 0), (1, 1)]
+    by_label = {}
+    g = 0
+    for (r_off, c_off), colour in zip(offsets, pattern):
+        if colour == 'G':
+            g += 1
+            label = f'G{g}'
+        else:
+            label = colour
+        ch_med = float(np.median(flat[r_off::2, c_off::2][::2, ::2]))
+        by_label[label] = ch_med / flat_med
+    return [(lbl, by_label[lbl]) for lbl in ('R', 'G1', 'G2', 'B') if lbl in by_label]
+
+
 def _smooth_master(master: np.ndarray, sigma: float, hot_map: "np.ndarray | None" = None,
                    frames: "dict | None" = None) -> np.ndarray:
     """A master bias or dark Gaussian-blurred by *sigma* to lower its noise, without
@@ -799,11 +865,21 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
         # heavier on memory) unless the run output actually says it happened.
         return f" ({method})" if method != 'median' else ""
 
+    def _master(kind: str, method: str) -> Optional[np.ndarray]:
+        # Without the files make_master left out: the frame count sets the smoothing, and
+        # the first dark's header the exposure
+        left_out: List[FrameInfo] = []
+        master = make_master(frames[kind], method=method, left_out=left_out)
+        if left_out:
+            bad = {id(f) for f in left_out}
+            frames[kind] = [f for f in frames[kind] if id(f) not in bad]
+        return master
+
     if frames.get('bias'):
         frames['bias'] = select_matching_bias(lights, frames['bias'])
     if frames.get('bias'):
         _bias_method = _method_for(len(frames['bias']))
-        masters['bias'] = make_master(frames['bias'], method=_bias_method)
+        masters['bias'] = _master('bias', _bias_method)
         if masters['bias'] is not None:
             safe_print(f"  ✓ Master bias:  {len(frames['bias'])} frames -> "
                        f"{masters['bias'].shape[0]}×{masters['bias'].shape[1]}"
@@ -878,7 +954,7 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
         if not _dark_from_model:
             frames['dark'] = select_matching_darks(lights, frames['dark'])
             _dark_method = _method_for(len(frames['dark']))
-            masters['dark'] = make_master(frames['dark'], method=_dark_method)
+            masters['dark'] = _master('dark', _dark_method)
             if masters['dark'] is not None:
                 safe_print(f"  ✓ Master dark:  {len(frames['dark'])} frames -> "
                            f"{masters['dark'].shape[0]}×{masters['dark'].shape[1]}"
@@ -889,7 +965,7 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
     if frames.get('flat'):
         frames['flat'] = select_matching_flats(lights, frames['flat'])
         _flat_method = _method_for(len(frames['flat']))
-        masters['flat'] = make_master(frames['flat'], method=_flat_method)
+        masters['flat'] = _master('flat', _flat_method)
         if masters['flat'] is not None:
             safe_print(f"  ✓ Master flat:  {len(frames['flat'])} frames -> "
                        f"{masters['flat'].shape[0]}×{masters['flat'].shape[1]}"
@@ -940,6 +1016,11 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
             safe_print(f"  ✓ Hot pixel map: {n_hot} pixels from dark frame")
 
     if masters.get('bias') is not None:
+        # the calibration report's pedestal and noise: of the master as stacked, since the
+        # smoothing below takes its pixel noise away (a 9-frame Origin Mark II master with
+        # 28 ADU of noise read 1.0 ADU after it)
+        _b3 = np.asarray(masters['bias'])[::3, ::3].astype(np.float32)
+        masters['bias_report'] = (float(np.median(_b3)), float(np.std(_b3)))
         n_bias = _effective_count(frames['bias'])
         sigma_b = max(1, 30 // max(1, int(np.sqrt(n_bias))))
         masters['bias'] = _smooth_master(masters['bias'], sigma_b)
@@ -1017,6 +1098,18 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
             masters['vignette'] = vmap
             safe_print(f"  ✓ Vignette map: {os.path.basename(vignette_path)} "
                        f"({vmap.shape[1]}×{vmap.shape[0]})")
+
+    masters['vignette_frac'] = None
+    # --learned-vignette: on when asked, and with the auto advisor unless --no-learned-vignette
+    _lv = getattr(args, 'learned_vignette', None) if args is not None else None
+    _lv_auto = _lv is None and args is not None and getattr(args, 'auto', False)
+    if _lv or _lv_auto:
+        try:
+            from src.vignette_learn import prepare as _learned_vignette
+            _learned_vignette(frames, masters, args, quiet=_lv_auto)
+        except Exception as _e:
+            masters['vignette_frac'] = None
+            safe_print(f"  Learned vignette: skipped ({_e})")
 
     if stats is not None:
         stats.calibration_time = time.time() - _build_start
@@ -1165,7 +1258,7 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
                 if p:
                     patterns.add(p.upper())
             if patterns:
-                _session_bayers[os.path.basename(d)] = patterns
+                _session_bayers[session_name(d)] = patterns
 
     # Warn if different sessions use different bayer patterns
     all_patterns = set(p for ps in _session_bayers.values() for p in ps)
@@ -1205,6 +1298,23 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
         safe_print(f"  Stack method: {args.stack_method}")
         return
 
+    # Sessions shot through different filters (a mono camera's Ha/, OIII/ and SII/
+    # folders, or one filter per night) must not be pooled into one average: each
+    # filter is stacked from every session's lights of that filter
+    filter_groups = group_lights_by_filter(combined['light'])
+    if len(filter_groups) > 1 and not getattr(args, 'health_check', False):
+        safe_print(f"  Mode: Split by filter ({len(filter_groups)} filters: "
+                   f"{', '.join(sorted(filter_groups))}) -- pooling each filter's lights "
+                   f"from every session")
+        from src.session_info import _INFO_FILENAMES
+        _in = next((d for d in sorted(subdirs)
+                    if any(os.path.isfile(os.path.join(d, f)) for f in _INFO_FILENAMES)),
+                   sorted(subdirs)[0])
+        if not _stack_filter_groups(combined, filter_groups, _in, output, args):
+            _no_stack_made([session_name(d) for d in sorted(subdirs)])
+        safe_print(f"\n  Total elapsed: {format_time(time.time() - overall_start)}")
+        return
+
     masters = _build_masters(combined, stats, args)
 
     if getattr(args, 'health_check', False):
@@ -1222,7 +1332,8 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
     )
 
     all_frames = [f for ftype in combined.values() for f in (ftype if isinstance(ftype, list) else [])]
-    stack_target(all_frames, output, args, masters, stats)
+    if not stack_target(all_frames, output, args, masters, stats):
+        _no_stack_made([session_name(d) for d in sorted(subdirs)])
     save_effective_config(args, output)
     safe_print(f"\n  Total elapsed: {format_time(time.time() - overall_start)}")
 
@@ -1411,10 +1522,19 @@ def _want_combine_sessions(args: argparse.Namespace,
             # Without this line a session missing its info.json GPS/WCS gets
             # the old pooled behaviour with no sign the rotation check ran --
             # indistinguishable from the check being broken.
-            safe_print("  Could not predict field rotation from session metadata "
-                       "(needs info.json GPS + WCS and light DATE-OBS): pooling "
-                       "into one stack. Pass --hierarchical to stack each "
-                       "session separately.")
+            from src.session_info import load_session_info
+            if any(load_session_info(d) is not None for d in subdirs):
+                safe_print("  Could not predict field rotation from session metadata "
+                           "(needs info.json GPS + WCS and light DATE-OBS): pooling "
+                           "into one stack. Pass --hierarchical to stack each "
+                           "session separately.")
+            else:
+                # Seestar, DWARF and most capture apps write no info.json and no solved
+                # angle: nothing is missing, there is just no prediction to make. The
+                # pooled frames are aligned together, field rotation included.
+                safe_print(f"  {len(subdirs)} sessions: pooling their frames into one stack "
+                           f"(registration aligns them, field rotation included). Pass "
+                           f"--hierarchical to stack each session separately and merge.")
         elif spread > _ROTATION_SPLIT_THRESHOLD_DEG:
             safe_print(f"  Sessions differ by {spread:.1f} deg of field rotation "
                        f"beyond what any one session spans "
@@ -1472,8 +1592,8 @@ def _restore_args(args: argparse.Namespace, baseline: dict) -> None:
 
 _ONLINE_FEATURES = ('plate_solve', 'annotate', 'photometry', 'photometry_timeseries', 'aavso_report',
                     'color_calibrate', 'field_check')
-# --plate-solve stays on offline with the built-in solver (cached index tiles only)
-_OFFLINE_OK = {'plate_solve': lambda a: getattr(a, 'plate_solver', 'auto') in ('auto', 'local')}
+# --plate-solve stays on offline with the built-in solver (cached index tiles only) and ASTAP
+_OFFLINE_OK = {'plate_solve': lambda a: getattr(a, 'plate_solver', 'auto') in ('auto', 'local', 'astap')}
 
 
 def apply_network_policy(args: argparse.Namespace, announce: bool = False) -> bool:
@@ -1517,6 +1637,42 @@ def _root_has_input_fits(directory: str) -> bool:
     return False
 
 
+def _root_has_other_images(directory: str) -> bool:
+    """True when the folder itself holds camera RAW, TIFF or XISF files. Asked only when
+    it has no FITS lights and no session subfolders, so a TIFF or XISF export beside a
+    multi-session run's sessions is never taken for a light. Counted whether or not the
+    reader is installed, so discovery can say what is missing."""
+    from src.io_raw import RAW_EXTENSIONS
+    from src.io_tiff import TIFF_EXTENSIONS
+    from src.io_xisf import XISF_EXTENSIONS
+    exts = tuple(RAW_EXTENSIONS) + tuple(TIFF_EXTENSIONS) + tuple(XISF_EXTENSIONS)
+    for f in os.listdir(directory):
+        if (f.lower().endswith(exts) and not is_os_metadata(f)
+                and os.path.isfile(os.path.join(directory, f))):
+            return True
+    return False
+
+
+def _route_root_video(directory: str) -> Optional[str]:
+    """For a folder with no FITS lights and no session subfolders: 'planetary' when its
+    first video shows a planet, 'surface' when it is an AVI of the Moon or the Sun filling
+    the frame, 'lights' when it holds SER files of anything else (each
+    frame is a light), 'avi' when it holds only AVI without a planet, None with no video."""
+    from src.planetary import looks_planetary, looks_surface, video_files_in
+    videos = [v for v in video_files_in(directory) if not is_os_metadata(os.path.basename(v))]
+    if not videos:
+        return None
+    if looks_planetary(videos[0]):
+        return 'planetary'
+    if videos[0].lower().endswith('.avi') and looks_surface(videos[0]):
+        # AVI only: a SER of a bright nebula could look the same, and SER of anything
+        # but a planet is stacked as lights (give --planetary-align for a lunar SER)
+        return 'surface'
+    if any(v.lower().endswith('.ser') for v in videos):
+        return 'lights'
+    return 'avi'
+
+
 def _split_off_calibration_dirs(subdirs, args, root_has_lights: bool):
     """Session subfolders only (``frame_discovery.scan_session_tree``): a calibration
     library beside the sessions (``calibration/{bias,dark,flat}``, the DWARF layout)
@@ -1535,7 +1691,16 @@ def _split_off_calibration_dirs(subdirs, args, root_has_lights: bool):
         cancel_event=getattr(args, '_cancel_event', None), progress=_progress)
     args._auto_cal_dirs = cal
     if cal:
-        safe_print(f"  Calibration folder(s): {', '.join(os.path.basename(d) for d in cal)} "
+        # relative to the input folder: a session laid out in subfolders brings its own
+        # calibration/ (night1/calibration, night2/calibration)
+        root = os.path.dirname(os.path.normpath(subdirs[0])) if subdirs else ''
+
+        def _name(d):
+            try:
+                return os.path.relpath(d, root) if root else os.path.basename(d)
+            except ValueError:          # another drive on Windows
+                return os.path.basename(d)
+        safe_print(f"  Calibration folder(s): {', '.join(_name(d) for d in cal)} "
                    f"-- used for every target")
     if skipped:
         safe_print(f"  Not a session (no light frames): {', '.join(os.path.basename(d) for d in skipped)}")
@@ -1545,8 +1710,10 @@ def _split_off_calibration_dirs(subdirs, args, root_has_lights: bool):
 def process_directory(directory: str, output: str, args: argparse.Namespace):
     global _DISCOVERY_CACHE
     _DISCOVERY_CACHE = {}
+    from src.filter_sets import forced_mono
     try:
-        return _process_directory(directory, output, args)
+        with forced_mono(bool(getattr(args, 'mono', False))):
+            return _process_directory(directory, output, args)
     finally:
         _DISCOVERY_CACHE = None
 
@@ -1575,9 +1742,11 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
         return
 
     overall_start = time.time()
+    gas = False      # --gas-layers: every session stacked on its own, told apart by its stars
     subdirs = [os.path.join(directory, d) for d in os.listdir(directory)
                if os.path.isdir(os.path.join(directory, d)) and not is_os_metadata(d)]
     targets = []
+    tmp_stacks = []
     # Several sessions stacked separately then combined: Phase 4 belongs on the
     # combined stack, not on each input to it (see stack_target).
     defer_phase4 = False
@@ -1593,32 +1762,78 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
             root_has_lights = False
     n_subdirs = len(subdirs)
     subdirs = _split_off_calibration_dirs(subdirs, args, root_has_lights=root_has_lights)
-    if root_has_lights:
+    if not root_has_lights and not subdirs and _root_has_other_images(directory):
+        # a folder of DSLR RAW, TIFF or XISF lights, with no FITS beside them
+        root_has_lights = True
+    if not root_has_lights and not subdirs:
+        # a folder of video only: a planet goes to the planetary stacker, SER of
+        # anything else is stacked frame by frame like any other lights
+        route = _route_root_video(directory)
+        if route == 'planetary':
+            from src.planetary import run_planetary_directory
+            args.planetary_align = 'multipoint'
+            safe_print("  Mode: Planetary video (a planet disk in the video; "
+                       "--planetary-align multipoint)")
+            run_planetary_directory(directory, output, args)
+            return
+        if route == 'surface':
+            from src.planetary import run_planetary_directory
+            args.planetary_align = 'multipoint'
+            safe_print("  Mode: Moon or Sun video (a bright surface filling the frame; "
+                       "--planetary-align multipoint)")
+            run_planetary_directory(directory, output, args)
+            return
+        if route == 'lights':
+            root_has_lights = True
+        elif route == 'avi':
+            safe_print("  ERROR: The AVI video here shows no planet disk and no Moon or Sun. "
+                       "OriginStack stacks AVI only with --planetary-align; save other "
+                       "captures as SER or FITS.")
+            raise SystemExit('No planet in the AVI video')
+    gas = _gas_layers_apply(args, [directory] if root_has_lights else subdirs, output)
+    if gas:
+        from src.cleanup import session_stack_dir
+        _stack_dir = session_stack_dir(directory)
+        for d in [directory] if root_has_lights else sorted(subdirs):
+            outp = os.path.join(_stack_dir, f'{session_name(d)}_stack.fits')
+            targets.append((d, outp))
+            tmp_stacks.append(outp)
+            for _side in _stack_side_files(outp):
+                _cleanup_register(_side)
+        defer_phase4 = True
+        safe_print(f"  Mode: Gas layers ({len(targets)} session(s), each stacked on its own)")
+    elif root_has_lights:
         # single folder
         targets = [(directory, output)]
         safe_print("  Mode: Single folder")
     elif len(subdirs) == 1 and n_subdirs > 1:
         # one session beside a calibration library or a capture app's own folders
         targets = [(subdirs[0], output)]
-        safe_print(f"  Mode: Single folder ({os.path.basename(subdirs[0])})")
+        safe_print(f"  Mode: Single folder ({session_name(subdirs[0])})")
     elif subdirs and _want_combine_sessions(args, subdirs):
         # Combined-sessions mode: pool all lights from all subfolders into one stack
         safe_print(f"  Mode: Combined sessions ({len(subdirs)} subfolders -> single unified stack)")
         _run_combined_sessions(subdirs, output, args)
         return
+    elif len(subdirs) == 1:
+        # --hierarchical over one session: nothing to combine, so its stack is the output
+        targets = [(subdirs[0], output)]
+        safe_print(f"  Mode: Single folder ({session_name(subdirs[0])})")
     elif subdirs:
         # hierarchical: produce per-subfolder stacks then combine
-        tmp_stacks = []
+        from src.cleanup import session_stack_dir
+        # never straight into the temp folder: --temp-dir may hold a <name>_stack.fits of the user's
+        _stack_dir = session_stack_dir(directory)
         for d in sorted(subdirs):
-            name = os.path.basename(d)
-            outp = os.path.join(tempfile.gettempdir(), f'{name}_stack.fits')
+            name = session_name(d)
+            outp = os.path.join(_stack_dir, f'{name}_stack.fits')
             targets.append((d, outp))
             tmp_stacks.append(outp)
             # the per-session stack's preview and saved settings land beside it
-            for _side in (outp, outp[:-5] + '.jpg', outp[:-5] + '_config.toml', outp[:-5] + '_coverage.fits'):
+            for _side in _stack_side_files(outp):
                 _cleanup_register(_side)
         safe_print(f"  Mode: Hierarchical ({len(targets)} subfolders)")
-        defer_phase4 = len(targets) > 1
+        defer_phase4 = True
         # final combined output will be combined from tmp_stacks
     else:
         safe_print('  ERROR: No FITS files found')
@@ -1636,10 +1851,12 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
 
     # Process each target. Every target shares this one `args`, and --auto
     # mutates it in place -- see _snapshot_args for why that needs a reset.
-    _baseline = _snapshot_args(args) if len(targets) > 1 else None
+    _baseline = _snapshot_args(args) if len(targets) > 1 or gas else None
 
     produced = []
     _effective_args: dict = {}   # produced stack path -> the args it was made with
+    empty: list = []             # targets that were stacked but gave no stack
+    n_made = 0                   # targets that gave one
     for target_idx, (d, outp) in enumerate(targets, 1):
         _cancel_event = getattr(args, '_cancel_event', None)
         if _cancel_event is not None and _cancel_event.is_set():
@@ -1650,7 +1867,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
 
         if len(targets) > 1:
             safe_print(f'\n{"=" * 70}')
-            safe_print(f'TARGET {target_idx}/{len(targets)}: {os.path.basename(d)}')
+            safe_print(f'TARGET {target_idx}/{len(targets)}: {session_name(d)}')
             safe_print(f'{"=" * 70}')
         else:
             safe_print('')
@@ -1682,37 +1899,19 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                     safe_print(f"    {filt_tag}: {len(group_lights)} lights (skipped -- "
                                f"health-check/dry-run not supported per filter group yet)")
                 continue
-            base, ext = os.path.splitext(outp)
-            _orig_output = getattr(args, 'output', None)
-            for filt_tag, group_lights in sorted(filter_groups.items()):
-                safe_print(f'\n{"=" * 70}')
-                safe_print(f'FILTER GROUP: {filt_tag} ({len(group_lights)} lights)')
-                safe_print(f'{"=" * 70}')
-                group_frames = dict(frames)
-                group_frames['light'] = group_lights
-                # Fresh copies -- _build_masters mutates frames['dark']/['flat']
-                # in place (select_matching_darks/select_matching_flats), and
-                # each filter group must match against the full calibration
-                # pool independently, not whatever a previous group narrowed it to.
-                group_frames['dark'] = list(frames['dark'])
-                group_frames['flat'] = list(frames['flat'])
-                group_frames['bias'] = list(frames['bias'])
-                group_stats = ProcessingStats()
-                group_outp = f"{base}_{filt_tag}{ext}"
-                group_masters = _build_masters(group_frames, group_stats, args)
-                args._input_directory = d
-                # postprocess_stack's sidecar writers (e.g. star removal's
-                # <output>_starless.fits) key off args.output, not the
-                # output_path argument -- without this, every group would
-                # collide on the same sidecar filename and overwrite each
-                # other's.
-                args.output = group_outp
-                gres = stack_target([f for t in group_frames.values() for f in t],
-                                    group_outp, args, group_masters, group_stats)
-                if gres:
-                    save_effective_config(args, group_outp)
-            args.output = _orig_output
-            continue  # filter-split target fully handled -- not part of hierarchical combine
+            _parts = _stack_filter_groups(frames, filter_groups, d, outp, args,
+                                          defer_phase4=defer_phase4, effective=_effective_args)
+            if defer_phase4:
+                # a session of mono LRGB/SHO subs: each filter's stack joins the
+                # hierarchical combine, which combines each filter across sessions
+                # by its FILTER header and then makes the colour picture
+                produced.extend(_parts.values())
+                tmp_stacks.extend(_parts.values())
+            if _parts:
+                n_made += 1
+            else:
+                empty.append(session_name(d))
+            continue
 
         if getattr(args, 'health_check', False):
             print_header("HEALTH CHECK", "=")
@@ -1731,9 +1930,12 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                     # positions): this is an
                     # informational report, and full-frame statistics of three 6 MP
                     # masters cost ~1 s on every run
-                    b = masters['bias'][::3, ::3]
-                    b_med = float(np.median(b))
-                    b_std = float(np.std(b))
+                    if masters.get('bias_report'):
+                        b_med, b_std = masters['bias_report']
+                    else:
+                        b = masters['bias'][::3, ::3]
+                        b_med = float(np.median(b))
+                        b_std = float(np.std(b))
                     if b_std < 20:
                         b_quality = "Good (low read noise)"
                     elif b_std < 60:
@@ -1752,15 +1954,28 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                     dark_hdr = frames['dark'][0].header if frames.get('dark') else {}
                     dark_temp_c = dark_hdr.get('CCD-TEMP')
                     dark_iso = header_get_first(dark_hdr, CAMERA_SETTING_KEYS)
-                    if dark_et and dark_et > 0:
-                        rate = dark_med / dark_et
+                    # thermal signal is the dark's level above the bias pedestal; the raw
+                    # median / exposure called every Origin dark "Poor" (4725 ADU / 30 s)
+                    _bias_ped = None
+                    if masters.get('bias_report'):
+                        _bias_ped = masters['bias_report'][0]
+                    elif masters.get('bias') is not None:
+                        _bias_ped = float(np.median(masters['bias'][::3, ::3]))
+                    if dark_et and dark_et > 0 and _bias_ped is not None and dark_med <= _bias_ped:
+                        # Origin library darks sit 100-400 ADU below their bias
+                        # (dev-notes/camera-profile.md): no thermal signal to rate
+                        rate_str = f"  ({_bias_ped - dark_med:.0f} ADU below the bias)"
+                        d_quality = "OK (no thermal signal above the bias)"
+                    elif dark_et and dark_et > 0:
+                        rate = (dark_med - (_bias_ped or 0.0)) / dark_et
                         if rate < 0.02:
                             d_quality = "Good (low thermal current)"
                         elif rate < 0.1:
                             d_quality = "OK (moderate thermal current)"
                         else:
                             d_quality = "Poor (warm sensor — cool camera or use shorter darks)"
-                        rate_str = f"  ({rate:.4f} ADU/s)"
+                        above = " above bias" if _bias_ped is not None else ""
+                        rate_str = f"  ({rate:.4f} ADU/s{above})"
                     else:
                         rate_str = ''
                         d_quality = "OK" if dark_med < 500 else "High dark current"
@@ -1788,14 +2003,10 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                     flat = masters['flat']
                     flat_med = float(np.median(flat[::3, ::3]))
                     if flat_med > 0:
-                        bayer_labels = ['R', 'G1', 'G2', 'B']
-                        bayer_ratios = []
-                        for r_off, c_off in [(0, 0), (0, 1), (1, 0), (1, 1)]:
-                            ch_med = float(np.median(flat[r_off::2, c_off::2][::2, ::2]))
-                            bayer_ratios.append(ch_med / flat_med)
                         ratio_str = '/'.join(
                             f'{lbl}={r:.3f}'
-                            for lbl, r in zip(bayer_labels, bayer_ratios))
+                            for lbl, r in _flat_channel_ratios(flat, flat_med,
+                                                               _report_bayer_pattern(frames)))
                         H_f, W_f = flat.shape
                         qh, qw = H_f // 8, W_f // 8
                         center_med = float(np.median(
@@ -1861,21 +2072,37 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
             res = stack_target([f for t in frames.values() for f in t], outp, args, masters, stats)
         finally:
             args._defer_phase4 = False   # before the snapshot below: it is not part of the target's settings
-        if res:
+        if not res:
+            empty.append(session_name(d))
+        else:
+            n_made += 1
             produced.append(res)
             save_effective_config(args, outp)
             # Kept for the hierarchical combine: --auto's per-target settings live
             # only on this shared args object and are reset before the next
             # target, so the combined stack's Phase 4 would otherwise have none.
             _effective_args[res] = argparse.Namespace(**_snapshot_args(args))
-    # If hierarchical combine
-    if len(produced) > 1:
+    if empty and not n_made:
+        _no_stack_made(empty)
+    # If hierarchical combine. A lone survivor (the other nights were clouded out) goes the
+    # same way: its stack is a linear temp file that still needs Phase 4 and the output's name.
+    gas_done = False
+    if gas and produced:
+        _restore_args(args, _baseline)
+        gas_done = _make_gas_picture(produced, output, args, _effective_args)
+    if (len(targets) > 1 or gas) and produced and not gas_done:
         print_header("HIERARCHICAL COMBINING", "=")
-        safe_print(f"  Combining {len(produced)} target stacks into final output...")
+        if empty:
+            safe_print(f"  ⚠ WARNING: {len(empty)} of {len(targets)} sessions gave no stack and "
+                       f"are left out: {', '.join(empty)}")
+        if len(produced) > 1:
+            safe_print(f"  Combining {len(produced)} target stacks into final output...")
+        else:
+            safe_print("  Only one stack to finish: nothing to combine it with")
 
         # --- Mosaic path (WCS reprojection) ---
         mosaic_done = False
-        if getattr(args, 'mosaic', False):
+        if getattr(args, 'mosaic', False) and len(produced) > 1:
             from src.mosaic import stitch_mosaic_panels
             mosaic_done = stitch_mosaic_panels(produced, output, args)
             if mosaic_done:
@@ -1894,12 +2121,18 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                 safe_print(f"  Sessions were shot through {len(groups)} filters "
                            f"({', '.join(sorted(groups))}) -- combining each separately")
                 _base, _ext = os.path.splitext(output)
+                _by_filter = {}
                 for _tag, _paths in sorted(groups.items()):
                     safe_print(f"  FILTER {_tag}: {len(_paths)} stack(s)")
-                    _combine_stacks(_paths, f"{_base}_{_tag}{_ext}", args, _effective_args)
+                    _out = f"{_base}_{_tag}{_ext}"
+                    _combine_stacks(_paths, _out, args, _effective_args)
+                    if os.path.exists(_out):
+                        _by_filter[_tag] = _out
+                _combine_filter_set(_by_filter, output, args)
             else:
                 _combine_stacks(produced, output, args, _effective_args)
 
+    if gas_done or ((len(targets) > 1 or gas) and produced):
         # Remove per-target temp stacks now that the combined output is written
         for p in tmp_stacks:
             try:
@@ -1911,11 +2144,274 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
     # Overall summary
     total_time = time.time() - overall_start
     print_header("OVERALL SUMMARY", "=")
-    if len(produced) > 1:
-        safe_print(f"  Targets processed: {len(produced)}")
+    if len(targets) > 1 and n_made:
+        safe_print(f"  Targets processed: {n_made}"
+                   + (f" of {len(targets)} (no stack from {', '.join(empty)})" if empty else ''))
     safe_print(f"  Total time: {format_time(total_time)}")
     safe_print("\n  ✓ All processing complete!")
     safe_print(f"{'=' * 70}\n")
+
+
+
+def _no_stack_made(names: list) -> None:
+    """End a run in which every target failed to give a stack (all frames rejected, or none
+    found) as the failure it is: it used to print "All processing complete" and exit 0."""
+    msg = f"No stack was made: no usable light frames in {', '.join(names)}. The log says why."
+    safe_print(f"\n  ERROR: {msg}")
+    raise SystemExit(msg)
+
+
+def _stack_filter_groups(frames: dict, filter_groups: dict, input_dir: str, outp: str,
+                         args: argparse.Namespace, defer_phase4: bool = False,
+                         effective: Optional[dict] = None) -> dict:
+    """Stack each filter group of one target on its own (``<stem>_<filter>.fits``), each
+    with its own masters and its own --auto settings, then make the colour pictures the
+    set allows (``_combine_filter_set``). Returns ``{filter tag: stack path}``.
+
+    ``defer_phase4``: one session of a hierarchical run. The stacks are temporary and
+    linear (Phase 4 waits for the combine across sessions), each one's settings go into
+    ``effective`` as the per-session stacks' do, and the colour pictures wait for that
+    combine too."""
+    base, ext = os.path.splitext(outp)
+    _orig_output = getattr(args, 'output', None)
+    # each group starts from the user's settings: --auto tunes args in place, and an
+    # Ha group's choices are not the OIII group's
+    _baseline = _snapshot_args(args)
+    produced: dict = {}
+    for i, (filt_tag, group_lights) in enumerate(sorted(filter_groups.items())):
+        if i:
+            _restore_args(args, _baseline)
+        safe_print(f'\n{"=" * 70}')
+        safe_print(f'FILTER GROUP: {filt_tag} ({len(group_lights)} lights)')
+        safe_print(f'{"=" * 70}')
+        group_frames = {k: v for k, v in frames.items() if k in ('light', 'dark', 'flat', 'bias')}
+        group_frames['light'] = group_lights
+        # Fresh copies -- _build_masters mutates frames['dark']/['flat']
+        # in place (select_matching_darks/select_matching_flats), and
+        # each filter group must match against the full calibration
+        # pool independently, not whatever a previous group narrowed it to.
+        group_frames['dark'] = list(frames.get('dark') or [])
+        group_frames['flat'] = list(frames.get('flat') or [])
+        group_frames['bias'] = list(frames.get('bias') or [])
+        group_stats = ProcessingStats()
+        group_outp = f"{base}_{filt_tag}{ext}"
+        group_masters = _build_masters(group_frames, group_stats, args)
+        args._input_directory = input_dir
+        # postprocess_stack's sidecar writers (e.g. star removal's
+        # <output>_starless.fits) key off args.output, not the
+        # output_path argument -- without this, every group would
+        # collide on the same sidecar filename and overwrite each
+        # other's.
+        args.output = group_outp
+        if defer_phase4:
+            for _side in _stack_side_files(group_outp):
+                _cleanup_register(_side)
+        args._defer_phase4 = defer_phase4
+        try:
+            gres = stack_target([f for t in group_frames.values() for f in t],
+                                group_outp, args, group_masters, group_stats)
+        finally:
+            args._defer_phase4 = False
+        if gres:
+            save_effective_config(args, group_outp)
+            produced[filt_tag] = gres
+            if effective is not None:
+                effective[gres] = argparse.Namespace(**_snapshot_args(args))
+    _restore_args(args, _baseline)
+    args.output = _orig_output
+    if not defer_phase4:
+        _combine_filter_set(produced, outp, args)
+    return produced
+
+
+def _combine_filter_set(stacks: dict, outp: str, args: argparse.Namespace) -> list:
+    """The colour pictures a mono filter set's stacks make (``filter_sets.plan_combines``:
+    LRGB or RGB from L, R, G, B; SHO or HOO from Ha, OIII, SII), written as
+    ``<stem>_<lrgb|rgb|sho|hoo>.fits`` and ``.jpg`` beside them by the ``combine`` step
+    (each channel registered to the first). Off with --no-filter-combine. Returns the
+    paths written; a combine that fails is reported and the stacks are kept."""
+    from src.filter_sets import missing_for_colour, plan_combines
+    if not stacks or not getattr(args, 'filter_combine', True):
+        return []
+    # each stack's own FILTER: a group's tag has a settings suffix when the lights differ
+    # in binning, size or gain (L at 1x1, RGB at 2x2 -> 'l_bin1x1', 'r_bin2x2')
+    filters = {}
+    for tag, path in stacks.items():
+        try:
+            filters[tag] = str(fits.getheader(path).get('FILTER') or '').strip() or None
+        except (OSError, ValueError):
+            _log.debug("_combine_filter_set: no FILTER from %s", path, exc_info=True)
+    plans = plan_combines(stacks, filters)
+    if not plans:
+        note = missing_for_colour(stacks, filters)
+        if note:
+            safe_print(f"  [i] No colour picture made: {note}")
+        return []
+    from src.channel_combine import run_combine_cli
+    base, _ext = os.path.splitext(outp)
+    written = []
+    for name, mode, channels in plans:
+        out = f"{base}_{name}.fits"
+        print_header(f"COLOUR COMBINE: {name.upper()}", "=")
+        argv = ['--mode', mode, '-o', out]
+        for ch, path in channels.items():
+            argv += [f'--{ch}', path]
+        try:
+            run_combine_cli(argv)
+            written.append(out)
+        except (Exception, SystemExit) as exc:
+            safe_print(f"  WARNING: the {name.upper()} combine failed ({exc}); the "
+                       f"per-filter stacks are kept. Combine them with: originstack.py "
+                       f"combine {' '.join(argv)}")
+    return written
+
+
+def _stack_side_files(stack: str) -> tuple:
+    """A per-session stack and what is written beside it."""
+    stem = stack[:-5]
+    return stack, stem + '.jpg', stem + '_config.toml', stem + '_coverage.fits'
+
+
+def _gas_layers_apply(args, sessions: list, output: str) -> bool:
+    """--gas-layers with something to compare: several sessions, lights through several
+    filters in one, or finished stacks given with --gas-with. Says so when there is not."""
+    if not (getattr(args, 'gas_layers', False) or getattr(args, 'gas_with', None)):
+        return False
+    if getattr(args, 'mosaic', False):
+        safe_print("  Note: --gas-layers is left out with --mosaic")
+        return False
+    given = getattr(args, 'gas_with', None) or []
+    for path in given:                         # before the hours of stacking, not after
+        if not os.path.isfile(path):
+            raise SystemExit(f'--gas-with: {path} does not exist')
+        if os.path.abspath(path) == os.path.abspath(output):
+            raise SystemExit('--gas-with: the output must differ from the given stacks (they are never overwritten)')
+    if (given and sessions) or len(sessions) + len(given) > 1:
+        return True
+    if sessions and len(group_lights_by_filter(_discover(sessions[0])['light'])) > 1:
+        return True
+    safe_print("  Note: --gas-layers needs a second session of this target, taken through a "
+               "dual-band filter; stacking this one as usual")
+    return False
+
+
+# kind of stack (gas_layers.stack_kind) -> how the log names its filter, and its file name
+_GAS_KINDS = {'none': ('no filter, or UV/IR only', 'regular'),
+              'broadband': ('a broadband filter', 'broadband'),
+              'narrowband': ('a dual-band filter', 'dualband'),
+              'hydrogen': ('a filter for hydrogen only', 'hydrogen_line'),
+              'oxygen': ('a filter for oxygen only', 'oxygen_line')}
+# header cards a merged stack takes from its reference: the merge puts every session on its scale
+_REFERENCE_CARDS = ('OBJECT', 'OBJTYPE', 'FILTER', 'TELESCOP', 'INSTRUME', 'EXPTIME', 'ISO', 'ISOVALUS',
+                    'GAIN', 'DATE-OBS', 'TIMEZONE', 'COLCAL', 'COLCAL_R', 'COLCAL_G', 'COLCAL_B')
+
+
+def _make_gas_picture(paths: list, output: str, args, effective_args: dict) -> bool:
+    """--gas-layers: from linear stacks of one target, some through a dual-band filter,
+    ``output`` (the regular ones combined, linear and unaltered), the hydrogen and oxygen
+    maps beside it (``src/gas_layers.py``) and the picture finished with their light added.
+
+    The Origin labels every filter 'Clear', so each stack's own stars say which it is.
+    Returns False when the stacks do not hold both kinds: the caller combines them as usual."""
+    from src import gas_layers
+    from src.merge import read_merge_meta
+    from src.pipeline import postprocess_from_stack
+    print_header("GAS LAYERS", "=")
+
+    def check():
+        check_cancel(getattr(args, '_cancel_event', None), "cancelled during the gas layers")
+
+    kinds: dict = {}
+    for path in list(paths) + list(getattr(args, 'gas_with', None) or []):
+        check()
+        try:
+            kind, spread = gas_layers.stack_kind(path)
+        except (OSError, ValueError) as exc:
+            safe_print(f"  ⚠ WARNING: no gas layers: {exc}")
+            return False
+        safe_print(f"  {os.path.basename(path)}: {_GAS_KINDS[kind][0]}")
+        _log.debug("gas layers: %s: %s, star colours differ by %.3f mag", path, kind, spread)
+        kinds.setdefault(kind, []).append(path)
+
+    def depth(group):
+        metas = [read_merge_meta(p) for p in group]
+        return sum(m['intgtime'] or m['nframes'] for m in metas)
+
+    # the picture is built on the stack without a filter, whose stars have their natural colours, unless
+    # the one through a light-pollution filter is much deeper
+    regular = [k for k in ('none', 'broadband') if k in kinds]
+    if len(regular) == 2 and depth(kinds['broadband']) > 4 * depth(kinds['none']):
+        regular.reverse()
+    gas_kinds = [k for k in ('narrowband', 'hydrogen', 'oxygen') if k in kinds]
+    if not regular or not gas_kinds:
+        missing = ("taken without a narrowband filter (the stars' own colours come from it)" if gas_kinds
+                   else "taken through a dual-band filter")
+        safe_print(f"  ⚠ No gas layers: they need a session {missing}, and there is none here")
+        return False
+
+    stem = os.path.splitext(output)[0]
+    if os.path.isfile(stem + '_coverage.fits'):       # of the output this run replaces
+        os.remove(stem + '_coverage.fits')
+    order, stacks, refs = regular + gas_kinds, [], {}
+    for kind in order:
+        check()
+        out = output if kind == order[0] else f"{stem}_{_GAS_KINDS[kind][1]}.fits"
+        _img, refs[kind], info = _merge_stacks(kinds[kind], out, args)
+        header = fits.getheader(out)
+        if info is not None:
+            source = fits.getheader(refs[kind])
+            for card in _REFERENCE_CARDS:
+                if card in source:
+                    header[card] = source[card]
+        if kind != order[0]:
+            header['GASPART'] = (_GAS_KINDS[kind][1], 'the other half of a gas layers picture')
+        fits.rewrite_header(out, header)
+        stacks.append(out)
+        del _img
+
+    galaxy = 'galaxy' in (getattr(args, 'target_type', None),
+                          str(fits.getheader(output).get('OBJTYPE') or '').strip())
+    try:
+        gas_layers.save_layers(output, gas_layers.make_layers(stacks, galaxy, check))
+        header = fits.getheader(output)
+        header['GASLAYER'] = (True, 'hydrogen and oxygen maps beside this stack')
+        fits.rewrite_header(output, header)
+    except ValueError as exc:
+        safe_print(f"  ⚠ WARNING: no gas layers: {exc}. Finishing the regular stack without them")
+
+    # Phase 4 with the settings of the stack that holds the gas: they were chosen for it
+    # (its --auto), or are the ones saved beside a finished stack
+    done = argparse.Namespace(**_snapshot_args(args))
+    done.output = output
+    for kind in gas_kinds + regular:
+        ref = refs[kind]
+        saved = os.path.splitext(ref)[0] + '_config.toml'
+        if ref in effective_args:
+            save_effective_config(effective_args[ref], output)
+        elif os.path.isfile(saved):
+            shutil.copyfile(saved, stem + '_config.toml')
+        else:
+            continue
+        done.config = stem + '_config.toml'
+        load_config_file(done.config, done)
+        break
+    # this run's own choices, not the ones a finished stack was made with
+    for name in ('gas_layers', 'gas_strength', 'log_file', 'output_png', 'output_png16', 'output_tiff', 'output_xisf'):
+        if hasattr(args, name):
+            setattr(done, name, getattr(args, name))
+    # as for a dual-band session on its own (auto_settings._apply_nebula_filter): removing green takes
+    # oxygen, and the gray locus expects a neutral scene on a zero sky
+    if not galaxy:
+        for name in ('scnr', 'photometric_calibration'):
+            if name not in getattr(args, '_explicit_cli_dests', ()):
+                setattr(done, name, False)
+    save_effective_config(done, output)
+    if getattr(args, 'linear_only', False):
+        safe_print("  Post-processing (Phase 4) left out (--linear-only)")
+    else:
+        postprocess_from_stack(output, output, done, own_output=True)
+    safe_print(f"  ✓ Regular stack (linear, without the gas added): {os.path.basename(output)}")
+    return True
 
 
 def _group_stacks_by_filter(paths: list) -> dict:
@@ -1944,13 +2440,22 @@ def _finish_mosaic(output: str, panels: list, args, effective_args: dict) -> Non
         except Exception:
             depth.append(0.0)
     ref = panels[int(np.argmax(depth))] if depth else panels[0]
+    from src.mosaic import fill_uncovered
     mosaic, _meta = load_merge_stack(output)
     preview_path = os.path.splitext(output)[0] + '.jpg'
     _eff = effective_args.get(ref)
     _processed = None
     if _eff is not None:
         try:
-            _processed = _postprocess_combined(mosaic, _eff, output)
+            # --auto's 0.25 keeps a nebula that fills one frame; a mosaic has sky around it, and
+            # there the low threshold kept a colour gradient as nebula (M45 4x4: a red wedge)
+            if getattr(_eff, 'dbe_diffuse_threshold_sigma', 1.0) == 0.25:
+                _eff.dbe_diffuse_threshold_sigma = 1.0
+            # Phase 4 sees sky where no panel reached, and that area goes back to 0 after
+            _filled, _covered = fill_uncovered(mosaic)
+            _processed = _postprocess_combined(_filled, _eff, output)
+            if _processed is not None and _processed.shape[:2] == _covered.shape:
+                _processed[~_covered] = 0.0
         except Exception as exc:
             safe_print(f"  WARNING: post-processing the mosaic failed ({exc}); the linear "
                        f"mosaic is saved and its preview is unprocessed")
@@ -1960,10 +2465,10 @@ def _finish_mosaic(output: str, panels: list, args, effective_args: dict) -> Non
     safe_print(f"  ✓ Preview: {os.path.basename(preview_path)}")
 
 
-def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> None:
-    """Register and combine per-session linear stacks into ``output`` (rotation-aware,
-    the same path --merge uses), then post-process the combined stack once with the
-    reference session's settings. A single stack is finished on its own."""
+def _merge_stacks(paths: list, output: str, args) -> tuple:
+    """Register and combine per-session linear stacks into the linear FITS ``output``
+    (rotation-aware, the same path --merge uses); a single stack is copied with its header.
+    Returns ``(image, path of the reference stack, merge info or None)``."""
     # --- Rotation-aware combine, via the same path --merge uses ---
     #
     # This used to register the per-subfolder stacks with
@@ -2028,10 +2533,11 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
         # end-of-run cleanup would otherwise delete them.
         kept = []
         for _p in paths:
-            for _side in (_p, _p[:-5] + '.jpg', _p[:-5] + '_config.toml', _p[:-5] + '_coverage.fits'):
+            for _side in _stack_side_files(_p):
                 _cleanup_deregister(_side)
             if os.path.exists(_p):
                 kept.append(_p)
+                keep_session_stacks(_p)
         if kept:
             safe_print("  The per-target stacks are kept; combine them with "
                        "--merge manually:")
@@ -2041,9 +2547,12 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
 
     from src.merge import crop_to_coverage, shift_crpix
     combined, _cut = crop_to_coverage(combined, merge_info)
-    Hf, Wf = combined.shape[:2]
     out_hdu = fits.PrimaryHDU()
     out_hdu.data = np.transpose(combined, (2, 0, 1))
+    if merge_info is None:
+        # the pixels are this stack's own, so all it records about itself holds (NFRAMES,
+        # FILTER, camera, COLCAL); seeding alone left NFRAMES out and --merge refused the result
+        out_hdu = fits.PrimaryHDU(out_hdu.data, header=fits.getheader(ref_path))
     out_hdu.header['NTARGETS'] = len(paths)
     try:
         seed_reference_header(out_hdu.header, ref_meta)
@@ -2059,7 +2568,21 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
         # left a combined stack that looked fine and could not chain.
         safe_print(f"  WARNING: could not record merge totals in the header "
                    f"({exc}); the combined stack will not chain into --merge")
-    out_hdu.writeto(output, overwrite=True)
+    # the per-session stacks went to the temp folder, so nothing has made this one yet
+    os.makedirs(os.path.dirname(os.path.abspath(output)), exist_ok=True)
+    write_fits(out_hdu, output)
+    _cov = os.path.splitext(ref_path)[0] + '_coverage.fits'
+    if merge_info is None and os.path.isfile(_cov):
+        shutil.copyfile(_cov, os.path.splitext(output)[0] + '_coverage.fits')   # --from-stack reads it
+    return combined, ref_path, merge_info
+
+
+def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> None:
+    """Combine per-session linear stacks into ``output`` (``_merge_stacks``), then
+    post-process the combined stack once with the reference session's settings. A single
+    stack is finished on its own."""
+    combined, ref_path, _info = _merge_stacks(paths, output, args)
+    Hf, Wf = combined.shape[:2]
     preview_path = os.path.splitext(output)[0] + '.jpg'
     _eff = effective_args.get(ref_path)
     _processed = None
@@ -2085,6 +2608,17 @@ def _combine_stacks(paths: list, output: str, args, effective_args: dict) -> Non
 
     safe_print(f"  ✓ Combined output: {os.path.basename(output)} ({Hf}×{Wf}×3)")
     safe_print(f"  ✓ Preview: {os.path.basename(preview_path)}")
+
+
+def _non_negative_float(text: str) -> float:
+    """argparse type: a finite number, 0 or more."""
+    try:
+        v = float(text)
+    except ValueError:
+        v = -1.0
+    if not 0 <= v < float('inf'):
+        raise argparse.ArgumentTypeError(f"must be 0 or more, got {text!r}")
+    return v
 
 
 def _positive_float(text: str) -> float:
@@ -2137,6 +2671,9 @@ def build_parser() -> argparse.ArgumentParser:
     g_stack = p.add_argument_group('Registration & stacking (Phases 2-3)')
     g_post = p.add_argument_group('Post-processing (Phase 4)')
     g_out = p.add_argument_group('Output, preview & plate solving')
+    # What to measure (the desktop app's Science mode shows this group, Stacking hides it).
+    # --moving-objects* are read in Phase 3: see checkpoint._P23_EXTRA.
+    g_science = p.add_argument_group('Science')
     g_sessions = p.add_argument_group('Multi-session, merge & checkpoint')
     g_comet = p.add_argument_group('Comet mode')
     g_debug = p.add_argument_group('Diagnostics & debugging')
@@ -2159,6 +2696,14 @@ def build_parser() -> argparse.ArgumentParser:
                         'per-frame right after debayer, before registration -- reduces '
                         'the gradient DBE/--bg-method wavelet has to guess at from one '
                         'session\'s sparse sky samples alone.')
+    g_core.add_argument('--learned-vignette', dest='learned_vignette', action='store_true',
+                   help='Learn this camera\'s fixed background shape from every session stacked '
+                        'with this option, and subtract it per frame once 5 earlier sessions of '
+                        'the same camera are stored -- --vignette-map without building one by hand. '
+                        'Pairs with --bg-method plane. On by default with the auto advisor.')
+    g_core.add_argument('--no-learned-vignette', dest='learned_vignette', action='store_false',
+                   help='Neither learn nor apply the learned vignette map, even with the auto advisor on.')
+    g_core.set_defaults(learned_vignette=None)
     g_core.add_argument('--health-check', action='store_true',
                    help='Analyse input frames and calibration quality without stacking')
     g_core.add_argument('--quality-sweep', action='store_true',
@@ -2215,8 +2760,9 @@ def build_parser() -> argparse.ArgumentParser:
     g_core.add_argument('--config', default=None, action=_ConfigAction, metavar='PATH|KEY=VALUE',
                    help='Load parameters from a TOML configuration file, or set one as KEY=VALUE. '
                         'Repeatable, e.g. --config nn_deconv_blend=0.5. CLI arguments override '
-                        'config file values; KEY=VALUE overrides the file and the automatic '
-                        'settings. Fine-grained tuning parameters removed from the CLI can '
+                        'config file values; KEY=VALUE overrides the file. --auto leaves every '
+                        'setting the file or KEY=VALUE gives as it is, so a saved _config.toml '
+                        'repeats its run. Fine-grained tuning parameters removed from the CLI can '
                         'still be set this way.')
     g_core.add_argument('--preset',
                    choices=['quick', 'quality', 'narrowband', 'galaxy', 'starfield',
@@ -2295,6 +2841,21 @@ def build_parser() -> argparse.ArgumentParser:
                    help='With --deconvolve nn: apply a conservative local optical correction '
                         'that measures star width across the field and selectively sharpens '
                         'softer regions toward the sharpest region. Off by default.')
+    g_out.add_argument('--share-card', action='store_true', default=False,
+                   help='Also write <output>_share.jpg: the finished picture with a caption '
+                        'strip under it (target, date, exposure, telescope, focal length, '
+                        'ISO or gain, filter and "Processed with OriginStack"), ready to '
+                        'post. The plain preview JPEG is unchanged.')
+    g_out.add_argument('--share-text', default=None, metavar='TEXT',
+                   help='With --share-card: a line of your own in the caption strip, such as '
+                        'your name or the sky conditions.')
+    g_out.add_argument('--look', type=_look_file, default=None, metavar='FILE',
+                   help='Make the picture with a saved look: its stretch, detail, curves and '
+                        'colour. FILE is the <output>_look.json that Apply and save in the desktop '
+                        'app writes beside the picture. It replaces --stretch, --stretch-color, the '
+                        'GHS settings and the preview black point, including what --auto picks '
+                        '(planetary video takes only the finishing). Only the pictures change, '
+                        'never the FITS.')
     g_out.add_argument('--export', default=None, metavar='FMT[,FMT]',
                    help='Extra output formats alongside FITS: tiff (32-bit float), '
                         'xisf (PixInsight), png (the preview JPEG\'s image, lossless 8-bit), '
@@ -2307,6 +2868,18 @@ def build_parser() -> argparse.ArgumentParser:
                         'directory via --config diagnostic_dir), '
                         'intermediates (keep aligned per-frame FITS), '
                         'masks (save the star mask FITS).')
+    g_post.add_argument('--linear-only', action='store_true', default=False,
+                   help='Stop at the linear stack: leave out all post-processing (Phase 4), '
+                        'which never changes the output FITS. For finishing the stack in Siril, '
+                        'PixInsight or similar. The preview JPEG is then a plain stretch of the '
+                        'linear stack, and anything built on post-processing (--remove-stars, '
+                        '--detail-check, --uncertainty-propagate, --hdr-combine, the comparison '
+                        "with the Origin's own stack) is left out too. Run --from-stack on the "
+                        'FITS later to post-process it without stacking again.')
+    g_post.add_argument('--gas-strength', type=_non_negative_float, default=5.0, metavar='K',
+                   help='With --gas-layers: how much of the hydrogen and oxygen light is added to the '
+                        'picture, times its own brightness (default 5; 0 = none). Can be changed '
+                        'later with --from-stack.')
     g_post.add_argument('--skip-step', action='append', default=[], metavar='STEP',
                    help='Skip a named post-processing step. Can be specified multiple times. '
                         'Steps: hot_pixel, background, chroma_nr, sky_floor, '
@@ -2334,6 +2907,20 @@ def build_parser() -> argparse.ArgumentParser:
                         'laptop use a high-performance power plan (Windows "Balanced" held an '
                         'RTX 3050 at a 210 MHz compute clock, 2.5x slower than the CPU); a GPU '
                         'that proves slower than the CPU during the pass is dropped.')
+    g_stack.add_argument('--outlier-masks', dest='outlier_masks', action='store_true',
+                   default=False,
+                   help='Before the combine, mask whole outlier regions in each frame '
+                        '(satellite and plane trails, meteors) instead of single pixels: '
+                        'pixels far from the median of all frames are flagged, the flagged '
+                        'regions are grown by one pixel, filled and cleaned of isolated '
+                        'pixels, and every pixel under the mask is replaced by that median '
+                        '(after Gnuastro\'s madclip-maskfilled). Catches the faint wings of a '
+                        'trail that per-pixel rejection keeps. Opt-in; needs 5 or more frames '
+                        'and costs one extra read of the aligned stack.')
+    g_stack.add_argument('--outlier-mask-sigma', dest='outlier_mask_sigma', type=float,
+                         default=4.0, metavar='K',
+                   help='With --outlier-masks, flag a pixel when it is more than K MAD-sigma '
+                        'from the median of all frames (default 4).')
     g_stack.add_argument('--full-field', dest='full_field', type=float, nargs='?',
                          const=0.5, default=0.5, metavar='FRAC',
                    help='Keep the field outside the common crop (on by default; '
@@ -2377,13 +2964,20 @@ def build_parser() -> argparse.ArgumentParser:
                         'falls below this. Catches thin cloud and haze that dim the stars '
                         'without changing FWHM or SNR much. 0 (default) only reports it; '
                         '0.8 is a sensible starting point.')
-    g_post.add_argument('--lightcurve-analysis', dest='lightcurve_analysis',
+    g_science.add_argument('--lightcurve-analysis', dest='lightcurve_analysis',
                    action='store_true',
                    help='After --photometry-timeseries, search the target and the most '
                         'variable stars for periods (Lomb-Scargle, with a false-alarm '
                         'probability) and dips (box-least-squares search + a trapezoid '
                         'transit fit with errors and a BIC test); writes '
                         '<output>_lightcurve_analysis.csv. Needs --photometry-timeseries.')
+    g_post.add_argument('--checkup', dest='checkup', action='store_true',
+                   help='Afterwards, write <output>_checkup.html: the three things most worth '
+                        'fixing in this picture, each with a marked crop and one fix, from '
+                        'measurements of the stack, the finished picture and the session. '
+                        'Turns on --session-report and --detail-check (two more post-processing '
+                        'passes). To check a picture you already have, from any program: '
+                        '"originstack.py checkup FILE".')
     g_post.add_argument('--session-report', dest='session_report', action='store_true',
                    help='Write <output>_session.png (FWHM, transparency, SNR, background, '
                         'drift, field rotation, ellipticity, residual and temperature '
@@ -2398,14 +2992,14 @@ def build_parser() -> argparse.ArgumentParser:
                         'where structure is repeatable vs noise), and prints the measured '
                         'noise against per-frame noise / sqrt(N). Needs a non-drizzle '
                         'stack method with an aligned-frame array.')
-    g_stack.add_argument('--moving-objects', dest='moving_objects', action='store_true',
+    g_science.add_argument('--moving-objects', dest='moving_objects', action='store_true',
                    help='Search the aligned frames for asteroids and other slow movers: '
                         'per-frame residuals against the stack are linked into straight '
                         'tracks by voting in velocity space (a mover must appear in >= '
                         '25%% of frames and move more than ~2 FWHM over the session). '
                         'Writes <output>_moving_objects.csv. Needs a non-drizzle stack '
                         'method with an aligned-frame array.')
-    g_stack.add_argument('--moving-objects-stack', dest='moving_objects_stack',
+    g_science.add_argument('--moving-objects-stack', dest='moving_objects_stack',
                    action='store_true',
                    help='Implies --moving-objects; also writes <output>_moving_N.fits, a '
                         'median stack of a small window following each of the first '
@@ -2459,8 +3053,8 @@ def build_parser() -> argparse.ArgumentParser:
                         '--drizzle-scale stacking. Requires >= %d matched stars per '
                         'frame (falls back to affine-only otherwise) and clamps the '
                         'fitted displacement to %.1fpx. Where it fits a field, the stack '
-                        'keeps the common crop (no --full-field), the aligned frames are '
-                        'held at 32 bits, and every frame gets the residual check.'
+                        'keeps the common crop (no --full-field), and every frame gets '
+                        'the residual check.'
                         % (Config.LOCAL_WARP_MIN_STARS, Config.LOCAL_WARP_MAX_DISPLACEMENT_PX))
     g_frames.add_argument('--exclude-frames', default='', metavar='NAMES',
                    help='Light frames to leave out of the stack, by file name (comma separated, '
@@ -2507,6 +3101,12 @@ def build_parser() -> argparse.ArgumentParser:
                         'session (>= %d light frames, Malvar debayer). The per-session values '
                         'are a property of the sensor and are less noisy than a per-frame '
                         'estimate; Debayer runs ~2.4x faster.' % Config.SESSION_CFA_MIN_FRAMES)
+    g_frames.add_argument('--mono', action='store_true',
+                        help='The frames are from a monochrome camera: read every single-channel '
+                        'frame as greyscale, never as a colour mosaic, whatever its headers say. '
+                        'Not needed when the frames say so themselves: no BAYERPAT and a FILTER '
+                        'header, a filter-named folder (L, R, G, B, Ha, OIII, SII), or a mono '
+                        'camera name (ZWO ...MM, QHY ...M)')
     g_frames.add_argument('--no-quality-filter', action='store_false', dest='quality_filter',
                    default=True,
                    help='Disable automatic rejection of the lowest-quality frames')
@@ -2601,7 +3201,8 @@ def build_parser() -> argparse.ArgumentParser:
                         'atmospheric distortion is corrected (on simulated video 15-25%% '
                         'less blur than frame). Output is a linear, unsharpened FITS plus '
                         'a sharpened preview JPEG; the deep-sky pipeline does not run. '
-                        'off (default): SER frames go through the normal pipeline.')
+                        'off (default): SER frames go through the normal pipeline, except '
+                        'that a folder holding only video of a planet uses multipoint.')
     g_stack.add_argument('--planetary-keep', type=float, default=0.25, metavar='FRACTION',
                    help='Fraction of frames stacked by --planetary-align (per alignment '
                         'point in multipoint mode), 0-1 (default: 0.25)')
@@ -2609,6 +3210,32 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Alignment point box size in pixels for --planetary-align '
                         'multipoint (default: 0 = about a quarter of the planet\'s '
                         'diameter, 24-112 px)')
+    g_stack.add_argument('--planetary-surface', choices=['auto', 'on', 'off'], default='auto',
+                   help='Planetary video of the Moon or the Sun filling the frame: stack the '
+                        'whole frame, with alignment points over everything lit, instead of '
+                        'looking for a disk on a dark sky. auto (default): when the target is '
+                        'cut by the frame edge or nearly fills it.')
+    g_stack.add_argument('--video-bayer', choices=['auto', 'none', 'RGGB', 'BGGR', 'GRBG', 'GBRG'],
+                   default='auto',
+                   help='Colour layout of an 8- or 16-bit AVI, which cannot record one (the '
+                        'ZWO Seestar\'s RAW video saves its colour mosaic this way). auto '
+                        '(default): read from the frames; red and blue are assumed as on the '
+                        'usual sensor (GRBG, the Seestar S50\'s, or RGGB). none: mono.')
+    g_stack.add_argument('--planetary-derotate', default=None, metavar='PLANET|HOURS',
+                   help='With --planetary-align: derotate every frame on the sphere to the '
+                        'middle of the capture before aligning and stacking, so a long capture '
+                        'is not smeared by the planet\'s spin (jupiter, saturn, mars, or a '
+                        'rotation period in hours). Needs a SER file with per-frame timestamps. '
+                        'The spin axis and direction are measured from the video unless '
+                        '--planetary-pole-angle is given. Off by default.')
+    g_stack.add_argument('--planetary-pole-angle', type=float, default=None, metavar='DEG',
+                   help='With --planetary-derotate: the north pole\'s direction on the image, '
+                        'in degrees counter-clockwise from up (default: measured).')
+    g_stack.add_argument('--planetary-pole-tilt', type=float, default=0.0, metavar='DEG',
+                   help='With --planetary-derotate: the planet-centred latitude of the centre '
+                        'of the disk as seen from Earth, in degrees, positive toward the pole '
+                        'of --planetary-pole-angle (Jupiter stays within 3.5; Saturn up to 27). '
+                        'Default 0.')
     g_frames.add_argument('--debayer-method', choices=['rcd', 'malvar', 'menon2007'], default='rcd',
                    help='Debayering method (all native Rust kernels, no external '
                         'dependency). rcd (default; Ratio Corrected Demosaicing, also '
@@ -2647,6 +3274,31 @@ def build_parser() -> argparse.ArgumentParser:
                         '--deconvolve rl) -- skipped with a warning if that fails. Not yet '
                         'compatible with --elastic-registration (tune step size via --config '
                         'ibp_relax, default %.1f).' % Config.IBP_RELAX)
+    g_stack.add_argument('--imagemm', type=int, default=0, metavar='N',
+                   help='Joint multi-frame restoration (ImageMM, Sukurdeep et al. 2025), off by '
+                        'default: after the proper coadd, restore the aligned frames together '
+                        'into one sharper image with up to N iterations (30 to 100 is typical; '
+                        'it stops early once the image stops changing). Frames of similar '
+                        'seeing are merged into up to 8 groups, each fitted with its own PSF, '
+                        'so it gains most when the seeing changed during the session (on '
+                        'simulated frames, 7-31%% closer to the truth than deconvolving the '
+                        'proper coadd). It is a deconvolution, so noise rises with N: the result '
+                        'is written beside the stack as <output>_imagemm.fits (one '
+                        '<output>_<session>_imagemm.fits per session when sessions are stacked '
+                        'separately) and never replaces '
+                        'it or feeds photometry (--from-stack processes it). Needs the proper '
+                        'coadd (not with --no-proper-coadd). Measured on a 6-megapixel colour '
+                        'stack with 4 CPU cores: about 7 s per iteration and 3 GB of memory.')
+    g_stack.add_argument('--imagemm-scale', type=int, choices=[1, 2], default=1, metavar='S',
+                   help='With --imagemm: restore onto a pixel grid S times finer (default 1; 2 = '
+                        'twice the resolution, four times the pixels). The finer grid is fitted '
+                        'through each seeing group\'s PSF, so it is a deconvolution onto smaller '
+                        'pixels, not drizzle: it gains most on small, undersampled stars (FWHM '
+                        'under ~3 px). On simulated frames it ended 4-17%% closer to the truth than '
+                        'the S = 1 result scaled up, with the same star flux and sky noise. Pixel '
+                        'values keep the stack\'s scale (as drizzle\'s do). Costs about 5x '
+                        '--imagemm alone: on a 6-megapixel colour stack with 4 CPU cores, about '
+                        '35 s per iteration and 5 GB of memory.')
     g_stack.add_argument('--drizzle-kernel', choices=['lanczos3', 'psf', 'magic'], default='lanczos3',
                    help='Drizzle resample kernel (default: lanczos3; only matters when '
                         '--drizzle-scale > 1). psf: build the resample kernel from the '
@@ -2682,7 +3334,7 @@ def build_parser() -> argparse.ArgumentParser:
     g_core.add_argument('--frame-store', choices=['auto', 'ram', 'disk'], default='auto',
                    help='Where the per-session frame arrays live (tens of GB on long '
                         'sessions). auto (default): the aligned stack in RAM when it fits '
-                        '(30%% of total memory plus room for the workers stays free), the '
+                        '(20%% of total memory plus room for the workers stays free), the '
                         'Phase 1 arrays in temp files unless the temp disk would be left '
                         'short. ram: everything in RAM, no temp files. disk: everything '
                         'in temp files.')
@@ -2721,7 +3373,7 @@ def build_parser() -> argparse.ArgumentParser:
     g_post.add_argument('--no-background-extraction', dest='background_extraction',
                    action='store_false',
                    help='Disable background extraction')
-    g_post.add_argument('--bg-method', choices=['mesh', 'dbe', 'wavelet'],
+    g_post.add_argument('--bg-method', choices=['mesh', 'dbe', 'wavelet', 'plane'],
                    default='dbe',
                    help='Background extraction method (default: dbe). '
                         'mesh: legacy polynomial grid (fastest). '
@@ -2730,8 +3382,11 @@ def build_parser() -> argparse.ArgumentParser:
                         'wavelet: starlet (a-trous) low-pass fit on the same sky-patch '
                         'samples as dbe -- a hard pixel-scale cutoff instead of a blur '
                         'radius, better at leaving faint extended nebulosity alone while '
-                        'still flattening the sky (see --bg-wavelet-scales).')
-    g_post.add_argument('--transient-detect', metavar='REF.fits', default=None,
+                        'still flattening the sky (see --bg-wavelet-scales). '
+                        'plane: one robust plane per channel on the same samples -- keeps '
+                        'far more of a nebula that fills the frame, but leaves any curved '
+                        'gradient; use it with --vignette-map (opt-in).')
+    g_science.add_argument('--transient-detect', metavar='REF.fits', default=None,
                    help='Compare this stack against an earlier epoch of the same field '
                         'and report what changed -- novae, dwarf-nova outbursts, '
                         'supernovae, asteroids crossing the field, variable stars. Uses '
@@ -2772,7 +3427,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'share at 1-2, 2-4 and 4-8 px and writes <output>_detail_check.fits/.json. '
                         'Costs two extra post-processing passes. Detail the processing makes '
                         'the same way from any data (ringing, halos) counts as confirmed.')
-    g_post.add_argument('--field-check', dest='field_check', action='store_true',
+    g_science.add_argument('--field-check', dest='field_check', action='store_true',
                    help='Look for anything that changed in the field, with no reference image: '
                         'stars brighter or fainter than Gaia says (named from VSX when known), '
                         'sources that are new or far brighter than a Pan-STARRS image of the field '
@@ -2783,20 +3438,20 @@ def build_parser() -> argparse.ArgumentParser:
                         '<output>_field_check.html/.json/.jpg; in the desktop app, tick '
                         '"Findings" above the picture to mark them on it. Needs a WCS and the network. '
                         'Candidates are where to look, not confirmed discoveries.')
-    g_post.add_argument('--mpc-code', dest='mpc_code', default=None, metavar='CODE',
+    g_science.add_argument('--mpc-code', dest='mpc_code', default=None, metavar='CODE',
                    help='Your MPC observatory code for the --field-check ADES report '
                         '(default: the XXX placeholder).')
-    g_post.add_argument('--mpc-observer', dest='mpc_observer', default=None, metavar='NAME',
+    g_science.add_argument('--mpc-observer', dest='mpc_observer', default=None, metavar='NAME',
                    help='Your name as the MPC wants it (initials + surname, e.g. "J. Smith") for the '
                         '--field-check ADES report; without it no report is written.')
-    g_post.add_argument('--mpc-measurer', dest='mpc_measurer', default=None, metavar='NAME',
+    g_science.add_argument('--mpc-measurer', dest='mpc_measurer', default=None, metavar='NAME',
                    help='Who measured the positions, if not the observer (initials + surname).')
-    g_post.add_argument('--transient-threshold', type=_positive_float, default=5.0, metavar='SIGMA',
+    g_science.add_argument('--transient-threshold', type=_positive_float, default=5.0, metavar='SIGMA',
                    help='Detection threshold for --transient-detect, in sigma of the '
                         'corrected score image (default: 5.0). The score is calibrated '
                         '(source + astrometric noise are propagated), so this is a real '
                         'significance, not an arbitrary cut.')
-    g_post.add_argument('--transient-triage', action='store_true',
+    g_science.add_argument('--transient-triage', action='store_true',
                    help='Score each --transient-detect candidate with a small CNN for a '
                         'real_probability (real transient vs. cosmic ray / registration-slip '
                         'dipole / hot pixel) -- the same role ZTF\'s BTSbot / Rubin\'s DIA '
@@ -2807,7 +3462,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'trained on synthetic pairs plus real two-night pairs with injected '
                         'sources (no labelled real transients exist yet). '
                         'Requires --transient-detect.')
-    g_post.add_argument('--transient-triage-model', default=None, metavar='PATH',
+    g_science.add_argument('--transient-triage-model', default=None, metavar='PATH',
                    help='Override the bundled transient-triage model '
                         '(src/data/transient_triage.onnx). Requires --transient-triage.')
     g_post.add_argument('--bg-wavelet-scales', type=int, default=6, metavar='N',
@@ -2830,9 +3485,8 @@ def build_parser() -> argparse.ArgumentParser:
                         'quantity). No effect with other --denoiser choices.')
     g_post.add_argument('--no-chroma-nr', dest='chroma_nr', action='store_false',
                    help='Disable chroma noise reduction')
-    g_out.add_argument('--stretch', choices=['linear', 'arcsinh', 'ghs', 'masked', 'multiscale', 'seti',
-                                             'noisefloor', 'oklab', 'clahe', 'object'],
-                   default='ghs',
+    from src.stretch_editor import COLOURS, STRETCHES
+    g_out.add_argument('--stretch', choices=list(STRETCHES), default='ghs',
                    help='Preview JPEG stretch method (default: ghs). masked blends a stronger '
                         'faint-signal stretch through a smooth luminance mask; multiscale uses '
                         'separate diffuse and filament masks; seti applies SETI Astro statistical '
@@ -2844,7 +3498,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'and the curve\N{RIGHT SINGLE QUOTATION MARK}s focus from the target itself '
                         '(found where the telescope pointed), so a small galaxy is not stretched '
                         'for the empty field around it; plain ghs when the target fills the frame.')
-    g_out.add_argument('--stretch-color', choices=['preserve', 'channel'], default='preserve',
+    g_out.add_argument('--stretch-color', choices=list(COLOURS), default='preserve',
                    help='How the ghs/arcsinh stretch treats colour (default: preserve). '
                         'preserve: the curve is applied to luminance and each pixel keeps '
                         'its RGB ratios, so stars and bright cores keep their colour. '
@@ -2865,6 +3519,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Disable multiscale local contrast enhancement')
     g_core.add_argument('-j', '--parallel', type=int, default=0,
                    help='Parallel workers for frame processing (default: 0=auto, 1=sequential)')
+    g_sessions.add_argument('--no-filter-combine', action='store_false', dest='filter_combine',
+                            help='Lights shot through a mono filter set are stacked per filter, '
+                            'then combined into a colour picture (<stem>_lrgb, _rgb, _sho or '
+                            '_hoo .fits and .jpg). This flag keeps only the per-filter stacks')
     g_sessions.add_argument('--merge', nargs='+', default=None, metavar='STACK.fits',
                    help='Incremental stacking: merge previously saved linear stacks '
                         '(the main output FITS of earlier runs, RAWSTACK=True) into '
@@ -2876,6 +3534,19 @@ def build_parser() -> argparse.ArgumentParser:
                         'stack. No cross-session outlier rejection (each session '
                         'already rejected internally). Not supported with '
                         '--drizzle-scale > 1.')
+    g_sessions.add_argument('--gas-layers', action='store_true',
+                   help='Combine a regular session of a nebula or galaxy with one taken through a '
+                        'dual-band filter (SV240, L-eNhance, the built-in one of a Seestar or '
+                        'DWARF) into one picture: the stars keep the colours of the regular '
+                        'session, and glowing hydrogen and oxygen stand out. Put both sessions in '
+                        'the input folder, one subfolder each; the nights, exposures and '
+                        'orientation may differ. The stars tell which session had which filter. '
+                        'Also saves maps of the hydrogen and the oxygen. Without a dual-band '
+                        'session the sessions are combined as usual.')
+    g_sessions.add_argument('--gas-with', nargs='+', default=None, metavar='STACK.fits',
+                   help='--gas-layers with linear stacks that are already finished (the main output '
+                        'FITS of earlier runs), alone or together with the sessions in the input '
+                        'folder. Example: --gas-with regular.fits dualband.fits -o both.fits')
     g_sessions.add_argument('--merge-consistency', action='store_true',
                    help='With --merge or a multi-session combine: reject what only one '
                         'night shows. Per wavelet scale, a night is left out where it '
@@ -2976,7 +3647,8 @@ def build_parser() -> argparse.ArgumentParser:
                         'is set. local: built-in only -- needs a position hint (session '
                         'info.json/header WCS or RA/DEC keywords); index tiles it lacks are '
                         'downloaded once and cached, or prebuilt with tools/build_star_index.py '
-                        'for fully offline use. astap: the ASTAP binary. astrometry: '
+                        'for fully offline use. astap: the ASTAP binary with its star '
+                        'database, then the built-in solver; nothing is uploaded. astrometry: '
                         'nova.astrometry.net (requires ASTROMETRY_API_KEY).')
     g_out.add_argument('--no-wcs-refine', dest='wcs_refine', action='store_false',
                    help='Do not refine the session info.json WCS against the local Gaia '
@@ -3050,7 +3722,7 @@ def build_parser() -> argparse.ArgumentParser:
                         'response curves, not a measured curve for your specific camera '
                         '+ filters -- more physically grounded than colorindex, not a '
                         'claim of matching a specific sensor\'s real QE curve.')
-    g_out.add_argument('--photometry', action='store_true',
+    g_science.add_argument('--photometry', action='store_true',
                    help='Aperture-photometer the linear stack against Gaia DR3 and '
                         'write a calibrated stellar catalogue (<output>_photometry.csv) '
                         'plus MAGZP_R/G/B zero-point header keywords. Needs a WCS '
@@ -3059,53 +3731,83 @@ def build_parser() -> argparse.ArgumentParser:
                         'falls back to folding extinction into the zero point when '
                         'those are absent. OSC channels are mapped coarsely to Gaia '
                         'RP/G/BP -- absolute accuracy ~0.05 mag, differential better.')
-    g_out.add_argument('--photometry-extinction-k', type=float, default=None,
+    g_science.add_argument('--photometry-extinction-k', type=float, default=None,
                    metavar='MAG/AIRMASS',
                    help='Override the per-band atmospheric extinction coefficient used '
                         'by --photometry (applied to all of R/G/B). Default: nominal '
                         'R=0.09 G=0.15 B=0.23. Only matters when an airmass could be '
                         'derived.')
-    g_out.add_argument('--photometry-color-terms', action='store_true',
+    g_science.add_argument('--photometry-color-terms', action='store_true',
                    help='--photometry: also fit a per-channel colour term (slope of '
                         'the zero-point residual vs Gaia BP-RP) instead of a plain '
                         'robust median. Written as MAGCT_R/G/B and applied to the '
                         'catalogue magnitudes. Improves the OSC->passband match for '
                         'stars far from the reference colour.')
-    g_out.add_argument('--photometry-gain', type=float, default=None, metavar='E/ADU',
+    g_science.add_argument('--photometry-gain', type=float, default=None, metavar='E/ADU',
                    help='Sensor gain (electrons per ADU) for the Poisson term in the '
                         'per-star photometric errors. Overrides both the '
                         'photon-transfer estimate (auto, from raw bias+flat pairs when '
                         'present) and the FITS GAIN/EGAIN header.')
-    g_out.add_argument('--photometry-timeseries', action='store_true',
+    g_science.add_argument('--photometry-timeseries', action='store_true',
                    help='Per-frame differential photometry: aperture-photometer a '
                         'fixed Gaia star list on every registered sub and '
                         'ensemble-calibrate, writing <output>_lightcurves.csv (one '
                         'row per frame x star) and <output>_lightcurve_stats.csv '
                         '(per-star mean/rms/reduced-chi2 + a variability flag). Needs '
-                        'a session info.json WCS (Celestron Origin); --plate-solve '
-                        'runs too late for this. Differential only -- no absolute '
-                        'zero point.')
-    g_out.add_argument('--photometry-target', default=None, metavar='RA,DEC',
+                        'a WCS on the stack: the session info.json solve (Celestron '
+                        'Origin), or the first sub solved from its header pointing '
+                        '(Seestar, DWARF, other cameras); --plate-solve runs too late '
+                        'for this. Differential only -- no absolute zero point.')
+    g_science.add_argument('--photometry-target', default=None, metavar='RA,DEC',
                    help='--photometry-timeseries: mark one star as the target. '
                         '"RA,DEC" in degrees, or "px:X,Y" in stacked-image pixels. '
                         'Its light-curve stats are printed and flagged in the CSVs.')
-    g_out.add_argument('--aavso-report', action='store_true',
+    g_science.add_argument('--photometry-bayer', dest='photometry_bayer', action='store_true',
+                   default=False,
+                   help='With --photometry-timeseries: also measure every star on the raw '
+                        'Bayer samples of each unregistered sub, one plane per Bayer position '
+                        '(R, G1, G2, B, the two greens kept apart), with no interpolation and '
+                        'no warp, as AutoWISP does for colour-camera time series. Writes '
+                        '<output>_lightcurves_bayer.csv. Needs a colour camera session with '
+                        '--debayer-method rcd or malvar.')
+    g_science.add_argument('--lightcurve-detrend', dest='lightcurve_detrend', action='store_true',
+                   default=False,
+                   help='With --photometry-timeseries: detrend every light curve after the '
+                        'ensemble calibration, first against airmass, seeing, sky level and the '
+                        'star\'s position on the sensor (External Parameter Decorrelation), then '
+                        'against the light curves of quiet comparison stars (Trend Filtering '
+                        'Algorithm). Adds mag_<channel>_tfa columns next to the original '
+                        'magnitudes, never in their place: a fit can also flatten a real slow '
+                        'change that spans the whole session.')
+    g_science.add_argument('--double-star', dest='double_star', default=None, metavar='auto|RA,DEC',
+                   help='Measure one double star on every registered sub: fit both stars '
+                        'together, then report the position angle (degrees east of north), the '
+                        'separation (arcsec) and the magnitude difference, as a clipped mean '
+                        'with its standard error, plus the epoch. "auto" takes the brightest '
+                        'star with a neighbour; "RA,DEC" (degrees, or "05:35:17 -05:23:28") '
+                        'names the primary. Writes <output>_double_star.csv. Needs a WCS on '
+                        'the stack (session pointing or the local Gaia solver).')
+    g_science.add_argument('--double-star-max-sep', dest='double_star_max_sep', type=float,
+                   default=30.0, metavar='ARCSEC',
+                   help='--double-star: largest separation to look for a companion '
+                        '(default 30 arcsec).')
+    g_science.add_argument('--aavso-report', action='store_true',
                    help='With --photometry-timeseries: write <output>_aavso.txt: the light curve of the target '
                         'in the AAVSO Extended Format, for WebObs upload. Comparison '
                         'stars come from the AAVSO VSP chart (network), ensemble-calibrated per '
                         'frame on the green channel (TG band), with a check star. Target: '
                         '--aavso-star NAME or --photometry-target RA,DEC.')
-    g_out.add_argument('--aavso-star', default=None, metavar='NAME',
+    g_science.add_argument('--aavso-star', default=None, metavar='NAME',
                    help='--aavso-report: AAVSO name of the variable star (e.g. "SS Cyg"); its '
                         'chart and position come from AAVSO VSP.')
-    g_out.add_argument('--aavso-obscode', default=None, metavar='CODE',
+    g_science.add_argument('--aavso-obscode', default=None, metavar='CODE',
                    help='--aavso-report: your AAVSO observer code (written as CHANGEME if not given).')
-    g_out.add_argument('--aavso-bin', type=float, default=0.0, metavar='MINUTES',
+    g_science.add_argument('--aavso-bin', type=float, default=0.0, metavar='MINUTES',
                    help='--aavso-report: average the frames in time bins of this many minutes '
                         '(0 = one point per frame).')
-    g_out.add_argument('--aavso-fov', type=float, default=60.0, metavar='ARCMIN',
+    g_science.add_argument('--aavso-fov', type=float, default=60.0, metavar='ARCMIN',
                    help='--aavso-report: VSP chart field of view for the comparison stars.')
-    g_out.add_argument('--aavso-maglimit', type=float, default=15.0, metavar='MAG',
+    g_science.add_argument('--aavso-maglimit', type=float, default=15.0, metavar='MAG',
                    help='--aavso-report: faintest VSP comparison star.')
     g_out.add_argument('--matched-filter', action='store_true',
                        help='Write <stem>_matched_filter.fits: the stacked image correlated '
@@ -3299,6 +4001,9 @@ def build_parser() -> argparse.ArgumentParser:
         # Off: measured on one two-night target only (NGC 2244: mismatch 0.35 -> 0.21, light
         # kept 0.21 -> 0.42). Downloads a 12.6 MB map once. `--config dbe_halpha_reference=true`.
         dbe_halpha_reference=False,
+        # The same with the IRIS 100 um dust map, for reflection nebulae and cirrus; with both on,
+        # the two maps are fitted together. Downloads a 50 MB map once.
+        dbe_dust_reference=False,
         # Background sampling masks bright stars out to where their wing sinks below
         # Config.WING_MASK_K pixel sigmas (background.wing_aware_star_mask), not just the
         # 4 px core. Off: on Pleiades, Orion and Omega it changed the preview by ~0.1/255
@@ -3417,6 +4122,10 @@ def build_parser() -> argparse.ArgumentParser:
         # stronger where the stars are wider (psf_field.equalise_tilt). `--config nn_tilt_equalise=true`.
         nn_tilt_equalise=False,
         nn_restore_sigma=4.0,
+        # keep the nn restore only where it stands out of the noise (nn_denoise.restore_gate): the
+        # plain restore puts the sky's 8-16 px noise back as blotches on short stacks
+        nn_restore_gate=True,
+        nn_sky_smooth=True,      # damp the 4-32 px sky blotches the networks leave (src/sky_mottle.py)
         deconvolve_nn=False,     # --deconvolve nn (src/data/nn_deconv.npz at the nn step)
         deconvolve_survey=False,  # --deconvolve survey: nn + the Pan-STARRS fusion (src/survey_fusion.py)
         nn_deconv_restore_sigma=4.0,
@@ -3496,9 +4205,11 @@ def parse_args(argv=None):
     # KEY=VALUE overrides count as explicit settings: --auto and presets leave them alone
     _explicit_dests |= set(args._config_overrides)
     args._explicit_cli_dests = _explicit_dests
-    if not args.directory and not getattr(args, 'from_stack', None):
+    if not args.directory and not getattr(args, 'from_stack', None) and not args.gas_with:
         p.error("the following arguments are required: -d/--directory "
                 "(or --from-stack STACK.fits)")
+    if args.linear_only and getattr(args, 'from_stack', None):
+        p.error("--linear-only leaves out post-processing, which is all --from-stack does")
 
     # ── Map the consolidated CLI surface onto the internal per-feature flags
     # (presets, --config, and the auto-advisor all operate on the internal
@@ -3665,6 +4376,8 @@ def apply_post_parse_setup(args: argparse.Namespace) -> None:
     function specifically so the two callers can't drift apart the way they
     already had (the desktop app was silently missing the "no output path
     specified" notice before this was extracted)."""
+    if getattr(args, 'checkup', False):          # the check-up reads what these two measure
+        args.session_report = args.detail_check = True
     apply_temp_dir(getattr(args, 'temp_dir', None))
     _from_stack = getattr(args, 'from_stack', None)
     if _from_stack:
@@ -3676,6 +4389,10 @@ def apply_post_parse_setup(args: argparse.Namespace) -> None:
         # so Phase 4 starts where that run ended; explicit flags still win.
         if not getattr(args, 'config', None) and os.path.isfile(_stem + '_config.toml'):
             args.config = _stem + '_config.toml'
+    elif not args.directory and getattr(args, 'gas_with', None):
+        if not args.output:
+            args.output = os.path.splitext(args.gas_with[0])[0] + '_gas_layers.fits'
+            safe_print(f"  --gas-with: writing to {os.path.basename(args.output)}")
     elif not args.health_check and not getattr(args, 'dry_run', False):
         if not args.output:
             dir_name = os.path.basename(os.path.abspath(args.directory))
@@ -3714,9 +4431,42 @@ def main():
         from src.channel_combine import run_combine_cli
         run_combine_cli(sys.argv[2:])
         return
+    if len(sys.argv) > 1 and sys.argv[1] == 'eclipse':
+        from src.eclipse import run_eclipse_cli
+        run_eclipse_cli(sys.argv[2:])
+        return
+    if len(sys.argv) > 1 and sys.argv[1] == 'spectrum':
+        from src.spectrum_cli import run_spectrum_cli
+        sys.exit(run_spectrum_cli(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == 'archive':
+        from src.archive_cli import run_archive_cli
+        sys.exit(run_archive_cli(sys.argv[2:]))
+    # 'checkup FILE' does its work here; 'checkup FOLDER' becomes a normal run with --checkup
+    if len(sys.argv) > 1 and sys.argv[1] == 'checkup':
+        from src.checkup import run_checkup_cli
+        try:
+            run_args = run_checkup_cli(sys.argv[2:])
+        except (OSError, ValueError) as e:
+            safe_print(f"  ERROR: {e}")
+            raise SystemExit(1)
+        if run_args is None:
+            return
+        sys.argv[1:] = run_args
 
-    disable_astropy_network()
     args = parse_args()
+    apply_network_policy(args)
+
+    # Collection maintenance modes: no output path, no stacking.
+    if getattr(args, 'sweep_undo', False):
+        from src.quality_sweep import undo_quality_sweep
+        sys.exit(undo_quality_sweep(args.directory))
+    if getattr(args, 'quality_sweep', False):
+        from src.quality_sweep import run_quality_sweep
+        sys.exit(run_quality_sweep(args.directory, args))
+
+    apply_post_parse_setup(args)
+    # Again: a --config file may have set `offline`, and the update check below is the first
+    # thing that could go online.
     apply_network_policy(args)
 
     # Self-update check: runs in the background for the whole duration of the real
@@ -3732,16 +4482,6 @@ def main():
             if r:
                 _update_result['info'] = r
         threading.Thread(target=_bg_check, daemon=True).start()
-
-    # Collection maintenance modes: no output path, no stacking.
-    if getattr(args, 'sweep_undo', False):
-        from src.quality_sweep import undo_quality_sweep
-        sys.exit(undo_quality_sweep(args.directory))
-    if getattr(args, 'quality_sweep', False):
-        from src.quality_sweep import run_quality_sweep
-        sys.exit(run_quality_sweep(args.directory, args))
-
-    apply_post_parse_setup(args)
 
     if getattr(args, 'live', False) and getattr(args, 'stream', False):
         safe_print("  ERROR: --live and --stream are mutually exclusive "
@@ -3770,6 +4510,15 @@ def main():
             safe_print(f"  ERROR: {e}")
             raise SystemExit(1)
         raise SystemExit(0)
+
+    # --gas-with alone: finished stacks, nothing to stack.
+    if not args.directory:
+        try:
+            made = _gas_layers_apply(args, [], args.output) and _make_gas_picture([], args.output, args, {})
+        except (OSError, ValueError) as e:
+            safe_print(f"  ERROR: {e}")
+            raise SystemExit(1)
+        raise SystemExit(0 if made else 1)
 
     # Two-pass streaming stack of an already-complete directory.
     if getattr(args, 'stream', False):

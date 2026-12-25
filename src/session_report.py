@@ -174,7 +174,7 @@ def analyze_tracking(t_min: np.ndarray, dy: np.ndarray, dx: np.ndarray,
     # periodic tracking error in what the linear fits leave behind
     try:
         if len(t_min) >= 30 and np.ptp(t_min) > 6:
-            from astropy.timeseries import LombScargle
+            from src.periodogram import LombScargle
             best = None
             for name, res in (('dy', res_y), ('dx', res_x)):
                 if not np.isfinite(res).all() or np.std(res) <= 0:
@@ -186,8 +186,7 @@ def analyze_tracking(t_min: np.ndarray, dy: np.ndarray, dx: np.ndarray,
                 f, pw = ls.autopower(minimum_frequency=lo, maximum_frequency=hi,
                                      samples_per_peak=10)
                 k = int(np.argmax(pw))
-                fap = float(ls.false_alarm_probability(pw[k], minimum_frequency=lo,
-                                                       maximum_frequency=hi))
+                fap = ls.false_alarm_probability(pw[k], maximum_frequency=hi)
                 mp = ls.model_parameters(f[k])
                 amp = float(np.hypot(mp[1], mp[2]))
                 if best is None or fap < best[0]:
@@ -391,5 +390,5 @@ def write_session_report(final: Sequence[Any], shifts: Sequence[Any], transforms
     except Exception as exc:
         _log.warning("session report: could not write %s: %s", csv_path, exc)
         csv_path = None
-    return {'lines': lines, 'tracking': trk, 'trends': trend,
+    return {'lines': lines, 'tracking': trk, 'trends': trend, 'table': tab,
             'png': png_path if ok_png else None, 'csv': csv_path}

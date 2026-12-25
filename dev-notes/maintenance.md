@@ -2,17 +2,18 @@
 
 State when the project went into maintenance (2026-11-02): version 2.21.0, CI, CodeQL and the Pages
 build green on `main`, 2481 tests, release assets for Windows, macOS (Apple silicon and Intel) and
-Linux. This note is what to do to keep it that way, and where the knowledge lives.
+Linux. (CodeQL was removed on 2026-12-21; releases have continued since, `VERSION` has the current one.)
+This note is what to do to keep it that way, and where the knowledge lives.
 
 ## Routine
 
 | Look at | Where | Why |
 |---|---|---|
-| CI, CodeQL, Pages deploy on `main` | GitHub Actions | a red `main` blocks everything else |
+| CI, Pages deploy on `main` | GitHub Actions | a red `main` blocks everything else |
 | Issues | https://github.com/hd152/originstack/issues | first route for users (the sample page and README point there) |
 | The contact mailbox | `originstack@originstack.site` | listed on the sample-sessions page, README and `SECURITY.md`; a security report arrives here |
 | Dependency updates | `requirements*.txt`, `ext/astro_native/Cargo.toml` | Python 3.12+ is the supported version; the installers ship 3.12 |
-| The Zenodo records | the fifteen DOIs on `docs/sample-sessions.html` | they must keep resolving; metadata (not files) can still be edited after publishing |
+| The Zenodo records | the sixteen DOIs on `docs/sample-sessions.html` | they must keep resolving; metadata (not files) can still be edited after publishing |
 
 ## Cutting a release
 
@@ -21,25 +22,36 @@ The 2.21.0 release followed these steps; `6395855` (2.20.0) has the same shape.
 1. On a branch from `origin/main`: set `VERSION`; turn `## [Unreleased]` of `CHANGELOG.md` into
    `## [X.Y.Z] - date` (leave a fresh empty `[Unreleased]`); add a block to `docs/whats-new.html`
    (plain language, one `<section id="vX-Y">`); run `python tools/build_cli_reference.py` (the
-   command-line page prints the version); run `python tools/build_site_i18n.py --check`.
+   command-line page prints the version); set `version`, `softwareVersion` and `dateModified` in
+   `codemeta.json`; run `python tools/build_site_i18n.py --check`; rebuild the browser version's
+   engine with `python tools/build_web_engine.py --keep-native` (after a crate change, with
+   `--wheel` and the wheel from the `browser version` workflow; [browser](browser.md)) and the
+   check-up page's with `python tools/build_web_engine.py --checkup`.
 2. Full suite (`pytest -q -n auto`, ~2 minutes) and `python -m ruff check .`, then a PR "Release
    X.Y.Z" and merge it.
 3. `gh release create vX.Y.Z --target <merge commit> --title "OriginStack X.Y.Z" --notes-file notes.md`.
    The notes are the "Which download?" table (see an earlier release) plus the changelog entry.
    Creating the release pushes the tag, which starts `.github/workflows/release.yml`: it checks
    `VERSION` equals the tag, builds Windows (installer, portable exe, zip), macOS arm64 and x86_64
-   and Linux, and uploads nine files to the release. Check that all nine arrive.
+   and Linux, and uploads each download under its versioned name and a fixed name (the website's
+   links), plus the checksum files. It also builds the engine archives for the Siril script
+   (`originstack-engine-*.zip`) and attaches them with `OriginStack.py`. Compare the list with the previous release's.
 4. A native-kernel change also needs `ext/astro_native/Cargo.toml` bumped (lint rule OS005). There is no
    native-wheel tag and no PyPI upload: the crate is not published (decided 2026-11-09), the downloads bundle
    their own build, and `.github/workflows/native-wheels.yml` only builds and smoke-tests the wheels on PRs.
+5. Add the winget manifest folder for the version ([packaging/winget](../packaging/winget/README.md)).
 
 Do not tag a release without deciding to: the tag triggers builds and public downloads.
 
 ## The sample sessions (Zenodo)
 
-Fifteen sessions (the first twelve 2026-11-02, 13 and 14 added 2026-12-04, 15 on 2026-12-09), 14 of them one per target type with 42-45 frames each; the fifteenth is a longer one (Orion Nebula 2025-12-11, 130 lights, all of the session's lights, 1.8 GB, record 25019600, built with `make_sample_session.py --max-lights 150`, hosted under its own "A longer session" card). CC BY 4.0, author "OriginStack": see
+Fifteen sessions (the first twelve 2026-11-02, 13 and 14 added 2026-12-04, 15 on 2026-12-09), 14 of them one per target type with 42-45 frames each; the fifteenth is a longer one (Orion Nebula 2025-12-11, 130 lights, all of the session's lights, 1.8 GB, record 25019600, built with `make_sample_session.py --max-lights 150`, hosted under its own "A longer session" card). CC BY 4.0, creator "Davenport, Tom" (Independent Researcher, ORCID 0009-0004-5561-1965; "OriginStack" until 2026-12-17, changed by metadata edit, same DOIs): see
 `docs/sample-sessions.html` for the list, DOIs and checksums. Procedure, so it can be repeated or
-extended (a new version of a record, a fifteenth session):
+extended (a new version of a record, another session):
+
+A sixteenth record (25611533, 2026-12-24) is not an Origin session: the Rosette Nebula from a DWARF mini, 230 subs through
+its dual-band filter and 757 without, plus a 45 + 45 starter zip; its own "With and without a dual-band filter" section.
+It is not in `check_samples.py`.
 
 Considered on 2026-12-04 and dropped: a mosaic sample (M24, four tiles from 2026-09-30). Tiles 2 and 3 kept
 7 of 23 and 11 of 30 frames (1-18 stars per frame, SNR ~2) and the stitched result showed tile seams and
@@ -53,11 +65,15 @@ blotchy panels; no other complete mosaic was on the drive.
    copies the best-scoring light of each of 45 time bins, with the session's dark, flat, bias and
    `info.json`, and removes the location, airmass, session id and camera serial (it re-reads its
    output and fails if anything is left).
+   A DWARF session: add `--calibration CALI_FRAME` (copied beside OUT, telephoto files only); the
+   telescope's network address (`MACADDR`, in every DWARF header) is removed too. `--first N` /
+   `--last N` choose from one end of the session, so a with/without-filter pair lies close in time.
 3. **Check.** `python tools/check_samples.py SAMPLES_DIR` stacks every session and compares it with
    `tools/data/samples_baseline.json` (frames accepted, target type, light time, star width, noise).
    A difference needs a look, not necessarily a fix; `--update` accepts new values.
 4. **Upload.** Zip each session (a README inside), write a manifest (`records`: name, Zenodo metadata,
-   files), then `python tools/upload_zenodo.py MANIFEST.json`. It creates private drafts, uploads,
+   files; each creator `{"name": "Davenport, Tom", "affiliation": "Independent Researcher",
+   "orcid": "0009-0004-5561-1965"}`), then `python tools/upload_zenodo.py MANIFEST.json`. It creates private drafts, uploads,
    verifies size and MD5 and stops. `--drafts-only` creates drafts and reserved DOIs without files;
    `--status` shows them; `--check` validates the manifest offline. The token is the user
    environment variable `ZENODO_TOKEN` (create it on zenodo.org under Account > Applications with the
@@ -68,6 +84,10 @@ blotchy panels; no other complete mosaic was on the drive.
    **A published record cannot be deleted and its files cannot change**; metadata can be edited on
    the Zenodo site, and a new version is the way to change files. `--refresh-metadata` resends the
    manifest's metadata to published records (same DOI and files).
+6. **Page.** `docs/sample-sessions.html` is plain HTML (cards, schema.org Dataset markup for Google
+   Dataset Search, thumbnails in `docs/img/samples/`). Edit it by hand for a new record; it is listed
+   in `tools/build_site_i18n.py` (`ENGLISH_ONLY`) and in the sitemap, so `build_site_i18n.py` must
+   be re-run after a change to either.
 7. **New version** (changed files: a corrected PDF, a rebuilt zip). Set the record's new `version`
    and `publication_date` in the manifest and point `files` at the new files, then
    `upload_zenodo.py MANIFEST.json --new-version NAME`. It opens Zenodo's version draft (new DOI,
@@ -76,10 +96,6 @@ blotchy panels; no other complete mosaic was on the drive.
    the manifest's state file add `--from-record ID` (the published deposition id). The earlier ids
    and DOIs stay in the state under `versions`. The whitepaper's latest version is record
    25227368 (2.31.0; concept 25110572); see below.
-6. **Page.** `docs/sample-sessions.html` is plain HTML (cards, schema.org Dataset markup for Google
-   Dataset Search, thumbnails in `docs/img/samples/`). Edit it by hand for a new record; it is listed
-   in `tools/build_site_i18n.py` (`ENGLISH_ONLY`) and in the sitemap, so `build_site_i18n.py` must
-   be re-run after a change to either.
 
 ## The whitepaper (Zenodo)
 
@@ -125,4 +141,4 @@ which resolves to the latest version) is printed from it. For a new version:
 ## Where things are
 
 `CLAUDE.md` (architecture, rules that must hold, what was tried and reverted), `dev-notes/` (per-topic
-measurements), `tools/` (benchmarks, sample tools, the Zenodo uploader), `tests/` (2481).
+measurements), `tools/` (benchmarks, sample tools, the Zenodo uploader), `tests/`.

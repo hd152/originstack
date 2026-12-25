@@ -23,12 +23,16 @@ How the numbers are made comparable (and where they are not):
   * Both tools get the same lights and the same bias/dark/flat, with default-style settings.
     Siril: winsorized sigma clip 3/3, additive+scaling normalisation, 2-pass registration.
     OriginStack: its defaults (``--auto``).
-  * OriginStack's time includes Phase 4 post-processing; Siril's does not. The report gives
-    OriginStack's total *and* its total without Phase 4, which is the like-for-like figure.
+  * OriginStack's default run does more than Siril's script: it finishes the image, extends the
+    stack beyond the common crop, calibrates the colours against Gaia and compares the result with
+    the Origin's own stack. ``--same-work`` leaves all of that out (``SAME_WORK``); use it for the
+    time to the stack, and the default run for what a user gets (time to the finished image,
+    memory, star width, noise). Leaving out Phase 4 alone, as this tool did until 2026-12, still
+    counts the other extras.
   * Noise is a lag-4 pixel-difference MAD on the linear stacks after registering
-    OriginStack's onto Siril's grid and matching the flux scale per channel. It depends on
-    resolution (a blurrier stack is smoother per pixel), so read it together with the star
-    widths; the blurred rows are for reference only.
+    OriginStack's onto Siril's grid and matching the flux scale per channel on the same stars
+    (``star_gains``). It depends on resolution (a blurrier stack is smoother per pixel), so read
+    it together with the star widths; the blurred rows are for reference only.
   * Star width is fitted on ONE shared set of stars, at the same positions in both stacks and
     on each stack's own pixel grid (see common_star_fwhm.py). Comparing each stack's FWHM over
     its own detected star list is not valid: which stars get picked changes the number by more
@@ -51,6 +55,9 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+# leaves out the default steps that Siril's script does not have
+SAME_WORK = ("--linear-only", "--no-full-field", "--no-color-calibrate", "--no-origin-compare")
 
 SIRIL_CANDIDATES = (
     r"C:\Program Files\Siril\bin\siril-cli.exe",
@@ -114,10 +121,16 @@ def run_sampled(cmd, disk_path, **kw):
     return proc.returncode, "".join(chunks), time.time() - t0, peak_mem / 2**20, peak_disk / 2**30
 
 
+def save_log(workdir, name, text):
+    with open(os.path.join(workdir, name), "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
 def run_originstack(folder, workdir, extra=()):
     out = os.path.join(workdir, "originstack.fits")
     rc, text, wall, mem, disk = run_sampled(
         [sys.executable, os.path.join(ROOT, "originstack.py"), "-d", folder, "-o", out, *extra], workdir)
+    save_log(workdir, "originstack.log", text)
     if rc != 0 or not os.path.exists(out):
         sys.exit("OriginStack failed:\n" + text[-3000:])
     phases = {}
@@ -150,6 +163,7 @@ def run_siril(siril, lights, cal, workdir):
     with open(os.path.join(root, "run.ssf"), "w") as fh:
         fh.write(script)
     rc, text, wall, mem, disk = run_sampled([siril, "-d", root, "-s", "run.ssf"], root)
+    save_log(workdir, "siril.log", text)
     out = os.path.join(root, "siril_stack.fit")
     if not os.path.exists(out):
         sys.exit("Siril failed:\n" + text[-3000:])
@@ -167,7 +181,7 @@ def run_siril(siril, lights, cal, workdir):
 
 
 def load_linear(path, siril=False):
-    from astropy.io import fits
+    from src import fits_file as fits
     data = fits.getdata(path).astype(np.float64)
     return data * 65535.0 if siril else data
 
@@ -178,7 +192,7 @@ def load_external(path):
     [0, 1] (32-bit float output of Siril, APP and others) is scaled by 65535. The scale does
     not change any reported figure -- star widths are scale-free and every noise ratio fits
     a gain -- it only keeps the numbers readable."""
-    from astropy.io import fits
+    from src import fits_file as fits
     with fits.open(path) as hdul:
         data = next((h.data for h in hdul if h.data is not None and h.data.ndim == 3), None)
     if data is None:
@@ -209,8 +223,9 @@ def lag4_noise(x):
     return 1.4826 * np.nanmedian(np.abs(d - np.nanmedian(d))) / np.sqrt(2)
 
 
-def noise_ratios(os_cube, siril_cube, blur_sigmas=(0.0, 0.5, 0.75, 1.0)):
-    """OriginStack noise / Siril noise per channel at each blur, on Siril's grid."""
+def on_grid_of(other_cube, os_cube):
+    """OriginStack's stack resampled (cubic) onto the other stack's pixel grid, or None when the
+    star patterns do not match."""
     from scipy import ndimage as ndi
 
     from src.blind_match import match_rigid_unknown_rotation
@@ -220,69 +235,69 @@ def noise_ratios(os_cube, siril_cube, blur_sigmas=(0.0, 0.5, 0.75, 1.0)):
         s = detect(c.mean(0) - np.median(c.mean(0)))
         return s[np.argsort(-s["flux"])]
 
-    params = match_rigid_unknown_rotation(stars(siril_cube), stars(os_cube), max_stars=60, pixel_tol=2.0)
-    if params is None:
-        return None
-    p = params.params
-    matrix = np.array([[p[1, 1], p[1, 0]], [p[0, 1], p[0, 0]]])
-    offset = [p[1, 2], p[0, 2]]
-    on_siril = np.stack([ndi.affine_transform(os_cube[i], matrix, offset=offset, output_shape=siril_cube.shape[1:],
-                                              order=3, mode="nearest") for i in range(3)])
-    sl = (slice(200, -200), slice(200, -200))
-    rows = {}
-    for sigma in blur_sigmas:
-        blurred = np.stack([ndi.gaussian_filter(c, sigma) if sigma else c for c in on_siril])
-        ratios = []
-        for i in range(3):
-            a, b = ndi.gaussian_filter(on_siril[i][sl], 4), ndi.gaussian_filter(siril_cube[i][sl], 4)
-            gain = np.linalg.lstsq(np.c_[a.ravel(), np.ones(a.size)], b.ravel(), rcond=None)[0][0]
-            ratios.append(gain * lag4_noise(blurred[i][sl]) / lag4_noise(siril_cube[i][sl]))
-        rows[sigma] = (fwhm_and_stars(blurred)[0], ratios)
-    return rows
-
-
-def matched_noise(os_cube, siril_cube, sigmas=(0.0, 0.2, 0.4, 0.6, 0.8, 1.0)):
-    """Per channel: OriginStack's noise / Siril's after blurring OriginStack's channel until
-    its stars are exactly as wide as Siril's (shared-star width ratio interpolated to 1.0).
-    A sharper stack is noisier per pixel, so this -- not the raw per-pixel ratio -- says
-    which stack is quieter at the same resolution. Returns [(width ratio, noise ratio at
-    matched width), ...] for R, G, B, or None if the stacks cannot be matched."""
-    from common_star_fwhm import common_star_fwhm
-    from scipy import ndimage as ndi
-
-    from src.blind_match import match_rigid_unknown_rotation
-    from src.star_detect import detect_stars_matched_filter as detect
-
-    def stars(c):
-        st = detect(c.mean(0) - np.median(c.mean(0)))
-        return st[np.argsort(-st["flux"])]
-
-    m = match_rigid_unknown_rotation(stars(siril_cube), stars(os_cube), max_stars=60, pixel_tol=2.0)
+    m = match_rigid_unknown_rotation(stars(other_cube), stars(os_cube), max_stars=60, pixel_tol=2.0)
     if m is None:
         return None
     p = m.params
     matrix = np.array([[p[1, 1], p[1, 0]], [p[0, 1], p[0, 0]]])
     offset = [p[1, 2], p[0, 2]]
-    on = np.stack([ndi.affine_transform(os_cube[i], matrix, offset=offset, output_shape=siril_cube.shape[1:],
-                                        order=3, mode="nearest") for i in range(3)])
+    return np.stack([ndi.affine_transform(os_cube[i], matrix, offset=offset, output_shape=other_cube.shape[1:],
+                                          order=3, mode="nearest") for i in range(3)])
+
+
+def star_gains(on, other_cube):
+    """Per channel: OriginStack counts per count of the other stack, from the flux of the same
+    unclipped stars in a wide aperture (``origin_compare.channel_gains``).
+
+    Until 2026-12 this was a straight line through all smoothed pixels, which hangs on the few
+    brightest ones: the two programs treat clipped star cores differently (OriginStack's colour
+    calibration keeps them neutral instead of scaling them), and the stack with the wider stars
+    reads lower there. It gave OriginStack up to 31% too little noise (Sunflower's green), and the
+    result changed with ``--no-color-calibrate``, which only scales a channel."""
+    from src.origin_compare import channel_gains
+    return [g[0] for g in channel_gains(on, other_cube)]
+
+
+def noise_ratios(on, other_cube, gains, blur_sigmas=(0.0, 0.5, 0.75, 1.0)):
+    """OriginStack noise / the other stack's noise per channel at each blur; ``on`` is
+    OriginStack's stack on the other's grid (``on_grid_of``)."""
+    from scipy import ndimage as ndi
+
+    sl = (slice(200, -200), slice(200, -200))
+    rows = {}
+    for sigma in blur_sigmas:
+        blurred = np.stack([ndi.gaussian_filter(c, sigma) if sigma else c for c in on])
+        rows[sigma] = (fwhm_and_stars(blurred)[0],
+                       [lag4_noise(blurred[i][sl]) / (gains[i] * lag4_noise(other_cube[i][sl])) for i in range(3)])
+    return rows
+
+
+def matched_noise(on, other_cube, gains, sigmas=(0.0, 0.2, 0.4, 0.6, 0.8, 1.0)):
+    """Per channel: OriginStack's noise / the other stack's after blurring OriginStack's channel
+    until its stars are exactly as wide as the other's (shared-star width ratio interpolated to
+    1.0). A sharper stack is noisier per pixel, so this -- not the raw per-pixel ratio -- says
+    which stack is quieter at the same resolution. ``on`` is OriginStack's stack on the other's
+    grid. Returns [(width ratio, noise ratio at matched width), ...] for R, G, B."""
+    from common_star_fwhm import common_star_fwhm
+    from scipy import ndimage as ndi
+
     sl = (slice(200, -200), slice(200, -200))
     out = []
     for c in range(3):
-        a, b = ndi.gaussian_filter(on[c][sl], 4), ndi.gaussian_filter(siril_cube[c][sl], 4)
-        gain = np.linalg.lstsq(np.c_[a.ravel(), np.ones(a.size)], b.ravel(), rcond=None)[0][0]
+        theirs = gains[c] * lag4_noise(other_cube[c][sl])
         rows = []
         for sg in sigmas:
             bl = ndi.gaussian_filter(on[c], sg) if sg else on[c]
-            r = common_star_fwhm(np.repeat(bl[None], 3, 0), np.repeat(siril_cube[c][None], 3, 0))
+            r = common_star_fwhm(np.repeat(bl[None], 3, 0), np.repeat(other_cube[c][None], 3, 0))
             if r is None:
                 continue
-            rows.append((r["ratio_a_over_b"], gain * lag4_noise(bl[sl]) / lag4_noise(siril_cube[c][sl])))
+            rows.append((r["ratio_a_over_b"], lag4_noise(bl[sl]) / theirs))
         if not rows:
             out.append((float("nan"), float("nan")))
             continue
         w = np.array([r[0] for r in rows]); nz = np.array([r[1] for r in rows])
         if w[0] >= 1.0:
-            at1 = float(nz[0])          # already as wide as Siril's: nothing to blur
+            at1 = float(nz[0])          # already as wide as the other's: nothing to blur
         else:
             at1 = float(np.interp(1.0, w, nz)) if w.min() <= 1.0 <= w.max() else float("nan")
         out.append((float(w[0]), at1))
@@ -296,6 +311,10 @@ def main():
     ap.add_argument("--siril", help="path to siril-cli")
     ap.add_argument("--os-args", default="",
                     help='extra OriginStack flags, one quoted string (e.g. "--proper-coadd")')
+    ap.add_argument("--same-work", action="store_true",
+                    help="run OriginStack with only the steps Siril's script has: no finishing steps, no "
+                         "extension beyond the common crop, no Gaia colours, no comparison with the Origin's "
+                         "own stack. For the time to the stack; the default run is what a user gets")
     ap.add_argument("--reuse-siril", action="store_true",
                     help="reuse the Siril stack (and its timings) already in --workdir instead of "
                          "re-running Siril -- for comparing several OriginStack settings to one Siril run")
@@ -319,7 +338,7 @@ def main():
     print(f"{len(lights)} lights; calibration: " + ", ".join(f"{k}={'yes' if v else 'no'}" for k, v in cal.items()))
 
     import shlex
-    extra = shlex.split(args.os_args)
+    extra = (list(SAME_WORK) if args.same_work else []) + shlex.split(args.os_args)
     os_meta = os.path.join(args.workdir, "originstack_run.json")
     os_saved = os.path.join(args.workdir, "originstack.fits")
     if args.reuse_originstack and os.path.exists(os_saved) and os.path.exists(os_meta):
@@ -327,6 +346,7 @@ def main():
         with open(os_meta) as fh:
             m = json.load(fh)
         os_path, os_wall, os_phases, os_res = os_saved, m["wall"], m["phases"], m["res"]
+        extra = m.get("os_args", [])
     else:
         print("Running OriginStack" + (f" ({' '.join(extra)})" if extra else "") + " ...")
         os_path, os_wall, os_phases, os_res = run_originstack(args.folder, args.workdir, extra)
@@ -354,15 +374,18 @@ def main():
     si_cube = load_external(si_path) if external else load_linear(si_path, siril=True)
     os_fwhm, os_stars = fwhm_and_stars(os_cube)
     si_fwhm, si_stars = fwhm_and_stars(si_cube)
-    rows = noise_ratios(os_cube, si_cube)
+    on = on_grid_of(si_cube, os_cube)
+    gains = star_gains(on, si_cube) if on is not None else None
+    rows = noise_ratios(on, si_cube, gains) if on is not None else None
 
-    no_p4 = sum(v for k, v in os_phases.items() if k != "Post-process") if os_phases else None
-    print("\n=== Timing (seconds) ===")
-    print(f"OriginStack end to end (incl. Phase 4 post-processing): {os_wall:.1f}")
-    if no_p4:
-        print(f"OriginStack without post-processing (like-for-like):    {no_p4:.1f}  {os_phases}")
+    same_work = set(SAME_WORK) <= set(extra)
+    print("\n=== Timing (seconds, whole program) ===")
+    what = "the steps Siril's script has" if same_work else "raw files to the finished image"
+    print(f"OriginStack, {what}: {os_wall:.1f}  {os_phases}")
+    if not same_work:
+        print("  (does more than Siril's script; --same-work times the stack alone)")
     if not external:
-        print(f"Siril script total:                                     {si_wall:.1f}  {si_stages}")
+        print(f"Siril script: {si_wall:.1f}  {si_stages}")
     elif si_wall is not None:
         print(f"{other} (measured by you, not timed here): {si_wall:.1f}")
     else:
@@ -389,7 +412,7 @@ def main():
               "for reference only:")
         for sigma, (fw, r) in rows.items():
             print(f"  blur sigma {sigma:<4} FWHM {fw:5.2f}   {r[0]:.2f} {r[1]:.2f} {r[2]:.2f}")
-    mn = matched_noise(os_cube, si_cube)
+    mn = matched_noise(on, si_cube, gains) if on is not None else None
     if mn:
         print()
         print(f"Per channel (R, G, B): OriginStack's star width / {other}'s, and its noise / {other}'s after "

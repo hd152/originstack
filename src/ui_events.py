@@ -87,10 +87,30 @@ def render_compare_jpeg(rgb, starless, kw: dict, max_dim: int = 1600) -> bytes:
     side is at most ``max_dim``. ``RuntimeError`` when the stretch backend is missing."""
     from src.io_fits import preview_jpeg_from_uint8, render_preview_rgb_float, to_uint8
     small, sl = compare_reduce(rgb, starless, max_dim)
-    img = render_preview_rgb_float(small, starless=sl, **kw)
+    h, w = np.shape(rgb)[:2]
+    img = render_preview_rgb_float(small, starless=sl, pixel_scale=small.shape[0] * small.shape[1] / (h * w), **kw)
     if img is None:
         raise RuntimeError(f"the {kw['stretch']} stretch is unavailable")
     return preview_jpeg_from_uint8(to_uint8(img), max_dim=max_dim)
+
+
+_IMMUTABLE = (str, int, float, bool, bytes, type(None))
+
+
+def _plain_copy(obj):
+    """``copy.deepcopy`` for the state's plain dicts, lists and scalars, several times faster:
+    ``snapshot`` copies up to 1500 frame rows under the lock on every poll of a long run.
+    Anything else still goes through ``deepcopy``."""
+    if isinstance(obj, _IMMUTABLE):
+        return obj
+    if type(obj) is dict:
+        return {k: _plain_copy(v) for k, v in obj.items()}
+    if type(obj) is list:
+        return [_plain_copy(v) for v in obj]
+    if type(obj) is tuple:
+        return tuple(_plain_copy(v) for v in obj)
+    import copy
+    return copy.deepcopy(obj)
 
 
 def _slugify(text: str) -> str:
@@ -150,6 +170,7 @@ class UIEvents:
         # The image the run's preview JPEG was stretched from, kept so the
         # user can pick another stretch once the run is done (restretch()).
         self._final_src: Optional[dict] = None
+        self._share_lock = threading.Lock()
         # What switching Phase 4 steps off and on afterwards needs (remember_postprocess).
         self._pp_session: Optional[dict] = None
         self._state: Dict[str, Any] = {
@@ -160,6 +181,7 @@ class UIEvents:
             'progress': {'label': '', 'done': 0, 'total': 0,
                          'started': None, 'eta': None},
             'log': [],
+            'log_total': 0,            # lines logged this run, also those 'log' no longer keeps
             'frames': [],              # recent per-frame metric rows
             'frame_report': [],        # --frame-report: kept/rejected verdict per light
             'review': {'waiting': False, 'frames': []},   # the run is paused for the user's frame review
@@ -199,6 +221,7 @@ class UIEvents:
             for line in str(text).split('\n'):
                 if line.strip():
                     log.append(line)
+                    self._state['log_total'] += 1
             if len(log) > _MAX_LOG_LINES:
                 del log[:len(log) - _MAX_LOG_LINES]
             self._bump()
@@ -237,7 +260,8 @@ class UIEvents:
             done = int(done)
             total = int(total)
             previous = self._state['progress']
-            started = previous.get('started') or time.time()
+            # done == 0 opens a new count: its time left is not measured from the last one's start
+            started = (previous.get('started') if done > 0 else None) or time.time()
             elapsed = max(0.0, time.time() - started)
             eta = None
             if done > 0 and total > done:
@@ -335,6 +359,8 @@ class UIEvents:
         if now - self._last_preview_time < min_interval:
             return
         kw = self._stretch_kw(args)
+        if slot not in ('final', 'live-stack'):      # a --look's finishing is for the result only
+            kw.pop('finish', None)
         try:
             from src.io_fits import preview_jpeg_bytes
             data = preview_jpeg_bytes(rgb, max_dim=1024, **kw)
@@ -493,6 +519,7 @@ class UIEvents:
         if not self.active:
             return
         kw = self._stretch_kw(args)
+        kw.pop('finish', None)
         try:
             from src.io_fits import preview_jpeg_bytes
             data = preview_jpeg_bytes(_decimate(rgb, max_dim), max_dim=max_dim,
@@ -514,14 +541,15 @@ class UIEvents:
             self._bump()
 
     def remember_final_preview(self, rgb, path: str, args=None, starless=None,
-                               starless_img=None) -> None:
+                               starless_img=None, share=None) -> None:
         """Keep the image ``path`` (the run's preview JPEG) was just stretched
         from, with the settings used, so ``restretch`` can redo it with another
         stretch. Holds a full-resolution float image until the next run starts,
         so it is only kept while the desktop app is attached. The last call
         wins: in a multi-target run that is the last JPEG written. ``starless``
         is the layered stretch's layer; ``starless_img`` the run's own starless
-        picture (``--remove-stars``), which ``starless_view`` then shows."""
+        picture (``--remove-stars``), which ``starless_view`` then shows. ``share``: what the share card says
+        (``{'title', 'fields', 'text', 'on'}``, see ``set_share``)."""
         if not self.active:
             return
         kw = self._stretch_kw(args)
@@ -532,13 +560,15 @@ class UIEvents:
             starless = None if starless is None else np.asarray(starless)
             starless_img = None if starless_img is None else np.asarray(starless_img)
         self._deliver('_apply_final_src', rgb, starless, os.path.abspath(path), kw, exports,
-                      starless_img)
+                      starless_img, share)
 
     def _apply_final_src(self, rgb, starless, path: str, kw: dict, exports,
-                         starless_img=None) -> None:
+                         starless_img=None, share=None) -> None:
         with self._lock:
             self._final_src = {'rgb': rgb, 'starless': starless, 'path': path,
-                               'kw': kw, 'kw0': dict(kw), 'exports': exports}
+                               'kw': kw, 'kw0': dict(kw), 'exports': exports,
+                               'share': dict(share or {'title': None, 'fields': [],
+                                                       'text': None, 'on': False})}
             if starless_img is not None:
                 self._final_src['starless_img'] = starless_img
             self._bump()
@@ -577,8 +607,9 @@ class UIEvents:
             return self._remote_call('postprocess_steps')
         return None if sess is None else phase4_toggles(sess['args'])
 
-    def rerun_postprocess(self, off: Iterable[str]) -> Optional[bytes]:
-        """Redo Phase 4 with exactly the toggleable steps in ``off`` skipped, resuming at the
+    def rerun_postprocess(self, off: Iterable[str], gas: Optional[float] = None) -> Optional[bytes]:
+        """Redo Phase 4 with exactly the toggleable steps in ``off`` skipped (and the gas layers at
+        strength ``gas``, when the run has them), resuming at the
         earliest step that differs from the last run (``postprocess.StepSnapshots``), then
         re-render the final preview with the stretch it has now (as ``restretch``). Returns
         the viewer JPEG, or None when nothing changed. Slow (seconds to a minute): call it
@@ -587,8 +618,8 @@ class UIEvents:
             sess, fs = self._pp_session, self._final_src
         if sess is None or fs is None:
             raise RuntimeError('no finished run to post-process again')
-        out = (self._remote_call('_rerun_compute', sorted(off)) if sess.get('remote')
-               else self._rerun_compute(off))
+        out = (self._remote_call('_rerun_compute', sorted(off), gas) if sess.get('remote')
+               else self._rerun_compute(off, gas))
         if out is None:
             return None
         result, starless, kw = out
@@ -603,35 +634,41 @@ class UIEvents:
             kw.update({k: fs['kw'][k] for k in STRETCH_KEYS if k in fs['kw']})
             fs.update(rgb=result, starless=starless, kw=kw)
             fs.pop('starless_img', None)
-            fs.pop('_edit', None)
-            fs.pop('_full', None)
-            fs.pop('_sky', None)
+            for cached in ('_edit', '_full', '_sky', '_stretched', '_picture'):
+                fs.pop(cached, None)
         return self.restretch(kw['stretch'], kw['color'])
 
-    def _rerun_compute(self, off: Iterable[str]):
+    def _rerun_compute(self, off: Iterable[str], gas: Optional[float] = None):
         """The Phase 4 re-run of ``rerun_postprocess``, where the session is held: ``(result,
         starless, stretch kw of the new run)``, or None when nothing changed."""
-        from src.postprocess import PHASE4_TOGGLES, phase4_resume_step, postprocess_stack
+        from src.postprocess import phase4_resume_step, phase4_toggles, postprocess_stack
         with self._lock:
             sess = self._pp_session
         if sess is None:
             raise RuntimeError('no finished run to post-process again')
         args, snaps = sess['args'], sess['snaps']
-        ids = {i for i, _, _, _ in PHASE4_TOGGLES}
+        # a step this run cannot switch (the background steps while the gas layers are on)
+        # keeps its setting
+        ids = {t['id'] for t in phase4_toggles(args)}
         old = set(getattr(args, 'skip_step', None) or [])
         new = (old - ids) | (set(off) & ids)
         changed = (old ^ new) & ids
+        strength = getattr(args, 'gas_strength', None)
+        if gas is not None and 'gas' in ids and gas != strength:
+            changed.add('gas')
+        else:
+            gas = strength
         if not changed:
             return None
         resume = phase4_resume_step(changed)
         snaps.resume = None if resume == 'early' else resume
-        args.skip_step = sorted(new)
+        args.skip_step, args.gas_strength = sorted(new), gas
         args._pp_snaps = snaps
         try:
             result = postprocess_stack(sess['linear'].copy(), args, sess['final'], sess['stats'])
         except BaseException:
             # the snapshots no longer match args.skip_step: restore it and start over
-            args.skip_step = sorted(old)
+            args.skip_step, args.gas_strength = sorted(old), strength
             snaps.reset()
             raise
         finally:
@@ -671,7 +708,8 @@ class UIEvents:
                 raise RuntimeError('a new run started')
             kw_cur = dict(fs['kw'])
             rgb_cur, sl_cur = fs['rgb'], fs['starless']
-        kw_other['stretch'], kw_other['color'] = kw_cur['stretch'], kw_cur['color']
+        from src.stretch_editor import STRETCH_KEYS
+        kw_other.update({k: kw_cur[k] for k in STRETCH_KEYS if k in kw_cur})
         jpeg_cur = render_compare_jpeg(rgb_cur, sl_cur, kw_cur, max_dim)
         jpeg_other = render_compare_jpeg(result, starless, kw_other, max_dim)
         return compare_order(jpeg_cur, jpeg_other, on_now)
@@ -761,23 +799,33 @@ class UIEvents:
 
     def restretch(self, stretch: str, color: str, params: Optional[dict] = None) -> bytes:
         """Re-render the remembered final preview with ``stretch``/``color`` (and the stretch
-        editor's ``params``: ghs_b, ghs_sp, ghs_hp, black_sigma, white_pct), overwrite its
-        JPEG (and its ``--export png``/``png16`` copies) and update the 'final' viewer slot.
+        editor's ``params``: ghs_b, ghs_sp, ghs_hp, black_sigma, white_pct, finish ...), overwrite
+        its JPEG (and its ``--export png``/``png16`` copies) and update the 'final' viewer slot.
+        With ``params`` the settings are also saved beside it (``<stem>_look.json``, ``--look``);
+        from then on that file follows the picture.
         Returns the viewer-sized JPEG bytes. Runs the full-resolution stretch, so call it
         off the GUI thread. Raises ``RuntimeError`` when there is nothing to re-stretch or
         the stretch backend is unavailable; ``OSError`` when the file cannot be written."""
-        from src.io_fits import preview_jpeg_from_uint8, render_preview_rgb_float, to_uint8, write_final_images
-        from src.stretch_editor import kw_for_render
+        from src.io_fits import preview_jpeg_from_uint8, to_uint8, write_final_images
+        from src.stretch_editor import kw_for_render, write_look
         with self._lock:
             src = self._final_src
         if src is None:
             raise RuntimeError('no finished preview to re-stretch')
         kw = kw_for_render(src['kw'], params, stretch, color) if params else \
             dict(src['kw'], stretch=stretch, color=color)
-        img = render_preview_rgb_float(src['rgb'], starless=src['starless'], **kw)
-        if img is None:
-            raise RuntimeError(f'the {stretch} stretch is unavailable')
+        img = self._render_full(src, src['rgb'], src['starless'], kw)
         write_final_images(img, src['path'], src.get('exports', ()))
+        if params or src.get('look_saved'):
+            try:
+                write_look(os.path.splitext(src['path'])[0] + '_look.json', kw)
+                src['look_saved'] = True
+            except OSError as e:         # the picture itself is saved
+                _log.warning("look file not written: %s", e)
+        try:
+            self._write_share(src)       # a share card shows the picture as it is now
+        except Exception as e:           # the picture itself is saved
+            _log.warning("share card not updated: %s", e)
         data = preview_jpeg_from_uint8(to_uint8(img))
         with self._lock:
             # A new run may have started while this rendered: its state wins.
@@ -786,6 +834,123 @@ class UIEvents:
                 caption = self._named.get('final', {}).get('caption', 'Final (post-processed)')
                 self._set_named_slot('final', caption, data)
         return data
+
+    # Pictures up to this size keep their full-size stretch, 12 bytes a pixel, and about 36 more
+    # once detail is edited.
+    _KEEP_STRETCHED_PIXELS = 13_000_000
+
+    @staticmethod
+    def _split_finish(rgb, kw: dict) -> tuple:
+        """The settings of ``kw`` without the finishing, and what a stretch with them is kept as."""
+        stretch = {k: v for k, v in kw.items() if k != 'finish'}
+        return stretch, (id(rgb), repr(sorted(stretch.items())))
+
+    def _full_picture(self, fs: dict, rgb):
+        """``finish.FullPicture`` of the final image, made when first needed."""
+        from src.finish import FullPicture
+        with self._lock:
+            kept = fs.get('_picture')
+            if kept is None or kept[0] is not rgb:
+                kept = fs['_picture'] = (rgb, FullPicture(rgb))
+            return kept[1]
+
+    def prepare_finish(self) -> None:
+        """Work out what the detail sliders need to know of the full picture (about a second), so
+        the first one moved does not wait for it. Call it off the GUI thread."""
+        with self._lock:
+            fs = self._final_src
+        if fs is not None:
+            full = self._full_picture(fs, fs['rgb'])
+            _ready = full.noise, full.opened
+
+    def _render_full(self, fs: dict, rgb, starless, kw: dict, pixel_scale: float = 1.0):
+        """``rgb`` (the picture in ``fs``, or its reduced copy) rendered with ``kw``. The stretch
+        is kept apart from the finishing, so changing only the latter skips the slower half."""
+        from src.finish import apply_finish
+        from src.io_fits import render_preview_rgb_float
+        stretch, key = self._split_finish(rgb, kw)
+        kept = fs.get('_stretched')
+        if kept is None or kept['key'] != key:
+            img = render_preview_rgb_float(rgb, starless=starless, pixel_scale=pixel_scale, **stretch)
+            if img is None:
+                raise RuntimeError(f"the {kw['stretch']} stretch is unavailable")
+            kept = {'key': key, 'img': img, 'memo': {}}
+            keep = rgb is fs['rgb'] and rgb.shape[0] * rgb.shape[1] <= self._KEEP_STRETCHED_PIXELS
+            with self._lock:
+                if keep and self._final_src is fs and fs['rgb'] is rgb:
+                    fs['_stretched'] = kept
+                else:
+                    fs.pop('_stretched', None)
+                    kept['memo'] = None
+        return apply_finish(kept['img'], kw.get('finish'), rgb, pixel_scale, memo=kept['memo'])
+
+    def _render_part(self, fs: dict, rgb, kw: dict, box) -> Optional[tuple]:
+        """Only ``box`` (x0, y0, x1, y1) of the final picture at full size: ``(x0, y0, uint8
+        pixels)``. None while its full-size stretch with these settings is not there
+        (``full_view`` leaves it)."""
+        from src.finish import Whole, finish_part
+        from src.io_fits import to_uint8
+        kept = fs.get('_stretched')
+        if kept is None or kept['key'] != self._split_finish(rgb, kw)[1]:
+            return None
+        whole = kept.get('whole')
+        if whole is None:
+            whole = kept['whole'] = Whole(kept['img'], self._full_picture(fs, rgb))
+        return box[0], box[1], to_uint8(finish_part(kept['img'], kw.get('finish'), whole, box, kept['memo']))
+
+    # ── the picture with a caption strip (share card) ───────────────────
+
+    def share_state(self) -> Optional[dict]:
+        """What the finished picture's share card says: ``{'title', 'fields', 'text', 'on'}``,
+        or None without a finished picture."""
+        with self._lock:
+            fs = self._final_src
+            return None if fs is None else dict(fs['share'])
+
+    def set_share(self, on: bool, text: Optional[str] = None) -> Optional[str]:
+        """Switch the share card of the finished picture on or off, with the user's own line
+        ``text``. On: writes ``<stem>_share.jpg`` from the saved preview JPEG, shows it in the
+        viewer's 'share' slot and returns its path; ``restretch`` then keeps it up to date.
+        Off: takes the slot away; a card already written stays on disk. Call it off the GUI
+        thread. ``RuntimeError`` when there is no finished picture or no card could be made."""
+        with self._lock:
+            fs = self._final_src
+            if fs is None:
+                raise RuntimeError('no finished picture to caption')
+            fs['share'].update(on=bool(on), text=text)
+            if not on:
+                if self._named.pop('share', None) is not None:
+                    self._named_version += 1
+                    self._latest_slug = next(reversed(self._named), '')
+                    self._bump()
+                return None
+        path = self._write_share(fs)
+        if path is None:
+            raise RuntimeError('the saved picture is missing')
+        return path
+
+    def _write_share(self, fs: dict) -> Optional[str]:
+        """Write the share card of ``fs`` when it is on, and show it in the 'share' slot."""
+        from PIL import Image
+
+        from src.io_fits import preview_jpeg_from_uint8
+        from src.share_card import CREDIT, write_share_card
+        with self._share_lock:           # a tick and a re-stretch must not write it at once
+            with self._lock:
+                share = dict(fs['share'])
+            if not share['on']:
+                return None
+            path = write_share_card(fs['path'], share['title'],
+                                    [t for _label, t in share['fields']] + [CREDIT], share['text'])
+            if path is None:
+                return None
+            with Image.open(path) as im:
+                data = preview_jpeg_from_uint8(np.asarray(im.convert('RGB')))
+            with self._lock:
+                if self._final_src is fs and fs['share']['on']:
+                    self._set_named_slot('share', 'Share picture', data)
+                    self._bump()
+        return path
 
     # ── interactive stretch editor ─────────────────────────────────────
 
@@ -816,7 +981,7 @@ class UIEvents:
 
     def live_stretch(self, params: Optional[dict] = None, stretch: Optional[str] = None,
                      color: Optional[str] = None, max_dim: int = 1400,
-                     persist: bool = True) -> dict:
+                     persist: bool = True, box: Optional[tuple] = None) -> dict:
         """A quick render of the final image with the editor's settings, nothing written.
 
         The image is a point-sampled reduction (``stretch_editor.subsample``) so the stretch
@@ -825,10 +990,15 @@ class UIEvents:
         false (the editor's "show the stretch the run used" peek). Returns ``{'jpeg':
         viewer JPEG bytes, 'hist': linear histogram, 'curve': (axis, output), 'markers':
         {'black': axis position, 'white': axis position}, 'kw': settings used, 'effective':
-        the strength and symmetry point actually used and whether the nebula lift changed
-        them, 'lum', 'med', 'sigma'}``. ``RuntimeError`` when there is no finished preview or the stretch is
-        unavailable. Call it off the GUI thread."""
+        the strength, symmetry point and white percentile actually used and whether the nebula
+        lift changed the first two, 'lum', 'med', 'sigma', 'curve_hist': what the finishing
+        curves act on (``finish.curve_histogram``), 'part': the area ``box`` (x0, y0, x1, y1 on the
+        real image) at full size as (x0, y0, uint8 pixels), or None (``_render_part``)}``. The
+        stretched copy is kept, so a change to the finishing alone is quicker. ``RuntimeError``
+        when there is no finished preview or the stretch is unavailable. Call it off the GUI
+        thread."""
         from src import stretch_editor as se
+        from src.finish import DETAIL, apply_finish
         from src.io_fits import (
             luminance,
             preview_jpeg_from_uint8,
@@ -850,25 +1020,41 @@ class UIEvents:
                 if sl.shape != small.shape:
                     sl = None
             lum = luminance(small)
-            med, sigma = se.sky_of(lum, kw.get('noise_scale', 1.0))
+            med, sigma = se.sky_of(lum, kw.get('noise_scale', 1.0), kw.get('sky_ref'))
             cache = {'rgb': rgb, 'small': small, 'starless': sl, 'lum': lum, 'med': med,
                      'sigma': sigma, 'hist': se.linear_histogram(small, lum, med, sigma),
-                     'scale': (small.shape[0] * small.shape[1]) / (rgb.shape[0] * rgb.shape[1])}
+                     'scale': (small.shape[0] * small.shape[1]) / (rgb.shape[0] * rgb.shape[1]),
+                     'step': se.step_for(rgb.shape, max_dim), 'shown': {}}
             with self._lock:
                 if self._final_src is fs and fs['rgb'] is rgb:
                     caches = fs.setdefault('_edit', {})
                     if len(caches) >= 3:                     # a few sizes (drag, rest, ...)
                         caches.pop(next(iter(caches)))
                     caches[max_dim] = cache
-        info: dict = {}
-        img = render_preview_rgb_float(cache['small'], starless=cache['starless'], info=info,
-                                       pixel_scale=cache['scale'], **kw)
-        if img is None:
-            raise RuntimeError(f"the {kw['stretch']} stretch is unavailable")
-        out_lum = luminance(img)
         med, sigma, lum = cache['med'], cache['sigma'], cache['lum']
+        finish = kw.get('finish')
+        plain, key = self._split_finish(rgb, kw)
+        shown = cache['shown'].get(key)
+        if shown is None:
+            info: dict = {}
+            img = render_preview_rgb_float(cache['small'], starless=cache['starless'], info=info,
+                                           pixel_scale=cache['scale'], **plain)
+            if img is None:
+                raise RuntimeError(f"the {kw['stretch']} stretch is unavailable")
+            shown = {'img': img, 'info': info, 'memo': {},
+                     'curve': se.tone_curve(lum, luminance(img), med, sigma)}
+            with self._lock:                         # the settings now, and the run's (peek)
+                while len(cache['shown']) >= 2:
+                    cache['shown'].pop(next(iter(cache['shown'])))
+                cache['shown'][key] = shown
+        info, full = shown['info'], None
+        if cache['step'] > 1 and finish and any(finish.get(k) for k in DETAIL):
+            full = self._full_picture(fs, rgb)
+        extra: dict = {}
+        img = apply_finish(shown['img'], finish, cache['small'], cache['scale'], extra,
+                           shown['memo'], full, cache['step'])
         black = se.marker_axis(med + kw['black_sigma'] * sigma, med, sigma)
-        white = se.marker_axis(se.white_value(lum, med, sigma, kw['white_pct'], kw['black_sigma'],
+        white = se.marker_axis(se.white_value(lum, med, sigma, info.get('white_pct', se.WHITE_PCT_SHOWN), kw['black_sigma'],
                                                    kw.get('noise_scale', 1.0)),
                                med, sigma)
         if persist:
@@ -876,9 +1062,10 @@ class UIEvents:
                 if self._final_src is fs and fs['rgb'] is rgb:
                     fs['kw'] = {**fs['kw'], **{k: kw[k] for k in se.STRETCH_KEYS if k in kw}}
         return {'jpeg': preview_jpeg_from_uint8(to_uint8(img), max_dim=max_dim),
-                'hist': cache['hist'], 'curve': se.tone_curve(lum, out_lum, med, sigma),
+                'hist': cache['hist'], 'curve': shown['curve'],
                 'markers': {'black': black, 'white': white}, 'kw': kw, 'effective': info,
-                'lum': lum, 'med': med, 'sigma': sigma}
+                'lum': lum, 'med': med, 'sigma': sigma, 'curve_hist': extra['curve_hist'],
+                'part': None if box is None else self._render_part(fs, rgb, kw, box)}
 
     # ── full-size view and linear sampling (1:1 zoom, the pixel inspector) ──
 
@@ -903,7 +1090,7 @@ class UIEvents:
         import math
 
         from src import stretch_editor as se
-        from src.io_fits import render_preview_rgb_float, to_uint8
+        from src.io_fits import to_uint8
         with self._lock:
             fs = self._final_src
             if fs is None:
@@ -923,10 +1110,7 @@ class UIEvents:
             sl = se.subsample(starless, max_dim) if starless is not None else None
             if sl is not None and sl.shape != src.shape:
                 sl = None
-        img = render_preview_rgb_float(src, starless=sl, pixel_scale=(src.shape[0] * src.shape[1]) / (h * w),
-                                       **kw)
-        if img is None:
-            raise RuntimeError(f"the {kw['stretch']} stretch is unavailable")
+        img = self._render_full(fs, src, sl, kw, (src.shape[0] * src.shape[1]) / (h * w))
         out = {'key': key, 'rgb8': to_uint8(img), 'size': (int(w), int(h))}
         with self._lock:
             if self._final_src is fs and fs['rgb'] is rgb:
@@ -981,6 +1165,7 @@ class UIEvents:
             return
         with self._lock:
             self._state['log'] = []
+            self._state['log_total'] = 0
             self._state['frames'] = []
             self._state['frame_report'] = []
             self._state['review'] = {'waiting': False, 'frames': []}
@@ -1053,9 +1238,8 @@ class UIEvents:
         the in-process equivalent of what ``WebView``'s SSE endpoint used to
         JSON-serialize per client. No serialization needed here; the caller
         (tkinter, same process) can use the nested dicts/lists directly."""
-        import copy
         with self._lock:
-            snap = copy.deepcopy(self._state)
+            snap = _plain_copy(self._state)
             snap['version'] = self._version
             snap['app_version'] = self._app_version
             snap['preview_version'] = self._preview_version

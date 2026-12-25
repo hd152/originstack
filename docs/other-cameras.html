@@ -3,23 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Using OriginStack with other cameras</title>
-<meta name="description" content="OriginStack is built around the Celestron Origin but reads FITS, camera RAW (Canon, Nikon, Sony and more), TIFF, XISF and SER from other one-shot-colour cameras. What works, how to lay out the folder, and the current limits.">
-<meta name="keywords" content="stack DSLR astrophotography free, stack FITS one shot colour, OSC stacking software, camera RAW astrophotography stacking, SER stacking, XISF, free alternative DeepSkyStacker">
+<title>OriginStack for smart telescopes, astro cameras and DSLRs</title>
+<meta name="description" content="OriginStack supports most astrophotography cameras, including smart telescopes, dedicated astro cameras, DSLRs and mirrorless cameras. Explore supported formats, tested devices, setup and current limits.">
+<meta name="keywords" content="astrophotography camera support, smart telescope stacking, dedicated astro camera stacking, DSLR astrophotography stacking, mirrorless astrophotography, FITS, camera RAW, TIFF, XISF, SER, free alternative DeepSkyStacker">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
 <link rel="canonical" href="https://originstack.site/other-cameras.html">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="OriginStack">
 <meta property="og:url" content="https://originstack.site/other-cameras.html">
-<meta property="og:title" content="Using OriginStack with other cameras">
-<meta property="og:description" content="FITS, camera RAW, TIFF, XISF and SER from one-shot-colour cameras: what works and how to set it up.">
+<meta property="og:title" content="OriginStack for smart telescopes, astro cameras and DSLRs">
+<meta property="og:description" content="Learn how OriginStack works with smart telescopes, dedicated astro cameras, DSLRs and mirrorless cameras, plus supported formats, tested devices and setup.">
 <link rel="icon" href="img/favicon.png">
 <link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
 
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 
@@ -29,13 +29,13 @@
       <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="Pages">
         <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
         <a href="docs.html">Documentation</a>
-        <a href="stack-celestron-origin.html">Guide</a>
-        <a href="./#get">Install</a>
+        <a href="./#get">Download</a>
       </nav>
     </div>
-    <h1>Other cameras</h1>
-    <p class="lede">OriginStack was built for the Celestron Origin and is tested mostly on its data, but nothing in the stacking itself is specific to it. The ZWO Seestar S50 and S50 Pro, the DWARF mini and DWARF 3, a Vaonis Stellina and a Canon EOS 40D DSLR have been tested too. Frames from other one-shot-colour cameras, dedicated astro cameras and DSLRs alike, go through the same pipeline. This page says what works, how to set up the folder, and where the limits are today.</p>
+    <h1>Camera and telescope support</h1>
+    <p class="lede">OriginStack supports a wide range of astrophotography cameras and telescopes. Development and most performance testing use Celestron Origin data, and the ZWO Seestar S50 and S50 Pro, DWARF mini and DWARF 3, Vaonis Stellina and Canon EOS 40D DSLR have also been tested. Frames from other smart telescopes, dedicated astro cameras, DSLRs and mirrorless cameras use the same pipeline when saved in a supported format. This page covers tested devices, file formats, setup and current limits.</p>
     <p class="toc">
       <a href="#seestar">Seestar S50 and S50 Pro</a>
       <a href="#dwarf">DWARF mini and DWARF 3</a>
@@ -54,7 +54,7 @@
 <section id="seestar">
   <div class="wrap">
     <h2>Seestar S50 and S50 Pro</h2>
-    <p class="intro measure">The Seestar keeps its individual frames only if <b>Save Each Frame</b> is on in the Seestar app's settings. They are saved in a folder named after the target with <code>_sub</code> at the end, for example <code>M 31_sub</code>, inside <code>MyWorks</code>. Copy that folder over USB or Wi-Fi and choose it in OriginStack.</p>
+    <p class="intro measure">The Seestar keeps its individual frames only if <b>Save Each Frame</b> is on in the Seestar app's settings. They are saved in a folder named after the target with <code>_sub</code> at the end, for example <code>M 31_sub</code>, inside <code>MyWorks</code>. Copy that folder over USB or Wi-Fi and choose it in OriginStack. The <a href="stack-seestar.html">Seestar guide</a> goes through it step by step.</p>
     <dl class="feat">
       <div><dt>No calibration frames needed</dt>
         <dd><p>The Seestar subtracts its dark from every frame before saving it and takes no flats, so the folder holds lights only. Leave <code>--flat-from-lights</code> off: a flat made from the lights takes in the galaxy or nebula too, unless the target moves well across the frame.</p></dd></div>
@@ -71,10 +71,10 @@
 <section id="dwarf">
   <div class="wrap">
     <h2>DWARF mini and DWARF 3</h2>
-    <p class="intro measure">The DWARF mini saves the raw frames of each session in a folder whose name starts with <code>DWARF_RAW_TELE</code>. Copy that folder and choose it in OriginStack. The scope's own stacked file in the same folder (<code>stacked-&hellip;.fits</code>) is recognised and left out.</p>
+    <p class="intro measure">The DWARF mini saves the raw frames of each session in a folder whose name starts with <code>DWARF_RAW_TELE</code>. Copy that folder and choose it in OriginStack. The scope's own stacked file in the same folder (<code>stacked-&hellip;.fits</code>) is recognised and left out. The <a href="stack-dwarf.html">DWARF guide</a> goes through it step by step.</p>
     <dl class="feat">
       <div><dt>The scope's calibration frames</dt>
-        <dd><p>To use the darks, flats and bias the scope keeps, put them in a folder named <code>calibration</code>, with <code>bias</code>, <code>dark</code> and <code>flat</code> folders inside, next to the session folder, and choose the folder that holds both. The scope's own <code>CALI_FRAME</code> folder (with <code>Bias</code>, <code>Dark</code> and <code>Flat</code> inside, each split into <code>cam_0</code> and <code>cam_1</code>) and its <code>DWARF_DARK</code> folder work as they are; only <code>cam_0</code>, the tele camera, is used. Their headers are almost empty, so exposure, gain, temperature and the number of frames each one averages are read from the file names. Darks are taken at the lights' gain and weighted by the frames they average; flats are matched to the lights' filter (Astro, Duo-Band or VIS), and flats of two filters are never averaged together. A session folder with calibration frames of its own keeps those.</p></dd></div>
+        <dd><p>To use the darks, flats and bias the scope keeps, put them in a folder named <code>calibration</code>, with <code>bias</code>, <code>dark</code> and <code>flat</code> folders inside, next to the session folder, and choose the folder that holds both. The scope's own <code>CALI_FRAME</code> folder (with <code>bias</code>, <code>dark</code> and <code>flat</code> inside, each split into <code>cam_0</code> and <code>cam_1</code>) and its <code>DWARF_DARK</code> folder work as they are; only <code>cam_0</code>, the tele camera, is used. Their headers are almost empty, so exposure, gain, temperature and the number of frames each one averages are read from the file names. Darks are taken at the lights' gain and weighted by the frames they average; flats are matched to the lights' filter (Astro, Duo-Band, which the scope writes as HO, or VIS), and flats of two filters are never averaged together. A session folder with calibration frames of its own keeps those.</p></dd></div>
       <div><dt>Camera gain</dt>
         <dd><p>The tele camera's gain is measured and built in at GAIN 0 (9.6 electrons per count, from 725 twilight frames) and GAIN 60 (1.15, from 101 dawn frames), both from the public <a href="https://github.com/tepliyk/dwarf-mini-aavso">tepliyk/dwarf-mini-aavso</a> dataset. At other gain settings it is measured from the session's own frames when their sky is bright enough (on short, dark-sky frames it may not be). The DWARF's <code>GAIN</code> header is the scope's setting, not electrons per count, and is never used as one.</p></dd></div>
       <div><dt>Sky position and colour</dt>
@@ -101,8 +101,8 @@
       <tbody>
         <tr><td>FITS</td><td><code>.fit</code> <code>.fits</code></td><td>The usual astro-camera format (N.I.N.A., SharpCap, ASIAIR, the Origin). Raw colour mosaics, or already debayered RGB.</td></tr>
         <tr><td>Camera RAW</td><td><code>.cr2</code> <code>.cr3</code> <code>.nef</code> <code>.arw</code> <code>.dng</code> <code>.orf</code> <code>.rw2</code> <code>.raf</code> <code>.pef</code> and more</td><td>Canon, Nikon, Sony, Olympus/OM System, Panasonic, Fujifilm, Pentax and others. The undemosaiced sensor data is read, so RAW frames are calibrated and debayered like FITS; exposure time and ISO come from the file. Since 2.32 the data is read in the camera's own units with its offset, as a FITS camera delivers it; earlier versions did not stack RAW frames correctly. Tested on a Canon EOS 40D.</td></tr>
-        <tr><td>TIFF</td><td><code>.tif</code> <code>.tiff</code></td><td>16- or 32-bit linear TIFF from capture or other stacking software. A colour TIFF is taken as debayered RGB; a single-channel TIFF as a colour mosaic (see <a href="#colour">below</a>).</td></tr>
-        <tr><td>XISF</td><td><code>.xisf</code></td><td>PixInsight's format: uncompressed, mono or RGB. Compressed files are refused with a clear message.</td></tr>
+        <tr><td>TIFF</td><td><code>.tif</code> <code>.tiff</code></td><td>16- or 32-bit linear TIFF from capture or other stacking software. A colour TIFF is taken as debayered RGB; a single-channel TIFF as a colour mosaic (see <a href="#colour">below</a>). One image per file.</td></tr>
+        <tr><td>XISF</td><td><code>.xisf</code></td><td>PixInsight's format: uncompressed, mono or RGB, or a calibrated colour mosaic. Compressed files are refused with a clear message.</td></tr>
         <tr><td>SER</td><td><code>.ser</code></td><td>Video from FireCapture, SharpCap and similar. Each frame in the file becomes one light frame.</td></tr>
       </tbody>
     </table>
@@ -115,7 +115,7 @@
     <p class="intro measure">Put the light frames and any calibration frames in one folder and choose that folder, or keep a calibration library elsewhere and point <code>--cal-dir</code> at it: the best-matching frames of each type are picked from it by ISO, sensor temperature, exposure, filter and frame size. A folder whose subfolders each hold a night is stacked as several sessions. A subfolder named <code>calibration</code>, or one holding only <code>bias</code>, <code>dark(s)</code> and <code>flat(s)</code> folders, is a calibration library: it is used for every session, for the kinds of calibration frame a session does not have itself. Other subfolders of a single night are not searched.</p>
     <dl class="feat">
       <div><dt>Siril and DeepSkyStacker projects</dt>
-        <dd><p>A project folder laid out with <code>lights</code>, <code>darks</code>, <code>flats</code> and <code>biases</code> folders stacks <code>lights</code> with the other folders as its calibration (2.32 and later). That program's own results beside them are left out, and the target name comes from the project folder.</p></dd></div>
+        <dd><p>A project folder laid out with <code>lights</code>, <code>darks</code>, <code>flats</code> and <code>biases</code> folders stacks <code>lights</code> with the other folders as its calibration (2.32 and later). That program's own results beside them are left out, and the target name comes from the project folder. OriginStack also <a href="siril.html">runs from inside Siril</a>.</p></dd></div>
       <div><dt>How frames are sorted</dt>
         <dd><p>A file whose name contains <code>dark</code>, <code>flat</code> or <code>bias</code> is that kind of calibration frame; otherwise the <code>IMAGETYP</code> header decides, in any of the usual spellings (<code>DARK</code>, <code>Dark Frame</code>, <code>Flat Field</code>, <code>Bias Frame</code>, <code>Offset</code>...), and a zero-length exposure is a bias. Everything else is a light.</p></dd></div>
       <div><dt>Darks</dt>
@@ -165,7 +165,7 @@
       <div><dt>The session file<code>info.json</code></dt>
         <dd><p>The Origin writes the target, the site location and a first sky solution into each session folder. Other cameras get these from the headers above instead, so a capture program that writes a good header gives the same results.</p></dd></div>
       <div><dt>The camera profile</dt>
-        <dd><p>The Origin's camera gain is measured and built in, and so is the DWARF mini tele camera's at GAIN 0 and 60. For other cameras, photometry measures the gain from pairs of bias and flat frames when the folder has them, and otherwise falls back to the header's <code>GAIN</code>/<code>EGAIN</code> (never a DWARF's <code>GAIN</code>, which is a setting).</p></dd></div>
+        <dd><p>The Origin's camera gain is measured and built in, and so is the DWARF mini tele camera's at GAIN 0 and 60. After 2.32 the Origin Mark II's (ISO 200, 500 and 1000) and the Seestar S50's at GAIN 80 are too. For other cameras, photometry measures the gain from pairs of bias and flat frames when the folder has them, and otherwise falls back to the header's <code>GAIN</code>/<code>EGAIN</code> (never a DWARF's <code>GAIN</code>, which is a setting).</p></dd></div>
       <div><dt>Tuned defaults</dt>
         <dd><p>The automatic settings were tuned on Origin data: 10 to 30 second subs at about 1.5 arcseconds per pixel. They adapt to the frames, but very different data, such as long DSLR exposures at a wide field, may be better served by choosing the target type yourself.</p></dd></div>
     </dl>
@@ -177,9 +177,9 @@
     <h2>Limits today</h2>
     <div class="nope">
       <div><h3>Monochrome cameras</h3>
-        <p>Single-channel FITS, TIFF and RAW frames are always treated as a colour mosaic, so frames from a mono camera come out wrong. Mono SER and XISF files are the exception: they are read as greyscale. Narrowband or LRGB channels stacked elsewhere can still be combined with the <a href="command-line.html#combine">combine</a> subcommand.</p></div>
+        <p>Frames from a mono camera are read as greyscale when they say so: a <code>BAYERPAT</code> of MONO, no <code>BAYERPAT</code> but a <code>FILTER</code> header (how capture programs write mono frames), a folder named after the filter (<code>L</code>, <code>R</code>, <code>G</code>, <code>B</code>, <code>Ha</code>, <code>OIII</code>, <code>SII</code>, also as <code>Ha/lights/</code>), or a mono camera name such as ZWO ASI2600MM or QHY268M. When none of these is there, add <code>--mono</code>. A folder of mixed filters is stacked once per filter, and the stacks are then combined into a colour picture: L, R, G and B make <code>&lt;output&gt;_lrgb</code> (R, G and B alone make <code>_rgb</code>), Ha, OIII and SII make <code>_sho</code>, and Ha and OIII make <code>_hoo</code>, each as .fits and .jpg beside the per-filter stacks. <code>--no-filter-combine</code> keeps only the per-filter stacks. Channels stacked elsewhere can still be combined with the <a href="command-line.html#combine">combine</a> subcommand.</p></div>
       <div><h3>Planetary imaging</h3>
-        <p>SER files are stacked with the deep-sky pipeline and the <code>planetary</code> preset: whole-frame alignment and quality selection. Multi-point alignment is opt-in (<a href="command-line.html#opt-planetary-align"><code>--planetary-align multipoint</code></a>) and so far tested on simulated video only; there is no derotation and no AVI input. For the Moon and planets at high magnification, a dedicated lucky-imaging stacker may still do better.</p></div>
+        <p>SER files are stacked with the deep-sky pipeline and the <code>planetary</code> preset: whole-frame alignment and quality selection. Multi-point alignment is opt-in (<a href="command-line.html#opt-planetary-align"><code>--planetary-align multipoint</code></a>), and a folder holding only video of a planet uses it by itself. Uncompressed AVI is read too: an 8-bit AVI's colour mosaic (the ZWO Seestar's RAW video) is recognised from the frames (<a href="command-line.html#opt-video-bayer"><code>--video-bayer</code></a>), and the Moon or the Sun filling the frame is stacked over the whole frame (<a href="command-line.html#opt-planetary-surface"><code>--planetary-surface</code></a>). A long SER capture with a time for each frame can have the planet's spin taken out (<a href="command-line.html#opt-planetary-derotate"><code>--planetary-derotate</code></a>). All of this is tested on simulated video only. For the Moon and planets at high magnification, a dedicated lucky-imaging stacker may still do better.</p></div>
       <div><h3>Less testing</h3>
         <p>Nearly all of the measurements on this site are on Origin data. Other cameras are expected to work, but have had far less use. On the DWARF mini: only the tele camera has a gain profile (in the scope's <code>CALI_FRAME</code> library only the tele camera's <code>cam_0</code> folders are read), and the frame times are the end of each exposure in the phone's local time, so anything that needs exact UTC times (AAVSO reports, asteroid positions) is off by the time zone. If something goes wrong, <a href="https://github.com/hd152/originstack/issues">open an issue</a> with the log and, if you can, a few sample frames.</p></div>
     </div>

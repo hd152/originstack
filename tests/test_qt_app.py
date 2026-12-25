@@ -143,6 +143,120 @@ class TestFormModel:
         assert m2.get('output') == str(tmp_path)     # a .fits path is remembered as its folder
 
 
+class TestScienceMode:
+    def _model(self):
+        from src.qt_app.form_model import FormModel
+        return FormModel()
+
+    def test_science_submits_a_linear_stack_and_the_ticked_cards(self, qapp):
+        from src.cli import parse_args
+        from src.desktop_control import build_argv_from_form
+        m = self._model()
+        m.set('directory', 'lights')
+        m.set_app_mode('science')
+        m.toggle_science('brightness')
+        m.toggle_science('lightcurve')
+        args = parse_args(build_argv_from_form(m.read_form()))
+        assert args.linear_only and args.photometry
+        assert args.photometry_timeseries and args.lightcurve_analysis
+        m.toggle_science('lightcurve')
+        assert 'photometry_timeseries' not in m.read_form()
+
+    def test_a_mode_does_not_run_what_the_other_one_set(self, qapp):
+        m = self._model()
+        m.pick_target('comet')
+        m.pick_mode('quick')
+        m.set('denoiser', 'nn')
+        stacking = m.read_form()
+        m.set_app_mode('science')
+        assert m.read_form() == {'live': True, 'linear_only': True}
+        m.toggle_science('changes')
+        m.set('mpc_observer', 'J. Smith')
+        m.set_app_mode('stack')
+        assert m.read_form() == stacking and m.changed_settings() == ['Denoiser']
+        m.set_app_mode('science')                       # and nothing was lost
+        assert m.read_form()['mpc_observer'] == 'J. Smith' and m.science_on('changes')
+
+    def test_finishing_the_picture_brings_post_processing_back(self, qapp):
+        m = self._model()
+        m.set('detail_check', True)
+        m.set_app_mode('science')
+        assert 'detail_check' not in m.read_form()
+        m.set_app_mode('science', True)
+        assert m.read_form() == {'live': True, 'detail_check': True}
+
+    def test_a_card_field_waits_for_its_card(self, qapp):
+        m = self._model()
+        m.set_app_mode('science')
+        m.set('aavso_report', True)
+        assert 'aavso_report' not in m.read_form()
+        m.toggle_science('lightcurve')
+        assert m.read_form()['aavso_report'] is True
+
+    def test_presets_remember_the_mode(self, qapp):
+        m = self._model()
+        m.set_app_mode('science')
+        m.toggle_science('double')
+        state = m.preset_state()
+        m2 = self._model()
+        m2.apply_preset(state)
+        assert (m2.app_mode, m2.science_picture, m2.get('double_star')) == ('science', False, 'auto')
+        m2.apply_preset({'stack_method': 'median'})
+        assert m2.app_mode == 'stack' and not m2.science_on('double')
+        m2.apply_preset({'photometry': True})           # saved before there were modes
+        assert m2.app_mode == 'science' and 'linear_only' not in m2.read_form()
+
+    def test_describe_run(self, qapp):
+        m = self._model()
+        m.set_app_mode('science')
+        assert 'choose what to measure' in dict(m.describe_run())['Measure']
+        m.toggle_science('movers')
+        assert dict(m.describe_run())['Measure'] == 'Asteroids'
+        assert m.changed_settings() == [] and m.changed_in_groups() == 0    # a card is not a tweak
+
+    def test_form_shows_one_mode(self, qapp):
+        from src.qt_app.setup_form import SetupForm
+        f = SetupForm()
+        def groups():
+            return [f.nav.item(i).text() for i in range(f.nav.count())]
+        assert f.goal.isVisibleTo(f) and not f.science.isVisibleTo(f) and 'Science' not in groups()
+        f.search.setText('photometry')
+        assert f.in_science.isVisibleTo(f)
+        f.search.setText('')
+        f.mode_switch.buttons['science'].click()
+        assert f.science.isVisibleTo(f) and not f.goal.isVisibleTo(f) and 'Science' in groups()
+        assert not f.fields['denoiser'].label.isVisibleTo(f)
+        assert not f.fields['photometry_target'].label.isVisibleTo(f)
+        f.science_picker.cards['lightcurve'].clicked.emit()
+        assert f.fields['photometry_target'].label.isVisibleTo(f)
+        assert f.science_picker.cards['lightcurve'].property('selected') == 'true'
+        assert f.advanced.isVisibleTo(f)                 # the search opened it
+        f.show_group(f.fields['denoiser'].group)
+        assert not f.fields['denoiser'].label.isVisibleTo(f)
+        f.science_picker.picture.setChecked(True)
+        assert f.fields['denoiser'].label.isVisibleTo(f) and 'linear_only' not in f.model.read_form()
+
+    def test_every_science_card_has_its_own_picture(self, qapp):
+        from src.desktop_common import _SCIENCE_CARDS
+        from src.qt_app.setup_form import SetupForm
+        from src.qt_app.widgets import PixmapLabel, science_pixmap
+        blank = science_pixmap('no such card').toImage()
+        seen = [science_pixmap(c[0]).toImage() for c in _SCIENCE_CARDS]
+        assert all(img != blank for img in seen)
+        assert all(a != b for i, a in enumerate(seen) for b in seen[:i])
+        for card in SetupForm().science_picker.cards.values():
+            pic = card.findChild(PixmapLabel)
+            assert (pic.sizeHint().width(), pic.sizeHint().height()) == (132, 60)    # not the 2x size
+
+    def test_opening_a_stack_leaves_science(self, win, tmp_path):
+        stack = tmp_path / 'a.fits'
+        stack.write_bytes(b'')
+        win.model.set_app_mode('science')
+        win.open_stack(str(stack))
+        assert win.model.app_mode == 'stack' and win.model.read_form()['from_stack'] == str(stack)
+        win.model.set('from_stack', '')
+
+
 # ── Setup form widgets ────────────────────────────────────────────────
 
 
@@ -364,7 +478,11 @@ class _FakeUI:
 
     # the stretch editor
     state = {'stretch': 'ghs', 'color': 'preserve', 'ghs_b': 8.0, 'ghs_sp': 0.15, 'ghs_hp': 0.95,
-             'black_sigma': 0.0, 'white_pct': 99.5, 'nebula_auto': True}
+             'black_sigma': 0.0, 'white_pct': None, 'nebula_auto': True, 'finish': None}
+    prepared = 0
+
+    def prepare_finish(self):
+        self.prepared += 1
 
     def stretch_state(self):
         return dict(self.state)
@@ -380,9 +498,11 @@ class _FakeUI:
         lifted = bool((params or {}).get('nebula_auto', True))
         return {'jpeg': _jpeg((9, 9, 9)), 'hist': {'edges': edges, 'counts': counts},
                 'curve': (np.linspace(-1, 5, 20), np.linspace(0, 1, 20)),
-                'markers': {'black': 0.0, 'white': 4.0}, 'kw': {},
-                'effective': {'ghs_b': 14.0, 'ghs_sp': 0.0, 'lifted': lifted},
-                'lum': lum, 'med': 0.0, 'sigma': 0.1}
+                'markers': {'black': 0.0, 'white': 4.0},
+                'kw': {'white_pct': (params or {}).get('white_pct')},
+                'effective': {'ghs_b': 14.0, 'ghs_sp': 0.0, 'lifted': lifted, 'white_pct': 99.97
+                              if (params or {}).get('white_pct') is None else params['white_pct']},
+                'lum': lum, 'med': 0.0, 'sigma': 0.1, 'curve_hist': counts}
 
 
 class _FakeRM:
@@ -404,6 +524,101 @@ def _wait(app, cond, seconds=5.0):
         app.processEvents()
         time.sleep(0.01)
     return cond()
+
+
+class _GasUI(_FakeUI):
+    """A finished run with gas layers: switched off, the background steps come back."""
+    def __init__(self, strength=5.0):
+        super().__init__()
+        self.strength, self.off = strength, []
+
+    def postprocess_steps(self):
+        on = 'gas' not in self.off
+        steps = [{'id': 'gas', 'label': 'Gas layers', 'on': on, 'strength': self.strength}]
+        if not on:
+            steps.append({'id': 'background', 'label': 'Background extraction', 'on': True})
+        return steps + [{'id': 'scnr', 'label': 'SCNR', 'on': 'scnr' not in self.off}]
+
+    def rerun_postprocess(self, off, gas=None):
+        self.off, self.strength = list(off), gas
+        self.reruns.append((list(off), gas))
+        return b'JPEG'
+
+
+class TestGasLayers:
+    @pytest.fixture
+    def make(self, qapp):
+        from src.qt_app import post_panel
+        post_panel.PP_DEBOUNCE_MS = 20
+
+        def _make(ui):
+            p = post_panel.PostProcessPanel(ui, _FakeRM())
+            p.show()
+            p.sync(_snap())
+            return p
+        return _make
+
+    def test_slider_only_with_gas_layers(self, make):
+        assert not make(_FakeUI()).gas_row.isVisible()
+        p = make(_GasUI())
+        assert p.gas_row.isVisible() and p.gas_value.text() == '5.0'
+
+    def test_moving_the_slider_redoes_the_picture(self, qapp, make):
+        p = make(_GasUI())
+        p.gas_slider.set_fraction(0.5)
+        assert _wait(qapp, lambda: p.ui.reruns)
+        assert p.ui.reruns == [([], 7.8)]
+        assert p.gas_value.text() == '7.8'
+
+    def test_while_dragging_it_waits_for_the_release(self, qapp, make):
+        p = make(_GasUI())
+        p.gas_slider.setSliderDown(True)
+        p.gas_slider.set_fraction(0.9)
+        assert not _wait(qapp, lambda: p.ui.reruns, 0.2)
+        p.gas_slider.setSliderDown(False)
+        assert _wait(qapp, lambda: p.ui.reruns)
+
+    def test_a_strength_beyond_the_slider_is_kept(self, qapp, make):
+        p = make(_GasUI(strength=40.0))
+        p._pp_boxes['scnr'].setChecked(False)
+        assert _wait(qapp, lambda: p.ui.reruns)
+        assert p.ui.reruns == [(['scnr'], 40.0)]
+
+    def test_switching_it_off_brings_the_background_steps_back(self, qapp, make):
+        p = make(_GasUI())
+        p._pp_boxes['gas'].setChecked(False)
+        assert _wait(qapp, lambda: 'background' in p._pp_boxes)
+        assert not p._pp_boxes['gas'].isChecked() and p._pp_boxes['background'].isChecked()
+        p._pp_boxes['gas'].setChecked(True)
+        assert _wait(qapp, lambda: 'background' not in p._pp_boxes)
+        assert p.ui.reruns == [(['gas'], 5.0), ([], 5.0)]
+
+    def test_offered_for_several_sessions_only(self, qapp, monkeypatch, tmp_path):
+        from src.models import FrameInfo
+        from src.qt_app.form_model import FormModel
+        from src.qt_app.setup_form import SetupForm
+
+        def light(name, filt):
+            return FrameInfo(path=name, type='light', header={'FILTER': filt, 'NAXIS1': 8, 'NAXIS2': 8}, metrics={})
+        held = {'one': [light('a', 'Clear')], 'two': [light('b', 'Clear')], 'both': [light('c', 'Astro'), light('d', 'HO')]}
+        for name in held:
+            (tmp_path / 'solo' / name).mkdir(parents=True)
+        (tmp_path / 'pair' / 'one').mkdir(parents=True)
+        (tmp_path / 'pair' / 'two').mkdir()
+        monkeypatch.setattr('src.frame_discovery.discover_frames',
+                            lambda d, *a, **k: {'light': held.get(os.path.basename(d), []), 'dark': [], 'flat': [], 'bias': []})
+        m = FormModel()
+        form = SetupForm(m)
+        for folder, offered in (('solo/one', False), ('pair', True), ('solo/both', True), ('solo/two', False)):
+            m.set('directory', str(tmp_path / folder))
+            m.rescan_directory()
+            assert form.gas_box.isHidden() is not offered, folder
+        m.set('directory', str(tmp_path / 'pair'))
+        m.rescan_directory()
+        form.gas_box.setChecked(True)
+        assert m.get('gas_layers') is True
+        m.set('gas_layers', False)
+        assert not form.gas_box.isChecked()
 
 
 class TestPostProcessPanel:
@@ -581,6 +796,24 @@ class TestStretchEditor:
         editor.auto_box.setChecked(False)
         assert editor.rows['ghs_b'].value() == 14.0 and editor.rows['ghs_sp'].value() == 0.0
         assert _wait(qapp, lambda: editor.ui.lives[-1][0].get('nebula_auto') is False)
+
+    def test_the_automatic_white_point_is_shown_and_yields_to_the_user(self, qapp, editor):
+        editor.sync(_snap())
+        row = editor.rows['white_pct']
+        assert _wait(qapp, lambda: row.value() == pytest.approx(99.97))     # what the render used
+        assert editor.levels.labels['white'] == '99.97%' and not row.mark.isVisibleTo(row)
+        assert editor.params()['white_pct'] is None                         # still automatic
+        row.spin.setValue(99.0)
+        assert editor.params()['white_pct'] == 99.0
+        assert _wait(qapp, lambda: editor.ui.lives[-1][0]['white_pct'] == 99.0)
+        assert row.value() == 99.0 and row.mark.isVisibleTo(row)
+        editor._commit()
+        editor.undo()
+        assert editor.params()['white_pct'] is None and row.value() == pytest.approx(99.97)
+        editor.redo()
+        assert editor.params()['white_pct'] == 99.0
+        editor.reset_btn.click()
+        assert editor.params()['white_pct'] is None and row.value() == pytest.approx(99.97)
 
     def test_apply_saves_with_the_settings(self, qapp, editor):
         editor.sync(_snap())
@@ -865,6 +1098,10 @@ class TestRedesignedLayout:
     picture's tools only with a picture, what to do with a result once it is ready."""
 
     def test_activity_appears_with_a_run_and_leaves_with_start_another_run(self, win, monkeypatch):
+        # The window is shared: its poll may have fired while an earlier test faked a run, and the
+        # activity then stays open.
+        win._refresh()
+        win._reset_run_view()
         assert not win.activity.isVisibleTo(win) and win.preflight_group.isVisibleTo(win)
         running = {'on': True}
         monkeypatch.setattr(win.rm, 'is_running', lambda: running['on'])
@@ -907,10 +1144,19 @@ class TestRedesignedLayout:
         assert win.view_bar.isVisibleTo(win)
         win._fill_combo(win.view_combo, [])
 
-    def test_this_run_is_a_tab_before_any_run(self, win):
+    def test_this_run_waits_for_a_run(self, win):
+        """Before one it only repeated the form, and took the room from the picture."""
+        win._reset_run_view()
+        assert not win.tools.isVisibleTo(win)
+        win.activity.show()                              # a run started
+        win._show_plan = False
         win._sync_tabs()
         assert win.tools.isVisibleTo(win)
         assert win.tools.currentIndex() == win._tab_index['summary']
+        win._form_changed()                              # an edit after the run keeps the tab
+        assert win.tools.isVisibleTo(win)
+        win._reset_run_view()
+        assert not win.tools.isVisibleTo(win)
 
     def test_header_sits_in_the_menu_bar_and_holds_every_status(self, win):
         import sys
@@ -1077,15 +1323,20 @@ class TestMenusAndLayout:
         from src.qt_app import window_state as ws
         win.set_tools_collapsed(True)
         win.form.goal.set_cards_open(False)
+        win.form.set_output_open(True)
         win._save_state()
         saved = ws.load()
-        assert saved['tools_collapsed'] is True and saved['goals_open'] is False and saved['geometry']
+        assert saved['tools_collapsed'] is True and saved['output_open'] is True and saved['geometry']
+        assert saved['goals_open'] is False
         win.set_tools_collapsed(False)
+        win.form.set_output_open(False)
         win.form.goal.set_cards_open(True)
         win._restore_state()
-        assert win._tools_collapsed is True and win.form.goal.cards_open is False
-        win.set_tools_collapsed(False)
+        assert win._tools_collapsed is True and win.form.output_open is True
+        assert win.form.goal.cards_open is False
         win.form.goal.set_cards_open(True)
+        win.set_tools_collapsed(False)
+        win.form.set_output_open(False)
 
     def test_a_collapsed_pane_and_an_off_screen_window_are_repaired(self, win):
         from PySide6.QtGui import QGuiApplication
@@ -1126,13 +1377,104 @@ class TestMenusAndLayout:
 
     def test_cards_fold_to_one_line(self, win):
         g = win.form.goal
+        win.model.set('directory', '')
         win.model.pick_target('nebula')
         g.set_cards_open(False)
-        assert not g.cards_box.isVisibleTo(win.form) and g.cards_summary.text() == 'Nebula'
-        assert g.cards_toggle.text().startswith('▸')
+        assert not g.cards_box.isVisibleTo(win.form)
+        assert g.cards_summary.text() == 'Nebula (your choice)' and g.cards_toggle.text() == 'Change'
         g.set_cards_open(True)
-        assert g.cards_box.isVisibleTo(win.form) and g.cards_summary.text() == ''
+        assert g.cards_box.isVisibleTo(win.form) and g.cards_toggle.text() == 'Close'
         win.model.pick_target('auto')
+        assert g.cards_summary.text() == 'Auto-detect'
+
+    def test_the_target_line_names_what_was_detected(self, win, monkeypatch):
+        g, m = win.form.goal, win.model
+
+        def scan(_directory):
+            m.frame_counts, m.data_summary = {'light': 5}, '5 lights'
+            m.inferred = ("Bode's Galaxy", 'galaxy', 'session')
+        monkeypatch.setattr(m, '_scan', scan)
+        m.set('directory', os.path.dirname(__file__))
+        assert g.cards_summary.text() == "Galaxy (Bode's Galaxy, detected)"
+        assert win.form.fields['directory'].hint.text() == '5 lights'
+        m.set('directory', '')
+
+    def test_output_options_fold_and_the_temp_folder_shows_when_space_is_short(self, win, monkeypatch,
+                                                                              tmp_path):
+        form = win.form
+        out, tmp = form.fields['output'].edit, form.fields['temp_dir'].edit
+        form.set_output_open(False)
+        assert not out.isVisibleTo(form) and not win.open_when_done.isVisibleTo(form)
+        win.export_boxes['png'].setChecked(True)
+        assert 'Lossless PNG' in form.output_summary.text()
+        win.export_boxes['png'].setChecked(False)
+        monkeypatch.setattr(win, '_temp_free', lambda: 1.0)
+        win.model.set('directory', str(tmp_path))
+        assert tmp.isVisibleTo(form) and not out.isVisibleTo(form)
+        monkeypatch.setattr(win, '_temp_free', lambda: 1e15)
+        win._form_changed()
+        assert not tmp.isVisibleTo(form)
+        form.set_output_open(True)
+        assert out.isVisibleTo(form) and tmp.isVisibleTo(form)
+        assert win.open_when_done.isVisibleTo(form) and form.output_summary.text() == ''
+        form.set_output_open(False)
+        win.model.set('directory', '')
+
+    def test_free_space_is_measured_on_the_temp_drive(self, win, monkeypatch, tmp_path):
+        import tempfile
+
+        import src.qt_app.main_window as mw
+        asked = []
+
+        class Usage:
+            free = 5
+        monkeypatch.setattr(mw.shutil, 'disk_usage', lambda p: asked.append(str(p)) or Usage)
+        assert win._temp_free() == 5 and asked[-1] == os.path.abspath(tempfile.gettempdir())
+        monkeypatch.setitem(win.model.values, 'temp_dir', str(tmp_path / 'not' / 'made'))
+        win._temp_free()
+        assert asked[-1] == str(tmp_path)
+
+    def test_the_form_fits_a_small_window(self, win, monkeypatch):
+        """Every setting on the main form costs all users room: a new one goes in its group."""
+        from src.desktop_common import _COMMON_DESTS
+        assert set(_COMMON_DESTS) == {'directory', 'live', 'output', 'temp_dir'}
+        live = win.form.fields['live'].edit
+        win.form.set_live_offered(False)
+        assert not live.isVisibleTo(win.form)
+        win.model.set('live', False)
+        win.form.set_live_offered(False)                 # switched off: it must stay in sight
+        assert live.isVisibleTo(win.form)
+        win.model.set('live', True)
+
+    def test_science_keeps_the_form_folded_and_asks_what_to_measure(self, win, tmp_path):
+        form = win.form
+        form.set_output_open(False)
+        win.model.set('directory', str(tmp_path))
+        win.model.set_app_mode('science')
+        assert not form.fields['output'].edit.isVisibleTo(form)
+        assert 'choose what to measure' in win.readiness.text()
+        win.model.toggle_science('brightness')
+        assert 'choose what to measure' not in win.readiness.text()
+        win.model.toggle_science('brightness')
+        win.model.set_app_mode('stack')
+        assert not form.fields['output'].edit.isVisibleTo(form)
+        win.model.set('directory', '')
+
+    def test_group_help_opens_with_its_button(self, win):
+        fv = win.form.fields['stack_method']
+        if not win.form._advanced_shown:
+            win.form.toggle_advanced()
+        win.form.show_group(fv.group)
+        assert fv.help_btn.isVisibleTo(win.form) and not fv.hint.isVisibleTo(win.form)
+        fv.help_btn.setChecked(True)
+        assert fv.hint.isVisibleTo(win.form)
+        win.form.search.setText('zzzz')
+        assert not fv.hint.isVisibleTo(win.form)
+        win.form.search.setText('')
+        win.form.show_group(fv.group)
+        assert fv.hint.isVisibleTo(win.form)
+        fv.help_btn.setChecked(False)
+        win.form.toggle_advanced()
 
     def test_phase_times_text(self, win):
         snap = {'phases': {1: {'title': 'Quality', 'elapsed': 12.4}, 2: {'title': 'Stacking', 'elapsed': 31.0},
@@ -1486,6 +1828,195 @@ class TestFullSize:
         assert asked
 
 
+class TestCurveView:
+    @pytest.fixture
+    def curve(self, qapp):
+        from src.qt_app.finish_panel import CurveView
+        c = CurveView()
+        c.resize(276, 216)                       # a plot of 260 x 200
+        c.show()
+        c.seen = []
+        c.changed.connect(lambda: c.seen.append([list(p) for p in c.points[c.channel]]))
+        return c
+
+    @staticmethod
+    def _drag(curve, x0, y0, x1, y1):
+        from PySide6.QtCore import QEvent
+        curve.mousePressEvent(_mouse_ev(QEvent.Type.MouseButtonPress, curve._at(x0, y0)))
+        curve.mouseMoveEvent(_mouse_ev(QEvent.Type.MouseMove, curve._at(x1, y1)))
+        curve.mouseReleaseEvent(_mouse_ev(QEvent.Type.MouseButtonRelease, curve._at(x1, y1)))
+
+    @staticmethod
+    def _key(curve, key, modifiers=None):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        curve.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, key, modifiers or Qt.KeyboardModifier.NoModifier))
+
+    def test_a_click_adds_a_point_and_dragging_moves_it(self, curve):
+        drags = []
+        curve.drag_started.connect(lambda: drags.append('start'))
+        curve.drag_finished.connect(lambda: drags.append('end'))
+        assert curve.curves() == {}
+        self._drag(curve, 0.5, 0.5, 0.5, 0.7)
+        assert curve.curves() == {'lum': [[0.0, 0.0], [0.5, 0.7], [1.0, 1.0]]}
+        assert drags == ['start', 'end'] and len(curve.seen) == 2
+        self._drag(curve, 0.5, 0.7, 0.4, 0.3)                    # the same point again, not a new one
+        assert curve.curves()['lum'][1] == [0.4, 0.3] and len(curve.points['lum']) == 3
+        curve.grab()                                             # it paints with a point chosen
+
+    def test_a_point_stops_before_its_neighbours_and_at_the_edge(self, curve):
+        self._drag(curve, 0.3, 0.3, 0.3, 0.4)
+        self._drag(curve, 0.6, 0.6, 0.1, 1.4)
+        (x0, _y0), (x1, y1) = curve.points['lum'][1:3]
+        assert x0 < x1 < x0 + 0.01 and y1 == 1.0
+
+    def test_right_click_and_double_click_take_a_point_away(self, curve):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QMouseEvent
+        self._drag(curve, 0.5, 0.5, 0.5, 0.7)
+        at, right = curve._at(0.5, 0.7), Qt.MouseButton.RightButton
+        curve.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, at, at, right, right,
+                                          Qt.KeyboardModifier.NoModifier))
+        assert curve.curves() == {}
+        self._drag(curve, 0.5, 0.5, 0.5, 0.7)
+        curve.mouseDoubleClickEvent(_mouse_ev(QEvent.Type.MouseButtonDblClick, curve._at(0.5, 0.7)))
+        assert curve.curves() == {}
+        self._drag(curve, 0.0, 0.0, 0.2, 0.0)                    # an end point goes back to its corner
+        assert curve.points['lum'][0] == [0.2, 0.0]
+        curve.remove(0)
+        assert curve.curves() == {}
+
+    def test_the_keyboard_alone_is_enough(self, curve):
+        from PySide6.QtCore import Qt
+        self._drag(curve, 0.5, 0.5, 0.5, 0.5)
+        self._key(curve, Qt.Key.Key_Up)
+        self._key(curve, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
+        x, y = curve.points['lum'][1]
+        assert y == pytest.approx(0.5 + 1 / 255, abs=1e-3) and x == pytest.approx(0.5 + 10 / 255, abs=1e-3)
+        self._key(curve, Qt.Key.Key_PageUp)
+        assert curve.chosen == 2
+        self._key(curve, Qt.Key.Key_PageDown)
+        self._key(curve, Qt.Key.Key_Delete)
+        assert curve.curves() == {}
+
+    def test_each_colour_has_its_own_curve_and_the_readout_says_input_and_output(self, curve):
+        curve.set_channel('red')
+        self._drag(curve, 0.5, 0.5, 0.5, 0.75)
+        assert set(curve.curves()) == {'red'} and curve.bent('red') and not curve.bent('lum')
+        assert curve.readout() == '128 → 191' or curve.readout() == '127 → 191'
+        curve.straighten()
+        assert curve.curves() == {} and curve.seen[-1] == [[0.0, 0.0], [1.0, 1.0]]
+
+
+class TestFinishTab:
+    @staticmethod
+    def _step(editor):
+        editor._commit_timer.stop()
+        editor._commit()
+
+    def test_what_the_controls_say_is_what_was_loaded(self, editor):
+        state = {'fine': 20.0, 'hue_blue': -30.0, 'saturation': 15.0, 'protect': False,
+                 'curves': {'green': [[0.0, 0.0], [0.4, 0.5], [1.0, 1.0]]}}
+        edits = []
+        editor.finish.edited.connect(lambda: edits.append(1))
+        editor.finish.load(state)
+        assert editor.finish.state() == state and not edits
+        assert editor.finish.channel_btns['green'].text().endswith('•')
+        assert not editor.finish.channel_btns['red'].text().endswith('•')
+        editor.finish.load(None)
+        assert editor.finish.state() is None and editor.finish.protect_box.isChecked()
+
+    def test_a_slider_and_a_curve_reach_the_picture(self, qapp, editor):
+        editor.sync(_snap())
+        assert _wait(qapp, lambda: editor.finish.curve.hist is not None)
+        assert editor.ui.lives[-1][0]['finish'] is None
+        editor.finish.rows['medium'].slider.setValue(140)        # the middle is 100
+        assert _wait(qapp, lambda: editor.ui.lives[-1][0]['finish'] == {'medium': 40.0})
+        editor.finish.curve._add(0.5, 0.7)
+        editor.finish.curve.changed.emit()
+        assert _wait(qapp, lambda: (editor.ui.lives[-1][0]['finish'] or {}).get('curves') is not None)
+
+    def test_undo_goes_back_over_both_tabs(self, editor):
+        editor.sync(_snap())
+        editor.rows['ghs_b'].spin.setValue(12.0)
+        self._step(editor)
+        editor.finish.rows['saturation'].spin.setValue(30.0)
+        self._step(editor)
+        assert editor.finish.actions.undo_btn.isEnabled() and editor.undo_btn.isEnabled()
+        editor.finish.actions.undo_btn.click()
+        assert editor.finish.state() is None and editor.rows['ghs_b'].value() == 12.0
+        editor.finish.actions.undo_btn.click()
+        assert editor.rows['ghs_b'].value() == 8.0
+        editor.redo_btn.click()
+        editor.redo_btn.click()
+        assert editor.finish.state() == {'saturation': 30.0}
+
+    def test_each_tab_resets_its_own_half(self, editor):
+        editor.sync(_snap())
+        editor.rows['ghs_b'].spin.setValue(12.0)
+        editor.finish.rows['fine'].spin.setValue(30.0)
+        editor.reset_btn.click()
+        assert editor.rows['ghs_b'].value() == 8.0 and editor.finish.state() == {'fine': 30.0}
+        editor.rows['ghs_b'].spin.setValue(12.0)
+        editor.finish.actions.reset_btn.click()
+        assert editor.rows['ghs_b'].value() == 12.0 and editor.finish.state() is None
+
+    def test_a_double_click_goes_back_to_the_look_the_run_had(self, editor):
+        editor.ui.state = {**editor.ui.state, 'finish': {'saturation': 25.0}}
+        editor.sync(_snap())
+        row = editor.finish.rows['saturation']
+        assert row.value() == 25.0 and not row.mark.isVisibleTo(row)
+        row.spin.setValue(60.0)
+        assert row.mark.isVisibleTo(row)
+        row.slider.double_clicked.emit()
+        assert row.value() == 25.0
+
+    def test_a_saved_look_holds_the_finishing_and_an_older_one_leaves_it(self, editor, monkeypatch):
+        from PySide6.QtWidgets import QInputDialog
+        editor.sync(_snap())
+        editor.finish.rows['large'].spin.setValue(35.0)
+        monkeypatch.setattr(QInputDialog, 'getText', lambda *a, **k: ('Body', True))
+        editor.preset_save.click()
+        editor.finish.load(None)
+        editor.preset_combo.activated.emit(editor.preset_combo.currentIndex())
+        assert editor.finish.state() == {'large': 35.0}
+        editor.preset_delete.click()
+        editor.load_state({'stretch': 'arcsinh', 'color': 'preserve'})       # saved before there was any
+        assert editor.finish.state() == {'large': 35.0}
+
+    def test_apply_saves_it_from_either_tab(self, qapp, editor):
+        editor.sync(_snap())
+        editor.finish.rows['hue_red'].spin.setValue(45.0)
+        editor.finish.actions.apply_btn.click()
+        assert _wait(qapp, lambda: editor.ui.stretches)
+        assert editor.ui.stretches[0][2]['finish'] == {'hue_red': 45.0}
+        assert _wait(qapp, lambda: editor.finish.actions.status.text().startswith('Saved'))
+
+    def test_opening_the_tab_gets_the_full_picture_ready(self, qapp, editor):
+        editor.finish.show()
+        assert not editor.ui.prepared                            # nothing to finish yet
+        editor.finish.hide()
+        editor.sync(_snap())
+        editor.finish.show()
+        assert _wait(qapp, lambda: editor.ui.prepared == 1)
+
+    def test_the_part_in_view_is_asked_for_and_handed_on(self, qapp, editor):
+        orig, boxes, parts = editor.ui.live_stretch, [], []
+        piece = np.zeros((4, 5, 3), np.uint8)
+
+        def live(params=None, stretch=None, color=None, max_dim=1400, persist=True, box=None):
+            boxes.append(box)
+            return {**orig(params, stretch, color, max_dim, persist), 'part': box and (box[0], box[1], piece)}
+        editor.ui.live_stretch = live
+        editor.live_part.connect(lambda *a: parts.append(a))
+        editor.sync(_snap())
+        assert _wait(qapp, lambda: editor.levels.hist is not None) and not parts
+        editor.visible_box = lambda: (10, 20, 15, 24)
+        editor.finish.rows['fine'].spin.setValue(50.0)
+        assert _wait(qapp, lambda: parts)
+        assert parts[0][:2] == (10, 20) and parts[0][2] is piece and boxes[-1] == (10, 20, 15, 24)
+
+
 class TestMainWindowFullSize:
     @pytest.fixture
     def stack(self, win):
@@ -1511,6 +2042,33 @@ class TestMainWindowFullSize:
         # item_scale() is 1.0 for an empty view too: wait for the full-size picture itself
         assert _wait(qapp, lambda: win.preview.view.image_size() == (400, 300)
                      and win.preview.view.has_image() and win.preview.view.item_scale() == 1.0, 8.0)
+
+    def test_a_full_size_piece_lies_over_the_reduced_copy_until_the_next_picture(self, win, stack, monkeypatch):
+        view = win.preview.view
+        win._show_picture(win.ui.live_stretch(max_dim=100)['jpeg'], 'live', 'Live')
+        view._zoom_by(8.0)
+        assert win._enlarged_box() is None                       # the editor's copy is the full size
+        monkeypatch.setattr('src.qt_app.main_window.FULL_DIM', 100)
+        assert win._enlarged_box() == view.visible_box(4.0, 400 * 300)
+        assert view.visible_box(4.0, 100) is None                # more than that many pixels
+        assert view.visible_box(1e-3, 400 * 300) is None         # not enlarged on screen
+        x0, y0, x1, y1 = view.visible_box(4.0, 400 * 300)
+        assert 0 <= x0 < x1 <= 400 and 0 <= y0 < y1 <= 300 and (x1 - x0) * (y1 - y0) < 400 * 300
+        win.preview.show_part(x0, y0, np.full((y1 - y0, x1 - x0, 3), 200, np.uint8))
+        assert view._part is not None and (view._part.x(), view._part.y()) == (x0, y0)
+        win._show_picture(win.ui.live_stretch(max_dim=100)['jpeg'], 'live', 'Live')
+        assert view._part is None
+
+    def test_the_finish_tab_comes_with_the_picture(self, win, stack, qapp):
+        i = win._tab_index['finish']
+        win.editor.sync(_snap(path='x.jpg'))
+        win._sync_tabs()
+        assert win.tools.isTabVisible(i) and win.tools.tabText(i) == 'Finish'
+        win.tools.setCurrentIndex(i)
+        qapp.processEvents()
+        win.editor.finish.rows['saturation'].spin.setValue(50.0)
+        assert _wait(qapp, lambda: win.ui.stretch_state()['finish'] == {'saturation': 50.0}, 8.0)
+        assert _wait(qapp, lambda: win.preview.current_slug == 'live', 8.0)
 
     def test_a_picture_change_during_the_load_discards_it(self, win, stack, qapp):
         win._show_picture(win.ui.live_stretch(max_dim=100)['jpeg'], 'final', 'Final')
@@ -1600,6 +2158,12 @@ class TestFrameGraph:
         graph.mousePressEvent(_mouse_ev(QEvent.Type.MouseButtonPress, far))
         graph.mouseReleaseEvent(_mouse_ev(QEvent.Type.MouseButtonRelease, far, None, Qt.MouseButton.NoButton))
         assert graph.selected == set()
+
+    def test_new_rows_change_the_range(self, graph):
+        lo, hi = graph._range()
+        graph.set_rows(_frame_rows() + [{'name': 'high.fits', 'score': hi * 10, 'ok': True}])
+        assert graph._range()[1] > hi * 5
+        assert graph._point(len(graph.rows) - 1).y() < graph._point(0).y()
 
     def test_the_measure_changes_the_vertical_range(self, graph):
         lo, hi = graph._range()
@@ -1954,6 +2518,42 @@ class TestFramesTablePicking:
         win._refresh()
         assert win.preview.current_slug == 'frame:light_001.fits'       # no jump to the milestone
         assert [i.row() for i in win.frames_table.selectedIndexes()][:1] == [_table_row(win, 'light_001.fits')]
+        win.ui.run_finished('cancelled')
+
+    def test_new_frames_add_rows_without_rebuilding_the_table(self, win):
+        rows = [(f'light_{i:03d}.fits', i, 1, 1, 1, True) for i in range(40)]
+        win._fill_frames_table(rows[:30])
+        first = win.frames_table.item(0, 0)
+        win._fill_frames_table(rows)                            # ten new frames
+        assert win.frames_table.item(0, 0) is first             # the old rows were kept
+        assert [win.frames_table.item(r, 0).text() for r in range(40)] == [r[0] for r in rows]
+        win._fill_frames_table(rows[5:] + [('light_040.fits', 9, 1, 1, 1, False)])   # full: oldest go
+        names = [win.frames_table.item(r, 0).text() for r in range(win.frames_table.rowCount())]
+        assert names == [r[0] for r in rows[5:]] + ['light_040.fits']
+        win._clear_frames_table()
+
+    def test_rows_inserted_into_a_sorted_table_keep_the_picked_row(self, win):
+        rows = [(f'light_{i:03d}.fits', i, 1, 1, 1, True) for i in range(20)]
+        win._fill_frames_table(rows)
+        win._pinned_frame = 'light_007.fits'
+        win.frames_table.selectRow(7)
+        win._fill_frames_table(rows[:7] + [('light_new.fits', 6.5, 1, 1, 1, True)] + rows[7:])
+        picked = win.frames_table.selectedItems()
+        assert picked and win.frames_table.item(picked[0].row(), 0).text() == 'light_007.fits'
+        assert win.frames_table.item(7, 0).text() == 'light_new.fits'
+        win._clear_frames_table()
+
+    def test_the_log_keeps_following_a_long_run(self, win):
+        win.ui.run_started()
+        win._refresh()
+        for i in range(1200):
+            win.ui.log(f'line {i}')
+            if i % 7 == 0:
+                win._refresh()
+        win._refresh()
+        lines = win.log.toPlainText().splitlines()
+        assert lines[-1] == 'line 1199' and lines.count('line 1199') == 1
+        assert [ln for ln in lines if ln.startswith('line ')] == [f'line {i}' for i in range(1200)]
         win.ui.run_finished('cancelled')
 
     def test_a_milestone_pick_goes_back_to_following_the_run(self, win):
@@ -2321,11 +2921,16 @@ class TestOpenStackedImage:
         folder = tmp_path / 'old_session'
         folder.mkdir()
         (folder / 'Light0001.fits').write_bytes(b'x')
-        old = time.time() - 3 * 86400
+        old = time.time() - 3 * 3600
         os.utime(folder / 'Light0001.fits', (old, old))
         win.model.set('live', True, rescan=False)
         win.set_lights_folder(str(folder))
-        assert 'no new frame for 3 days' in win.readiness.text()
+        assert 'no new frame for 3 hours' in win.readiness.text()
+        assert win.form.fields['live'].edit.isVisibleTo(win.form)
+        os.utime(folder / 'Light0001.fits', (old - 3 * 86400,) * 2)     # an old session: not a question
+        win._form_changed()
+        assert 'Live' not in win.readiness.text()
+        assert not win.form.fields['live'].edit.isVisibleTo(win.form)
         os.utime(folder / 'Light0001.fits', None)          # a frame just landed
         win._form_changed()
         assert 'Start shows the stack growing' in win.readiness.text()
@@ -2339,3 +2944,41 @@ class TestOpenStackedImage:
         acts = [a for m in win.menuBar().actions() for a in m.menu().actions()
                 if a.text() == 'Open a stacked image…']
         assert len(acts) == 1 and acts[0].shortcut().toString() == 'Ctrl+Shift+O'
+
+
+class TestShareBar:
+    class _UI:
+        def __init__(self):
+            self.calls = []
+            self.state = {'title': 'M 13', 'fields': [('Date', '2026-05-01')], 'text': None,
+                          'on': False}
+
+        def share_state(self):
+            return dict(self.state)
+
+        def set_share(self, on, text=None):
+            self.calls.append((on, text))
+            return 'C:/x/out_share.jpg' if on else None
+
+    def test_tick_after_the_run(self, qapp):
+        from src.qt_app.share_bar import ShareBar
+        ui = self._UI()
+        bar = ShareBar(ui, _FakeRM())
+        assert bar.isHidden()
+        bar.sync(_snap())
+        assert not bar.isHidden() and not bar.box.isChecked() and ui.calls == []
+        bar.box.setChecked(True)
+        assert _wait(qapp, lambda: 'out_share.jpg' in bar.status.text())
+        bar.text.setText('me')
+        bar.text.editingFinished.emit()
+        assert _wait(qapp, lambda: len(ui.calls) == 2)
+        bar.text.editingFinished.emit()                 # nothing typed since: no new write
+        bar.box.setChecked(False)
+        assert _wait(qapp, lambda: len(ui.calls) == 3)
+        assert ui.calls == [(True, ''), (True, 'me'), (False, 'me')]
+        bar.copy_btn.click()
+        assert QApplication.clipboard().text().startswith('M 13\nDate: 2026-05-01\nme\n')
+        bar.sync({'restretch': None, 'run_status': 'running'})
+        assert bar.isHidden()
+        bar.sync(_snap('next.fits'))                    # the own line is remembered
+        assert bar.text.text() == 'me'

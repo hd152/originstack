@@ -93,6 +93,19 @@ SOLAR_BP_RP = 0.82
 # Running Phase 4
 # ---------------------------------------------------------------------------
 
+def _override_value(cur, key: str, text: str):
+    """The value an ``@key=text`` variant token sets, typed like the current ``cur``.
+
+    A bool is parsed from the word: ``bool("false")`` is True, which made every
+    ``@flag=false`` override a silent no-op (gate on/off A/Bs scored identical)."""
+    if isinstance(cur, bool):
+        word = text.strip().lower()
+        if word not in ("true", "false", "1", "0"):
+            raise SystemExit(f"@{key}={text}: expected true or false")
+        return word in ("true", "1")
+    return type(cur)(text) if cur is not None else float(text)
+
+
 def run_phase4(stacked: np.ndarray, extra: list, stack_path: Optional[str],
                out_dir: str, name: str, synth_config: Optional[str] = None,
                header=None):
@@ -116,10 +129,9 @@ def run_phase4(stacked: np.ndarray, extra: list, stack_path: Optional[str],
         args = cli.parse_args(argv)
         cli.apply_post_parse_setup(args)
         for k, v in sets:
-            setattr(args, k, type(getattr(args, k))(v) if getattr(args, k, None) is not None
-                    else float(v))
+            setattr(args, k, _override_value(getattr(args, k, None), k, v))
         if stack_path:
-            args._pp_early_cache = os.path.splitext(stack_path)[0] + "_phase4cache.pkl"
+            args._pp_early_cache = os.path.splitext(stack_path)[0] + "_phase4cache.npz"
         stacked = stacked.copy()
         if header is not None:
             from src.pipeline import prepare_linear_for_phase4
@@ -369,7 +381,8 @@ def synthetic_case(out_dir: str):
     mosaic -> noise -> debayer -> dither-stack model, written as a linear
     RAWSTACK so it goes through exactly the --from-stack path."""
     import bench_denoise_quality as bdq
-    from astropy.io import fits
+
+    from src import fits_file as fits
     bdq.SIZE = 768
     case = bdq.make_case("galaxy", sigma_mosaic=20.0, seed=7, scale=60.0)
     h, w = case["noisy"].shape[:2]
@@ -413,11 +426,8 @@ def main() -> None:
     ap.add_argument("--crops", action="store_true", help="write each display image as JPEG")
     a = ap.parse_args()
 
-    from astropy.io import fits
-
+    from src import fits_file as fits
     from src.merge import load_merge_stack
-    from src.utils import disable_astropy_network
-    disable_astropy_network()
     os.makedirs(a.work, exist_ok=True)
 
     variants = {"base": []}

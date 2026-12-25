@@ -7,6 +7,7 @@ import numpy as np
 from scipy import ndimage
 
 from src import wavelet
+from src.astro_math import clipped_median_std
 from src.background import (
     _estimate_sky_sigma,
     _gaussian_blur,
@@ -25,12 +26,6 @@ try:
 except Exception:
     _native = None
     _HAS_NATIVE = False
-
-try:
-    from astropy.stats import sigma_clipped_stats
-except Exception:
-
-    sigma_clipped_stats = None
 
 
 def _bayesshrink_threshold(coeffs: np.ndarray, sigma_noise: float) -> float:
@@ -554,31 +549,14 @@ def reduce_chroma_noise(img: np.ndarray, sigma: float = 2.0,
         # sky to >=0 (which makes lum[lum <= median] a list of exact zeros ->
         # std=0 -> protect_range~epsilon -> every non-zero pixel treated as a star ->
         # chroma NR silently disabled for all sky pixels).
-        if sigma_clipped_stats is not None:
-            try:
-                _, sky_med, sky_std = sigma_clipped_stats(lum.ravel(), sigma=3.0, maxiters=5)
-                sky_med = float(sky_med)
-                sky_std = float(sky_std)
-            except Exception:
-                sky_med = float(np.median(lum))
-                sky_std = 0.0
-        else:
-            sky_med = float(np.median(lum))
-            sky_std = 0.0
+        sky_med, sky_std = map(float, clipped_median_std(lum, sigma=3.0, maxiters=5))
         # If std is still near zero (e.g., all sky is exactly 0), estimate from
         # the non-zero pixels which represent the positive half of the noise dist.
         # Their std ~= 0.603*sigma_sky, so scale up to recover the true noise level.
         if sky_std < 0.5:
             pos = lum[lum > 0]
             if pos.size > 100:
-                try:
-                    if sigma_clipped_stats is not None:
-                        _, _, sky_std = sigma_clipped_stats(pos, sigma=3.0, maxiters=3)
-                    else:
-                        sky_std = float(np.std(pos))
-                    sky_std = float(sky_std) / 0.603  # half-normal correction
-                except Exception:
-                    _log.debug("reduce_chroma_noise: ignored error", exc_info=True)
+                sky_std = float(clipped_median_std(pos, sigma=3.0, maxiters=3)[1]) / 0.603  # half-normal correction
 
         # protect = 0 -> sky (smooth), protect = 1 -> star (leave alone)
         # Ramp from sky_med to sky_med + 3*sky_std
@@ -1081,10 +1059,21 @@ def shrink_stars(img: np.ndarray, sources, fwhm: float, amount: float = 0.5,
         err = 1.25 * spread / np.sqrt(cnt)
         faint = np.nonzero((prof[3] < 3.0 * err) & (np.arange(nbins) >= 1))[0]
         if faint.size:
+            # What the profile still holds at the star's end is the light it stands on, seen
+            # against B further out: 97 counts for a star on the slope of Andromeda's bulge.
+            # Taken away up to there and not beyond it left a ring, 40 times the noise after
+            # the learned denoiser. The star's light is counted from that level, so it ends
+            # at zero.
+            under = np.maximum(prof[:, max(int(faint[0]) - 1, 0)], 0.0)
+            prof = prof - under[:, None]
             prof[:, faint[0]:] = 0.0
+            e, es, A = e - under[:3], es - under[:3], A - float(under[3])
+            if A < 5.0 * sky_sigma:
+                continue
         prof = np.minimum.accumulate(np.maximum(prof, 0.0), axis=1)
-        es_r = prof[:3].T[rbin]
-        el_r = prof[3][rbin]
+        # between two radii, not the nearer one: steps of a pixel's width show as rings too
+        *rgb_r, el_r = (np.interp(rs, np.arange(nbins), p).astype(np.float32) for p in prof)
+        es_r = np.stack(rgb_r, axis=-1)
         keep = np.clip(el_r / A, 0.0, 1.0) ** amount
         removed = (1.0 - keep) * taper
         # Never take a pixel below its local background: the profile can exceed a

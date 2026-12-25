@@ -24,7 +24,7 @@ import numpy as np
 
 from src.debayer import luminance
 from src.models import FrameInfo, ProcessingStats
-from src.utils import format_time, mp_context, progress_disabled, safe_print, tqdm
+from src.utils import format_time, mp_context, progress_bar, progress_disabled, safe_print
 
 REJECT_SUFFIX = '.rejected'
 
@@ -224,9 +224,9 @@ def run_quality_sweep(root: str, args) -> int:
             if idx + 1 < len(folders):
                 _prefetch_files(folders[idx + 1][1], prefetch_pool)
             n_err = 0
-            for fut in tqdm(as_completed(futs), total=len(futs),
-                            desc=f"  {rel}", unit="frame",
-                            disable=progress_disabled(getattr(args, 'verbose', False))):
+            for fut in progress_bar(as_completed(futs), total=len(futs),
+                                    desc=f"  {rel}", unit="frame",
+                                    disable=progress_disabled(getattr(args, 'verbose', False))):
                 path, metrics, err = fut.result()
                 f = futs[fut]
                 if err:

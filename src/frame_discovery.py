@@ -9,6 +9,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
+from src.filter_sets import annotate_header, canonical_filter
 from src.io_fits import _read_fits_header
 from src.models import FrameInfo
 from src.utils import CAMERA_SETTING_KEYS, header_get_first, safe_print
@@ -71,11 +72,16 @@ def discover_frames(directory: str, masters_ok: bool = False) -> Dict[str, List[
     with ThreadPoolExecutor() as ex:
         headers = list(ex.map(_read_header, files))
     n_dark_flats = 0
+    unreadable = []
     for p, hdr in zip(files, headers):
+        if not hdr or (_FALLBACK_HEADER_KEYS & hdr.keys() and 'NAXIS' not in hdr):
+            unreadable.append(p)
+            continue
         _merge_json_sidecar(p, hdr)
         _merge_dwarf_calibration_name(p, hdr)
         _backfill_temperature(hdr)
         _backfill_exposure(hdr)
+        annotate_header(p, hdr)      # FILTER from the folder, --mono: as every loader does
         ftype = classify_frame(p, hdr, masters_ok=masters_ok)
         if ftype == 'skip':
             continue
@@ -86,7 +92,28 @@ def discover_frames(directory: str, masters_ok: bool = False) -> Dict[str, List[
     if n_dark_flats:
         safe_print(f"  Note: {n_dark_flats} dark flat(s) not used -- the flats are bias-corrected "
                    f"instead (keep bias frames in the folder)")
+    _note_unreadable(unreadable)
     return frames
+
+
+# What the RAW, TIFF and XISF header readers return for a file they could not open: these
+# keys and no NAXIS (the FITS one returns an empty dict).
+_FALLBACK_HEADER_KEYS = frozenset({'_RAW_FILE', '_TIFF_FILE', '_XISF_FILE'})
+_UNREADABLE_NOTED: set = set()
+
+
+def _note_unreadable(paths: List[str]) -> None:
+    """Say, once per file, which files are left out because not even their header can be read
+    (an interrupted copy, often 0 bytes). Kept as a light, such a file had no filter, size or
+    camera: it split the session into two stacks, and as the first light it set up the run."""
+    new = [p for p in paths if p not in _UNREADABLE_NOTED]
+    if not new:
+        return
+    _UNREADABLE_NOTED.update(new)
+    names = ', '.join(os.path.basename(p) for p in new[:5])
+    more = f" and {len(new) - 5} more" if len(new) > 5 else ''
+    safe_print(f"  WARNING: {len(new)} file(s) in '{os.path.basename(os.path.dirname(new[0]))}' "
+               f"left out, damaged or still being copied: {names}{more}")
 
 
 _RAW_NOTED: set = set()
@@ -153,9 +180,11 @@ _DWARF_CAL_NAME = re.compile(
     r'(?:_ir_(\d+))?(?:_stack_(\d+))?\.fits?$', re.IGNORECASE)
 # The DWARF filter positions: DWARFLAB's help page for the DWARF mini
 # (https://help.dwarflab.com/en/docs/help-doc) names the flat files' 'ir_1' Astro and 'ir_2'
-# Duo-Band. 0 is not documented there; VIS (the standard filter) is our assumption for it. A
-# position not listed keeps FILTER unset.
-_DWARF_IR_FILTER = {0: 'VIS', 1: 'Astro', 2: 'Duo-Band'}
+# Duo-Band. FILTER takes the name the scope's own lights write, so a flat matches them:
+# 'Astro' and 'HO' (DWARF mini firmware 1.1.5.19, 2026-12; a 'Duo-Band' flat matched no
+# light and no flat was used). 0 is not documented there; VIS (the standard filter) is our
+# assumption for it. A position not listed keeps FILTER unset.
+_DWARF_IR_FILTER = {0: 'VIS', 1: 'Astro', 2: 'HO'}
 
 
 def _merge_dwarf_calibration_name(path: str, hdr) -> None:
@@ -213,6 +242,8 @@ _CAL_TYPE_DIRS = {'bias': 'bias', 'biases': 'bias', 'offset': 'bias', 'offsets':
 # A project folder laid out the Siril / DeepSkyStacker way keeps its lights in 'lights/'
 # beside 'darks/', 'flats/' and 'biases/', and that program's results in the folder itself.
 LIGHT_DIR_NAMES = frozenset({'light', 'lights'})
+# Where a session folder keeps its lights in a folder of their own (a DWARF dataset's raw/)
+_SESSION_LIGHTS_DIRS = LIGHT_DIR_NAMES | {'raw'}
 # A DWARF scope's own library splits each type folder by camera: CALI_FRAME/Dark/cam_0 is
 # the telephoto camera, cam_1 the wide-angle one (DWARFLAB help documents). Only the
 # telephoto camera is profiled, so a type folder with these subfolders gives cam_0 only.
@@ -297,15 +328,50 @@ def lights_subfolder(directory: str, discover=None) -> Optional[str]:
     return None
 
 
+def session_name(path: str) -> str:
+    """The name a session goes by in messages and per-session stack files: its folder's
+    name, or the folder above when the lights sit in a ``lights/`` or ``raw/`` folder of
+    their own (two nights laid out as ``night1/raw`` and ``night2/raw`` would otherwise
+    both be called 'raw', and their stacks would overwrite each other)."""
+    p = os.path.normpath(os.path.abspath(path))
+    base = os.path.basename(p)
+    if base.lower() in _SESSION_LIGHTS_DIRS:
+        parent = os.path.basename(os.path.dirname(p))
+        if parent:
+            return parent
+    return base
+
+
+def _nested_session(directory: str, discover, cancel_event=None):
+    """``(lights_folder, calibration_dirs)`` when ``directory`` holds no lights of its own
+    but is one whole session laid out in subfolders (a DWARF night copied as ``raw/``
+    with ``calibration/`` and ``onboard_stack/`` beside it, or a Siril-style ``lights/``
+    beside ``darks/`` and ``flats/``), else None. One level only: a folder of several
+    sessions is not a session."""
+    try:
+        subs = [os.path.join(directory, s) for s in os.listdir(directory)
+                if os.path.isdir(os.path.join(directory, s)) and not is_os_metadata(s)]
+    except OSError:
+        return None
+    if not subs:
+        return None
+    sessions, cal, _skipped = scan_session_tree(subs, root_has_lights=False, discover=discover,
+                                                cancel_event=cancel_event, _nested=False)
+    if len(sessions) != 1:
+        return None
+    return sessions[0], cal
+
+
 def scan_session_tree(subdirs, root_has_lights: bool, discover=None, cancel_event=None,
-                      progress=None):
+                      progress=None, _nested: bool = True):
     """``(sessions, calibration_dirs, skipped)`` for the subfolders of an input folder.
     A calibration library (``is_calibration_dir``) is not a session. When the folder
-    itself holds no lights, a subfolder with no lights is not one either: with
-    calibration frames it joins the library, with nothing to stack (a capture app's
-    own stack folder) it is skipped. ``discover`` replaces ``discover_frames``;
-    ``cancel_event`` is checked per subfolder (raises ``RunCancelled``); ``progress``
-    is called as ``progress(done, total)``."""
+    itself holds no lights, a subfolder with no lights is not one either, unless it holds
+    one session in subfolders of its own (``_nested_session``: its lights folder is the
+    session and its calibration joins the library); otherwise, with calibration frames it
+    joins the library, with nothing to stack (a capture app's own stack folder) it is
+    skipped. ``discover`` replaces ``discover_frames``; ``cancel_event`` is checked per
+    subfolder (raises ``RunCancelled``); ``progress`` is called as ``progress(done, total)``."""
     from src.models import RunCancelled
     discover = discover or discover_frames
     subdirs = sorted(subdirs)
@@ -326,6 +392,9 @@ def scan_session_tree(subdirs, root_has_lights: bool, discover=None, cancel_even
             cal.append(d)
         elif root_has_lights or discover(d)['light']:
             sessions.append(d)
+        elif _nested and (inner := _nested_session(d, discover, cancel_event)) is not None:
+            sessions.append(inner[0])
+            cal.extend(inner[1])
         elif any(discover_calibration_tree(d).values()):
             cal.append(d)
         else:
@@ -396,9 +465,14 @@ def classify_frame(path: str, header: dict, masters_ok: bool = False) -> str:
     # among the raw Bayer subs set the shape of the whole frame store when its name
     # sorted first, and every real sub then failed to fit. Only lights are checked:
     # master calibration frames carry NCOMBINE legitimately.
-    if _combined_count(header) > 1 and not masters_ok:
+    if not masters_ok and (_combined_count(header) > 1 or _is_master_light(header)):
         return 'skip'
     return 'light'
+
+
+def _is_master_light(header) -> bool:
+    """PixInsight's integrated image: ``IMAGETYP = 'Master Light'``, with no frame count."""
+    return re.sub(r'[^a-z]', '', str(header.get('IMAGETYP') or '').lower()) == 'masterlight'
 
 
 def _is_dwarf_onboard_stack(name: str, header) -> bool:
@@ -437,6 +511,7 @@ def _imagetyp_kind(value) -> Optional[str]:
     v = re.sub(r'[^a-z]', '', str(value or '').lower())
     if not v:
         return None
+    v = v.removeprefix('master')         # PixInsight: 'Master Dark', 'Master Flat'
     if v.startswith(('darkflat', 'flatdark')):
         return 'darkflat'
     if v.startswith('dark'):
@@ -577,21 +652,41 @@ def select_matching_darks(lights: List[FrameInfo], darks: List[FrameInfo]) -> Li
 # unlike a mono narrowband Ha/OIII/SII sub, this stays fully debayered) rather
 # than a plain clear/no-filter exposure. Confirmed against a real Unistellar
 # Origin FITS header (FILTER='Nebula', BAYERPAT='RGGB').
-_NEBULA_FILTER_NAMES = {'nebula'}
+# FITS FILTER values of dual-band and other emission-line filters in front of a colour camera,
+# compared lower case with everything but letters and digits removed ('Duo-Band' -> 'duoband'):
+# the Origin's 'Nebula' slot; the Seestar's built-in dual-band filter, which it writes as 'LP' (its
+# other position is 'IRCUT'); the DWARF's Duo-Band position, which its lights write as 'HO'
+# (_DWARF_IR_FILTER); and common
+# dual-, tri- and quad-band filters as capture programs write their names. Broadband
+# light-pollution filters (CLS, L-Pro) pass the continuum and are not here.
+_NEBULA_FILTER_NAMES = {
+    'nebula', 'lp', 'ho', 'duoband', 'dualband', 'duonarrowband', 'triband', 'quadband',
+    'lextreme', 'lenhance', 'lultimate', 'alpt', 'nbz', 'uhc',
+}
 
 
 def is_nebula_filter(filter_name: Optional[str]) -> bool:
     """True when *filter_name* (a FITS FILTER header value) designates a
-    nebula/light-pollution filter rather than a clear/OSC exposure. Such a
+    nebula/dual-band filter rather than a clear/OSC exposure. Such a
     filter suppresses the continuum, which breaks grayworld/whitepatch white
     balance's neutral-scene assumption -- see the white-balance step in
-    src/frame_processor.py::_process_single_frame."""
-    return bool(filter_name) and filter_name.strip().lower() in _NEBULA_FILTER_NAMES
+    src/frame_processor.py::_process_single_frame -- and --auto's SCNR and
+    gray-locus colour calibration (auto_settings._apply_nebula_filter)."""
+    if not filter_name:
+        return False
+    key = re.sub(r'[^a-z0-9]+', '', str(filter_name).strip().lower())
+    return key in _NEBULA_FILTER_NAMES
 
 
 def _sanitize_filter_tag(name: str) -> str:
     """Lowercase, filesystem-safe tag for a FITS FILTER header value
-    (e.g. 'Nebula' -> 'nebula', 'H-Alpha' -> 'h_alpha')."""
+    (e.g. 'Nebula' -> 'nebula', 'Clear L' -> 'clear_l'). A mono filter set's names are
+    first made one spelling (``filter_sets.canonical_filter``: 'H-Alpha' and 'Ha' -> 'ha',
+    'Lum' -> 'l', 'O3' -> 'oiii'), so two nights that spell a filter differently stack
+    together."""
+    canon = canonical_filter(name)
+    if canon:
+        return canon.lower()
     tag = re.sub(r'[^a-zA-Z0-9]+', '_', name.strip().lower()).strip('_')
     return tag or 'unfiltered'
 

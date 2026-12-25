@@ -70,7 +70,8 @@ def skycells_for(points) -> list:
 
 
 def ps1_cutout(ra: float, dec: float, size: int, filename: str):
-    data = _get(f"{PS1}/fitscut.cgi?ra={ra}&dec={dec}&size={size}&format=fits&red={filename}")
+    data = _get(f"{PS1}/fitscut.cgi?ra={ra}&dec={dec}&size={size}&format=fits&red={filename}"
+                f"&imagename=cutout.fits")      # without a name the service answers 400 (2026-12-23)
     with fits.open(io.BytesIO(data)) as h:
         return np.asarray(h[0].data, np.float32), WCS(h[0].header)
 

@@ -19,7 +19,7 @@ SER 178-byte header layout (all integers little-endian per the format spec):
   FileID              14s   "LUCAM-RECORDER"
   LuID                i     (legacy, unused)
   ColorID             i     see _COLOR_ID_MAP below
-  LittleEndian        i     nonzero -> samples stored little-endian
+  LittleEndian        i     0 -> little-endian samples in practice (see below)
   ImageWidth          i
   ImageHeight         i
   PixelDepthPerPlane  i     8 or 16
@@ -30,14 +30,12 @@ SER 178-byte header layout (all integers little-endian per the format spec):
   DateTime            q     .NET ticks, local time
   DateTime_UTC        q     .NET ticks, UTC
 
-KNOWN GOTCHA: several widely-used SER-writing tools have historically
-written the ``LittleEndian`` flag inconsistently with how they actually
-byte-order 16-bit samples (a long-standing, widely-documented ambiguity in
-the SER ecosystem, not unique to this reader). This implementation follows
-the field's literal documented meaning. If pixel values from a real capture
-look implausible (byte-swapped/noisy), check this first against a sample
-from the capturing tool -- this repo has not been validated against a real
-FireCapture/SharpCap file.
+Byte order: the specification says a nonzero ``LittleEndian`` means little-endian
+samples, but the first programs wrote it the other way round and later ones (Siril,
+GoQat, the capture programs) kept to that, so in practice 0 is little-endian and 1
+big-endian. Files that follow the specification exist too, so 16-bit samples are read
+both ways and the order in which neighbouring pixels agree is used; the flag, in its
+practical meaning, decides only when the pixels do not (``_sample_dtype``).
 """
 from __future__ import annotations
 
@@ -48,6 +46,8 @@ from functools import lru_cache
 from typing import List, Tuple
 
 import numpy as np
+
+from src.utils import safe_print
 
 SER_HEADER_SIZE = 178
 
@@ -80,6 +80,32 @@ def _split_vpath(virtual_path: str) -> Tuple[str, int]:
     return m.group(1), int(m.group(2))
 
 
+def _sample_dtype(real_path: str, little_endian_flag: int, width: int, height: int,
+                  planes: int, frames: int) -> np.dtype:
+    """The byte order of a 16-bit file, from its pixels. Read the wrong way round, the noisy
+    low byte becomes the high one and neighbouring pixels differ by thousands, so the order
+    with the smaller step to the next pixel of the same colour is the right one. Without a
+    clear answer (an even picture, or 8-bit data in the upper byte, where both orders look the
+    same) the flag decides as capture programs write it: 0 little-endian, else big-endian."""
+    by_flag = np.dtype('>u2') if little_endian_flag else np.dtype('<u2')
+    size = width * height * planes
+    if frames < 1 or width < 4:
+        return by_flag
+    steps = np.zeros(2)
+    low_byte_used = np.zeros(2, bool)
+    for i in sorted({0, frames // 2, frames - 1}):
+        raw = np.memmap(real_path, dtype='<u2', mode='r', shape=(height, width, planes),
+                        offset=SER_HEADER_SIZE + 2 * size * i)
+        rows = np.array(raw[::max(1, height // 64)])
+        del raw
+        for k, a in enumerate((rows, rows.byteswap())):
+            steps[k] += np.abs(np.diff(a[:, ::2].astype(np.float64), axis=1)).mean()
+            low_byte_used[k] |= bool((a & 0xFF).any())
+    if low_byte_used.all() and min(steps) < 0.5 * max(steps):
+        return np.dtype('<u2') if steps[0] < steps[1] else np.dtype('>u2')
+    return by_flag
+
+
 @lru_cache(maxsize=64)
 def _parse_ser_header(real_path: str) -> dict:
     """Parse the 178-byte SER header, memoized per real file path so every
@@ -94,18 +120,28 @@ def _parse_ser_header(real_path: str) -> dict:
     if not file_id.startswith(b'LUCAM-RECORDER'):
         raise ValueError(f'Not a valid SER file (bad FileID): {real_path}')
 
+    if width <= 0 or height <= 0:
+        raise ValueError(f'Not a valid SER file (frame size {width}x{height}): {real_path}')
+
     bytes_per_sample = 1 if depth <= 8 else 2
     num_planes = 3 if color_id in (100, 101) else 1
+    frame_size = width * height * bytes_per_sample * num_planes
+    # What the file holds, not what the header promises: a capture cut short lists more
+    # frames than it wrote, or 0 when the count was never filled in.
+    held = max(0, (os.path.getsize(real_path) - SER_HEADER_SIZE) // frame_size)
+    frames = min(frame_count, held) if frame_count > 0 else held
     return {
         'ColorID': color_id,
         'Width': width,
         'Height': height,
         'PixelDepth': depth,
-        'FrameCount': frame_count,
-        'LittleEndian': bool(little_endian),
+        'FrameCount': frames,
+        'HeaderFrameCount': frame_count,
+        'Dtype': (np.dtype(np.uint8) if bytes_per_sample == 1 else
+                  _sample_dtype(real_path, little_endian, width, height, num_planes, frames)),
         'BytesPerSample': bytes_per_sample,
         'NumPlanes': num_planes,
-        'FrameSize': width * height * bytes_per_sample * num_planes,
+        'FrameSize': frame_size,
     }
 
 
@@ -123,8 +159,12 @@ def expand_ser_files(directory: str) -> List[str]:
         real = os.path.join(directory, fn)
         try:
             info = _parse_ser_header(real)
-        except Exception:
+        except Exception as exc:
+            safe_print(f"  WARNING: {fn} left out: {exc}")
             continue
+        if info['FrameCount'] < info['HeaderFrameCount']:
+            safe_print(f"  NOTE: {fn} was cut short: it holds {info['FrameCount']} of the "
+                       f"{info['HeaderFrameCount']} frames its header lists")
         out.extend(f'{real}::{i}' for i in range(info['FrameCount']))
     return out
 
@@ -166,10 +206,7 @@ def read_ser_frame(virtual_path: str) -> Tuple[np.ndarray, dict]:
         raise IndexError(f'Frame index {idx} out of range for {real_path} '
                          f'(FrameCount={info["FrameCount"]})')
 
-    if info['BytesPerSample'] == 1:
-        dtype = np.dtype(np.uint8)
-    else:
-        dtype = np.dtype('<u2') if info['LittleEndian'] else np.dtype('>u2')
+    dtype = info['Dtype']
 
     shape = ((info['Height'], info['Width'], info['NumPlanes'])
              if info['NumPlanes'] == 3 else (info['Height'], info['Width']))
@@ -215,13 +252,8 @@ def open_ser(real_path: str) -> Tuple[np.ndarray, dict, object]:
         raise NotImplementedError(
             f'SER ColorID {color_id} ({_COLOR_ID_UNSUPPORTED[color_id]}) is not supported: '
             f'{real_path}')
-    if info['BytesPerSample'] == 1:
-        dtype = np.dtype(np.uint8)
-    else:
-        dtype = np.dtype('<u2') if info['LittleEndian'] else np.dtype('>u2')
-    frame_size = info['FrameSize']
-    n_avail = max(0, (os.path.getsize(real_path) - SER_HEADER_SIZE) // max(frame_size, 1))
-    n = min(info['FrameCount'], n_avail)
+    dtype = info['Dtype']
+    n = info['FrameCount']
     if n <= 0:
         raise ValueError(f'SER file holds no frames: {real_path}')
     shape = ((n, info['Height'], info['Width'], 3) if info['NumPlanes'] == 3

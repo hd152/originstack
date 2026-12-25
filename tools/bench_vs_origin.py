@@ -161,8 +161,9 @@ def main():
     ap.add_argument("--png", help="write a side-by-side crop PNG here")
     args = ap.parse_args()
 
-    from astropy.io import fits
     from scipy import ndimage as ndi
+
+    from src import fits_file as fits
     name = os.path.basename(os.path.normpath(args.session))
     stack = args.stack
     if not stack:

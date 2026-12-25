@@ -1,0 +1,268 @@
+name: Android app
+
+# Builds the Android app (android/, dev-notes/android.md) from nothing: SciPy and Pillow
+# cross-built (kept in the Actions cache until tools/build_android_wheels.sh changes), the Rust
+# kernels, the APK; then stacks a synthetic session with that APK in an emulator with 16 KB pages.
+#
+# Signing is a job of its own, on version tags and manual runs from main only. Gradle, its
+# plugins and pip never see the key. It is in the secrets of the `android-signing` environment,
+# which is to be limited to `main` and `v*` tags; without a key the job says so and stops.
+#
+# A tag attaches the signed APK to the release only while the repository variable
+# ANDROID_PUBLISH is `true`. Until then it is a workflow artifact.
+
+on:
+  pull_request:
+    paths: &paths
+      - 'android/**'
+      - 'ext/astro_native/**'
+      - 'src/android_run.py'
+      - 'src/browser_run.py'
+      - 'tools/android_smoke.sh'
+      - 'tools/build_android_native.py'
+      - 'tools/build_android_wheels.sh'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]        # leaves the wheels in the cache that every branch and tag can read
+    paths: *paths
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  wheels:
+    name: ${{ matrix.package }} (${{ matrix.abi }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [scipy, pillow]
+        abi: [arm64_v8a, x86_64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Wheel from an earlier run
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: wheels
+          key: android-${{ matrix.package }}-${{ matrix.abi }}-${{ hashFiles('tools/build_android_wheels.sh') }}
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          ABIS: ${{ matrix.abi }}
+          WORK: /var/tmp/originstack-android
+        run: |
+          pipx install uv==0.14.0
+          # What the runner already has: the accepted licences, a JDK, the SDK's command-line
+          # tools (copied: sdkmanager installs into the SDK it is found in) and one of the NDKs.
+          mkdir -p "$WORK/sdk/licenses" "$WORK/sdk/ndk" "$WORK/sdk/cmdline-tools"
+          cp "$ANDROID_HOME"/licenses/* "$WORK/sdk/licenses/"
+          ln -s "$JAVA_HOME_21_X64" "$WORK/jdk"
+          cp -rL "$ANDROID_HOME/cmdline-tools/latest" "$WORK/sdk/cmdline-tools/latest"
+          if [ -d "$ANDROID_HOME/ndk/27.3.13750724" ]; then
+            ln -s "$ANDROID_HOME/ndk/27.3.13750724" "$WORK/sdk/ndk/"
+          fi
+          unset ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME ANDROID_SDK_ROOT
+          JOBS=$(nproc) tools/build_android_wheels.sh "$PWD/wheels" ${{ matrix.package }}
+
+      - name: The end of the build log
+        if: failure()
+        run: tail -n 150 /var/tmp/originstack-android/*.log || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ matrix.package }}-${{ matrix.abi }}
+          path: wheels/*.whl
+          if-no-files-found: error
+
+  apk:
+    needs: wheels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify VERSION matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          ver="$(tr -d '[:space:]' < VERSION)"
+          [ "$tag" = "$ver" ] || { echo "Tag v$tag does not match VERSION file ($ver)"; exit 1; }
+
+      # Chaquopy wants the Python version the app carries on the build machine too
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ext/astro_native
+          key: android
+
+      - name: The app's Python, which the kernels link against
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ext/astro_native/target/android-python
+          key: android-python-${{ hashFiles('tools/build_android_native.py') }}
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-gradle-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheel-*
+          path: android/app/wheels
+          merge-multiple: true
+
+      - name: Build the Rust kernels
+        run: python tools/build_android_native.py
+
+      - name: Build the APK
+        run: |
+          ls -l android/app/wheels
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          (cd android && ./gradlew --no-daemon --console=plain :app:assembleRelease)
+          mkdir apk
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk \
+            "apk/OriginStack-$(tr -d '[:space:]' < VERSION)-android-unsigned.apk"
+          ls -l apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 apk/*.apk
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unsigned
+          path: apk/*.apk
+          if-no-files-found: error
+
+  emulator:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      IMAGE: system-images;android-36;google_apis_ps16k;x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-unsigned
+          path: apk
+
+      - name: Sign with a throwaway key, make the synthetic session
+        run: |
+          keytool -genkeypair -keystore throwaway.p12 -storetype PKCS12 -storepass throwaway \
+            -alias t -keyalg RSA -keysize 2048 -validity 30 -dname CN=throwaway
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks throwaway.p12 \
+            --ks-pass pass:throwaway --out smoke.apk apk/*.apk
+          python -m pip install --quiet -r requirements.txt
+          python tools/create_synthetic.py
+
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$BIN/sdkmanager" --install emulator platform-tools "$IMAGE" >/dev/null
+          # the runner's XDG_CONFIG_HOME sends avdmanager to a folder the emulator does not search
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$BIN/avdmanager" create avd -n smoke -k "$IMAGE" -d pixel_6
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -memory 6144 -cores 4 -partition-size 6144 \
+            > emulator.log 2>&1 &
+          sleep 5; kill -0 $! || { cat emulator.log; exit 1; }
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
+            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' \
+            || { tail -n 50 emulator.log; exit 1; }
+
+      - name: Stack a synthetic session with the app
+        run: bash tools/android_smoke.sh smoke.apk synthetic_data smoke-out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-emulator-run
+          path: |
+            smoke-out
+            emulator.log
+
+  sign:
+    needs: [apk, emulator]
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-signing
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-unsigned
+          path: apk
+
+      - name: Sign
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::warning::No Android signing key yet: the APK stays unsigned (dev-notes/android.md)."
+            exit 0
+          fi
+          trap 'rm -f "$RUNNER_TEMP/key.p12"' EXIT
+          (umask 077; printf %s "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.p12")
+          unsigned="$(ls apk/*-unsigned.apk)"
+          name="$(basename "${unsigned%-unsigned.apk}.apk")"
+          SIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          mkdir signed
+          "$SIGNER" sign --ks "$RUNNER_TEMP/key.p12" --ks-type PKCS12 --ks-key-alias originstack \
+            --ks-pass env:KEYSTORE_PASSWORD --v4-signing-enabled false \
+            --out "signed/$name" "$unsigned"
+          "$SIGNER" verify --print-certs "signed/$name"
+          (cd signed && sha256sum "$name" | tee "$name.sha256")
+          echo "done=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.sign.outputs.done == 'true'
+        with:
+          name: android-signed
+          path: signed/*
+
+      - name: Attach to the existing GitHub Release
+        if: >-
+          steps.sign.outputs.done == 'true' && startsWith(github.ref, 'refs/tags/v') &&
+          vars.ANDROID_PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # A copy without the version in the name, for the website's link.
+          cp signed/*-android.apk signed/OriginStack-android.apk
+          gh release upload "$GITHUB_REF_NAME" signed/* --clobber

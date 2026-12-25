@@ -49,8 +49,8 @@ def find_previous_stacks(target: Optional[str], dirs: Iterable[str],
         return []
     skip = {os.path.abspath(p) for p in exclude if p}
     try:
-        from astropy.io import fits
-    except Exception:       # astropy is a hard dependency; guard anyway for odd installs
+        from src import fits_file as fits
+    except Exception:
         return []
     found = []
     for path in _candidate_files(dirs):
@@ -60,6 +60,8 @@ def find_previous_stacks(target: Optional[str], dirs: Iterable[str],
             hdr = fits.getheader(path)
         except Exception:
             _log.debug("find_previous_stacks: unreadable %s", path, exc_info=True)
+            continue
+        if hdr.get("GASPART"):          # the dual-band half of a gas layers picture
             continue
         if not hdr.get("RAWSTACK", False) or _norm(hdr.get("OBJECT")) != want:
             continue

@@ -12,7 +12,7 @@
 #      worker re-ran the app (missing multiprocessing.freeze_support() -- on Windows that opened
 #      one GUI window per core). Also re-checks astro_native from that run's startup line.
 #
-#   ./packaging/verify_build_macos.sh [path/to/OriginStack.app] [python-with-numpy-astropy]
+#   ./packaging/verify_build_macos.sh [path/to/OriginStack.app] [python-with-numpy]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

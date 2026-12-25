@@ -2,6 +2,7 @@
 
 Combines separately stacked FITS files into a colour image:
   - LRGB:  luminance-layering (L replaces lightness, RGB provides colour)
+  - RGB:   red, green and blue stacks as the three channels (no luminance stack)
   - SHO:   Hubble palette  — SII→R, Ha→G, OIII→B
   - HOO:   Ha→R, OIII→G, OIII→B
   - HOS:   Ha→R, OIII→G, SII→B
@@ -13,12 +14,14 @@ CLI entry point: ``python originstack.py combine ...``
 from __future__ import annotations
 
 import argparse
+import math
 import os
 from typing import Optional, Tuple
 
 import numpy as np
 
 from src.debayer import luminance
+from src.utils import write_fits
 
 try:
     import astro_native as _native
@@ -59,7 +62,7 @@ def _load_channel(path: str) -> np.ndarray:
         from src.io_xisf import read_xisf
         data = np.asarray(read_xisf(path)[0], dtype=np.float32)
     else:
-        from astropy.io import fits
+        from src import fits_file as fits
         with fits.open(path, memmap=False) as hdul:
             data = hdul[0].data.astype(np.float32)
 
@@ -75,7 +78,7 @@ def _load_channel(path: str) -> np.ndarray:
 
 def _load_rgb(path: str) -> np.ndarray:
     """Load a FITS file and return a (H, W, 3) float32 RGB array."""
-    from astropy.io import fits
+    from src import fits_file as fits
     with fits.open(path, memmap=False) as hdul:
         data = hdul[0].data.astype(np.float32)
 
@@ -99,6 +102,123 @@ def _resize_to(arr: np.ndarray, H: int, W: int) -> np.ndarray:
     if arr.ndim == 2:
         return zoom(arr, (zy, zx), order=1).astype(np.float32)
     return zoom(arr, (zy, zx, 1), order=1).astype(np.float32)
+
+
+def _rescale_binning(arr: np.ndarray, H: int, W: int) -> Tuple[np.ndarray, Tuple[int, int]]:
+    """*arr* scaled by the whole binning factor between it and an ``(H, W)`` reference
+    (2 for a 2x2-binned stack beside a 1x1 one; 1/2 the other way; 1 for similar sizes)
+    and placed top-left on an ``(H, W)`` canvas (``embed_to_shape``). Returns it and the
+    ``(h, w)`` its own pixels cover there."""
+    from src.utils import embed_to_shape
+    ratio = math.sqrt((H * W) / float(arr.shape[0] * arr.shape[1]))
+    f = float(round(ratio)) if ratio >= 1.5 else (1.0 / round(1.0 / ratio) if ratio <= 1 / 1.5 else 1.0)
+    if f != 1.0:
+        from scipy.ndimage import zoom
+        arr = zoom(arr, f, order=1).astype(np.float32)
+    own = (min(arr.shape[0], H), min(arr.shape[1], W))
+    return embed_to_shape(arr, H, W), own
+
+
+class _WarpParams:
+    """A transform for ``registration.apply_transform``: just ``.params``."""
+    def __init__(self, params: np.ndarray):
+        self.params = params
+
+
+def _affine_refine(tf, ref_stars, stars, max_px: float = 2.0) -> Optional[_WarpParams]:
+    """Full affine (x, y) -> (x, y) from *stars* onto *ref_stars*, seeded by the rigid
+    *tf*, as a ``.params`` that ``apply_transform`` warps with; None with too few pairs.
+
+    Separately stacked filters differ by more than a rotation: on NGC 7023 the green
+    and blue stacks, rigidly aligned to the luminance, still sat 2 px off at opposite
+    corners (a ~0.05% scale difference between filters). ``apply_transform`` takes a
+    rigid ``params`` and uses its matrix in place of the inverse (a rotation's inverse
+    is its transpose in the swapped row/col axes); for an affine *M* that matrix must be
+    ``(S M S)^-1`` (``S`` swaps x and y), with the translation as it is."""
+    from scipy.spatial import cKDTree
+    if ref_stars is None or stars is None or len(ref_stars) < 12 or len(stars) < 12:
+        return None
+    r = np.column_stack([np.asarray(ref_stars['xcentroid'], float),
+                         np.asarray(ref_stars['ycentroid'], float)])
+    q = np.column_stack([np.asarray(stars['xcentroid'], float),
+                         np.asarray(stars['ycentroid'], float)])
+    P = np.asarray(tf.params, float) if tf is not None else np.eye(3)
+    tree = cKDTree(r)
+    M = P
+    for _ in range(3):
+        mapped = q @ M[:2, :2].T + M[:2, 2]
+        d, j = tree.query(mapped)
+        ok = d < max_px
+        if ok.sum() < 12:
+            return None
+        X = np.column_stack([q[ok], np.ones(int(ok.sum()))])
+        sol, *_ = np.linalg.lstsq(X, r[j[ok]], rcond=None)      # (3, 2): [x y 1] -> [x' y']
+        M = np.eye(3)
+        M[:2, :2] = sol[:2].T
+        M[:2, 2] = sol[2]
+    S = np.array([[0.0, 1.0], [1.0, 0.0]])
+    Q = np.eye(3)
+    Q[:2, :2] = np.linalg.inv(S @ M[:2, :2] @ S)
+    Q[:2, 2] = M[:2, 2]
+    return _WarpParams(Q)
+
+
+def align_channels(ref: np.ndarray, others: dict, verbose: bool = True) -> Tuple[np.ndarray, dict]:
+    """Bring each of *others* (``{name: 2-D array}``) onto *ref*'s pixel grid: resized to
+    its shape (a 2x2-binned colour stack beside a 1x1 luminance), registered to it and
+    warped (``merge._register_stack``: blind star match, then correlation), then all of
+    them cropped to the rectangle every channel covers. Returns ``(ref, others)``.
+    The resize is by a whole binning factor (``_rescale_binning``): stretching a stack to
+    the reference's exact shape scales it by its crop ratio too (2021 -> 4054 px is 2.006x,
+    not 2x), which the rigid star match cannot remove -- 2.4 px left over in the centre.
+
+    Each filter is stacked on its own reference frame and crop, so separately stacked
+    channels are offset from each other: on a 16" RCOS LRGB set (NGC 7023) blue sat 10 px
+    from red and the luminance elsewhere again, and the combine put three coloured copies
+    beside every star. A channel that cannot be registered is kept as it is, with a note."""
+    from src.merge import _detect_stars, _register_stack, coverage_crop
+    from src.registration import apply_transform
+    H, W = ref.shape
+    ref_stars = _detect_stars(ref)
+    cover = np.ones((H, W), np.float32)
+    out = {}
+    for name, arr in others.items():
+        if arr is None:
+            out[name] = None
+            continue
+        arr, own = _rescale_binning(arr, H, W)
+        own_mask = np.zeros((H, W), np.float32)
+        own_mask[:own[0], :own[1]] = 1.0
+        try:
+            tf, shift = _register_stack(ref, arr, ref_stars, prev_shape=own)
+        except Exception as e:                    # a channel that will not register stays as it is
+            _log.debug("combine: registering %s failed: %s", name, e)
+            tf, shift = None, None
+        if tf is None and shift is None:
+            print(f"  NOTE: could not register {name} to the reference -- combined unaligned")
+            out[name] = arr
+            cover = np.minimum(cover, own_mask)
+            continue
+        if tf is not None:
+            refined = _affine_refine(tf, ref_stars, _detect_stars(arr[:own[0], :own[1]]))
+            m = np.asarray(tf.params, float)
+            if refined is not None:
+                tf = refined
+            desc = (f"shift ({m[1, 2]:+.1f}, {m[0, 2]:+.1f}) px, "
+                    f"rotation {np.degrees(np.arctan2(m[1, 0], m[0, 0])):+.2f} deg")
+        else:
+            desc = f"shift ({shift[0]:+.1f}, {shift[1]:+.1f}) px"
+        if verbose:
+            print(f"  Aligned {name}: {desc}")
+        out[name] = apply_transform(arr, shift=shift, transform=tf).astype(np.float32)
+        cover = np.minimum(cover, apply_transform(own_mask, shift=shift, transform=tf))
+    top, bottom, left, right = coverage_crop(cover, 0.999)
+    if (top, bottom, left, right) != (0, H, 0, W):
+        if verbose:
+            print(f"  Cropped to the area every channel covers: {right - left}x{bottom - top}")
+        ref = ref[top:bottom, left:right]
+        out = {k: (v[top:bottom, left:right] if v is not None else None) for k, v in out.items()}
+    return ref, out
 
 
 def _normalise(arr: np.ndarray, pct_lo: float = 0.1, pct_hi: float = 99.9) -> np.ndarray:
@@ -163,6 +283,16 @@ def lrgb_combine(L: np.ndarray, R: np.ndarray,
         B_out = np.clip(L_out + saturation_boost * (B_out - L_out), 0.0, 1.0)
 
     return np.stack([R_out, G_out, B_out], axis=2)
+
+
+def rgb_combine(R: np.ndarray, G: np.ndarray, B: np.ndarray) -> np.ndarray:
+    """Red, green and blue filter stacks as one (H, W, 3) picture in [0, 1], each channel
+    normalised on its own (as every other mode here does), on the red stack's grid."""
+    R = _normalise(np.squeeze(R))
+    H, W = R.shape
+    G = _resize_to(_normalise(np.squeeze(G)), H, W)
+    B = _resize_to(_normalise(np.squeeze(B)), H, W)
+    return np.stack([R, G, B], axis=2).astype(np.float32)
 
 
 def _continuum_scale_moments_numpy(a: np.ndarray, b: np.ndarray) -> tuple:
@@ -478,13 +608,13 @@ def fix_narrowband_stars(rgb: np.ndarray, mode: str = "desaturate",
 def _save_combined(img: np.ndarray, output_path: str,
                    preview_stretch: str = "ghs") -> None:
     """Save combined image as FITS + JPEG preview."""
-    from astropy.io import fits
+    from src import fits_file as fits
 
     data_out = np.transpose(img.astype(np.float32), (2, 0, 1))
     hdu = fits.PrimaryHDU(data=data_out)
     hdu.header["COMBINED"] = (True, "Channel-combined image")
     hdu.header["CREATOR"] = "originstack.py channel_combine"
-    hdu.writeto(output_path, overwrite=True)
+    write_fits(hdu, output_path)
     print(f"  Saved: {output_path}")
 
     try:
@@ -530,10 +660,11 @@ def build_combine_parser() -> argparse.ArgumentParser:
 
     # Mode & output
     p.add_argument("--mode",
-                   choices=["lrgb", "sho", "hoo", "hos", "hso", "oho", "shs"],
+                   choices=["lrgb", "rgb", "sho", "hoo", "hos", "hso", "oho", "shs"],
                    default="lrgb",
                    help="Combination mode (default: lrgb). "
                         "lrgb: luminance-layering. "
+                        "rgb: --red, --green, --blue as the channels (no luminance). "
                         "sho: Hubble palette (SII->R, Ha->G, OIII->B). "
                         "hoo: Ha->R, OIII->G+B. "
                         "hos: Ha->R, OIII->G, SII->B.")
@@ -579,7 +710,17 @@ def run_combine_cli(argv=None) -> None:
     print(f"Channel Combination — mode: {args.mode.upper()}")
     print(f"{'='*60}")
 
-    if args.mode == "lrgb":
+    if args.mode == "rgb":
+        missing = [name for name, val in (("--red", args.red), ("--green", args.green),
+                                          ("--blue", args.blue)) if not val]
+        if missing:
+            p.error(f"RGB mode requires: {', '.join(missing)}")
+        R, G, B = (_load_channel(x) for x in (args.red, args.green, args.blue))
+        R, aligned = align_channels(R, {'G': G, 'B': B})
+        print("  Combining RGB...")
+        combined = rgb_combine(R, aligned['G'], aligned['B'])
+
+    elif args.mode == "lrgb":
         missing = []
         for name, val in [("--lum", args.lum), ("--red", args.red),
                           ("--green", args.green), ("--blue", args.blue)]:
@@ -596,6 +737,8 @@ def run_combine_cli(argv=None) -> None:
         G = _load_channel(args.green)
         print(f"  Loading B: {args.blue}")
         B = _load_channel(args.blue)
+        L, aligned = align_channels(L, {'R': R, 'G': G, 'B': B})
+        R, G, B = aligned['R'], aligned['G'], aligned['B']
 
         print(f"  Combining LRGB (saturation_boost={args.saturation_boost:.2f})...")
         combined = lrgb_combine(L, R, G, B,
@@ -606,18 +749,26 @@ def run_combine_cli(argv=None) -> None:
         ha_arr = _load_channel(args.ha) if args.ha else None
         oiii_arr = _load_channel(args.oiii) if args.oiii else None
         sii_arr = _load_channel(args.sii) if args.sii else None
-
+        continuum_arr = None
         if args.continuum:
             print(f"  Loading continuum reference: {args.continuum}")
             continuum_arr = _load_channel(args.continuum)
+        # one pass, so every channel (and the continuum) shares one grid and one crop
+        loaded = {k: v for k, v in (('ha', ha_arr), ('oiii', oiii_arr), ('sii', sii_arr),
+                                    ('continuum', continuum_arr)) if v is not None}
+        if len(loaded) > 1:
+            first = next(iter(loaded))
+            ref, rest = align_channels(loaded[first], {k: v for k, v in loaded.items() if k != first})
+            loaded = {first: ref, **rest}
+            ha_arr, oiii_arr, sii_arr = (loaded.get('ha'), loaded.get('oiii'), loaded.get('sii'))
+            continuum_arr = loaded.get('continuum')
+
+        if args.continuum:
             targets = {'ha': ha_arr, 'oiii': oiii_arr, 'sii': sii_arr}
             target_arr = targets.get(args.continuum_target)
             if target_arr is None:
                 p.error(f"--continuum-target {args.continuum_target} was not supplied "
                         f"(need --{args.continuum_target})")
-            if target_arr.shape != continuum_arr.shape:
-                p.error(f"--continuum shape {continuum_arr.shape} doesn't match "
-                        f"--{args.continuum_target} shape {target_arr.shape}")
             subtracted, scale_used, _diag = subtract_continuum(
                 target_arr, continuum_arr, scale=args.continuum_scale)
             method = "manual" if args.continuum_scale is not None else "skewness-transition fit"

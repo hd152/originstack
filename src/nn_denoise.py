@@ -23,6 +23,8 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 from scipy import ndimage as ndi
 
+from src.background import _gaussian_blur
+
 try:
     import astro_native as _native
     _HAS_NATIVE = hasattr(_native, 'nn_conv3x3')
@@ -58,6 +60,12 @@ RESTORE_SIGMA = 4.0    # px; low-frequency restore of faint extended light (nn_d
 TRAIN_FWHM_RANGE = (2.3, 5.2)
 SCALE_MAX_UP = 2.5     # largest upsampling factor (cost grows with its square)
 STAR_RESTORE_FWHM = (3.6, 4.0)   # px: star-aware restore at full strength below the first, off above the second
+# Significance gate on the low-frequency restore (``restore_gate``): the restored low-pass is
+# smoothed at each of these widths (px) and kept where it stands out of its own noise in any of
+# them, by RESTORE_GATE_Z (none below the first, all above the second, linear between).
+GATE_THREADS_MAX_PX = 16_000_000    # above it one scale at a time: each needs ~5 float64 copies
+RESTORE_GATE_SIGMAS = (4.0, 8.0, 16.0)
+RESTORE_GATE_Z = (2.0, 3.5)
 FIT_HALF = 8           # star cutout half-width (px) for the FWHM fit
 
 _weights_cache: Dict[str, Dict[str, np.ndarray]] = {}
@@ -233,13 +241,19 @@ def denoise_z(z: np.ndarray, w: Dict[str, np.ndarray], workers: Optional[int] = 
 
     tiles = [(y0, x0) for y0 in range(0, h, TILE) for x0 in range(0, wd, TILE)]
     n = max(1, min(int(workers or TILE_WORKERS), len(tiles)))
+    # the longest single step of a run (most of a minute on a phone): without a count it looks hung
+    from src.ui_events import get_ui_events
+    ui = get_ui_events()
+    ui.progress('Neural network', 0, len(tiles))
     if n == 1:
-        for pos in tiles:
+        for done, pos in enumerate(tiles, 1):
             one(pos)
+            ui.progress('Neural network', done, len(tiles))
     else:
         with ThreadPoolExecutor(max_workers=n, thread_name_prefix='nn-tile') as pool:
-            for _ in pool.map(one, tiles):    # re-raises a tile's exception
-                pass
+            for done, _ in enumerate(pool.map(one, tiles), 1):    # re-raises a tile's exception
+                ui.progress('Neural network', done, len(tiles))
+    ui.progress('', 0, 0)
     if _HAS_NATIVE and _HAS_FORWARD:
         _native.nn_release_buffers()    # the pass kept its activation buffers for the next tile
     return out
@@ -510,10 +524,69 @@ def _rescale(a: np.ndarray, shape: Tuple[int, int]) -> np.ndarray:
                     axis=-1).astype(np.float32)
 
 
+def _masked_sigma(d: np.ndarray, valid: Optional[np.ndarray]) -> Tuple[int, float]:
+    """``(n, sigma)`` of the finite pixels of ``d`` (H, W) float64 that ``valid`` marks (all,
+    when None): how many there are and their ``_robust_sigma``. The native kernel gives the
+    same bits without copying them out or sorting them (six medians of the whole image)."""
+    if _native is not None and hasattr(_native, 'robust_sigma'):
+        return _native.robust_sigma(np.ascontiguousarray(d, np.float64), 3,
+                                    None if valid is None else np.ascontiguousarray(valid, bool))
+    vals = d[valid] if valid is not None else d.ravel()
+    vals = vals[np.isfinite(vals)]
+    return vals.size, _robust_sigma(vals) if vals.size else 1e-12
+
+
+def _robust_sigma(x: np.ndarray, iters: int = 3) -> float:
+    """Noise sigma of ``x`` (1-D, finite): MAD, recomputed ``iters`` times within 3 sigma of the
+    median so the tails (sources) do not set it."""
+    v = x
+    s = 0.0
+    for _ in range(iters):
+        med = float(np.median(v))
+        s = 1.4826 * float(np.median(np.abs(v - med)))
+        if s <= 0:
+            break
+        keep = np.abs(x - med) < 3.0 * s
+        if keep.sum() < 100:
+            break
+        v = x[keep]
+    return max(s, 1e-12)
+
+
+def restore_gate(low: np.ndarray, valid: Optional[np.ndarray] = None) -> np.ndarray:
+    """Per-pixel weight (0..1, (H, W)) for the low-frequency restore ``low`` (H, W, C).
+
+    The restore puts back the 4 px low-pass of what the network removed. Where the network
+    flattened real faint light that low-pass is coherent and stands well above its own noise;
+    in empty sky it is just the stack's noise at 8-16 px, the scale the network passes most of
+    (on a 25-frame stack it cut the sky sigma 7.5x but the 8 px noise only ~2x), and putting it
+    back turned the grain left into blotches. So the channel mean of ``low`` is smoothed at each
+    of ``RESTORE_GATE_SIGMAS`` and divided by its robust sigma; the largest of those ratios
+    picks the weight through ``RESTORE_GATE_Z``. Stars, galaxies and nebulae restore as before
+    (weight 1); faint sources of a few px are caught at the 4 px width, faint discs at 16 px.
+    ``valid`` (H, W) marks the pixels the noise is measured on (all, when None)."""
+    lum = low.mean(axis=2).astype(np.float64) if low.ndim == 3 else low.astype(np.float64)
+
+    def ratio(s: float) -> Optional[np.ndarray]:
+        d = _gaussian_blur(lum, s)
+        n, sigma = _masked_sigma(d, valid)
+        return np.abs(d) / sigma if n >= 100 else None
+
+    z = np.zeros(lum.shape, np.float64)
+    n = len(RESTORE_GATE_SIGMAS) if lum.size <= GATE_THREADS_MAX_PX else 1
+    with ThreadPoolExecutor(max_workers=n, thread_name_prefix='nn-gate') as pool:
+        for r in pool.map(ratio, RESTORE_GATE_SIGMAS):
+            if r is None:
+                return np.ones(lum.shape, np.float32)
+            z = np.maximum(z, r)
+    lo, hi = RESTORE_GATE_Z
+    return np.clip((z - lo) / (hi - lo), 0.0, 1.0).astype(np.float32)
+
+
 def nn_denoise(img: np.ndarray, strength: float = 1.0, model_path: Optional[str] = None,
                restore_sigma: float = RESTORE_SIGMA,
                fwhm_range: Optional[Tuple[float, float]] = None,
-               star_restore_frac: float = 0.0) -> np.ndarray:
+               star_restore_frac: float = 0.0, restore_gate_on: bool = False) -> np.ndarray:
     """Denoise a linear (H, W, 3) image with the bundled Noise2Noise U-Net.
 
     ``restore_sigma`` (px, 0 = off) adds back the Gaussian low-pass of what the network
@@ -534,7 +607,12 @@ def nn_denoise(img: np.ndarray, strength: float = 1.0, model_path: Optional[str]
     an 8-12 px halo (aperture flux at 3 FWHM 0.94-0.96 of the input on 2.7-3 px stars, 1.00 at
     12 px); a blur of ~0.4 FWHM keeps it in the aperture without giving the sharpening back.
     A fixed 1 px did that on 2.6 px stars but undid it on 4.4 px ones (width ratio 0.74 ->
-    0.90), and 0.5 px (0.19 FWHM) undid it on 2.6 px ones, so it is a fraction of the width."""
+    0.90), and 0.5 px (0.19 FWHM) undid it on 2.6 px ones, so it is a fraction of the width.
+
+    ``restore_gate_on`` keeps the restore only where it is significant (``restore_gate``): on
+    short stacks the plain restore also puts back the sky's 8-16 px noise as blotches. Phase 4
+    turns it on (``nn_restore_gate``); off by default here, so the evaluation and training tools
+    keep the call they were measured with."""
     img = np.asarray(img, dtype=np.float32)
     fw_img = None            # the stars' FWHM measured on ``img`` itself (reused below when ``src`` is ``img``)
     if fwhm_range is not None:
@@ -544,7 +622,8 @@ def nn_denoise(img: np.ndarray, strength: float = 1.0, model_path: Optional[str]
             shape = (max(8, int(round(img.shape[0] * f))), max(8, int(round(img.shape[1] * f))))
             safe = np.where(np.isfinite(img), img, 0.0).astype(np.float32)
             out = _rescale(nn_denoise(_rescale(safe, shape), strength, model_path, restore_sigma,
-                                      star_restore_frac=star_restore_frac), img.shape[:2])
+                                      star_restore_frac=star_restore_frac,
+                                      restore_gate_on=restore_gate_on), img.shape[:2])
             return np.where(np.isfinite(img), out, img).astype(np.float32)
     w = load_weights(model_path)
     finite = np.isfinite(img)
@@ -578,11 +657,13 @@ def nn_denoise(img: np.ndarray, strength: float = 1.0, model_path: Optional[str]
         smask = star_mask(src, fw) * np.float32(ramp) if ramp > 0 else None
         def restored(c):
             if smask is None:
-                return ndi.gaussian_filter(res[..., c], restore_sigma, mode='reflect')
-            return (ndi.gaussian_filter(res[..., c] * (1 - smask), restore_sigma, mode='reflect')
-                    + ndi.gaussian_filter(res[..., c] * smask, star_restore_frac * fw, mode='reflect'))
-        for c, low in enumerate(_per_channel(restored, res.shape[2])):
-            den[..., c] += low
+                return _gaussian_blur(res[..., c], restore_sigma)
+            return (_gaussian_blur(res[..., c] * (1 - smask), restore_sigma)
+                    + _gaussian_blur(res[..., c] * smask, star_restore_frac * fw))
+        lows = _per_channel(restored, res.shape[2])
+        gate = restore_gate(np.stack(lows, axis=-1), finite.all(axis=2)) if restore_gate_on else None
+        for c, low in enumerate(lows):
+            den[..., c] += low if gate is None else low * gate
     if src.shape[2] == 3 and np.array_equal(src[..., 0], src[..., 1]) and np.array_equal(src[..., 0], src[..., 2]):
         # a monochrome stack (replicated planes): the network's three outputs differ (up to
         # ~200 ADU on LCO M51 stars) and would put false colour on a grey image

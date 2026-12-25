@@ -21,9 +21,10 @@ from src.utils import (
     diff_mad_sigma,
     format_time,
     get_logger,
+    progress_bar,
     progress_disabled,
     safe_print,
-    tqdm,
+    write_fits,
 )
 
 # Optional native (Rust) kernels — graceful degradation to numpy if absent.
@@ -52,15 +53,17 @@ def _half_stack_wanted(args, quality_maps, n_final: int, displacement_fields) ->
     noise validation, all of which read it in decoded float32 blocks -- unless
     ``--aligned-stack full``. Local normalisation is subtracted while decoding
     (``HalfFloatStack.background``). The other combines, the moving-object search and the
-    GPU coadd take the stack as one float32 array and keep it. The choice never depends
+    GPU coadd take the stack as one float32 array and keep it, as do frames with a
+    displacement field when the native kernel cannot warp them. The choice never depends
     on where the stack is placed, so RAM and disk give the same bits."""
     if getattr(args, 'aligned_stack', 'half') != 'half':
         return False
+    from src.registration import native_field_warp
     return bool(HAS_NATIVE
                 and hasattr(_native, 'patch_weighted_sigma_combine_fast')
                 and args.stack_method in ('sigma_clip', 'winsorized')
                 and quality_maps is not None and len(quality_maps) == n_final
-                and displacement_fields is None
+                and (displacement_fields is None or native_field_warp())
                 and not getattr(args, 'moving_objects', False)
                 and not getattr(args, 'moving_objects_stack', False)
                 and not getattr(args, 'gpu_coadd', False))
@@ -84,8 +87,8 @@ def _combine_in_bands(stack: np.ndarray, combine, args, label: str) -> np.ndarra
     position-dependent weights), so the result is identical to one call.
     """
     half = getattr(stack, 'decodes', False)     # frame_store.HalfFloatStack: always in bands,
-    if not half and not isinstance(stack, np.memmap):    # each decoded to float32 first
-        return combine(stack, 0)
+    if not half and not isinstance(stack, np.memmap) and not getattr(stack, 'on_disk', False):
+        return combine(stack, 0)                         # (half: each decoded to float32 first)
     N, H, W, C = stack.shape
     rows = int(max(1, min(H, _BAND_BYTES // max(N * W * C * 4, 1))))
     out = np.empty((H, W, C), dtype=np.float32)
@@ -1871,6 +1874,61 @@ def wavelet_combine(mem_aligned: np.ndarray, levels: int = 4, sigma: float = 3.0
 _PATCH_WEIGHTED_METHODS = ('mean', 'sigma_clip', 'winsorized', 'percentile', 'esd')
 
 
+def _imagemm_path(args, out_path: Optional[str]) -> Optional[str]:
+    """Where ``--imagemm`` writes for the stack ``out_path``: ``<output>_imagemm.fits``, or, when
+    a run stacks several sessions, ``<output>_<session>_imagemm.fits``. The sessions' own stacks
+    (``<session>_stack.fits`` in the temp folder) are deleted after the combine, and named after
+    ``args.output`` alone every session overwrote the one before."""
+    output = getattr(args, 'output', None)
+    if not output:
+        return None
+    base = os.path.splitext(output)[0]
+    if out_path and os.path.abspath(out_path) != os.path.abspath(output):
+        session = os.path.splitext(os.path.basename(out_path))[0]
+        if session.endswith('_stack'):
+            session = session[:-len('_stack')]
+        base = f'{base}_{session}'
+    return base + '_imagemm.fits'
+
+
+def _imagemm_side_file(args, mem_aligned, pc_stats: dict, coadd: np.ndarray,
+                       out_path: Optional[str] = None) -> None:
+    """``--imagemm N``: restore the aligned frames jointly (src/imagemm.py) and write the result
+    beside the stack as ``<output>_imagemm.fits`` (``--imagemm-scale 2``: on a grid twice as fine).
+    The stack itself is never changed, and a failure only costs the side file."""
+    iters = int(getattr(args, 'imagemm', 0) or 0)
+    out = _imagemm_path(args, out_path)
+    if iters <= 0 or not out or not pc_stats.get('frames_psf'):
+        return
+    _t = time.time()
+    try:
+        from src import fits_file as _fits
+        from src.imagemm import imagemm
+        _st = {}
+        scale = int(getattr(args, 'imagemm_scale', 1) or 1)
+        res = imagemm(mem_aligned, pc_stats['frames_psf'], coadd, iterations=iters,
+                      cancel_event=getattr(args, '_cancel_event', None), stats=_st, scale=scale)
+        if res is None:
+            safe_print("  ImageMM: too few frames with a measured PSF -- no restoration written")
+            return
+        path = out
+        # a multi-session run stacks its sessions before the output folder exists
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        h = _fits.Header()
+        h['IMAGEMM'] = (True, 'joint multi-frame restoration (Sukurdeep+ 2025)')
+        h['IMMITER'] = (iters, 'maximum MM iterations')
+        h['IMMGRP'] = (int(_st.get('groups', 0)), 'seeing groups')
+        h['IMMFRM'] = (int(_st.get('frames', 0)), 'frames used')
+        h['IMMSCALE'] = (scale, 'pixel grid scale vs the stack')
+        h['COMMENT'] = 'ImageMM restoration (deconvolved): not the stack, not for photometry'
+        write_fits(_fits.PrimaryHDU(np.transpose(res, (2, 0, 1)).astype(np.float32), h), path)
+        safe_print(f"  ImageMM ({format_time(time.time() - _t)}) -> {os.path.basename(path)}")
+    except RunCancelled:
+        raise
+    except Exception as e:
+        safe_print(f"  WARNING: ImageMM failed ({e}); the stack is unchanged")
+
+
 def run_stacking_phase(
     final: List[FrameInfo],
     final_indices: List[int],
@@ -1888,6 +1946,8 @@ def run_stacking_phase(
     psf: Optional[np.ndarray] = None,
     sigma_out: Optional[dict] = None,
     phase_timings: Optional[dict] = None,
+    imagemm_output: Optional[str] = None,
+    track_known: Optional[Any] = None,
 ) -> Tuple[np.ndarray, np.ndarray, int, int, int, int]:
     """Align and combine frames into a stacked image.
 
@@ -1898,6 +1958,12 @@ def run_stacking_phase(
     ``build_drizzle_psf_table``, used by drizzle (``drizzle_scale > 1``) when
     ``args.drizzle_kernel == 'psf'``. ``None`` (default, or PSF estimation
     failed upstream) keeps the standard Lanczos-3 drizzle kernel.
+
+    ``imagemm_output``: the stack this call makes (``--imagemm`` names its side file after it);
+    ``None`` (the comet stack) writes no ImageMM restoration.
+
+    ``track_known``: called as ``track_known(aligned frames, stack, top, left)`` after the
+    moving-object search, while the aligned frames exist (``--field-check``).
 
     ``psf``: the raw estimated PSF array (not the tap table), used by
     ``iterative_back_projection`` when ``args.super_res_iters > 0``.
@@ -1992,7 +2058,8 @@ def run_stacking_phase(
         _aligned_store = FrameStore(getattr(args, 'frame_store', 'auto'))
         _half = _half_stack_wanted(args, quality_maps, n_final, displacement_fields)
         mem_aligned, _ = _aligned_store.create('stack_aligned_', 'float16' if _half else 'float32',
-                                               (n_final, crop_h, crop_w, C), reserve_mb=2000.0)
+                                               (n_final, crop_h, crop_w, C), reserve_mb=2000.0,
+                                               frames_ok=_half)
         if _half:
             from src.frame_store import HalfFloatStack
             mem_aligned = HalfFloatStack(mem_aligned)
@@ -2070,9 +2137,12 @@ def run_stacking_phase(
                     _measure_sky(j, mem_aligned[j])
 
         from src.registration import HAS_NATIVE as _warp_native
-        # VRAM caps workers only when the GPU really warps (no native kernel, or
-        # elastic fields); the native warp runs on the CPU with --use-gpu too.
-        _gpu_warps = gpu.active and (not _warp_native or displacement_fields is not None)
+        from src.registration import native_field_warp
+        # Frames with a displacement field that the native kernel cannot warp
+        _slow_fields = displacement_fields is not None and not native_field_warp()
+        # VRAM caps workers only when the GPU really warps (no native kernel for the
+        # frames); the native warp runs on the CPU with --use-gpu too.
+        _gpu_warps = gpu.active and (not _warp_native or _slow_fields)
         n_align = (min(gpu.max_gpu_workers(Config.GPU_ALIGN_WORKER_MB,
                                            Config.GPU_VRAM_RESERVE_MB), n_final)
                    if _gpu_warps else min(os.cpu_count() or 4, n_final))
@@ -2081,15 +2151,15 @@ def run_stacking_phase(
         # place and the native warp writes straight into the slot, so a worker then
         # holds almost nothing; counting a source + warped frame regardless cut a
         # disk-backed run to 4 workers once Phase 1's memmap pages filled the cache.
-        # The compressed store returns a fresh decompressed frame; the GPU, elastic
-        # and non-native paths build the warped crop before copying it in.
+        # The compressed store returns a fresh decompressed frame; the GPU and
+        # non-native paths build the warped crop before copying it in.
         try:
             import psutil as _ps
 
             from src.registration import _native as _reg_native_mod
             _avail_mb = _ps.virtual_memory().available / 1e6
             _src_view = isinstance(mem_rgb, np.ndarray)
-            _warp_into = (not _gpu_warps and displacement_fields is None
+            _warp_into = (not _gpu_warps and not _slow_fields
                           and hasattr(_reg_native_mod, 'warp_affine_lanczos3_into')
                           and isinstance(mem_aligned, np.ndarray))
             _src_mb  = 0.0 if _src_view else H * W * C * 4 / 1e6
@@ -2110,9 +2180,9 @@ def run_stacking_phase(
         _wv_done = 0
         with ThreadPoolExecutor(max_workers=n_align) as executor:
             futures = {executor.submit(_align_one, j): j for j in range(n_final)}
-            for future in tqdm(as_completed(futures), total=n_final,
-                               desc="  Aligning", unit="frame",
-                               disable=progress_disabled(getattr(args, 'verbose', False))):
+            for future in progress_bar(as_completed(futures), total=n_final,
+                                       desc="  Aligning", unit="frame",
+                                       disable=progress_disabled(getattr(args, 'verbose', False))):
                 check_cancel(getattr(args, '_cancel_event', None), "cancelled during alignment")
                 future.result()
                 _wv_done += 1
@@ -2178,6 +2248,12 @@ def run_stacking_phase(
             else:
                 _log.info("sky levels not matched: a frame's sky could not be measured")
         _phase_timings['local_normalize'] = time.perf_counter() - _t_local_normalize
+
+        # --outlier-masks: whole outlier regions (trails with their faint wings) replaced
+        # by the per-pixel median before any combine reads the stack
+        if getattr(args, 'outlier_masks', False):
+            from src import outlier_masks as _om
+            _om.run_if_enabled(args, mem_aligned, n_final)
 
         # Patch-weighted lucky-imaging combine (if quality maps were computed in
         # Phase 2). quality_maps holds small per-frame patch-score GRIDS in
@@ -2329,6 +2405,11 @@ def run_stacking_phase(
         # --proper-coadd: replace the stack with the Zackay-Ofek proper coadd of the
         # same aligned frames (src/proper_coadd.py); the stack above is its outlier
         # reference and the fallback.
+        _want_imagemm = imagemm_output is not None and int(getattr(args, 'imagemm', 0) or 0) > 0
+        if _want_imagemm and not getattr(args, 'proper_coadd', False):
+            safe_print("  ImageMM skipped: it needs the proper coadd (--no-proper-coadd is set)")
+        elif _want_imagemm and n_final < 3:
+            safe_print(f"  ImageMM skipped: it needs the proper coadd, which needs 3 frames ({n_final} left)")
         if getattr(args, 'proper_coadd', False) and n_final >= 3:
             check_cancel(getattr(args, '_cancel_event', None), "cancelled before proper coaddition")
             _t_pc_perf = time.perf_counter()
@@ -2348,12 +2429,18 @@ def run_stacking_phase(
                     if _pc_stats.get('poisson_factor'):
                         args._stack_poisson_factor = list(_pc_stats['poisson_factor'])
                     safe_print(f"  Proper coadd ({format_time(time.time() - _t_pc)})")
+                    if imagemm_output is not None:
+                        _imagemm_side_file(args, mem_aligned, _pc_stats, _pc, imagemm_output)
                 else:
                     safe_print("  Proper coadd: PSF could not be measured -- keeping the normal stack")
+                    if _want_imagemm:
+                        safe_print("  ImageMM skipped: it needs the proper coadd's per-frame PSFs")
             except RunCancelled:
                 raise
             except Exception as _pce:
                 safe_print(f"  WARNING: proper coadd failed ({_pce}); keeping the normal stack")
+                if _want_imagemm:
+                    safe_print("  ImageMM skipped: it needs the proper coadd")
             finally:
                 _phase_timings['proper_coadd'] = time.perf_counter() - _t_pc_perf
 
@@ -2375,8 +2462,7 @@ def run_stacking_phase(
         if getattr(args, 'noise_validate', False) and _halves is not None:
             _t_noise_validation = time.perf_counter()
             try:
-                from astropy.io import fits as _nfits
-
+                from src import fits_file as _nfits
                 from src.noise_validation import format_summary, validate_noise
                 _fn = [float(f.metrics.get('noise', 0) or 0) for f in final if f.metrics]
                 _fn = [x for x in _fn if x > 0]
@@ -2388,12 +2474,11 @@ def run_stacking_phase(
                     _nbase = os.path.splitext(_nbase)[0]
                     _h = _nfits.Header()
                     _h['COMMENT'] = 'per-pixel noise sigma of the full stack from odd/even halves'
-                    _nfits.PrimaryHDU(np.transpose(_nv['sigma'], (2, 0, 1)), _h).writeto(
-                        _nbase + '_noise.fits', overwrite=True)
+                    write_fits(_nfits.PrimaryHDU(np.transpose(_nv['sigma'], (2, 0, 1)), _h),
+                               _nbase + '_noise.fits')
                     _h2 = _nfits.Header()
                     _h2['COMMENT'] = 'local correlation between odd/even half-stacks (0-1)'
-                    _nfits.PrimaryHDU(_nv['consistency'], _h2).writeto(
-                        _nbase + '_consistency.fits', overwrite=True)
+                    write_fits(_nfits.PrimaryHDU(_nv['consistency'], _h2), _nbase + '_consistency.fits')
                     safe_print(f"    -> {os.path.basename(_nbase)}_noise.fits, "
                                f"{os.path.basename(_nbase)}_consistency.fits")
                 if sigma_out is not None:
@@ -2459,6 +2544,16 @@ def run_stacking_phase(
                 safe_print(f"  Moving-object search ({time.time() - _t_mo:.1f}s)")
             except Exception as _moe:
                 safe_print(f"  WARNING: moving-object search failed: {_moe}")
+            try:
+                if track_known is not None:
+                    _t_known = time.time()
+                    track_known(mem_aligned, stacked, top, left)
+                    safe_print(f"  Known asteroids followed ({time.time() - _t_known:.1f}s)")
+            except RunCancelled:
+                raise
+            except Exception as _kae:
+                safe_print(f"  WARNING: known asteroids not followed: {_kae}")
+                _log.debug("known asteroids not followed", exc_info=True)
             finally:
                 _phase_timings['moving_objects'] = time.perf_counter() - _t_moving_objects
 
@@ -2657,8 +2752,8 @@ def run_stacking_phase(
                 # only the next frame's load overlaps with the current one's compute.
                 with ThreadPoolExecutor(max_workers=2) as loader:
                     pending = loader.submit(_load_frame, 0)
-                    for j in tqdm(range(n_final), desc="  Drizzling", unit="frame",
-                                  disable=progress_disabled(getattr(args, 'verbose', False))):
+                    for j in progress_bar(range(n_final), desc="  Drizzling", unit="frame",
+                                          disable=progress_disabled(getattr(args, 'verbose', False))):
                         check_cancel(getattr(args, '_cancel_event', None), "cancelled during drizzle")
                         rgb_j = pending.result()
                         if j + 1 < n_final:
@@ -2701,9 +2796,9 @@ def run_stacking_phase(
             else:
                 with ThreadPoolExecutor(max_workers=n_drizzle) as executor:
                     futures = {executor.submit(_drizzle_one, j): j for j in range(n_final)}
-                    for future in tqdm(as_completed(futures), total=n_final,
-                                       desc="  Drizzling", unit="frame",
-                                       disable=progress_disabled(getattr(args, 'verbose', False))):
+                    for future in progress_bar(as_completed(futures), total=n_final,
+                                               desc="  Drizzling", unit="frame",
+                                               disable=progress_disabled(getattr(args, 'verbose', False))):
                         check_cancel(getattr(args, '_cancel_event', None), "cancelled during drizzle")
                         future.result()
 
@@ -2755,15 +2850,17 @@ def run_stacking_phase(
                                              local_field=lf, crop=(top, bottom, left, right))
 
             from src.registration import HAS_NATIVE as _warp_native
-            _gpu_warps = gpu.active and (not _warp_native or displacement_fields is not None)
+            from src.registration import native_field_warp
+            _gpu_warps = gpu.active and (not _warp_native or (
+                displacement_fields is not None and not native_field_warp()))
             n_workers = (min(gpu.max_gpu_workers(Config.GPU_ALIGN_WORKER_MB,
                                                   Config.GPU_VRAM_RESERVE_MB), n_final)
                          if _gpu_warps else min(os.cpu_count() or 4, n_final))
             with ThreadPoolExecutor(max_workers=n_workers) as executor:
                 futures = {executor.submit(_align_crop, j): j for j in range(n_final)}
-                for future in tqdm(as_completed(futures), total=n_final,
-                                   desc="  Stacking", unit="frame",
-                                   disable=progress_disabled(getattr(args, 'verbose', False))):
+                for future in progress_bar(as_completed(futures), total=n_final,
+                                           desc="  Stacking", unit="frame",
+                                           disable=progress_disabled(getattr(args, 'verbose', False))):
                     check_cancel(getattr(args, '_cancel_event', None), "cancelled during stacking")
                     j, cropped = future.result()
                     w = float(weights[j])

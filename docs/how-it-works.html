@@ -21,7 +21,7 @@
 <link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
 
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 
@@ -31,9 +31,9 @@
       <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="Pages">
         <a href="./">Home</a>
-        <a href="stack-celestron-origin.html">Guide</a>
-        <a href="advanced.html">Advanced</a>
-        <a href="./#get">Install</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
       </nav>
     </div>
     <h1>How it works</h1>
@@ -143,7 +143,7 @@
     <div class="phases">
       <div>
         <h3><a href="how-it-works-frames.html">Phase 1: process and score</a></h3>
-        <p>Every frame is loaded, calibrated, cleaned of hot pixels, demosaiced into colour, white-balanced and measured: star count, star width, sharpness and noise. Frames run in parallel, one process per CPU core. Clearly bad frames are dropped here.</p>
+        <p>Every frame is loaded, calibrated, cleaned of hot pixels, demosaiced into colour, white-balanced and measured: star count, star width, sharpness and noise. Frames run in parallel, on three quarters of the CPU's cores. Clearly bad frames are dropped here.</p>
       </div>
       <div>
         <h3><a href="how-it-works-registration.html">Phase 2: register</a></h3>
@@ -151,7 +151,7 @@
       </div>
       <div>
         <h3><a href="how-it-works-stacking.html">Phase 3: warp and combine</a></h3>
-        <p>Frames are resampled onto the reference grid, cropped to the area every frame covers, and combined pixel by pixel with outlier rejection, then recombined by spatial frequency (proper coaddition).</p>
+        <p>Frames are resampled onto the reference grid, cropped to the area every frame covers, and combined pixel by pixel with outlier rejection, then recombined by spatial frequency (proper coaddition). The area around that rectangle is added back where at least half the frames cover it.</p>
       </div>
       <div>
         <h3><a href="how-it-works-finishing.html">Phase 4: finish</a></h3>
@@ -176,19 +176,23 @@
 <section id="learned">
   <div class="wrap">
     <h2>Learned methods, and what is not AI</h2>
-    <p class="intro measure">OriginStack uses no generative AI and no cloud AI service: nothing generates, paints in or imagines image content, and no image leaves your computer for processing. Almost every step is classical signal processing, described on these pages and implemented in the project itself. Three optional steps use small neural networks, and they are held to the same test as everything else: they must not add anything that is not in the data.</p>
+    <p class="intro measure">OriginStack uses no generative AI and no cloud AI service: nothing generates, paints in or imagines image content, and no image leaves your computer for processing. Almost every step is classical signal processing, described on these pages and implemented in the project itself. A few optional steps use small neural networks, and they are held to the same test as everything else: they must not add anything that is not in the data. One option is an exception, and says so in the files it writes: <code>--deconvolve survey</code>, which takes part of its detail from a survey image of the same field.</p>
     <dl class="feat">
       <div><dt>Learned noise reduction<code>--denoiser nn</code> <code>opt-in</code></dt>
         <dd><p>A small U-Net, a common image-processing network, with 265,587 numbers in it. It was trained with the Noise2Noise method: each real Origin session was split into stacks of the same sky with independent noise, and the network learned to predict one from another. No clean "ground truth" picture, and no image from anywhere else, was involved.</p></dd></div>
       <div><dt>Learned deconvolution<code>--deconvolve nn</code> <code>auto for most sessions</code></dt>
         <dd><p>The same network, first trained to turn the stack of a session's softer frames into the stack of its sharpest 30%, then refined against Pan-STARRS survey images of the same patches of sky, which are far sharper and deeper than any Origin stack. Where a source is too faint to show in the Origin stack itself, the training target is the plain noise-reduced stack instead, so the network is not taught to draw survey stars the Origin cannot see. It learned to undo the Origin's real seeing blur and to remove noise at the same time. The survey images were used only for training: the program contains none of them and adds nothing from them to your image. The automatic settings use it for every session from an Origin, mixed with the learned noise reduction; <code>--deconvolve off</code> turns it off. On other cameras it first measures the width of the stars in your stack and rescales the image so they match the widths it was trained on, then scales the result back, so a different pixel size does not matter. Colour stacks from other cameras and mono FITS stacks (the filter then comes from the header) are handled the same way. The automatic settings use it there too, but check the stack first: they skip it when fewer than 30 stars can be measured, when the stars are very narrow or very wide, or when they are clearly elongated (trailing).</p>
         <p class="fact">Checked on five targets it was never trained on: stars 15-35% narrower than without it, no ringing around bright stars, faint test sources keep at least 92% of their light, and 94-100% of the faint sources it shows are confirmed in an independent stack of other frames, against 4-22% for random positions. On Seestar S50 and Las Cumbres Observatory stacks, which it was never trained on, it narrows stars by about the same factor as on the Origin and does not sharpen beyond what a survey image shows (checked against Pan-STARRS). It has been tested on those cameras only, so treat a result from another camera as unverified and compare it with <code>--deconvolve off</code>.</p></dd></div>
+      <div><dt>Survey-assisted deconvolution<code>--deconvolve survey</code> <code>opt-in</code></dt>
+        <dd><p>The learned deconvolution, followed by a second network that combines its result with the Pan-STARRS image of your field, downloaded for the purpose. It comes closer to independent survey images, but agrees less with your own frames, because part of the detail is the survey's. So it is never on by default, it does not touch the linear FITS, and the finished files name the survey in their headers.</p></dd></div>
+      <div><dt>Learned star removal<code>--remove-stars-method nn</code> <code>opt-in</code></dt>
+        <dd><p>A network trained on Origin sessions with extra stars added, which learned to take stars away. It writes a separate starless picture; the main image keeps its stars. The nucleus of a galaxy you photographed and galaxies in the Gaia catalogue are kept, but the bright nucleus of another galaxy in the field can be removed as if it were a star.</p></dd></div>
       <div><dt>Transient triage<code>--transient-triage</code> <code>opt-in</code></dt>
         <dd><p>A small classifier that sorts candidate changes found by difference imaging into likely real and likely artefact. It only ranks candidates; it never changes an image.</p></dd></div>
       <div><dt>How they run</dt>
-        <dd><p>The weights ship with the program (about 1 MB per network) and run in plain NumPy and the project's own native code on your computer: no machine-learning framework at run time, no download, no network. They are deterministic, so the same stack always gives the same result. The training code is in the repository, so the networks can be retrained from your own sessions.</p></dd></div>
+        <dd><p>The weights ship with the program (about 1 MB per network) and run in plain NumPy and the project's own native code on your computer: no machine-learning framework at run time and nothing sent anywhere. Only the survey-assisted option downloads something, the survey image. They are deterministic, so the same stack always gives the same result. The training code is in the repository, so the networks can be retrained from your own sessions.</p></dd></div>
       <div><dt>What it depends on</dt>
-        <dd><p>No other astronomy software, external programs, accounts or cloud services. It uses standard open-source scientific Python libraries (NumPy, SciPy, Astropy, Pillow, and optionally rawpy and tifffile for camera RAW and TIFF files). By default it looks up the target name on SIMBAD and Gaia star positions for plate solving and colour calibration; <code>--offline</code> turns all network access off.</p></dd></div>
+        <dd><p>No other astronomy software, external programs, accounts or cloud services. It uses standard open-source scientific Python libraries (NumPy, SciPy, Pillow, and optionally rawpy and tifffile for camera RAW and TIFF files). By default it looks up the target name on SIMBAD and Gaia star positions for plate solving and colour calibration; <code>--offline</code> turns all network access off.</p></dd></div>
     </dl>
   </div>
 </section>

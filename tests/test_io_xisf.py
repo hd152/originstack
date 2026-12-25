@@ -9,6 +9,7 @@ import unittest
 
 import numpy as np
 
+from src.io_fits import load_frame
 from src.io_xisf import read_xisf, read_xisf_header
 from src.xisf_writer import write_xisf
 
@@ -124,7 +125,8 @@ class TestMonoReplication(unittest.TestCase):
             fh.write(header_block.ljust(64, b'\x00'))
             fh.write(payload)
 
-        data, _ = read_xisf(path)
+        self.assertEqual(read_xisf(path)[0].shape, (h, w))
+        data, _ = load_frame(path)
         self.assertEqual(data.shape, (h, w, 3))
         # All three channels identical (replicated mono)
         np.testing.assert_array_equal(data[:, :, 0], data[:, :, 1])

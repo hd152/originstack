@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional, Tuple
 
@@ -9,6 +10,7 @@ import numpy as np
 from scipy import ndimage
 from scipy.ndimage import gaussian_filter, zoom
 
+from src.astro_math import clipped_median_std
 from src.debayer import luminance
 from src.models import Config
 from src.utils import safe_print
@@ -27,11 +29,6 @@ try:
 except Exception:
     _native = None
     HAS_NATIVE = False
-
-try:
-    from astropy.stats import sigma_clipped_stats
-except ImportError:
-    sigma_clipped_stats = None
 
 
 _HAS_NATIVE_GAUSSIAN = HAS_NATIVE and hasattr(_native, 'gaussian_filter_native')
@@ -181,14 +178,9 @@ def _border_pixels(lum: np.ndarray, frac: float = None) -> np.ndarray:
 
 
 def _sigma_sky(arr: np.ndarray, sigma: float = 3.0, maxiters: int = 5) -> Tuple[float, float]:
-    """Return (median, std) of sky samples with sigma-clipped stats when available."""
-    if sigma_clipped_stats is not None:
-        try:
-            _, med, std = sigma_clipped_stats(arr, sigma=sigma, maxiters=maxiters)
-            return float(med), float(std)
-        except Exception:
-            _log.debug("_sigma_sky: ignored error", exc_info=True)
-    return float(np.median(arr)), float(np.std(arr))
+    """Sigma-clipped (median, std) of sky samples."""
+    med, std = clipped_median_std(arr, sigma=sigma, maxiters=maxiters)
+    return float(med), float(std)
 
 
 def _two_point_axes(grid_y, grid_x, bg_grid, H, W):
@@ -260,33 +252,7 @@ def extract_background(img: np.ndarray, mesh_size: int = 256, filter_size: int =
             if cell.size == 0:
                 continue
 
-            median_val = float('nan')
-            if sigma_clipped_stats is not None:
-                try:
-                    _, median_val, _ = sigma_clipped_stats(
-                        cell, sigma=clip_sigma, maxiters=clip_iters)
-                    if not np.isnan(median_val):
-                        bg_grid[iy, ix] = float(median_val)
-                        continue
-                except Exception:
-                    _log.debug("extract_background: ignored error", exc_info=True)
-
-            # Fallback: Manual sigma-clipping
-            clipped = cell.copy()
-            for _ in range(clip_iters):
-                med = np.median(clipped)
-                std = np.std(clipped)
-                if std < 1e-12:
-                    break
-                # Avoid creating mask if empty
-                if clipped.size == 0:
-                    break
-                mask = np.abs(clipped - med) < clip_sigma * std
-                if np.any(mask):
-                    clipped = clipped[mask]
-                else:
-                    break
-            bg_grid[iy, ix] = float(np.median(clipped))
+            bg_grid[iy, ix] = _sigma_sky(cell, sigma=clip_sigma, maxiters=clip_iters)[0]
 
     # --- Outlier Rejection & Interpolation ---
     nan_mask = np.isnan(bg_grid)
@@ -294,16 +260,7 @@ def extract_background(img: np.ndarray, mesh_size: int = 256, filter_size: int =
     # Determine global statistics for outlier rejection
     if np.any(~nan_mask):
         finite_vals = bg_grid[~nan_mask].ravel()
-        if sigma_clipped_stats is not None:
-            try:
-                _, _gm, _gs = sigma_clipped_stats(finite_vals, sigma=3.0, maxiters=5)
-                grid_median, grid_std = float(_gm), float(_gs)
-            except Exception:
-                grid_median = float(np.nanmedian(bg_grid))
-                grid_std = float(np.nanstd(bg_grid))
-        else:
-            grid_median = float(np.nanmedian(bg_grid))
-            grid_std = float(np.nanstd(bg_grid))
+        grid_median, grid_std = _sigma_sky(finite_vals, sigma=3.0, maxiters=5)
     else:
         grid_median, grid_std = 0.0, 1.0
 
@@ -844,14 +801,7 @@ def sky_floor_normalize(rgb: np.ndarray, star_mask: Optional[np.ndarray] = None,
     floors = []
     for c in range(3):
         ch_sky = rgb[:, :, c][sky_pix_mask]
-        if sigma_clipped_stats is not None:
-            try:
-                _, floor, _ = sigma_clipped_stats(ch_sky, sigma=3.0, maxiters=5)
-                floor = float(floor)
-            except Exception:
-                floor = float(np.median(ch_sky))
-        else:
-            floor = float(np.median(ch_sky))
+        floor, _ = _sigma_sky(ch_sky, sigma=3.0, maxiters=5)
         floors.append(floor)
         result[:, :, c] -= floor
 
@@ -897,6 +847,55 @@ def _flatten_edge_glow(lum_smooth: np.ndarray, sky_med: float, sky_std: float) -
     return out
 
 
+# A sky that ramps across the frame by more than this share of its own level is a gradient
+# (a cloud edge, a lamp, twilight), not a nebula. Measured on 28 stacks of 14 targets: 0.005-0.065
+# on 27 of them, nebulae included; 0.31 on the Eagle of 2026-08-25, where it changed from frame to
+# frame. M24's star cloud (0.38) passes it too; its picture hardly changes.
+_SKY_RAMP_MIN_FRAC = 0.15
+
+
+def _robust_surface(b: np.ndarray, degree: int) -> np.ndarray:
+    """Polynomial surface of ``degree`` 1 or 2 fitted to ``b`` with Huber weights, on ``b``'s grid."""
+    y, x = np.mgrid[-1:1:b.shape[0] * 1j, -1:1:b.shape[1] * 1j]
+    terms = [np.ones_like(x), x, y] + ([x * x, x * y, y * y] if degree == 2 else [])
+    A = np.stack([t.ravel() for t in terms], axis=1)
+    v = b.ravel()
+    w = np.ones(v.size)
+    for _ in range(20):
+        coef = np.linalg.lstsq(A * w[:, None], v * w, rcond=None)[0]
+        r = v - A @ coef
+        s = 1.4826 * float(np.median(np.abs(r))) + 1e-9
+        w = np.sqrt(1.0 / np.maximum(1.0, np.abs(r) / (1.5 * s)))
+    return (A @ coef).reshape(b.shape)
+
+
+def _steep_sky_ramp(lum_smooth: np.ndarray, noise: float) -> Tuple[float, Optional[np.ndarray]]:
+    """(the sky's ramp across the frame as a share of its level, its smooth surface) when the
+    ramp is steep enough to be a gradient (``_SKY_RAMP_MIN_FRAC``), else (0, None).
+
+    A robustly fitted plane must leave less than half of the smoothed luminance's spread: a
+    bright nebula in part of the frame does not follow one. Declined when the level is not
+    well above the pixel ``noise``: the sky of a background-subtracted stack is near zero,
+    and a share of it says nothing. A nebula about as bright as the sky also hides the ramp
+    from the fit, and then the usual masking applies."""
+    b = np.asarray(lum_smooth[::32, ::32], dtype=np.float64)
+    level = float(np.median(b))
+    if b.size < 100 or not level > 5.0 * noise:
+        return 0.0, None
+    plane = _robust_surface(b, 1)
+
+    def spread(a):
+        return float(np.subtract(*np.percentile(a, [84, 16])))
+
+    ramp = float(np.ptp(plane)) / level
+    if ramp < _SKY_RAMP_MIN_FRAC or spread(b - plane) > 0.5 * spread(b):
+        return 0.0, None
+    H, W = lum_smooth.shape
+    grid = np.meshgrid(np.arange(H) / 32.0, np.arange(W) / 32.0, indexing='ij')
+    surface = ndimage.map_coordinates(_robust_surface(b, 2) - level, grid, order=1, mode='nearest')
+    return ramp, surface
+
+
 def _channel_sky(channel: np.ndarray) -> float:
     """Sky level of one channel, measured as ``_dbe_prepare_emission_mask``
     measures the luminance sky (sigma-clipped border of a broad blur).
@@ -934,13 +933,28 @@ def _dbe_prepare_emission_mask(rgb: np.ndarray, star_mask: Optional[np.ndarray],
         # the target -- let DBE model it as background instead of preserving
         # it as "emission".
         lum_smooth = _flatten_edge_glow(lum_smooth, sky_med, sky_std)
+    # A steep ramp across the frame passes every test for diffuse nebulosity below: its bright
+    # half was kept as nebula and showed as a coloured slab with a sharp edge. Such a sky is
+    # not searched for diffuse light by brightness, and brighter objects are found with the ramp
+    # taken out. The colour mask below stays: it protects red nebulosity on such a sky.
+    ramp, surface = (_steep_sky_ramp(lum_smooth, _pixel_noise_sigma(lum))
+                     if exclusion_mask is None else (0.0, None))
+    sky_level = (sky_med, sky_std)          # what the caller samples against
+    if ramp:
+        safe_print(f"    {label}: the sky ramps by {ramp:.0%} across the frame, a gradient and not "
+                   "nebula: all of it is modelled (faint nebulosity filling the frame may go with it)")
+        lum_smooth = lum_smooth - surface
+        sky_med, sky_std = _sigma_sky(_border_pixels(lum_smooth))
+        # The surface follows the ramp to a few percent. The object test masks down to 2.5
+        # sigma, so this keeps what is under a tenth of the ramp out of the mask.
+        sky_std = max(sky_std, 0.04 * float(np.ptp(surface)))
     # With a caller-supplied exclusion (galaxy/comet mode) the target is already
     # protected, so the diffuse-emission rule -- built to save faint nebulosity --
     # only protects residual sky gradient: on a real galaxy field (Sunflower, 158
     # frames) it masked 59% of the frame, DBE sampled only the darker remainder,
     # and the unmodelled gradient came out of the stretch as large coloured blobs.
     emission_mask = _build_emission_mask(lum, star_mask, lum_smooth, sky_med, sky_std,
-                                         diffuse=exclusion_mask is None,
+                                         diffuse=exclusion_mask is None and not ramp,
                                          diffuse_threshold_sigma=diffuse_threshold_sigma)
     if halpha_sigma > 0 and exclusion_mask is None and rgb.ndim == 3 and rgb.shape[2] == 3:
         halpha = _halpha_excess_mask(rgb, smooth_sigma, halpha_sigma)
@@ -965,7 +979,7 @@ def _dbe_prepare_emission_mask(rgb: np.ndarray, star_mask: Optional[np.ndarray],
     elif dense_field:
         safe_print(f"    {label}: dense star field detected ({masked_pct * 100.0:.0f}% masked) "
                    f"— using sigma-clip mesh without emission mask")
-    return emission_mask, sky_med, sky_std, dense_field
+    return emission_mask, *sky_level, dense_field
 
 
 def _halpha_excess_mask(rgb: np.ndarray, smooth_sigma: float,
@@ -1719,8 +1733,26 @@ def _polynomial_surface(coords: np.ndarray, values: np.ndarray,
 _RADIAL_FILL_MIN_FRAC = 0.10
 
 
+class _Hole:
+    """The region ``_fill_exclusion_radial`` bridges (bool, (H, W)) and the distances from its
+    edge, transformed once for the channel threads that share it."""
+
+    def __init__(self, mask: np.ndarray):
+        self.mask = np.asarray(mask) > 0.5
+        self._lock = threading.Lock()
+        self._dist: Optional[Tuple[np.ndarray, np.ndarray]] = None
+
+    def distances(self) -> Tuple[np.ndarray, np.ndarray]:
+        """``(outside, inside)``: each pixel's distance to the region, and to its outside."""
+        with self._lock:
+            if self._dist is None:
+                self._dist = (ndimage.distance_transform_edt(~self.mask),
+                              ndimage.distance_transform_edt(self.mask))
+            return self._dist
+
+
 def _fill_exclusion_radial(background: np.ndarray, coords: np.ndarray,
-                           values: np.ndarray, exclusion_mask: np.ndarray,
+                           values: np.ndarray, hole: _Hole,
                            patch_size: int) -> np.ndarray:
     """Replace the background model under a caller's exclusion region
     (``--galaxy-mode``/``--comet-mode``) with a vignetting-shaped fit, feathered
@@ -1739,7 +1771,7 @@ def _fill_exclusion_radial(background: np.ndarray, coords: np.ndarray,
     down. Its level is matched to the local model just outside the region,
     and it is clipped to the samples' range plus their spread.
     """
-    excl = np.asarray(exclusion_mask) > 0.5
+    excl = hole.mask
     # Only for a large region: on Sunflower/Whirlpool (exclusion ~5% of the
     # frame) the local fit already bridges it and this made the sky's colour
     # mottle ~10% worse; Pinwheel's was 34%.
@@ -1770,14 +1802,13 @@ def _fill_exclusion_radial(background: np.ndarray, coords: np.ndarray,
         keep = new
     if coef is None:
         return background
-    d_out = ndimage.distance_transform_edt(~excl)
+    d_out, d_in = hole.distances()
     feather = max(2.0 * patch_size, 1.0)
     # Only a dome the samples actually show: the r^2/r^4 terms are pinned from
     # outside the region, and on a flat noisy sky their noise alone bent the
     # fill by a quarter of a faint central nebula's light. The curvature's
     # contribution between the region's deepest point and its rim must exceed
     # 3x its standard error (Maia: a red vignetting dome of ~400 ADU).
-    d_in = ndimage.distance_transform_edt(excl)
     py, px = np.unravel_index(int(np.argmax(d_in)), d_in.shape)
     ry_rim, rx_rim = np.nonzero((d_out > 0.5 * feather) & (d_out <= feather))
     if ry_rim.size == 0:
@@ -1963,6 +1994,17 @@ def dynamic_background_extraction(
     """Dynamic Background Extraction (DBE): adaptive patch sampling + robust
     local-regression surface fit (see ``_fit_background_surface``)."""
     H, W = rgb.shape[:2]
+    lock = threading.Lock()
+    holes: dict = {}
+
+    def hole_of(emission_mask: Optional[np.ndarray]) -> Optional[_Hole]:
+        # the channels are fitted in threads against one emission mask: one hole for all
+        with lock:
+            key = id(emission_mask)
+            if key not in holes:
+                mask = _large_mask_regions(emission_mask, exclusion_mask)
+                holes[key] = None if mask is None else _Hole(mask)
+            return holes[key]
 
     def fit(coords: np.ndarray, values: np.ndarray,
             emission_mask: Optional[np.ndarray] = None) -> np.ndarray:
@@ -1970,7 +2012,7 @@ def dynamic_background_extraction(
             coords, values, H, W,
             outlier_sigma=outlier_sigma, max_iter=outlier_iters,
             patch_size=patch_size, verbose=verbose)
-        hole = _large_mask_regions(emission_mask, exclusion_mask)
+        hole = hole_of(emission_mask)
         if hole is not None:
             background = _fill_exclusion_radial(
                 background, coords, values, hole, patch_size)
@@ -2117,6 +2159,118 @@ def wavelet_background_extraction(
         clip_sigma=clip_sigma, star_mask=star_mask, verbose=verbose,
         use_entropy_weights=use_entropy_weights, exclusion_mask=exclusion_mask,
         diffuse_threshold_sigma=diffuse_threshold_sigma)
+
+
+
+def _robust_plane_fit(coords: np.ndarray, values: np.ndarray, outlier_sigma: float,
+                      max_iter: int) -> np.ndarray:
+    """Coefficients (a, b, c) of ``a + b * (y - 0.5) + c * (x - 0.5)`` on normalised patch
+    coordinates, fitted with the same Tukey-biweight IRLS constant as DBE's local fit."""
+    y = coords[:, 0] - 0.5
+    x = coords[:, 1] - 0.5
+    A = np.column_stack([np.ones_like(y), y, x])
+    v = values.astype(np.float64)
+    tukey_c = 4.685 * (outlier_sigma / 2.5)
+    w = np.ones(len(v))
+    coef = np.array([float(np.median(v)), 0.0, 0.0])
+    for _ in range(max(1, max_iter) * 2):
+        sw = np.sqrt(w)
+        if sw.sum() < 3:
+            break
+        coef = np.linalg.lstsq(A * sw[:, None], v * sw, rcond=None)[0]
+        r = v - A @ coef
+        med = float(np.median(r))
+        s = 1.4826 * float(np.median(np.abs(r - med)))
+        if s < 1e-9:
+            break
+        u = (r - med) / (tukey_c * s)
+        w = np.where(np.abs(u) < 1.0, (1.0 - u * u) ** 2, 0.0)
+    return coef
+
+
+def plane_background_extraction(
+        rgb: np.ndarray,
+        patch_size: int = Config.DBE_PATCH_SIZE,
+        masked_frac_thresh: float = Config.DBE_MASKED_FRAC_THRESH,
+        clip_sigma: float = 3.0,
+        outlier_sigma: float = Config.DBE_OUTLIER_SIGMA,
+        outlier_iters: int = Config.DBE_OUTLIER_ITERS,
+        star_mask: Optional[np.ndarray] = None,
+        verbose: bool = False,
+        use_entropy_weights: bool = False,
+        exclusion_mask: Optional[np.ndarray] = None,
+        diffuse_threshold_sigma: float = 1.0,
+        halpha_sigma: float = 0.0) -> np.ndarray:
+    """Background extraction with one robust plane per channel (``--bg-method plane``, opt-in).
+
+    Same sky-patch sampling as DBE; only the surface differs. A plane cannot bend around a
+    nebula that fills the frame, so it keeps far more of it than DBE's local fit (synthetic
+    broad glow: 90% kept against 42%), at the cost of leaving whatever curvature the gradient
+    has. On the sample sessions that curvature was small on 5 of 7 and, where it was not, one
+    fixed sensor shape per instrument: the job of ``--vignette-map``, applied per frame in
+    Phase 1 (dev-notes/research-2026-12.md #15). Meant for frame-filling nebulae, together with
+    a vignette map of the instrument.
+    """
+    H, W = rgb.shape[:2]
+    yy = ((np.arange(H, dtype=np.float32) + 0.5) / H - 0.5)[:, None]
+    xx = ((np.arange(W, dtype=np.float32) + 0.5) / W - 0.5)[None, :]
+
+    def fit(coords: np.ndarray, values: np.ndarray, _emission_mask=None) -> np.ndarray:
+        a, b, c = _robust_plane_fit(coords, values, outlier_sigma, outlier_iters)
+        if verbose:
+            safe_print(f"    Plane BG: level {a:.1f}, tilt y {b:+.1f}, x {c:+.1f} across the frame")
+        return (np.float32(a) + np.float32(b) * yy + np.float32(c) * xx).astype(np.float64)
+
+    return _patch_background_extraction(
+        rgb, "Plane BG", fit, patch_size=patch_size, masked_frac_thresh=masked_frac_thresh,
+        clip_sigma=clip_sigma, star_mask=star_mask, verbose=verbose,
+        use_entropy_weights=use_entropy_weights, exclusion_mask=exclusion_mask,
+        diffuse_threshold_sigma=diffuse_threshold_sigma, admit_gradient=True,
+        halpha_sigma=halpha_sigma)
+
+
+# When ``galaxy_runs_off_frame`` says yes. Measured on 9 Andromeda nights and 8 nights of four other
+# galaxies (Origin178): border share 0.16-0.35 against <= 0.08, peak 94-267 sigma against <= 23.
+_GALAXY_BORDER_MIN = 0.12
+_GALAXY_PEAK_MIN = 50.0
+
+
+def galaxy_runs_off_frame(img: np.ndarray) -> Tuple[bool, float, float]:
+    """``(yes, border, peak)``: does a bright galaxy reach past the edge of this linear stack?
+
+    DBE needs sky around the target. Andromeda leaves none on some sides, and DBE then takes
+    its outer disc away. The stack is reduced to 16 px block medians (stars drop out), a plane is
+    fitted to the darkest blocks, and ``border`` is the share of the blocks along the frame's edge
+    more than one pixel sigma above that plane, ``peak`` the brightest block in the same sigmas.
+    """
+    from scipy import ndimage
+    b = 16
+    a = np.nan_to_num(np.asarray(img, np.float32))
+    lum = a.mean(axis=2) if a.ndim == 3 else a
+    h, w = lum.shape[0] // b, lum.shape[1] // b
+    if min(h, w) < 16:
+        return False, 0.0, 0.0
+    diff = lum[::3, 4:] - lum[::3, :-4]
+    sigma = 1.4826 * float(np.median(np.abs(diff - np.median(diff)))) / np.sqrt(2.0)
+    if not sigma > 0:
+        return False, 0.0, 0.0
+    blocks = np.median(lum[:h * b, :w * b].reshape(h, b, w, b).transpose(0, 2, 1, 3)
+                       .reshape(h, w, b * b), axis=2)
+    blocks = ndimage.median_filter(blocks, size=5)
+    yy, xx = np.mgrid[:h, :w]
+    X = np.c_[yy.ravel(), xx.ravel(), np.ones(h * w)]
+    y = blocks.ravel().astype(np.float64)
+    keep = np.ones(y.size, bool)
+    for _ in range(12):
+        res = y - X @ np.linalg.lstsq(X[keep], y[keep], rcond=None)[0]
+        low = np.percentile(res, 20)
+        near = res < low + 2.0 * (np.std(res[res <= np.percentile(res, 40)]) + 1e-6)
+        if near.sum() > 50:
+            keep = near
+    res = (y - X @ np.linalg.lstsq(X[keep], y[keep], rcond=None)[0]).reshape(h, w) / sigma
+    edge = np.concatenate([res[0], res[-1], res[:, 0], res[:, -1]])
+    border, peak = float(np.mean(edge > 1.0)), float(res.max())
+    return border >= _GALAXY_BORDER_MIN and peak >= _GALAXY_PEAK_MIN, border, peak
 
 
 _EDGE_BAND_MAX_SMOOTH = 3.0   # px, depth smoothing of the edge-band profile

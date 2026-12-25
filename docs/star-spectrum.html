@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Measure a star's spectrum with a smart telescope and a grating | OriginStack</title>
+<meta name="description" content="How to turn frames taken through a Star Analyser or another grating into a labelled star spectrum with OriginStack: what to shoot, calibrating on a hot star, and reading the chart.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/star-spectrum.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/star-spectrum.html">
+<meta property="og:title" content="Measure a star's spectrum with a smart telescope and a grating | OriginStack">
+<meta property="og:description" content="How to turn frames taken through a Star Analyser or another grating into a labelled star spectrum with OriginStack: what to shoot, calibrating on a hot star, and reading the chart.">
+<meta property="og:image" content="https://originstack.site/img/spectrum-hot-star.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Measure the spectrum of a star</h1>
+    <p class="lede">With a grating such as a Star Analyser in front of the telescope, a star's light spreads into a streak of colours. OriginStack turns a folder of such frames into a chart with the lines labelled. It is new in OriginStack 2.34. It is <strong>experimental</strong>: tested on simulated frames and one published picture of Vega, not yet on raw frames from a real grating.</p>
+    <p class="toc">
+      <a href="#shoot">What to shoot</a>
+      <a href="#hot">Start with a hot star</a>
+      <a href="#other">Then any other star</a>
+      <a href="#read">Read the chart</a>
+      <a href="#cli">Command line</a>
+      <a href="#problems">If it does not work</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="glance">
+  <div class="wrap">
+    <h2>In short</h2>
+    <ol class="camera-flow three" aria-label="In short">
+      <li><img class="art" src="img/art/grating.svg" width="480" height="240" loading="lazy" alt=""><strong>Put a grating in front</strong><p>It spreads the light into its colours.</p></li>
+      <li><img class="art" src="img/art/streak.svg" width="480" height="240" loading="lazy" alt=""><strong>Each star becomes a streak</strong><p>Dark gaps are the lines in its spectrum.</p></li>
+      <li><img class="art" src="img/art/chart.svg" width="480" height="240" loading="lazy" alt=""><strong>Get a labelled chart</strong><p>The app finds the streak and names the lines.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="shoot">
+  <div class="wrap">
+    <h2>What to shoot</h2>
+    <dl class="feat">
+      <div><dt>Raw frames</dt>
+        <dd><p>Have the telescope save every frame. Its own stack does not work: it follows the turning star field and smears the spectrum.</p></dd></div>
+      <div><dt>A hot white star first</dt>
+        <dd><p>Vega, Sirius or Altair. Its hydrogen lines set the wavelengths for everything else that night.</p></dd></div>
+      <div><dt>Then the stars you are curious about</dt>
+        <dd><p>On the same night, without touching the grating. Use one folder per star.</p></dd></div>
+      <div><dt>Short enough exposures</dt>
+        <dd><p>The spectrum must not be overexposed. The star itself may be, and it may lie outside the picture.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="hot">
+  <div class="wrap">
+    <h2>Start with a hot star</h2>
+    <dl class="feat">
+      <div><dt>1. Open the window</dt>
+        <dd><p><em>File &gt; Star spectrum</em>.</p></dd></div>
+      <div><dt>2. Choose the folder with the frames</dt>
+        <dd><p>The name for the result is filled in from it. Darks in the folder are used.</p></dd></div>
+      <div><dt>3. Leave the calibration star empty</dt>
+        <dd><p>A hot star needs none.</p></dd></div>
+      <div><dt>4. Press Measure</dt>
+        <dd><p>The chart appears in the window. The line above it should say that the wavelengths come from hydrogen lines, and how well they agree.</p></dd></div>
+    </dl>
+    <figure class="shot-wide">
+      <picture><source type="image/webp" srcset="img/spectrum-hot-star-800.webp 800w, img/spectrum-hot-star-1000.webp 1000w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/spectrum-hot-star.png" width="1000" height="820" loading="lazy" alt="The Star spectrum window with a chart: a band of colours from violet to red with dark lines, the light recorded at each wavelength, and below it the same curve flattened with H-epsilon, H-delta, H-gamma, H-beta, H-alpha and O2 from the air labelled. The message says 8 of 8 frames used, wavelengths from 4 hydrogen lines, which agree to 0.04 nm."></picture>
+      <figcaption>A hot star, from eight <strong>simulated</strong> frames. Four hydrogen lines agree to 0.04 nm. The narrow spike near 530 nm is a field star lying on the spectrum.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="other">
+  <div class="wrap">
+    <h2>Then any other star</h2>
+    <p class="intro measure">Cooler stars have weak hydrogen lines, so they borrow the wavelengths from the hot star.</p>
+    <dl class="feat">
+      <div><dt>Calibration star</dt>
+        <dd><p>Choose the hot star's saved <code>.fits</code> spectrum in this field, and the new star's frames as the folder. Then press <em>Measure</em>.</p></dd></div>
+    </dl>
+    <figure class="shot-wide">
+      <picture><source type="image/webp" srcset="img/spectrum-cool-star-800.webp 800w, img/spectrum-cool-star-1000.webp 1000w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/spectrum-cool-star.png" width="1000" height="820" loading="lazy" alt="The Star spectrum window with the calibration star field filled in and the chart of a cooler star: many narrow lines, with CH, magnesium, sodium, H-alpha and O2 from the air labelled."></picture>
+      <figcaption>A cooler, orange star, also simulated, with the wavelengths taken from the hot star above. Sodium, magnesium and the CH band show instead of strong hydrogen lines.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="read">
+  <div class="wrap">
+    <h2>Read the chart</h2>
+    <dl class="feat">
+      <div><dt>The upper curve</dt>
+        <dd><p>The light your camera recorded. Its broad shape is mostly that of the sensor and its filters, not of the star.</p></dd></div>
+      <div><dt>The lower curve</dt>
+        <dd><p>The same light divided by its smooth course, so only the lines are left. A dip is light absorbed in the star or in our air.</p></dd></div>
+      <div><dt>Labels</dt>
+        <dd><p>Hydrogen lines are strongest in white stars such as Vega. Sodium and magnesium show in yellow and orange ones. O2 is oxygen in our own atmosphere.</p></dd></div>
+      <div><dt>A narrow bright spike</dt>
+        <dd><p>Usually a field star that lies on the spectrum.</p></dd></div>
+    </dl>
+    <p class="plain measure">The brightness is not flux calibrated, so do not compare the height of the curve between stars.</p>
+  </div>
+</section>
+
+<section id="cli">
+  <div class="wrap">
+    <h2>Command line</h2>
+    <dl class="feat">
+      <div><dt>A hot star</dt>
+        <dd><p><code>python originstack.py spectrum -d vega_frames/ -o vega.fits</code></p></dd></div>
+      <div><dt>Another star<code>--reference</code></dt>
+        <dd><p><code>python originstack.py spectrum -d arcturus_frames/ -o arcturus.fits --reference vega.fits</code></p></dd></div>
+      <div><dt>Naming lines yourself<code>--line</code></dt>
+        <dd><p>Read a line's position from the table of an earlier run and give it at least twice: <code>--line H-alpha=1203 --line H-beta=905</code>. A prism (<code>--prism</code>) needs three.</p></dd></div>
+    </dl>
+    <p class="plain measure">Every run writes a chart (<code>.png</code>), a table (<code>.csv</code>) and a one-dimensional FITS spectrum. All options are in the <a href="command-line.html#spectrum">reference</a>.</p>
+  </div>
+</section>
+
+<section id="problems">
+  <div class="wrap">
+    <h2>If it does not work</h2>
+    <dl class="feat">
+      <div><dt>&ldquo;The wavelengths are rough&rdquo;</dt>
+        <dd><p>No calibration was certain enough. The scale can be 25 nm off, so do not name lines from it. Measure a hot star from the same night and use it as the calibration star.</p></dd></div>
+      <div><dt>&ldquo;Overexposed&rdquo;</dt>
+        <dd><p>Part of the spectrum is clipped, and the lines there are too shallow. Use shorter exposures.</p></dd></div>
+      <div><dt>The wrong streak is measured</dt>
+        <dd><p>On the command line, <code>--near X,Y</code> chooses the spectrum closest to that pixel.</p></dd></div>
+      <div><dt>You have real grating frames</dt>
+        <dd><p>They are what this feature needs most. <a href="https://github.com/hd152/originstack/issues">Please get in touch</a>.</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a href="desktop-app.html">The desktop app</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

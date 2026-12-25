@@ -87,12 +87,15 @@ class ImageView(QGraphicsView):
         self._scene = QGraphicsScene(self)
         self.setScene(self._scene)
         self._item: Optional[QGraphicsPixmapItem] = None
+        self._part: Optional[QGraphicsPixmapItem] = None      # a full-size piece over a reduced copy
         self._overlay: Optional[QGraphicsPixmapItem] = None   # a transparent layer over the picture
         self._overlay_size = (0, 0)      # the real image size the layer was made for
         self._overlay_wanted = False
         self._markers: list = []         # field-check findings (scene items)
         self._markers_size = (0, 0)
         self._markers_wanted = False
+        self._pick: Optional[QGraphicsEllipseItem] = None     # the star chosen in Measurements
+        self._pick_size = (0, 0)
         self._pix_b: Optional[QPixmap] = None
         self._qimg: Optional[QImage] = None
         self._logical = (0, 0)           # the real image's size; the scene is measured in its pixels
@@ -140,6 +143,7 @@ class ImageView(QGraphicsView):
         """Show ``img`` as a picture of ``logical_size`` real pixels (default: its own size).
         A reduced copy and the full-size picture of the same image are interchangeable: the
         zoom and position stay. A different image size refits."""
+        self.set_part(None)
         pm = QPixmap.fromImage(img)
         logical = tuple(logical_size) if logical_size else (pm.width(), pm.height())
         refit = self._item is None or logical != self._logical
@@ -155,11 +159,38 @@ class ImageView(QGraphicsView):
         self._scene.setSceneRect(QRectF(0, 0, logical[0], logical[1]))
         self._place_overlay()
         self._place_markers()
+        self._place_pick()
         if refit:
             self.fit()
         else:
             self.viewport().update()
             self._check_detail()
+
+    def set_part(self, img: Optional[QImage], x: int = 0, y: int = 0) -> None:
+        """Lay ``img``, a piece of the picture at full size, over the reduced copy with its corner
+        at real pixel (x, y): what a slider being moved shows where the view is zoomed in. The
+        next ``set_image`` takes it away."""
+        if self._part is not None:
+            self._scene.removeItem(self._part)
+            self._part = None
+        if img is not None and self._item is not None:
+            self._part = self._scene.addPixmap(QPixmap.fromImage(img))
+            self._part.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+            self._part.setZValue(0.5)
+            self._part.setPos(x, y)
+
+    def visible_box(self, magnified: float, max_pixels: int) -> Optional[tuple]:
+        """The part of the real image in view as (x0, y0, x1, y1), when a copy with ``magnified``
+        real pixels per pixel would be enlarged on screen; None when it would not, or when the
+        part is larger than ``max_pixels``."""
+        if self._item is None or self.scale_factor() * magnified <= 1.05:
+            return None
+        r = self.mapToScene(self.viewport().rect()).boundingRect()
+        x0, y0 = max(0, int(r.left()) - 2), max(0, int(r.top()) - 2)
+        x1, y1 = min(self._logical[0], int(r.right()) + 3), min(self._logical[1], int(r.bottom()) + 3)
+        if x1 <= x0 or y1 <= y0 or (x1 - x0) * (y1 - y0) > max_pixels:
+            return None
+        return x0, y0, x1, y1
 
     def needs_detail(self) -> bool:
         """True when the picture shown is being magnified: each of its pixels covers more than
@@ -269,15 +300,45 @@ class ImageView(QGraphicsView):
             it.setVisible(self._markers_wanted and fits)
         self.viewport().update()
 
+    def set_pick(self, pick) -> None:
+        """Ring one star: ``(x, y, (width, height) of its stack, label)``, or None. Hidden over a
+        picture of another size, like the findings."""
+        if self._pick is not None and self._pick.scene() is self._scene:
+            self._scene.removeItem(self._pick)
+        self._pick = None
+        if pick is not None:
+            x, y, size, text = pick
+            colour = QColor(theme.ACCENT3)
+            ring = QGraphicsEllipseItem(-16, -16, 32, 32)
+            ring.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
+            ring.setPos(float(x) + 0.5, float(y) + 0.5)
+            ring.setPen(QPen(colour, 2.5))
+            ring.setBrush(QBrush(Qt.BrushStyle.NoBrush))
+            ring.setZValue(4)
+            ring.setToolTip(text)
+            self._scene.addItem(ring)
+            self._pick, self._pick_size = ring, tuple(size)
+        self._place_pick()
+
+    def pick_shown(self) -> bool:
+        return self._pick is not None and self._pick.isVisible()
+
+    def _place_pick(self) -> None:
+        if self._pick is not None:
+            self._pick.setVisible(self._item is not None
+                                  and tuple(self._logical) == tuple(self._pick_size))
+        self.viewport().update()
+
     def set_compare_image(self, img: Optional[QImage]) -> None:
         self._pix_b = None if img is None else QPixmap.fromImage(img)
         self.viewport().update()
 
     def clear(self) -> None:
         self._scene.clear()
-        self._item = None
+        self._item = self._part = None
         self._overlay = None
         self._markers = []
+        self._pick = None
         self._pix_b = None
         self._qimg = self._thumb = None
         self._logical = (0, 0)
@@ -726,6 +787,12 @@ class PreviewPane(QWidget):
         self._img_a = img
         self.view.set_image(img, size)
         self.set_detail_status('')
+
+    def show_part(self, x: int, y: int, rgb8: np.ndarray) -> None:
+        """Lay a full-size piece of the picture shown over it (``ImageView.set_part``)."""
+        h, w = rgb8.shape[:2]
+        arr = np.ascontiguousarray(rgb8)
+        self.view.set_part(QImage(arr.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy(), x, y)
 
     def set_detail_status(self, text: str) -> None:
         self.zoom_label.setText(self._zoom_text + (f'  {text}' if text else ''))

@@ -117,3 +117,24 @@ def test_vsp_query_is_offline_guarded(monkeypatch):
             net_query.aavso_vsp_chart(star="SS Cyg")
     finally:
         net_query.set_offline(False)
+
+
+def test_each_frame_uses_its_own_exposure(tmp_path):
+    """A session of 10 s and 60 s subs: half the first frame's exposure was added to every time."""
+    from src.aavso_report import build_report, parse_vsp
+    hdr, w = _wcs_header()
+    lc = str(tmp_path / "x_lightcurves.csv")
+    _write_lc(lc, n=4)
+    with open(lc, newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    exps = {"0": "10.0", "1": "60.0", "2": "60.0", "3": ""}      # the last one is not known
+    with open(lc, "w", newline="", encoding="utf-8") as fh:
+        out = csv.DictWriter(fh, fieldnames=list(rows[0]) + ["exptime"])
+        out.writeheader()
+        out.writerows(dict(r, exptime=exps[r["frame"]]) for r in rows)
+    s = build_report(lc, hdr, parse_vsp(_vsp(w)), exptime_s=10.0)
+    jd = [float(r.split(",")[1]) for r in s["text"].splitlines() if not r.startswith("#")]
+    for j, half in enumerate((5.0, 30.0, 30.0, 5.0)):
+        assert jd[j] == pytest.approx(60000.0 + j / 1440.0 + 2400000.5 + half / 86400.0, abs=1e-5)
+    binned = build_report(lc, hdr, parse_vsp(_vsp(w)), exptime_s=10.0, bin_minutes=60.0)
+    assert "4 frames 140s in total" in binned["text"]

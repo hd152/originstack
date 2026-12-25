@@ -63,7 +63,17 @@ def _aggregate(final: list) -> dict:
     fwhm_vals   = _nz('fwhm')
     strehl_vals = _nz('strehl')
     ellip_vals  = _nz('ellipticity')
+    # The sky under each frame (quality._block_sky_level); a frame measured before that metric
+    # existed (an old checkpoint) falls back to its median.
+    measured = [f.metrics for f in final if f.metrics]
+    sky_vals = [float(m.get('sky_level', m.get('background', 0.0))) for m in measured]
+    # p99 - p01 in noise sigmas: in ADU it was thousands on Origin frames (tens on a 12-bit DWARF)
+    # against anchors of 40-220, and outweighed every other signal in the blend distance.
+    dr_sigma = [(float(m.get('p99', 0.0)) - float(m.get('p01', 0.0)))
+                / max(float(m.get('noise', 0.0) or 0.0), 1e-6) for m in measured]
     return {
+        'median_sky':         float(np.median(sky_vals)) if sky_vals else 0.0,
+        'median_dr_sigma':    float(np.median(dr_sigma)) if dr_sigma else 0.0,
         'median_background':  _med('background'),
         'median_noise':       _med('noise'),
         'median_p50':         _med('p50', _med('brightness')),
@@ -76,8 +86,40 @@ def _aggregate(final: list) -> dict:
         'mean_strehl':        float(np.mean(strehl_vals)) if strehl_vals else 0.0,
         'mean_dispersion':    _mean('dispersion_px'),
         'n_frames':           len(final),
+        'depth_frames':       stack_depth_frames(final),
         'median_ellipticity': float(np.median(ellip_vals)) if ellip_vals else 0.0,
     }
+
+
+# The depth rules below were set on Origin sessions of 10 s subs, so their frame counts stand for
+# that much light: 20 frames = 200 s. A session of 60 s DSLR subs reaches them in a sixth of the
+# frames (stack_depth_frames).
+DEPTH_SUB_S = 10.0
+
+
+def stack_depth_frames(final: list) -> float:
+    """How deep the stack of *final* is, in 10 s subs (``DEPTH_SUB_S``): its total exposure over
+    10 s when every frame has an EXPTIME, else the frame count."""
+    exps = []
+    for f in final:
+        try:
+            e = float((getattr(f, 'header', None) or {}).get('EXPTIME') or 0)
+        except (TypeError, ValueError):
+            e = 0.0
+        if not e > 0:
+            return float(len(final))
+        exps.append(e)
+    return float(sum(exps)) / DEPTH_SUB_S if exps else 0.0
+
+
+def cap_preview_black_sigma(pbs: float, depth_frames: float) -> float:
+    """The preview black point a stack ``depth_frames`` deep (``stack_depth_frames``) may use:
+    softened to 1 sigma below 20 and to 2 below 60, never raised (rule 13 below)."""
+    if pbs > 1.0 and depth_frames < 20:
+        return 1.0
+    if pbs > 2.0 and depth_frames < 60:
+        return 2.0
+    return pbs
 
 
 # ---------------------------------------------------------------------------
@@ -85,7 +127,9 @@ def _aggregate(final: list) -> dict:
 # ---------------------------------------------------------------------------
 
 def _compute_signals(agg: dict) -> dict:
-    bg    = agg['median_background']
+    # Excesses are measured above the sky (quality._block_sky_level), not above the frame median:
+    # until 2026-12 ``bg`` was the median itself, so median_filling (p50 - median) was always 0.
+    bg    = agg.get('median_sky', agg['median_background'])
     noise = max(agg['median_noise'], 1e-6)
     p50   = agg['median_p50']
     p75   = agg['median_p75']
@@ -112,12 +156,14 @@ def _compute_signals(agg: dict) -> dict:
         'peak_excess':       round(peak_excess, 2),
         'concentration':     round(concentration, 2),
         'star_count':        agg['mean_star_count'],
-        'dynamic_range':     agg['mean_dynamic_range'],
+        # in noise sigmas (``median_dr_sigma``), not ADU
+        'dynamic_range':     round(agg.get('median_dr_sigma', agg['mean_dynamic_range']), 2),
         'snr':               agg['mean_snr'],
         'fwhm':              agg['mean_fwhm'],
         'strehl':            round(agg['mean_strehl'], 3),
         'dispersion':        round(agg['mean_dispersion'], 3),
         'n_frames':          agg['n_frames'],
+        'depth_frames':      round(float(agg.get('depth_frames', agg['n_frames'])), 1),
         'median_ellipticity': round(agg['median_ellipticity'], 3),
     }
 
@@ -127,45 +173,11 @@ def _compute_signals(agg: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 def _classify(sig: dict) -> str:
-    mf   = sig['median_filling']
-    de   = sig['diffuse_excess']
-    pe   = sig['peak_excess']
-    sc   = sig['star_count']
-    dr   = sig['dynamic_range']
-    conc = sig['concentration']
-
-    # Globular cluster: many stars with a strongly concentrated, very bright
-    # core.  Checked before wide_field because rich globulars have sc > 200.
-    # High dynamic range separates them from flat star fields.
-    if sc > 60 and pe > 15 and conc > 2.5 and dr > 150:
-        return 'globular_cluster'
-
-    # Wide field (Milky Way): very dense star field, but not a concentrated blob
-    if sc > 200:
-        return 'wide_field'
-
-    # Planetary nebula: compact bright extended source with few background stars.
-    # High concentration distinguishes it from a galaxy (which also has low mf
-    # and high pe but typically more foreground stars and lower concentration).
-    if pe > 10 and mf < 0.3 and sc < 30 and conc > 2.0 and dr > 60:
-        return 'planetary_nebula'
-
-    # Star field: many stars, sky fills most pixels
-    if sc > 80 and mf < 1:
-        return 'star_field'
-
-    # Emission nebula: emission fills >50% of the frame
-    if mf > 1 and sc < 100:
-        return 'emission_nebula'
-
-    # Galaxy: compact bright source, but frame is mostly sky
-    if pe > 8 and mf < 0.5 and dr > 100:
-        return 'galaxy'
-
-    # Reflection / bright nebula: moderate extended emission
-    if de > 2 and sc < 100:
-        return 'reflection_nebula'
-
+    """The target type the frames' pixels alone point to: always ``'unknown'``, since a sub's
+    signals cannot tell one type from another (see the comment above ``_blend_weights``). The
+    displayed label comes from the metadata. Until 2026-12 this was a chain of thresholds on
+    those signals, which on the sample sessions read Stephan's Quintet as a Wide Field and M27 as
+    a Star Field (their names won, so the label was right there)."""
     return 'unknown'
 
 
@@ -418,104 +430,61 @@ _TARGET_SETTINGS: Dict[str, List[Tuple[str, object]]] = {
 
 
 # ---------------------------------------------------------------------------
-# Continuous blend: replaces _classify()-then-lookup with an inverse-distance
-# blend across the 8 preset rows above, so a target that's genuinely between
-# two types (e.g. a nebula mixing emission and reflection character) gets a
-# smooth mix of both types' tuning instead of being forced into one bucket
-# with a hard jump in every parameter at the classification boundary.
+# Blend weights: every parameter is blended across the 8 preset rows above
+# (_apply_dynamic_settings), each type weighted by how likely the target is
+# to be that type.
+#
+# The likelihood comes from the target's metadata (session name, OBJECT
+# header, folder, catalogue, SIMBAD: target_inference), not from the frames'
+# pixels. Until 2026-12 an inverse-distance blend over the per-frame signals
+# above (_compute_signals) was meant to supply it, with the metadata as a
+# boost on top. Those signals were mis-measured (median_filling was always
+# 0; dynamic_range was in ADU and outweighed the rest), so that blend came
+# out flat, 12-15% per type on every session, and the boost alone decided:
+# 75% for a target named with confidence 1, the rest shared out evenly.
+# Measured correctly on the 14 sample sessions they still cannot tell one
+# type from another: on a 10 s Origin sub, p75 sits 0.68-0.93 sigma and p95
+# 1.7-1.9 sigma above the sky on every target, against 0.674 and 1.645 for
+# pure Gaussian noise -- a sub is too shallow for its percentiles to see the
+# target. So the weights now say plainly what they amounted to: an even base
+# share per type, the inferred type's raised by its confidence. The preset
+# values above were all tuned by eye under that 75/25 mix, which this keeps.
+# Telling types apart from pixels would need the stack, not the subs.
 # ---------------------------------------------------------------------------
 
-# One representative interior point per type, in the same signal space
-# _classify() partitions. Not arbitrary: each point satisfies that type's
-# own _classify() inequality while failing every higher-priority type's
-# inequality too (_classify() is a sequential if/elif chain, so a type's
-# true region excludes any earlier type's overlap) -- these are literal
-# points inside _classify()'s partition for that type, not threshold edges.
-_TYPE_ANCHORS: Dict[str, Dict[str, float]] = {
-    # sc>60, pe>15, conc>2.5, dr>150
-    'globular_cluster':  {'median_filling': 0.05, 'diffuse_excess': 7.1,
-                          'peak_excess': 25.0, 'concentration': 3.5,
-                          'star_count': 120.0, 'dynamic_range': 220.0},
-    # sc>200 (and not globular: pe kept low)
-    'wide_field':        {'median_filling': 0.8, 'diffuse_excess': 5.0,
-                          'peak_excess': 5.0, 'concentration': 1.0,
-                          'star_count': 350.0, 'dynamic_range': 80.0},
-    # pe>10, mf<0.3, sc<30, conc>2.0, dr>60
-    'planetary_nebula':  {'median_filling': 0.1, 'diffuse_excess': 5.0,
-                          'peak_excess': 15.0, 'concentration': 3.0,
-                          'star_count': 10.0, 'dynamic_range': 100.0},
-    # sc>80, mf<1 (and not globular: dr/pe kept below its thresholds)
-    'star_field':        {'median_filling': 0.5, 'diffuse_excess': 5.3,
-                          'peak_excess': 8.0, 'concentration': 1.5,
-                          'star_count': 120.0, 'dynamic_range': 100.0},
-    # mf>1, sc<100
-    'emission_nebula':   {'median_filling': 1.5, 'diffuse_excess': 3.0,
-                          'peak_excess': 3.5, 'concentration': 1.17,
-                          'star_count': 50.0, 'dynamic_range': 80.0},
-    # pe>8, mf<0.5, dr>100 (and not planetary: mf kept >=0.3)
-    'galaxy':            {'median_filling': 0.35, 'diffuse_excess': 6.7,
-                          'peak_excess': 12.0, 'concentration': 1.8,
-                          'star_count': 15.0, 'dynamic_range': 140.0},
-    # de>2, sc<100 (and not galaxy/planetary: pe/conc kept at their edges)
-    'reflection_nebula': {'median_filling': 0.5, 'diffuse_excess': 3.0,
-                          'peak_excess': 6.0, 'concentration': 2.0,
-                          'star_count': 40.0, 'dynamic_range': 90.0},
-    # fails every rule above -- genuinely weak/ambiguous signal
-    'unknown':           {'median_filling': 0.1, 'diffuse_excess': 1.0,
-                          'peak_excess': 3.0, 'concentration': 3.0,
-                          'star_count': 5.0, 'dynamic_range': 40.0},
-}
-
-_BLEND_AXES = ('median_filling', 'diffuse_excess', 'peak_excess',
-              'concentration', 'star_count', 'dynamic_range')
-
-# Per-axis normalization so star_count (0-hundreds) doesn't dominate
-# concentration/median_filling (0-20ish) in the distance metric purely by
-# units -- scaled by each axis's spread across the 8 anchors above.
-_AXIS_SCALES: Dict[str, float] = {
-    axis: max(
-        max(a[axis] for a in _TYPE_ANCHORS.values())
-        - min(a[axis] for a in _TYPE_ANCHORS.values()),
-        1e-6,
-    )
-    for axis in _BLEND_AXES
-}
+# The inferred type's share is raised by 1 + PRIOR_BOOST * confidence^2 before
+# normalizing: confidence 1 -> 75%, 0.85 -> 69%, 0.4 -> 37% of the blend.
+PRIOR_BOOST = 20.0
 
 
-def _blend_weights(sig: dict, prior_type: Optional[str] = None,
+def _blend_weights(sig: Optional[dict] = None, prior_type: Optional[str] = None,
                    prior_confidence: float = 0.0) -> Dict[str, float]:
-    """Continuous replacement for _classify(): an inverse-distance weight
-    per type based on how close the measured signals are to that type's
-    anchor point, instead of picking exactly one bucket. Normalized to sum
-    to 1. A high-confidence prior_type (SIMBAD/header, via
-    infer_target_from_metadata) boosts that type's raw weight before
-    normalizing -- same "prior wins when confident" behavior
-    apply_auto_settings already had (>=0.85 hard override), applied
-    continuously instead of a hard switch.
-    """
-    raw: Dict[str, float] = {}
-    for t, anchor in _TYPE_ANCHORS.items():
-        d2 = 0.0
-        for axis in _BLEND_AXES:
-            diff = (sig.get(axis, 0.0) - anchor[axis]) / _AXIS_SCALES[axis]
-            d2 += diff * diff
-        dist = d2 ** 0.5
-        # eps=0.05 caps the weight at a near-exact anchor match instead of
-        # diverging to infinity.
-        raw[t] = 1.0 / (dist + 0.05) ** 2
-
+    """Weight per target type (sums to 1): an even share each, the metadata's
+    ``prior_type`` raised by ``prior_confidence`` (``PRIOR_BOOST``). ``sig`` is
+    accepted and ignored: the per-frame signals cannot tell types apart (see
+    above). With no prior every type weighs 1/8, so each blended parameter is
+    the presets' average and each on/off choice the presets' majority."""
+    raw: Dict[str, float] = {t: 1.0 for t in TARGET_LABELS}
     if prior_type in raw and prior_confidence > 0:
-        boost = 1.0 + 20.0 * max(prior_confidence, 0.0) ** 2
-        raw[prior_type] *= boost
-
+        raw[prior_type] *= 1.0 + PRIOR_BOOST * max(prior_confidence, 0.0) ** 2
     total = sum(raw.values()) or 1.0
     return {t: w / total for t, w in raw.items()}
 
 
+def user_set_dests(args) -> set:
+    """Settings the user chose, which --auto must leave alone: flags typed on the command line
+    (and ``--config KEY=VALUE``), and every value a ``--preset`` or a ``--config`` file set
+    (``cli._mark_user_set``). Before 2026-12 only the first counted, so --auto overwrote a preset's
+    stretch and denoiser, and a saved ``_config.toml`` replayed with ``--config`` came out
+    different from the run that wrote it."""
+    return (set(getattr(args, '_explicit_cli_dests', None) or ())
+            | set(getattr(args, '_preset_config_dests', None) or ()))
+
+
 def _auto_setter(args, changes: List[str]):
     """``_set(attr, val)``: apply an --auto choice to ``args`` and log it in
-    ``changes``, unless the user set ``attr`` explicitly on the CLI."""
-    explicit = getattr(args, '_explicit_cli_dests', set())
+    ``changes``, unless the user set ``attr`` (``user_set_dests``)."""
+    explicit = user_set_dests(args)
 
     def _set(attr: str, val: object) -> None:
         if attr in explicit:
@@ -540,7 +509,7 @@ def _apply_dynamic_settings(
     though the final choice at any instant is binary.
     """
     changes: List[str] = []
-    _explicit = getattr(args, '_explicit_cli_dests', set())
+    _explicit = user_set_dests(args)
     _set = _auto_setter(args, changes)
 
     # Union of every attr any preset defines, first-seen order for a stable,
@@ -586,12 +555,11 @@ def _apply_dynamic_settings(
                 blended = round(float(blended), 4)
             _set(attr, blended)
 
-    # star_field's poor-seeing deconvolve exception: previously gated on
-    # target_type == 'star_field'; now a direct threshold on how
-    # star-field-like the blend is, weighted rather than a bucket check.
-    if weights.get('star_field', 0.0) > 0.3 and sig['fwhm'] > 4.0:
-        _set('deconvolve', True)
-        _set('deconvolve_iterations', 10)
+    # (removed 2026-12) A star-field blend with FWHM > 4 px used to switch Richardson-Lucy
+    # on. A field of many stars is where RL rings worst (every star gets a dark moat: the
+    # globular cluster and galaxy presets keep it off for that reason), and the learned
+    # deconvolver takes these fields anyway; it was reached only with an explicit --denoiser
+    # or without the network's weights. --deconvolve rl still asks for it.
 
     # Extended-source targets skip the sky-residual correction passes
     # entirely (--skip-step sky_residual): unlike DBE (which honors
@@ -753,16 +721,17 @@ def _apply_quality_settings(
     #     the clip threshold and renders as soft black splotches. Soften the
     #     clip when the stack is shallow — only ever reducing the preset value,
     #     so lower user/preset choices pass through untouched.
+    #     Depth is the stack's exposure in 10 s subs (stack_depth_frames), not its
+    #     frame count: 20 one-minute subs are as deep as 120 Origin subs.
     pbs = float(getattr(args, 'preview_black_sigma', 0.0) or 0.0)
-    if pbs > 1.0:
-        if n < 20:
-            setattr(args, '_preview_black_sigma_precap', pbs)
-            _set('preview_black_sigma', 1.0)
-        elif n < 60 and pbs > 2.0:
-            # Stash the preset value so --merge can restore it when the
-            # merged frame count justifies the deeper-stack clip again.
-            setattr(args, '_preview_black_sigma_precap', pbs)
-            _set('preview_black_sigma', 2.0)
+    depth = float(sig.get('depth_frames', n) or n)
+    capped = cap_preview_black_sigma(pbs, depth)
+    if capped != pbs:
+        # Stash the preset value so --merge can restore it when the
+        # merged depth justifies the deeper-stack clip again.
+        setattr(args, '_preview_black_sigma_precap', pbs)
+        setattr(args, '_auto_depth_frames', depth)
+        _set('preview_black_sigma', capped)
 
     # 14. Single primary luma denoiser. Target presets and the SNR rules
     #     above can each enable a denoiser; layering several full-frame
@@ -893,6 +862,7 @@ def apply_auto_settings(
     changes.extend(_apply_quality_settings(sig, args, target_type=target_type, weights=weights))
     changes.extend(_apply_nn_deconvolution(args, weights, agg.get('n_frames')))
     changes.extend(_apply_nn_denoiser(args, weights))
+    _offer_plane_background(args, weights)
     changes.extend(_apply_free_diagnostics(args))
     changes.extend(_apply_comet_mode(args))
     changes.extend(_apply_nebula_filter(final, args))
@@ -1023,10 +993,20 @@ def nn_stack_guard(img) -> Optional[str]:
     return None
 
 
+# A preset or config file names the denoiser by these attributes, the command line by --denoiser /
+# --deconvolve: any of them set by the user keeps the learned rules below out.
+_DENOISE_DESTS = frozenset({'denoiser', 'deconvolve_mode', 'denoise_curvelet', 'denoise_acdnr',
+                            'denoise_bilateral', 'denoise_aniso', 'denoise_nn', 'deconvolve',
+                            'deconvolve_nn'})
+
+
+def _user_chose_denoising(args) -> bool:
+    return bool(_DENOISE_DESTS & user_set_dests(args))
+
+
 def _apply_nn_deconvolution(args, weights: Dict[str, float], n_frames: Optional[int] = None) -> List[str]:
     changes: List[str] = []
-    explicit = getattr(args, '_explicit_cli_dests', set())
-    if {'denoiser', 'deconvolve_mode'} & explicit or getattr(args, 'deconvolve_nn', False):
+    if _user_chose_denoising(args) or getattr(args, 'deconvolve_nn', False):
         return changes                       # the user chose denoising/deconvolution
     galaxy = (weights or {}).get('galaxy', 0.0) >= NN_DECONV_MIN_GALAXY_WEIGHT
     if not galaxy and not getattr(args, 'denoise_curvelet', False):
@@ -1064,8 +1044,7 @@ def _apply_nn_deconvolution(args, weights: Dict[str, float], n_frames: Optional[
 # against the cleaner sky. Galaxies take --deconvolve nn instead (above).
 def _apply_nn_denoiser(args, weights: Dict[str, float]) -> List[str]:
     changes: List[str] = []
-    explicit = getattr(args, '_explicit_cli_dests', set())
-    if {'denoiser', 'deconvolve_mode'} & explicit or getattr(args, 'deconvolve_nn', False):
+    if _user_chose_denoising(args) or getattr(args, 'deconvolve_nn', False):
         return changes                       # the user chose, or the galaxy rule took over
     if not getattr(args, 'denoise_curvelet', False):
         return changes                       # only replaces the wavelet denoiser where it would run
@@ -1079,6 +1058,17 @@ def _apply_nn_denoiser(args, weights: Dict[str, float]) -> List[str]:
     _set('denoise_curvelet', False)
     _set('nn_chroma_nr', True)
     return changes
+
+
+def _offer_plane_background(args, weights: Dict[str, float]) -> None:
+    """Let Phase 4 take ``--bg-method plane`` for a galaxy that runs off the frame
+    (``postprocess._apply_auto_plane_background``; the stack that decides does not exist yet).
+    A background method the user chose stays. Andromeda, 9 nights, 36 pairs: DBE kept a median
+    73% of the galaxy's large-scale light, the plane all of it, and two nights agreed twice as
+    well (dev-notes/research-2026-12.md #15)."""
+    if ((weights or {}).get('galaxy', 0.0) >= 0.5 and getattr(args, 'bg_method', 'dbe') == 'dbe'
+            and 'bg_method' not in user_set_dests(args)):
+        args._auto_plane_background = True
 
 
 def _apply_nebula_filter(final: list, args) -> List[str]:
@@ -1143,7 +1133,7 @@ def _apply_free_diagnostics(args) -> List[str]:
     an exact analytic per-pixel variance), so this does nothing elsewhere.
     """
     changes: List[str] = []
-    _explicit = getattr(args, '_explicit_cli_dests', set())
+    _explicit = user_set_dests(args)
 
     if (getattr(args, 'stack_method', None) == 'ivw'
             and 'uncertainty_map' not in _explicit
@@ -1164,7 +1154,7 @@ def suggest_optional_features(args, weights: Optional[Dict[str, float]] = None,
     """
     suggestions: List[str] = []
     weights = weights or {}
-    _explicit = getattr(args, '_explicit_cli_dests', set())
+    _explicit = user_set_dests(args)
 
     # --merge already supplies a prior epoch of this exact field, which is
     # precisely what difference imaging needs.

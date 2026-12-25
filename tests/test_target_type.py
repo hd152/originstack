@@ -57,6 +57,7 @@ def test_changing_target_type_restacks_from_phase1(tmp_path):
     lights = [FrameInfo(path=str(p), type='light', header={})]
     out = str(tmp_path / 'o.fits')
     fp = ck.stack_fingerprint(parse_args(['-d', 'x']), lights)
+    ck.save_checkpoint(out, phase=1, lights=lights, final=lights, fingerprint=fp)
     ck.save_checkpoint(out, phase=3, lights=lights, final=lights, fingerprint=fp)
     import numpy as np
     ck.save_raw_stack(out, np.zeros((4, 4, 3), np.float32))

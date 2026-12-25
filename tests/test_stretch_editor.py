@@ -175,7 +175,7 @@ class TestMarkers:
         kw = se.kw_for_render({'stretch': 'ghs', 'color': 'preserve', 'ghs_b': 8.0},
                               {'ghs_b': 12.0, 'junk': 1}, stretch='arcsinh')
         assert kw['stretch'] == 'arcsinh' and kw['ghs_b'] == 12.0
-        assert 'junk' not in kw and kw['white_pct'] == 99.5
+        assert 'junk' not in kw and kw['white_pct'] is None           # automatic
 
 
 # ── UIEvents ──────────────────────────────────────────────────────────
@@ -363,3 +363,34 @@ def test_white_marker_matches_the_render_after_the_learned_denoiser():
     med_r, sigma_r = _sky_stats(lum, ns)
     render_white, _ = _preview_white(lum, med_r, sigma_r, 99.5, med_r, ns)
     assert abs(se.white_value(lum, med, sigma, 99.5, 0.0, ns) - render_white) < 1e-9
+
+
+def _diffuse_ui(tmp_path):
+    """A finished picture of a diffuse nebula: its automatic white point is the higher one."""
+    from tests.test_preview_highlight_rolloff import _diffuse_nebula_with_stars
+    img, _ = _diffuse_nebula_with_stars()
+    u = UIEvents()
+    u.attach()
+    kw = {'stretch': 'ghs', 'color': 'preserve', 'ghs_b': 5.6, 'ghs_sp': 0.11, 'black_sigma': 0.0}
+    with u._lock:
+        u._final_src = {'rgb': img, 'starless': None, 'path': str(tmp_path / 'neb.jpg'),
+                        'kw': dict(kw), 'kw0': dict(kw), 'exports': ()}
+    return u
+
+
+def test_the_editor_reports_the_automatic_white_point_and_keeps_it_automatic(tmp_path):
+    u = _diffuse_ui(tmp_path)
+    assert u.stretch_state()['white_pct'] is None
+    r = u.live_stretch({'white_pct': None}, max_dim=600)
+    pct = r['effective']['white_pct']
+    assert pct > 99.5 and r['kw']['white_pct'] is None
+    # the marker stands where white is
+    v = se.white_value(r['lum'], r['med'], r['sigma'], pct, 0.0)
+    assert r['markers']['white'] == pytest.approx(se.marker_axis(v, r['med'], r['sigma']))
+    assert u.stretch_state()['white_pct'] is None
+    # another stretch gets its own automatic value, not the nebula's
+    assert u.live_stretch({'white_pct': None}, 'arcsinh')['effective']['white_pct'] == 99.5
+    # a white point the user set is used as given, also 99.5
+    r = u.live_stretch({'white_pct': 99.5}, 'ghs')
+    assert r['effective']['white_pct'] == 99.5 and u.stretch_state()['white_pct'] == 99.5
+    assert u.reset_stretch()['white_pct'] is None

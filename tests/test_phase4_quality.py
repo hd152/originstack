@@ -375,6 +375,30 @@ def test_shrink_stars_leaves_a_galaxys_texture_under_a_star():
     assert out[100, 100] > 0.97 * (img @ LUMA)[100, 100]  # core kept
 
 
+def test_shrink_stars_leaves_no_ring_where_the_star_ends_on_sloping_light():
+    """A star on the slope of a galaxy, after a denoiser: its profile stops standing out while
+    it still holds the light of the slope against the background further out. Taken away up to
+    there and not beyond, that made a sharp ring round every bright star of Andromeda."""
+    from astropy.table import Table
+
+    from src.denoising import shrink_stars
+    rng = np.random.default_rng(3)
+    yy, xx = np.mgrid[:161, :161]
+    r = np.hypot(yy - 80, xx - 80)
+    galaxy = 6000.0 + 25.0 * (xx - 80) + 600.0 * np.exp(-(r / 14.0) ** 2)
+    star = 20000.0 * (1 + (r / 4.2) ** 2) ** -3.0
+    img = ((galaxy + star)[..., None] + rng.normal(0, 2.0, (161, 161, 3))).astype(np.float32)
+    src = Table({'xcentroid': [80.0], 'ycentroid': [80.0], 'flux': [1.0]})
+    before = img @ LUMA
+    after = shrink_stars(img, src, 6.3, amount=0.5) @ LUMA
+    near = ((r > 9) & (r < 16))[1:-1, 1:-1]                  # where the star ends
+
+    def roughness(a):                                        # at the scale of single pixels
+        return np.diff(np.diff(a, 2, axis=0), 2, axis=1)[near].std() / 6
+    assert (before - after)[(r >= 4) & (r < 5)].mean() > 1000        # the star did shrink
+    assert roughness(after) < 4 * roughness(before)          # 2.8 times; with the ring 15 times
+
+
 def test_shrink_stars_noop_cases():
     from src.denoising import shrink_stars
     img, src, _ = _star_grid()
@@ -473,7 +497,7 @@ def test_early_cache_key_ignores_the_output_name_and_side_file_runs_skip_the_cac
     a = cli.parse_args(['--from-stack', str(f), '-o', str(tmp_path / 'a.fits')])
     b = cli.parse_args(['--from-stack', str(f), '-o', str(tmp_path / 'b.fits')])
     assert _early_cache_key(img, a, set()) == _early_cache_key(img, b, set())
-    a._pp_early_cache = str(tmp_path / 's_phase4cache.pkl')
+    a._pp_early_cache = str(tmp_path / 's_phase4cache.npz')
     assert _early_cache_usable(a, None)
     for flag in ('export_masks', 'keep_intermediates'):
         setattr(a, flag, True)

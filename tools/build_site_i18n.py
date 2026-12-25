@@ -33,7 +33,8 @@ DOCS = ROOT / 'docs'
 CATALOGS = ROOT / 'i18n' / 'site'
 SITE = 'https://originstack.site/'
 
-PAGES = ['index.html', 'stack-celestron-origin.html', 'privacy.html', 'try-sample-data.html']
+PAGES = ['index.html', 'stack-celestron-origin.html', 'privacy.html', 'try-sample-data.html',
+         'check-picture.html']
 # Pages in the sitemap that are not translated.
 ENGLISH_ONLY = ['advanced.html', 'how-it-works.html', 'how-it-works-background.html',
                 'how-it-works-frames.html',
@@ -42,7 +43,10 @@ ENGLISH_ONLY = ['advanced.html', 'how-it-works.html', 'how-it-works-background.h
                 'docs.html', 'desktop-app.html', 'other-cameras.html', 'gallery.html',
                 'whats-new.html', 'command-line.html', 'compare.html',
                 'origin-vs-originstack.html', 'how-it-works-phase4.html', 'sample-sessions.html',
-                'whitepaper.html']
+                'whitepaper.html', 'stack-seestar.html', 'stack-dwarf.html', 'papers.html',
+                'project-status.html', 'siril.html', 'stack-in-browser.html',
+                'finish-a-picture.html', 'picture-check-up.html', 'gas-layers.html',
+                'report-asteroids.html', 'star-spectrum.html', 'solar-eclipse.html']
 
 # catalog code, folder, hreflang / html lang, og:locale, own name
 LANGS = [

@@ -465,10 +465,8 @@ def _strip_date_suffix(name: str) -> str:
 
 def _folder_to_label(directory: str) -> str:
     """Convert a directory path to a human-readable candidate name."""
-    path = os.path.normpath(directory)
-    folder = os.path.basename(path)
-    if folder.lower() in ('light', 'lights'):
-        folder = os.path.basename(os.path.dirname(path))     # Pleiades/lights -> Pleiades
+    from src.frame_discovery import session_name
+    folder = session_name(directory)     # Pleiades/lights -> Pleiades, NGC869_2026-09-03/raw -> NGC869
     stripped = _strip_date_suffix(folder)
     label = stripped.replace('_', ' ').replace('-', ' ').strip()
     if ' ' not in label:            # one camel-case word: RosetteNebula -> Rosette Nebula

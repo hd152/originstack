@@ -31,20 +31,20 @@ CAMERAS: Tuple[Camera, ...] = (
     Camera('seestar', N_('ZWO Seestar'), N_('S50, S30 and their Pro models'),
            N_('Turn on Save Each Frame in the Seestar app, then choose the target\'s _sub folder '
               '(for example M 31_sub), not the folder above it.'),
-           'other-cameras.html#seestar'),
+           'stack-seestar.html'),
     Camera('dwarf', N_('DWARF'), N_('DWARF mini, DWARF 3'),
            N_('Choose the session\'s DWARF_RAW_TELE folder. The scope\'s own darks, flats and '
               'bias can be used too: see the guide.'),
-           'other-cameras.html#dwarf'),
+           'stack-dwarf.html'),
     Camera('dslr', N_('DSLR or mirrorless camera'), N_('Canon, Nikon, Sony and others'),
            N_('Put the RAW light frames in one folder, with any darks, flats and bias, and choose '
               'it. The automatic settings were tuned on short exposures: for long exposures at a '
               'wide field, say what you imaged rather than leaving it on Auto-detect.'),
            'other-cameras.html#folder'),
     Camera('astro', N_('Astronomy camera'), N_('ZWO, QHY, Player One and others'),
-           N_('Choose the folder of FITS light frames, with any calibration frames. Colour '
-              'cameras only for now: frames from a mono camera are read as a colour mosaic and '
-              'come out wrong.'),
+           N_('Choose the folder of FITS light frames, with any calibration frames. Frames from a '
+              'mono camera are stacked once per filter, and L, R, G, B or Ha, OIII, SII stacks are '
+              'combined into a colour picture.'),
            'other-cameras.html#limits'),
     Camera('other', N_('Something else'), '',
            N_('Choose the folder of light frames. FITS, camera RAW, TIFF, XISF and SER files are '

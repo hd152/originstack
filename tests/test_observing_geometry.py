@@ -191,11 +191,11 @@ def _astropy_reference_lst_parallactic(ra, dec, lat, lon, when_iso):
     from astropy.time import Time
     from astropy.utils.iers import conf
 
-    from src.observing_geometry import _as_utc_iso
+    from src.utils import parse_timestamp
     try:
         with conf.set_temp("auto_max_age", None), conf.set_temp("auto_download", False):
             loc = EarthLocation(lat=lat * u.deg, lon=lon * u.deg)
-            lst = Time(_as_utc_iso(when_iso), location=loc).sidereal_time("apparent").deg
+            lst = Time(parse_timestamp(when_iso), location=loc).sidereal_time("apparent").deg
     except Exception as exc:                                  # pragma: no cover
         pytest.skip(f"astropy cannot evaluate this date offline: {exc}")
     ha = math.radians((lst - ra + 180.0) % 360.0 - 180.0)
@@ -232,44 +232,29 @@ def test_parallactic_angle_does_not_call_astropys_sidereal_time(monkeypatch):
     assert parallactic_angle_deg(270.9, -24.4, 33.83, -117.79, _ORIGIN_LOCAL) is not None
 
 
-def test_altaz_falls_back_to_closed_form_when_astropy_is_missing(monkeypatch):
-    """Without the fallback this returned None in the frozen build."""
+@pytest.mark.parametrize("when", ["2026-08-31T20:40:32-0700", "2026-03-01T02:00:00", "2026-12-15T23:10:00+0000"])
+@pytest.mark.parametrize("ra,dec", [(270.9, -24.4), (83.8, -5.4), (10.7, 41.3), (202.5, 47.2), (30.0, 88.0)])
+def test_altaz_matches_astropy(when, ra, dec):
+    """The packaged app used to skip precession here (0.35 deg off)."""
     pytest.importorskip("astropy")
-    import sys
+    import astropy.units as u
+    from astropy.coordinates import AltAz, EarthLocation, SkyCoord
+    from astropy.time import Time
+    from astropy.utils.iers import conf
 
-    with_astropy = altaz(*_TZ_TARGET, *_TZ_SITE, 0.0, _ORIGIN_LOCAL)
-    assert with_astropy is not None
-
-    monkeypatch.setitem(sys.modules, "astropy.coordinates", None)   # import raises
-    fallback = altaz(*_TZ_TARGET, *_TZ_SITE, 0.0, _ORIGIN_LOCAL)
-
-    assert fallback is not None, "must not return None just because astropy is absent"
-    # Mean-equinox-of-date against J2000 input carries the documented ~0.35 deg
-    # precession offset; irrelevant to airmass, so allow a degree.
-    assert fallback[0] == pytest.approx(with_astropy[0], abs=1.0)
-    assert fallback[1] == pytest.approx(with_astropy[1], abs=1.0)
-
-
-def test_altaz_falls_back_when_the_astropy_transform_itself_fails(monkeypatch):
-    """The IERS failure does not surface as an ImportError: astropy imports
-    fine and then raises inside the transform."""
-    pytest.importorskip("astropy")
-    from astropy.coordinates import SkyCoord
-
-    def boom(*a, **k):
-        raise FileNotFoundError("finals2000A.all")
-
-    monkeypatch.setattr(SkyCoord, "transform_to", boom)
-    assert altaz(*_TZ_TARGET, *_TZ_SITE, 0.0, _ORIGIN_LOCAL) is not None
-    assert airmass(*_TZ_TARGET, *_TZ_SITE, 0.0, _ORIGIN_LOCAL) is not None
-
-
-def test_garbage_time_still_returns_none_from_the_fallback(monkeypatch):
-    pytest.importorskip("astropy")
-    import sys
-
-    monkeypatch.setitem(sys.modules, "astropy.coordinates", None)
-    assert altaz(180.0, 0.0, when_iso="not-a-time", **_SITE) is None
+    from src.astro_math import separation_and_angle
+    from src.utils import parse_timestamp
+    lat, lon = _TZ_SITE
+    try:
+        with conf.set_temp("auto_max_age", None), conf.set_temp("auto_download", False):
+            frame = AltAz(obstime=Time(parse_timestamp(when)),
+                          location=EarthLocation(lat=lat * u.deg, lon=lon * u.deg))
+            want = SkyCoord(ra * u.deg, dec * u.deg).transform_to(frame)
+            truth = float(want.az.deg), float(want.alt.deg)
+    except Exception as exc:                                  # pragma: no cover
+        pytest.skip(f"astropy cannot evaluate this date offline: {exc}")
+    alt, az = altaz(ra, dec, lat, lon, 0.0, when)
+    assert separation_and_angle(az, alt, *truth)[0] < 0.02
 
 
 # ---------------------------------------------------------------------------

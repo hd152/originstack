@@ -18,6 +18,7 @@ import numpy as np
 from src.checkpoint import (
     can_resume,
     cleanup_checkpoint,
+    early_linear_path,
     load_field_list,
     load_raw_stack,
     load_transforms,
@@ -30,6 +31,7 @@ from src.cleanup import deregister as _cleanup_deregister
 from src.cleanup import register as _cleanup_register
 from src.debayer import autodetect_bayer_orientation, debayer
 from src.frame_processor import (
+    _check_cancel,
     apply_frame_review,
     execute_frame_processing,
     quality_gate,
@@ -49,7 +51,14 @@ from src.postprocess import postprocess_stack
 from src.quality import complete_quality_metrics
 from src.registration import run_registration_phase, select_reference_frame
 from src.stacking import run_stacking_phase
-from src.utils import format_time, get_memory_usage_mb, print_phase, safe_print
+from src.utils import (
+    _replace_file,
+    format_time,
+    get_memory_usage_mb,
+    print_phase,
+    safe_print,
+    write_fits,
+)
 
 _log = logging.getLogger("originstack")
 
@@ -145,8 +154,7 @@ def _save_blink_frames(final: List[FrameInfo], final_indices: List[int],
                        top: int, bottom: int, left: int, right: int,
                        output_path: str) -> None:
     """Save aligned, cropped frames as a multi-extension FITS for blink comparison."""
-    from astropy.io import fits as afits
-
+    from src import fits_file as afits
     from src.registration import apply_transform
 
     blink_path = os.path.splitext(output_path)[0] + '_blink.fits'
@@ -163,7 +171,7 @@ def _save_blink_frames(final: List[FrameInfo], final_indices: List[int],
             ext.header['SHIFT_Y'] = (round(f.shift[0], 2), 'Applied Y shift (pixels)')
             ext.header['SHIFT_X'] = (round(f.shift[1], 2), 'Applied X shift (pixels)')
             hdu_list.append(ext)
-        afits.HDUList(hdu_list).writeto(blink_path, overwrite=True)
+        write_fits(afits.HDUList(hdu_list), blink_path)
         safe_print(f"  Saved blink frames: {os.path.basename(blink_path)} "
                    f"({len(final)} extensions)")
     except Exception as e:
@@ -207,6 +215,7 @@ def _export_frame_jpegs(final: List[FrameInfo], final_indices: List[int],
     """Write a stretched JPEG preview for each accepted frame."""
     os.makedirs(export_dir, exist_ok=True)
     kw = preview_stretch_kw(args)
+    kw.pop('finish', None)                           # a --look's finishing is for the final picture
     for j, f in zip(final_indices, final):
         rgb = np.array(mem_rgb[j])
         stem = os.path.splitext(os.path.basename(f.path))[0]
@@ -241,8 +250,26 @@ def save_final_preview(rgb: np.ndarray, preview_path: str, args,
         except Exception as e:
             safe_print(f"  WARNING: starless picture not written: {e}")
             starless_img = None
-    get_ui_events().remember_final_preview(rgb, preview_path, args, starless=starless,
-                                           starless_img=starless_img)
+    ui = get_ui_events()
+    share = None
+    if ui.active:                # the window can write the share card later (UIEvents.set_share)
+        try:
+            from src.share_card import details_for_stack
+            title, fields = details_for_stack(preview_path, args)
+            share = {'title': title, 'fields': fields, 'text': getattr(args, 'share_text', None),
+                     'on': bool(getattr(args, 'share_card', False))}
+        except Exception:
+            _log.debug("share card: no details for the window", exc_info=True)
+    ui.remember_final_preview(rgb, preview_path, args, starless=starless,
+                              starless_img=starless_img, share=share)
+    if getattr(args, 'share_card', False):
+        try:
+            from src.share_card import share_card_for_stack
+            card = share_card_for_stack(preview_path, args)
+            if card:
+                safe_print(f"  ✓ Share card: {os.path.basename(card)}")
+        except Exception as e:
+            safe_print(f"  WARNING: share card not written: {e}")
 
 
 
@@ -319,7 +346,8 @@ def _run_auto_advisor(final: List[FrameInfo], args,
     _target_type, label, signals, changes, weights = apply_auto_settings(
         final, args, prior_type=prior_type, prior_confidence=prior_confidence)
     print(f"\n  Auto Advisor: detected '{label}'")
-    if weights:
+    # an even blend (no target named) has no top three to show
+    if weights and max(weights.values()) > 1.5 / len(weights):
         top = sorted(weights.items(), key=lambda kv: -kv[1])[:3]
         from src.auto_settings import TARGET_LABELS
         blend_str = ", ".join(f"{w * 100:.0f}% {TARGET_LABELS.get(t, t)}"
@@ -544,11 +572,11 @@ def _hdr_blend(long_stack: np.ndarray, short_fits_path: str,
 
 
 def _stack_wcs_header(args):
-    """The settled stack WCS (``args._stack_wcs``) as an astropy Header, or None."""
+    """The settled stack WCS (``args._stack_wcs``) as a Header, or None."""
     cards = getattr(args, '_stack_wcs', None)
     if not cards:
         return None
-    from astropy.io import fits
+    from src import fits_file as fits
     hdr = fits.Header()
     for k, (v, c) in cards.items():
         hdr[k] = (v, c)
@@ -746,21 +774,38 @@ def _apply_full_field(args, stacked, final, final_indices, mem_rgb, shifts, tran
     stats.output_shape = (rect[1] - rect[0], rect[3] - rect[2])
     stats.cropped_pixels = (H - stats.output_shape[0], W - stats.output_shape[1])
     try:
-        from astropy.io import fits
+        from src import fits_file as fits
         cov_path = os.path.splitext(output_path)[0] + '_coverage.fits'
         hdu = fits.PrimaryHDU(coverage.astype(np.int16))
         hdu.header['NFRAMES'] = (len(final_indices), 'Frames in the stack')
         hdu.header['COMMENT'] = 'Frames covering each pixel (--full-field)'
-        hdu.writeto(cov_path, overwrite=True)
+        write_fits(hdu, cov_path)
         safe_print(f"  Coverage map: {os.path.basename(cov_path)}")
     except Exception as exc:
         _log.debug("coverage map not written: %s", exc)
     return out, rect
 
 
+def _stack_wcs_in_header(args, header) -> bool:
+    """True when ``_settle_stack_wcs`` put a celestial WCS on ``args._stack_wcs``
+    and *header* (the output stack's) carries it. Lets --photometry and
+    --field-check run on a session without an info.json solve (Seestar, DWARF,
+    DSLR folders) without --plate-solve: the first sub was solved and mapped
+    through the registration, which is Gaia-accurate on an S50 stack."""
+    cards = getattr(args, '_stack_wcs', None)
+    if not cards or header is None:
+        return False
+    try:
+        return ('CTYPE1' in header and 'CTYPE2' in header
+                and str(header['CTYPE1']).startswith('RA')
+                and str(header['CTYPE2']).startswith('DEC'))
+    except Exception:
+        return False
+
+
 def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
                       shifts: List, transforms: List, top: int, left: int,
-                      stacked_linear: np.ndarray) -> None:
+                      stacked_linear: np.ndarray, quiet: bool = False) -> None:
     """Put a correct WCS for the stack on ``args._stack_wcs`` (header cards).
 
     The info.json WCS describes the session's first sub; the stack is on the
@@ -781,8 +826,7 @@ def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
     if not has_si and not getattr(args, 'wcs_refine', True):
         return
     try:
-        from astropy.io import fits
-
+        from src import fits_file as fits
         from src.session_info import map_wcs_keywords, stack_wcs_keywords
         from src.transparency import to_aligned_yx
 
@@ -834,12 +878,30 @@ def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
                          if k not in ('PLTSOLVD', 'PLTSOLVR')}
                 how = (f"refined against Gaia ({hdr.get('PLTNSTAR')} stars, "
                        f"rms {hdr.get('PLTRMS')} px)")
-            elif _session_wcs_misses_stars(lum, hdr, si):
+            elif _session_wcs_misses_stars(lum, hdr, si, quiet=quiet):
                 return
         args._stack_wcs = cards
-        safe_print(f"  WCS: {source} {how}")
+        if not quiet:
+            safe_print(f"  WCS: {source} {how}")
     except Exception as e:
         _log.debug("settling the stack WCS failed: %s", e)
+
+
+def _track_known_asteroids(args, lights: List[FrameInfo], final: List[FrameInfo], shifts: List,
+                           transforms: List, frames: np.ndarray, core: np.ndarray,
+                           top: int, left: int) -> None:
+    """``--field-check``: stack the aligned ``frames`` along the known asteroids' predicted
+    paths, onto ``args._known_tracks``. Runs inside Phase 3, before the run's own
+    ``_settle_stack_wcs``, so the common crop (``core``) is solved here on copies: a WCS
+    rejected here must not change what the run itself decides."""
+    from src import known_asteroids
+    probe = copy.copy(args)
+    probe._session_info = copy.copy(getattr(args, '_session_info', None))
+    probe._stack_wcs = None
+    _settle_stack_wcs(probe, lights, final, shifts, transforms, top, left, core, quiet=True)
+    if not getattr(probe, '_stack_wcs', None):
+        return
+    args._known_tracks = known_asteroids.cut_tracks(args, frames, final, _stack_wcs_header(probe))
 
 
 # Below this local_solve.header_wcs_agreement an unrefined session solve is for another part
@@ -848,7 +910,7 @@ def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
 SESSION_WCS_MIN_AGREEMENT = 0.2
 
 
-def _session_wcs_misses_stars(lum: np.ndarray, hdr, si) -> bool:
+def _session_wcs_misses_stars(lum: np.ndarray, hdr, si, quiet: bool = False) -> bool:
     """True (and the session WCS rejected on *si*) when the info.json solve, which the local
     solver could not refine, does not put the stack's bright stars on Gaia stars. Without the
     check every WCS step ran on the wrong sky: colour calibration fitted chance matches and
@@ -859,6 +921,8 @@ def _session_wcs_misses_stars(lum: np.ndarray, hdr, si) -> bool:
     if agree is None or agree >= SESSION_WCS_MIN_AGREEMENT:
         return False
     si.wcs_rejected = True
+    if quiet:
+        return True
     safe_print(f"  WARNING: the session's own plate solve (info.json) does not match the stars: "
                f"no shift of up to {WCS_CHECK_MAX_SHIFT_PX:.0f} px puts more than {agree:.0%} of "
                "the brightest on a Gaia star. "
@@ -949,8 +1013,103 @@ def _summary_error_lines(errors: List[Tuple[str, str]], limit: int = 5) -> List[
     return lines
 
 
+def _linear_header(header, args, final, stats, shape, shifts, masters, dither_info,
+                   merge_info) -> None:
+    """Everything the linear output FITS records about itself."""
+    populate_fits_header(
+        header=header, frames=final, stats=stats, args=args,
+        stacked_shape=shape, shifts=shifts,
+        masters=masters, dither_info=dither_info,
+        post_processed=False)
+    _colcal_header(header, getattr(args, '_colcal_scales', None))
+    if merge_info is not None:
+        from src.merge import apply_merge_header
+        apply_merge_header(header, merge_info)
+
+
+def _save_linear_early(args, output_path: str, linear: np.ndarray, *header_args) -> None:
+    """Write the finished linear stack before Phase 4, into the checkpoint folder: Phase 4 is
+    the slowest and most memory-hungry phase, and a crash in it cost the whole stack. Not at
+    ``output_path`` yet, so a run cancelled in Phase 4 leaves an earlier output alone. A
+    failure here only costs the safety copy."""
+    from src import fits_file as fits
+    path = early_linear_path(output_path)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        hdu = fits.PrimaryHDU(np.transpose(linear, (2, 0, 1)).astype(np.float32))
+        _linear_header(hdu.header, args, *header_args)
+        write_fits(hdu, path)
+        args._early_linear = path
+    except Exception as exc:
+        safe_print(f"  WARNING: could not save the linear stack before post-processing ({exc})")
+        _log.debug("early linear stack not written", exc_info=True)
+
+
+def _drop_early_linear(args) -> None:
+    path, args._early_linear = getattr(args, '_early_linear', None), None
+    if path:
+        try:
+            os.remove(path)
+        except OSError:
+            _log.debug("early linear stack not removed: %s", path, exc_info=True)
+
+
+def _rescue_linear(args, output_path: str) -> None:
+    """The run failed after Phase 3: make the linear stack saved before Phase 4 the output."""
+    path, args._early_linear = getattr(args, '_early_linear', None), None
+    if not path or not os.path.exists(path):
+        return
+    try:
+        _replace_file(path, output_path)
+        path = output_path
+    except OSError:
+        _log.debug("rescued stack stays at %s", path, exc_info=True)
+    safe_print(f"\n  The run failed after stacking. The finished linear stack is saved, without a "
+               f"preview: {path}\n  Post-process it with --from-stack, without stacking again.")
+
+
 def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Namespace,
                  masters: Dict[str, Optional[np.ndarray]], stats: ProcessingStats) -> Optional[str]:
+    """Phases 1-4 for one target; returns the path of the linear output FITS, or None when no
+    frame could be stacked. When it fails after Phase 3 the linear stack is still written."""
+    args._early_linear = None
+    try:
+        return _stack_target(frames, output_path, args, masters, stats)
+    except (RunCancelled, KeyboardInterrupt):
+        _drop_early_linear(args)
+        raise
+    except BaseException:
+        _rescue_linear(args, output_path)
+        raise
+
+
+def _first_readable_light(lights: List[FrameInfo], args):
+    """``(pixels, header, path)`` of the first light that can be read, which sets the run's
+    frame size and Bayer pattern; None when none can. A damaged one before it stays in
+    ``lights``: Phase 1 rejects it by name, like a damaged one further on."""
+    reason = None
+    for i, f in enumerate(lights):
+        _check_cancel(args)
+        try:
+            data, hdr = load_frame(f.path)
+            if data is None or data.size == 0:
+                raise ValueError('no pixels')
+        except MemoryError:
+            raise
+        except Exception as e:
+            _log.debug("first light: %s not read", f.path, exc_info=True)
+            reason = reason or f"{os.path.basename(f.path)}: {str(e) or type(e).__name__}"
+            continue
+        if i:
+            safe_print(f"  WARNING: the first {'light' if i == 1 else f'{i} lights'} could not be "
+                       f"read ({reason}); starting from {os.path.basename(f.path)}")
+        return data, hdr, f.path
+    safe_print(f"  ERROR: none of the {len(lights)} light frames could be read ({reason})")
+    return None
+
+
+def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Namespace,
+                  masters: Dict[str, Optional[np.ndarray]], stats: ProcessingStats) -> Optional[str]:
     lights = [f for f in frames if f.type == 'light']
     if not lights:
         print('  No light frames found for target')
@@ -981,10 +1140,17 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
     # target of the same run must not be read.
     args._halves = None
     args._halves_core = (0, 0)
+    args._checkup_night = args._checkup_detail = None        # --checkup: this run's own reports
     args._moving_result = None
     args._want_halves = bool(getattr(args, 'detail_check', False)
                              or getattr(args, 'field_check', False))
     args._want_movers = bool(getattr(args, 'field_check', False))
+    # --field-check: the field's known asteroids, asked for now (SkyBoT takes ~40 s) and
+    # stacked along their predicted paths at the end of Phase 3 (src/known_asteroids.py)
+    args._asteroid_query = args._known_tracks = None
+    if getattr(args, 'field_check', False):
+        from src import known_asteroids
+        known_asteroids.start(args, lights)
     # --animate: Phase 3 keeps time-binned groups of the aligned frames (args._anim); the
     # comet's track (args._comet_info) or a mover track says where to look.
     args._anim = None
@@ -1045,12 +1211,28 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         _log.debug("camera profile failed: %s", _ce)
 
     # Probe first frame for dimensions
-    first_data, first_hdr = load_frame(lights[0].path)
+    _first = _first_readable_light(lights, args)
+    if _first is None:
+        return None
+    first_data, first_hdr, first_path = _first
+    del _first
+    if first_hdr.get('_ADU_SCALE'):
+        safe_print("  Frames stored as 0..1 values: put on the 0..65535 scale")
     from src.io_fits import mono_reason
-    if mono_reason(first_hdr) == 'filter' and first_data.ndim == 3 and os.path.splitext(
-            lights[0].path)[1].lower() not in ('.ser', '.xisf', '.tif', '.tiff'):
-        safe_print(f"  Monochrome frames: no BAYERPAT, FILTER='{first_hdr.get('FILTER')}' "
-                   "(not debayered). For a colour camera set BAYERPAT in the FITS headers.")
+    _mono_why = mono_reason(first_hdr)
+    if _mono_why and first_data.ndim == 3 and os.path.splitext(
+            first_path)[1].lower() not in ('.ser', '.xisf'):
+        _flt = first_hdr.get('FILTER')
+        if first_hdr.get('_MONO_FROM') == 'flag':
+            safe_print("  Monochrome frames (--mono): read as greyscale, not debayered")
+        elif _mono_why == 'filter':
+            _src = (f"filter '{_flt}' from the folder name" if first_hdr.get('_FILTER_FROM') == 'folder'
+                    else f"FILTER='{_flt}'")
+            safe_print(f"  Monochrome frames: no BAYERPAT, {_src} (not debayered). For a colour "
+                       "camera set BAYERPAT in the FITS headers (or a .json sidecar's bayerPattern)")
+        elif _mono_why == 'camera':
+            _cam = first_hdr.get('INSTRUME') or first_hdr.get('CAMERA')
+            safe_print(f"  Monochrome frames: no BAYERPAT, mono camera '{_cam}' (not debayered)")
     if first_data.ndim == 2:
         _probe_bayer = first_hdr.get('BAYERPAT',
                                      first_hdr.get('COLORTYP', args._session_bayer or 'RGGB'))
@@ -1156,11 +1338,11 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         mem_rgb, mm_rgb_path = mm_mgr.store.create('stack_rgb_', 'float32', rgb_shape,
                                                    shared=True, reserve_mb=_p1_reserve_mb,
                                                    prefer='disk',
-                                                   compressed=_compress_phase1)
+                                                   compressed=_compress_phase1, frames_ok=True)
         mem_lum, mm_lum_path = mm_mgr.store.create('stack_lum_', 'float32', lum_shape,
                                                    shared=True, reserve_mb=_p1_reserve_mb,
                                                    prefer='disk',
-                                                   compressed=_compress_phase1)
+                                                   compressed=_compress_phase1, frames_ok=True)
         from src.frame_store import announce as _announce_store
         _announce_store(mm_mgr.store)
         cached_lums: list = [None] * n
@@ -1209,12 +1391,28 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 stats.rejected_frames = n - len(final)
                 safe_print(f"  Restored {len(final)}/{n} accepted frames — "
                            f"reloading pixel data (skipping quality analysis)...")
-                reload_accepted_frames(final, final_indices, masters, args,
-                                       mem_rgb, mem_lum, cached_lums,
-                                       mm_rgb_path=mm_rgb_path,
-                                       mm_lum_path=mm_lum_path,
-                                       rgb_shape=rgb_shape,
-                                       lum_shape=lum_shape)
+                _lost = reload_accepted_frames(final, final_indices, masters, args,
+                                               mem_rgb, mem_lum, cached_lums,
+                                               mm_rgb_path=mm_rgb_path,
+                                               mm_lum_path=mm_lum_path,
+                                               rgb_shape=rgb_shape,
+                                               lum_shape=lum_shape)
+                if _lost:
+                    for _j, _why in _lost.items():
+                        final[_j].accepted = False
+                        rejected_reasons[final[_j].path] = f"could not be reloaded: {_why}"
+                        stats.add_error(final[_j].path, _why)
+                    _kept = [j for j in range(len(final)) if j not in _lost]
+                    final = [final[j] for j in _kept]
+                    final_indices = [final_indices[j] for j in _kept]
+                    stats.accepted_frames = len(final)
+                    stats.rejected_frames = n - len(final)
+                    safe_print(f"  WARNING: {len(_lost)} frame(s) could not be reloaded and are "
+                               f"left out of the stack")
+                    if resume_phase >= 2:
+                        # the saved shifts, transforms and fields are lists over the old set
+                        safe_print("  Registering the others again")
+                        resume_phase = 1
                 stats.quality_time = 0.0
                 # Same sequence as the fresh path and the phase-3 resume:
                 # without it a run resumed at phase 1 or 2 registered, stacked
@@ -1318,7 +1516,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 dither_info = ckpt_state.get('dither_info', {})
                 # Displacement fields (--elastic-registration) and patch quality
                 # maps (--patch-registration) are ndarray lists saved separately
-                # as .npy (JSON can't hold them); restore so phase-3 stacking
+                # as .npz (JSON can't hold them); restore so phase-3 stacking
                 # reproduces the uninterrupted result rather than silently
                 # dropping the elastic/patch-weighted correction.
                 _df = load_field_list(output_path, 'displacement_fields', len(final))
@@ -1339,6 +1537,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 # without them a resumed comet session died with an UnboundLocalError.
                 best_idx, ref_lum = _reference_from_registration(
                     final, final_indices, shifts, transforms, mem_lum)
+                best = lights[best_idx]
             else:
                 print_phase(2, "Registration")
                 phase_start = time.time()
@@ -1468,7 +1667,11 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 psf_kernel_table=psf_kernel_table,
                 psf=psf_estimate,
                 sigma_out=_sigma_out,
-                phase_timings=phase3_timings)
+                imagemm_output=output_path,
+                phase_timings=phase3_timings,
+                track_known=(lambda frames, core, r0, c0: _track_known_asteroids(
+                    args, lights, final, shifts, transforms, frames, core, r0, c0))
+                if getattr(args, '_asteroid_query', None) is not None else None)
 
             if getattr(args, 'full_field', None):
                 _t_full_field = time.perf_counter()
@@ -1567,8 +1770,29 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                                                     ("EXPTIME", "EXPOSURE"), cast=float) if final else None
                             _av = write_aavso_report(args, output_path, _ts["wcs_header"], float(_exp or 0.0))
                             safe_print(format_summary(_av, _av.get("path")))
+                    elif getattr(args, '_stack_wcs', None) is None:
+                        safe_print("  Time-series photometry: skipped -- the stack has no WCS "
+                                   "(no session solve, and the first sub did not solve from "
+                                   "its header pointing)")
                 except Exception as e:
                     safe_print(f"  WARNING: time-series photometry failed: {e}")
+
+            # Double-star position angle and separation on every registered frame
+            # (needs the registered frames in mem_rgb, like the light curves above).
+            if getattr(args, 'double_star', None):
+                safe_print("\n  Double-star measurement...")
+                try:
+                    from src.double_star import format_summary as _ds_format
+                    from src.double_star import run_double_star
+                    _ds = run_double_star(
+                        final, final_indices, mem_rgb, shifts, transforms,
+                        displacement_fields, (top, bottom, left, right),
+                        fits_stacked, getattr(args, '_session_info', None),
+                        args, output_path)
+                    if _ds is not None:
+                        safe_print(_ds_format(_ds))
+                except Exception as e:
+                    safe_print(f"  WARNING: double-star measurement failed: {e}")
 
             # Session diagnostics: drift, rotation, focus trend, transparency.
             if getattr(args, 'session_report', False):
@@ -1578,6 +1802,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                                                n_rejected=stats.rejected_frames,
                                                shape_hw=(H, W))
                     if _sr is not None:
+                        args._checkup_night = _sr
                         safe_print("\n  Session report:")
                         for _ln in _sr['lines']:
                             safe_print(f"    {_ln}")
@@ -1601,13 +1826,13 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                     final, final_indices, mem_rgb,
                     comet_shifts, comet_transforms, H, W, C, args, stats)
                 comet_out = os.path.splitext(output_path)[0] + '_comet.fits'
-                from astropy.io import fits as _cfits
+                from src import fits_file as _cfits
                 comet_hdu = _cfits.PrimaryHDU(
                     data=np.transpose(comet_stacked.astype(np.float32), (2, 0, 1))
                 )
                 comet_hdu.header['COMET'] = (True, 'Nucleus-aligned comet stack')
                 comet_hdu.header['CREATOR'] = 'originstack.py comet_mode'
-                comet_hdu.writeto(comet_out, overwrite=True)
+                write_fits(comet_hdu, comet_out)
                 comet_prev = os.path.splitext(comet_out)[0] + '.jpg'
                 save_preview_rgb(comet_stacked, comet_prev,
                                  **preview_stretch_kw(args))
@@ -1636,7 +1861,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                 blended_hdu.header['CREATOR'] = 'originstack.py comet_mode'
                 if tail_pa is not None:
                     blended_hdu.header['TAIL_PA'] = (round(tail_pa, 1), 'Estimated tail PA (deg)')
-                blended_hdu.writeto(blended_out, overwrite=True)
+                write_fits(blended_hdu, blended_out)
                 blended_prev = os.path.splitext(blended_out)[0] + '.jpg'
                 save_preview_rgb(blended, blended_prev,
                                  **preview_stretch_kw(args))
@@ -1693,21 +1918,33 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         # combined count, restoring toward the preset value it capped.
         _precap = getattr(args, '_preview_black_sigma_precap', None)
         if _precap is not None:
-            _n_total = merge_info['total_frames']
-            if _n_total >= 60:
-                args.preview_black_sigma = _precap
-            elif _n_total >= 20 and _precap > 2.0:
-                args.preview_black_sigma = 2.0
+            from src.auto_settings import DEPTH_SUB_S, cap_preview_black_sigma
+            # depth in 10 s subs, as the rule measured tonight's: tonight's plus the merged
+            # stacks' INTGTIME, or the frame count when either is unknown
+            _tonight = getattr(args, '_auto_depth_frames', None)
+            _merged_s = float(merge_info.get('total_intgtime', 0.0) or 0.0)
+            _n_merged = merge_info['total_frames'] - len(final)
+            if _tonight is not None and (_merged_s > 0 or _n_merged <= 0):
+                _depth = float(_tonight) + _merged_s / DEPTH_SUB_S
+            else:
+                _depth = float(merge_info['total_frames'])
+            args.preview_black_sigma = cap_preview_black_sigma(_precap, _depth)
 
     # Colour calibration against Gaia, on the LINEAR stack: before Phase 4 so
     # post-processing and the preview work on calibrated colour, and applied to
     # the linear FITS too (a per-channel scale keeps it linear, RAWSTACK).
     _colour_calibrate_stack(args, stacked, fits_stacked)
 
+    if not getattr(args, '_defer_phase4', False) and not getattr(args, 'linear_only', False):
+        _save_linear_early(args, output_path, fits_stacked, final, stats, fits_stacked.shape,
+                           shifts, masters, dither_info, merge_info)
+
     # ======================================================================
     # PHASE 4: Post-processing
     # ======================================================================
-    print_phase(4, "Post-processing")
+    _linear_only = bool(getattr(args, 'linear_only', False))
+    if not _linear_only:
+        print_phase(4, "Post-processing")
     phase_start = time.time()
 
     _set_diagnostic_dir(args, output_path, stacked.shape)
@@ -1720,15 +1957,21 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
     # is only an input to that combine skips it: the combine reads the linear FITS,
     # nothing Phase 4 does here can reach the result, and it is the slowest phase.
     _defer_phase4 = bool(getattr(args, '_defer_phase4', False))
+    # --linear-only: the linear FITS is the product (Siril, PixInsight), so Phase 4 and what
+    # is built on it are left out, for this stack and for a combine of several.
+    _skip_phase4 = _defer_phase4 or _linear_only
     _unc_input = (stacked.copy() if getattr(args, 'uncertainty_propagate', False)
-                  and not _defer_phase4 else None)
+                  and not _skip_phase4 else None)
     # --detail-check re-runs Phase 4 on the half-stacks, matched to this exact input
     _dc_input = (stacked.copy() if getattr(args, 'detail_check', False)
-                 and not _defer_phase4 else None)
+                 and not _skip_phase4 else None)
 
     if _defer_phase4:
         safe_print("\n  Phase 4 deferred: this session's stack is combined with the others "
-                   "first, then post-processed once")
+                   "first" + ("" if _linear_only else ", then post-processed once"))
+    elif _linear_only:
+        safe_print("\n  Post-processing (Phase 4) left out (--linear-only): the linear stack is "
+                   "the result; --from-stack post-processes it later")
     else:
         # The desktop app lets the user switch Phase 4 steps off and on afterwards: keep the
         # linear stack and a snapshot of the image at each step (postprocess.StepSnapshots).
@@ -1810,8 +2053,9 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                            "stacks the halves do not follow) -- skipped")
             else:
                 from src.detail_check import run_detail_check
-                if run_detail_check(stacked, _dc_input, args, final, stats,
-                                    postprocess_stack, output_path) is not None:
+                args._checkup_detail = run_detail_check(stacked, _dc_input, args, final, stats,
+                                                        postprocess_stack, output_path)
+                if args._checkup_detail is not None:
                     safe_print(f"  Real-detail check ({format_time(time.time() - _dc_start)})")
         except RunCancelled:
             raise
@@ -1822,7 +2066,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         del _dc_input
 
     # HDR multi-exposure blend (applied to post-processed stack)
-    if getattr(args, 'hdr_combine', None):
+    if getattr(args, 'hdr_combine', None) and not _linear_only:
         safe_print(f"\n  Applying HDR blend from {os.path.basename(args.hdr_combine)}...")
         hdr_start = time.time()
         stacked = _hdr_blend(stacked, args.hdr_combine, verbose=args.verbose,
@@ -1835,7 +2079,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
     if HAS_PSUTIL:
         stats.peak_memory_mb = get_memory_usage_mb()
 
-    from astropy.io import fits
+    from src import fits_file as fits
     out_h, out_w, _ = stacked.shape
     hdu = fits.PrimaryHDU()
     data_out = np.transpose(fits_stacked, (2, 0, 1)).astype(np.float32)
@@ -1852,16 +2096,10 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                       if getattr(args, 'transient_detect', None) else None)
     del fits_stacked
 
-    populate_fits_header(
-        header=hdu.header, frames=final, stats=stats, args=args,
-        stacked_shape=stacked.shape, shifts=shifts,
-        masters=masters, dither_info=dither_info,
-        post_processed=False)
-    _colcal_header(hdu.header, getattr(args, '_colcal_scales', None))
-    if merge_info is not None:
-        from src.merge import apply_merge_header
-        apply_merge_header(hdu.header, merge_info)
-    hdu.writeto(output_path, overwrite=True)
+    _linear_header(hdu.header, args, final, stats, stacked.shape, shifts, masters, dither_info,
+                   merge_info)
+    write_fits(hdu, output_path)
+    _drop_early_linear(args)
     if getattr(args, '_starless_linear_path', None):
         from src.postprocess import complete_starless_header
         complete_starless_header(args._starless_linear_path, hdu.header)
@@ -1873,7 +2111,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
             sigma_hdu = fits.PrimaryHDU(data=_sigma_map.astype(np.float32))
             sigma_hdu.header['COMMENT'] = ('Per-pixel uncertainty (standard error) from '
                                            'inverse-variance-weighted combine')
-            sigma_hdu.writeto(sigma_path, overwrite=True)
+            write_fits(sigma_hdu, sigma_path)
             safe_print(f"  Uncertainty map: {os.path.basename(sigma_path)}")
         except Exception as e:
             safe_print(f"  WARNING: could not write uncertainty map: {e}")
@@ -1890,15 +2128,8 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         try:
             _wcs_for_transients = None
             try:
-                from astropy.wcs import WCS
+                from src.wcs import WCS
 
-                # naxis=2 is load-bearing. hdu.data is the (3, H, W) RGB cube
-                # here, so a bare WCS(hdu.header) is 3-axis: has_celestial is
-                # still True and passes the guard, but all_pix2world then
-                # wants three coordinates, raises, and every row of the
-                # transient catalogue got a blank RA/Dec -- the one column
-                # that makes a candidate checkable against MPC/TNS/VSX.
-                # annotation.py reads this same header shape the same way.
                 _w = WCS(hdu.header, naxis=2)
                 _wcs_for_transients = _w if _w.has_celestial else None
             except Exception as _we:
@@ -1926,7 +2157,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
             mf_hdu = fits.PrimaryHDU(data=mf_result)
             mf_hdu.header['COMMENT'] = ('Point-source matched filter SNR map '
                                         '(correlated with the estimated PSF)')
-            mf_hdu.writeto(mf_path, overwrite=True)
+            write_fits(mf_hdu, mf_path)
             safe_print(f"  Matched filter: {os.path.basename(mf_path)}")
         except Exception as e:
             safe_print(f"  WARNING: could not write matched filter output: {e}")
@@ -1947,7 +2178,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         astap_bin = getattr(args, 'astap_path', None)
         if solve_plate(data_out, hdu.header, output_path,
                        verbose=args.verbose, solver=solver, astap_path=astap_bin):
-            hdu.writeto(output_path, overwrite=True)
+            write_fits(hdu, output_path)
             _wcs_available = True
             safe_print(f"  Plate solved: WCS from the {hdu.header.get('PLTSOLVR', 'plate')} solver")
         elif _session_has_wcs:
@@ -1961,6 +2192,13 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         _wcs_available = True
         safe_print("  Plate solving not run — output tagged with WCS from "
                    "session info.json (Origin session solve)")
+    elif _stack_wcs_in_header(args, hdu.header):
+        # No session solve (Seestar, DWARF, a DSLR folder), but _settle_stack_wcs
+        # solved the first sub and mapped it onto the stack; the output header
+        # carries those cards. Photometry and the field check can use it.
+        _wcs_available = True
+        safe_print("  Plate solving not run — output tagged with the stack WCS "
+                   "(first sub solved and mapped to the stack)")
     else:
         _wcs_available = False
         if args.verbose:
@@ -2006,7 +2244,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
                                                  'Gain used for Poisson errors (e-/ADU)')
                     hdu.header['PHOTAPR'] = (_phot['aperture_px'],
                                              'Photometry aperture radius (px)')
-                    hdu.writeto(output_path, overwrite=True)
+                    write_fits(hdu, output_path)
                     safe_print(format_photometry_summary(_phot))
                     safe_print(f"  Photometry ({format_time(time.time() - _phot_start)})")
             except Exception as e:
@@ -2071,7 +2309,8 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
 
     preview_path = os.path.splitext(output_path)[0] + '.jpg'
     stretch_method = getattr(args, 'stretch', 'linear')
-    _preview_src = stacked
+    # without Phase 4 the sky keeps its colour, which the preview's shared black point shows
+    _preview_src = _sky_neutral_preview(stacked) if _linear_only else stacked
     _eas = getattr(args, 'error_aware_stretch', None)
     if _eas is not None:
         if _snr_map is None:
@@ -2104,7 +2343,7 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
     # Compare with the Origin's own stack (FinalStackedMaster.tiff in a single-session folder).
     # Before the final preview is published below: the desktop viewer follows the newest
     # picture, and that must stay the finished one.
-    if getattr(args, 'origin_compare', True) and not _defer_phase4:
+    if getattr(args, 'origin_compare', True) and not _skip_phase4:
         _oc_dir = os.path.dirname(frames[0].path) if frames else None
         try:
             from src.origin_compare import find_origin_stack, run_origin_compare
@@ -2126,12 +2365,25 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         if _wcs_available:
             try:
                 from src.annotation import run_annotation
-                run_annotation(stacked, hdu.header, output_path, args)
+                run_annotation(_preview_src if _linear_only else stacked, hdu.header, output_path, args)
             except Exception as e:
                 safe_print(f"  WARNING: annotation failed: {e}")
         else:
             safe_print("  Annotate: no WCS available (needs --plate-solve or a "
                        "session solve) -- skipping")
+
+    if getattr(args, 'checkup', False):
+        if _defer_phase4:
+            safe_print("  Image check-up: not on one session's part of a combined stack; check the "
+                       "finished stack with 'originstack.py checkup'")
+        else:
+            from src.checkup import checkup_after_run
+            from src.utils import header_get_first
+            args._checkup_exposure = header_get_first(final[0].header or {}, ("EXPTIME", "EXPOSURE"),
+                                                      cast=float) if final else None
+            args._checkup_rejected = {'kept': stats.accepted_frames, 'left out': stats.rejected_frames}
+            checkup_after_run(args, np.transpose(np.asarray(hdu.data, dtype=np.float32), (1, 2, 0)),
+                              '' if _linear_only else preview_path, hdu.header, output_path)
 
     crop_str = (f"(cropped {stats.cropped_pixels[0]}x{stats.cropped_pixels[1]} pixels)"
                 if stats.cropped_pixels else "(crop info not available)")
@@ -2141,8 +2393,8 @@ def stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Names
         from src.ui_events import get_ui_events
         _wv = get_ui_events()
         if _wv.active:
-            _wv.preview(_sky_neutral_preview(stacked) if _defer_phase4 else stacked,
-                        'Session stack (linear)' if _defer_phase4 else 'Final (post-processed)',
+            _wv.preview(_sky_neutral_preview(stacked) if _skip_phase4 else stacked,
+                        'Session stack (linear)' if _skip_phase4 else 'Final (post-processed)',
                         args=args,
                         slot='final', min_interval=0.0)
             _fw = [f.metrics.get('fwhm', 0) for f in final
@@ -2258,8 +2510,7 @@ def _load_noise_rel(args, stack_path: str, shape) -> None:
     if not os.path.exists(cov_path):
         return
     try:
-        from astropy.io import fits
-
+        from src import fits_file as fits
         from src.denoising import noise_rel_from_coverage
         cov = np.asarray(fits.getdata(cov_path))
         if cov.shape == tuple(shape):
@@ -2287,11 +2538,10 @@ def _settle_external_stack(args, stacked: np.ndarray, header, stack_path: str) -
     solver, from the header's pointing or ``info.json``), and ``--auto``'s per-target settings
     -- the stack measured as one frame (Phase 1's metrics), with the target inferred from its
     name, standing for the subs it holds."""
-    from astropy.wcs import WCS
-
     from src.debayer import luminance
     from src.quality import compute_quality_metrics
     from src.session_info import load_session_info
+    from src.wcs import WCS
 
     directory = os.path.dirname(os.path.abspath(stack_path))
     try:
@@ -2335,7 +2585,7 @@ def _settle_external_stack(args, stacked: np.ndarray, header, stack_path: str) -
 
 
 def postprocess_from_stack(stack_path: str, output_path: str,
-                           args: argparse.Namespace) -> np.ndarray:
+                           args: argparse.Namespace, own_output: bool = False) -> np.ndarray:
     """``--from-stack``: Phase 4 alone, on the linear main FITS of an earlier run.
 
     That FITS (``RAWSTACK=True``) is exactly what Phase 3 handed Phase 4, so
@@ -2346,11 +2596,12 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     auto-advisor itself is not re-run, since it classifies from per-frame
     metrics this path does not have. Writes the preview JPEG and any
     ``--export`` files for *output_path*; the input FITS is left untouched.
+    *own_output*: a run finishing the linear stack it has just written, under its own name.
     """
     from src.stack_input import load_stack_any
 
     stacked, header, notes = load_stack_any(stack_path)
-    if os.path.abspath(output_path) == os.path.abspath(stack_path):
+    if not own_output and os.path.abspath(output_path) == os.path.abspath(stack_path):
         raise ValueError("--from-stack: -o must differ from the input stack "
                          "(the linear FITS is never overwritten)")
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)   # as a full run does
@@ -2380,11 +2631,15 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     args._stack_header = header
     prepare_linear_for_phase4(args, stacked, header)
     _load_noise_rel(args, stack_path, stacked.shape[:2])
+    from src.gas_layers import load_layers
+    args._gas = load_layers(stack_path, header, stacked.shape,      # --gas-layers: added by Phase 4
+                            None if header.get('COLCAL', False) else getattr(args, '_colcal_scales', None))
 
+    _checkup_linear = stacked.copy() if getattr(args, 'checkup', False) else None
     stats = ProcessingStats()
     # Background/sky steps are reused from this file while the stack and their
     # settings are unchanged (postprocess._early_cache_*)
-    args._pp_early_cache = os.path.splitext(stack_path)[0] + '_phase4cache.pkl'
+    args._pp_early_cache = os.path.splitext(stack_path)[0] + '_phase4cache.npz'
     _set_diagnostic_dir(args, output_path, stacked.shape)   # --debug diagnostic
     print_phase(4, "Post-processing (from an existing linear stack)")
     t0 = time.time()
@@ -2421,4 +2676,8 @@ def postprocess_from_stack(stack_path: str, output_path: str,
     save_final_preview(result, preview_path, args, starless=starless)
     safe_print(f"  ✓ Preview: {os.path.basename(preview_path)} "
                f"(Phase 4 {format_time(stats.post_processing_time)})")
+    if _checkup_linear is not None:
+        from src.checkup import checkup_after_run
+        args._checkup_night = args._checkup_detail = args._checkup_rejected = None
+        checkup_after_run(args, _checkup_linear, preview_path, header, output_path)
     return result

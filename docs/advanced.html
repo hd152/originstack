@@ -21,7 +21,7 @@
 <link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
 
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 
@@ -31,10 +31,9 @@
       <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="Pages">
         <a href="./">Home</a>
-        <a href="stack-celestron-origin.html">Guide</a>
-        <a href="how-it-works.html">How it works</a>
-        <a href="./#compare">Compared</a>
-        <a href="./#get">Install</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
       </nav>
     </div>
     <h1>What it does beyond a plain stack</h1>
@@ -67,8 +66,12 @@
       <div><dt>Sessions stacked together or apart<code>folder of sessions</code></dt>
         <dd><p>Pooling every night into one stack keeps only the area every frame covers, and rotation shrinks that area. OriginStack reads each session's metadata first, works out the rotation that pooling would lose, and stacks the sessions separately when it is more than 3 degrees. They are then registered onto the deepest one and finished once.</p>
         <p class="fact">Pooling five Lagoon Nebula sessions would have spanned 26.8 degrees of rotation and cost 42% of the frame.</p></dd></div>
+      <div><dt>Gas layers<code>--gas-layers</code></dt>
+        <dd><p>For a nebula or galaxy shot both with and without a dual-band filter, such as the SV240, the L-eNhance or the one built into a Seestar or DWARF. Put the sessions in one folder: the picture keeps the natural star colours of the session without the filter, and glowing hydrogen and oxygen stand out. The stars tell which session had which filter, and the strength of the gas can be changed afterwards. Maps of the hydrogen and the oxygen are saved too.</p>
+        <p class="fact">Against a professional narrowband survey the Veil Nebula's hydrogen map matched at 0.89 and its oxygen map at 0.94 (1 is perfect), from 8 minutes without the filter and 20 with it. On the Rosette Nebula from a DWARF mini the maps matched at 0.97 and 0.95. Tested with an Origin and an SV240 and with a DWARF mini's own filters so far.</p>
+        <p>Step by step: <a href="gas-layers.html">Combine sessions with and without a dual-band filter</a>.</p></dd></div>
       <div><dt>Mosaics<code>--mosaic</code></dt>
-        <dd><p>Stacks each subfolder as a panel and joins the panels.</p></dd></div>
+        <dd><p>Stacks each subfolder as a panel, matches the panels to each other where they overlap, and joins them. It turns on by itself when the sessions point at overlapping but different parts of the sky.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -103,7 +106,7 @@
     <h2>Frame quality</h2>
     <dl class="feat">
       <div><dt>Scoring and rejection<code>--quality-threshold</code></dt>
-        <dd><p>Every frame is scored for signal-to-noise, star count, FWHM and sharpness. Hard limits and outlier tests drop the clearly bad ones, and the lowest-scoring fraction is dropped by percentile. Scores also drive the weights in the combine.</p></dd></div>
+        <dd><p>Every frame is scored for signal-to-noise, star count, FWHM and sharpness. Hard limits and outlier tests drop the clearly bad ones, and any frame that scores below half of the session's reference (the 90th percentile of its scores) goes too. Scores also drive the weights in the combine.</p></dd></div>
       <div><dt>Transparency gating<code>--transparency-min</code></dt>
         <dd><p>Measures each frame's relative brightness from a fixed set of stars, so frames dimmed by thin cloud can be dropped.</p>
         <p class="fact">One real session ran from 0.86 to 1.23 against its median.</p></dd></div>
@@ -186,12 +189,15 @@
 <section id="science">
   <div class="wrap">
     <h2>Measurement, not just pictures</h2>
+    <p class="intro measure">In the desktop app these are the cards of <a href="desktop-app.html#science">Science mode</a> (new in 2.34), which also shows the results in a table and plots them. On the command line, use the options below.</p>
     <dl class="feat">
       <div><dt>Absolute photometry<code>--photometry</code></dt>
         <dd><p>Finds the stars, matches them to Gaia, measures each with a partial-pixel aperture and a robust sky annulus, and fits a per-channel zero point with extinction from your site and time. It writes a catalogue CSV and zero points into the FITS header.</p>
         <p class="fact">Accuracy is about 0.05 magnitudes: the colour-camera channels are mapped coarsely onto Gaia's bands.</p></dd></div>
       <div><dt>Light curves<code>--photometry-timeseries</code></dt>
-        <dd><p>Measures a fixed list of stars on every frame and calibrates each frame against an ensemble of steady comparison stars, so clouds and airmass cancel. Marks candidate variables and reports your target's scatter.</p></dd></div>
+        <dd><p>Measures a fixed list of stars on every frame and calibrates each frame against an ensemble of steady comparison stars, so clouds and airmass cancel. Marks candidate variables and reports your target's scatter. <code>--aavso-report</code> writes the target's light curve in the format the AAVSO takes. After 2.32: <code>--photometry-bayer</code> also measures the raw colour samples, and <code>--lightcurve-detrend</code> adds detrended magnitudes beside the originals.</p></dd></div>
+      <div><dt>Double stars<code>--double-star auto</code> <code>after 2.32</code></dt>
+        <dd><p>Fits both stars of a pair together on every frame, and reports the position angle, the separation and the magnitude difference with their errors.</p></dd></div>
       <div><dt>Periods and transits<code>--lightcurve-analysis</code></dt>
         <dd><p>Runs a Lomb-Scargle period search and a box-least-squares search on those light curves, then fits a trapezoid transit and tests it against a flat line.</p></dd></div>
       <div><dt>Did anything change?<code>--transient-detect REF.fits</code></dt>
@@ -205,6 +211,11 @@
       <div><dt>See it move<code>--animate</code></dt>
         <dd><p>An animation of a comet or an asteroid moving past the fixed stars: the aligned frames averaged in about 30 groups in time order, cut around the track, with one stretch for every frame so the sky does not flicker and the time on each. It writes <code>NAME_animation.webp</code> (about 300 KB) and a <code>.gif</code>.</p>
         <p class="fact">The comet is shown where comet mode put it: with its ephemeris (online) that is reliable; offline, on a faint comet, the fallback can pick a star.</p></dd></div>
+      <div id="spectra"><dt>Star spectra<code>originstack.py spectrum</code> <code>new in 2.34</code> <code>experimental</code></dt>
+        <dd><p>With a grating such as a Star Analyser in front of the telescope, every star becomes a long streak: its spectrum. OriginStack finds that streak in every raw frame, measures it from the raw colour samples, combines the frames and labels the lines it recognises. The star itself may lie outside the frame. Give it the raw frames, not the telescope's own stack: the field stars turn during a session and the spectrum does not, so a normal stack smears it.</p>
+        <p>Start with a hot white star such as Vega, Sirius or Altair, whose hydrogen lines set the wavelengths. Other stars from the same night, with the grating not touched, take them from it: <code>--reference vega.fits</code>. You can also name lines yourself, with their positions from the table: <code>--line H-alpha=1203</code>, at least twice, or three times for a prism (<code>--prism</code>). When the lines do not settle the wavelengths, it says so and shows a rough scale from the sensor's colours, which can be 25 nm off. In the desktop app: <a href="desktop-app.html#spectrum"><em>File &gt; Star spectrum</em></a>.</p>
+        <p>It writes a labelled chart (<code>NAME.png</code>), a table (<code>NAME.csv</code>) and a one-dimensional FITS spectrum (<code>NAME.fits</code>). The brightness is what the sensor recorded: it is not flux calibrated, and flats are not applied. Step by step, with pictures: <a href="star-spectrum.html">Measure the spectrum of a star</a>. All options are in the <a href="command-line.html#spectrum">command-line reference</a>.</p>
+        <p class="fact">On simulated frames the wavelengths were right to better than 0.1 nm on average. On one published Seestar S30 Pro picture of Vega, four hydrogen lines agreed to 0.05 nm. It has not been tried on raw frames from a real grating yet: if you have some, <a href="https://github.com/hd152/originstack/issues">please get in touch</a>.</p></dd></div>
       <div><dt>Plate solving, built in<code>--plate-solve</code></dt>
         <dd><p>Solves the field on your own computer against a Gaia star catalogue, in about a second, with no account or API key. The first time it sees a part of the sky it downloads that area once and keeps it; <code>tools/build_star_index.py</code> fills the whole sky ahead of time (about 80 MB) for a machine that is never online. astrometry.net and ASTAP remain available as <code>--plate-solver</code> choices.</p>
         <p class="fact">On a real stack the solution put 48 of 54 catalogue stars within 2 pixels of the detected stars, median 0.12 px.</p></dd></div>
@@ -238,9 +249,10 @@
         <p>It estimates the noise of each band separately, because stacked data has correlated noise; one value for every band left most of it. Where a stack was extended with <code>--full-field</code>, the noisier rims are evened out before either denoiser runs.</p>
         <p>Or a small neural network trained on real Origin sessions with independent noise (Noise2Noise), run on your computer.</p>
         <p class="fact">On five targets it was never trained on, it left a tenth of the wavelet denoiser's error, with star widths unchanged.</p></dd></div>
-      <div><dt>Deconvolution<code>--deconvolve rl|rl-sv|tv|sparse|nn</code></dt>
+      <div><dt>Deconvolution<code>--deconvolve rl|rl-sv|tv|sparse|nn|survey</code></dt>
         <dd><p>Richardson-Lucy (global or varying across the field), total variation, and a sparse wavelet method. The point-spread function is estimated from your own stars, and stars are protected from ringing.</p>
-        <p><code>nn</code> is a learned deconvolver trained on real Origin sessions against sharper survey images of the same sky; it also removes noise. The automatic settings use it for every session from an Origin, mixed with the learned noise reduction (<code>--config nn_deconv_blend=...</code> sets the mix).</p>
+        <p><code>nn</code> is a learned deconvolver trained on real Origin sessions against sharper survey images of the same sky; it also removes noise. The automatic settings use it for every session from an Origin, and on other cameras when the stack passes its star checks, mixed with the learned noise reduction (<code>--nn-deconv-blend</code> sets the mix).</p>
+        <p><code>survey</code> adds the field's own Pan-STARRS image to that result with a second network. Part of the detail then comes from the survey, not from your frames, so it is opt-in, and the files it writes say so in their headers.</p>
         <p class="fact">On the held-out galaxies, finished stars came out 14-16% narrower than with the default chain, with no dark rings, and 94-100% of the faint sources it shows are confirmed in an independent stack. See <a href="how-it-works.html#learned">learned methods</a>.</p></dd></div>
       <div><dt>Halo subtraction anchored on Gaia<code>--halo-removal</code> <code>--config halo_removal_method=psf</code></dt>
         <dd><p>A bright star's wings stay above the sky noise for hundreds of pixels. Each star's halo is modelled from a radial profile measured on your own stack and scaled by the star's Gaia magnitude, then subtracted beyond the core and held back wherever it would remove more light than is there. Because the amount comes from the catalogue, a nebula behind a star is not mistaken for halo. Opt-in; it needs a sky position and the Gaia catalogue (cached), and falls back with a note.</p>
@@ -275,9 +287,9 @@
         <p>It also takes a linear stack from elsewhere: the Origin's own <code>FinalStackedMaster.tiff</code>, or a FITS, TIFF or XISF from Siril, DeepSkyStacker, a Seestar or StackingWizard. Such a stack is plate solved from its pointing (or the Origin session's <code>info.json</code>) and the automatic settings are tuned from the image itself. JPEG and PNG pictures are refused; an image that may already be stretched gets a warning.</p>
         <p class="fact">On a 158-frame session: 108 s for the full run, 28 s from the stack, 8 s with the cache.</p></dd></div>
       <div><dt>Memory or disk, your machine decides<code>--frame-store</code></dt>
-        <dd><p>The aligned frames are kept in memory when there is room, always leaving 30% of RAM free, and in temporary files otherwise. The rest move to memory too if the temporary disk would otherwise run short.</p></dd></div>
+        <dd><p>The aligned frames are kept in memory when there is room, always leaving a fifth of RAM free, and in temporary files otherwise. The rest move to memory too if the temporary disk would otherwise run short.</p></dd></div>
       <div><dt>Fast where it counts<code>astro_native</code></dt>
-        <dd><p>Sixty-four multi-threaded Rust kernels cover the hot loops, each with a NumPy fallback and a parity test against it. The build reports which is active at startup.</p></dd></div>
+        <dd><p>More than 80 multi-threaded Rust kernels cover the hot loops, each with a NumPy fallback and a parity test against it. The build reports which is active at startup.</p></dd></div>
       <div><dt>Runs offline<code>--offline</code></dt>
         <dd><p>Makes no network request at all; plate solving keeps working from the star catalogue already on disk. Without it, a run may look up a target name it does not recognise on SIMBAD (only the name is sent) and download catalogue tiles for a part of the sky it has not seen before (only the sky coordinates).</p></dd></div>
       <div><dt>Every input, one folder<code>FITS RAW TIFF XISF SER</code></dt>
@@ -289,10 +301,10 @@
 <section id="nope">
   <div class="wrap">
     <h2>What we tried that did not work</h2>
-    <p class="intro measure">Most software lists what it can do. These were built, measured on real data, and found wanting. They are kept, off by default or self-disabling, so you can see why.</p>
+    <p class="intro measure">Most software lists what it can do. These were built, measured on real data, and found wanting. Some are still there, off by default, and some were removed; they are listed so you can see why.</p>
     <div class="nope">
       <div><h3>A physics-based sky background model</h3>
-        <p>It fits airglow, moonlight, zodiacal light and light pollution by geometry. On a typical one-degree field those components are almost flat, so the fit has nothing to grip, and it made the corner-to-corner gradient worse (67 to 111 ADU) where the default removed 68%. It now measures its own result and declines when it does not help.</p></div>
+        <p>It fits airglow, moonlight, zodiacal light and light pollution by geometry. On a typical one-degree field those components are almost flat, so the fit has nothing to grip, and it made the corner-to-corner gradient worse (67 to 111 ADU) where the default removed 68%. Up to 2.32 it was an option that declined when it did not help; it has since been removed.</p></div>
       <div><h3>Bayer-aware drizzle</h3>
         <p>A simulation promised sharper stars. On a real well-sampled stack it cut luma noise by 13% but more than doubled the colour noise and gave no sharpness gain. It stays opt-in, for undersampled data only.</p></div>
       <div><h3>Three denoisers</h3>

@@ -40,7 +40,8 @@ class TestCliSetsDeferFlag(unittest.TestCase):
                         'dark': [], 'flat': [], 'bias': []}), \
                  mock.patch.object(cli, 'group_lights_by_filter', side_effect=lambda l: {'L': l}), \
                  mock.patch.object(cli, '_build_masters', return_value={}), \
-                 mock.patch.object(cli, 'stack_target', side_effect=fake_stack_target):
+                 mock.patch.object(cli, 'stack_target', side_effect=fake_stack_target), \
+                 self.assertRaises(SystemExit):      # the fake makes no stack
                 cli.process_directory(root, os.path.join(root, 'out.fits'), args)
             self.assertFalse(getattr(args, '_defer_phase4', False),
                              "the flag must not outlive the stack_target call")
@@ -80,6 +81,46 @@ class TestStackTargetHonoursDeferFlag(DrizzleRunMixin, unittest.TestCase):
         # the FITS a combine reads is the linear stack either way
         np.testing.assert_array_equal(normal, deferred)
         self.assertTrue(np.isfinite(deferred).all())
+
+    def test_linear_only_skips_phase4_and_writes_the_same_fits(self):
+        _, normal = self._count_phase4()
+        n, linear = self._count_phase4(linear_only=True)
+        self.assertEqual(n, 0)
+        np.testing.assert_array_equal(normal, linear)
+
+
+class TestLinearOnly(unittest.TestCase):
+    def test_combined_stack_is_left_linear_with_a_neutral_preview(self):
+        rng = np.random.default_rng(1)
+        combined = rng.normal([100.0, 200.0, 300.0], 5.0, (64, 64, 3)).astype(np.float32)
+        before = combined.copy()
+        with mock.patch('src.postprocess.postprocess_stack',
+                        side_effect=AssertionError('Phase 4 ran')):
+            out = cli._postprocess_combined(combined, argparse.Namespace(linear_only=True), 'x.fits')
+        np.testing.assert_array_equal(combined, before)
+        sky = np.median(out.reshape(-1, 3), axis=0)
+        self.assertLess(float(np.ptp(sky)), 3.0)
+
+    def test_saved_settings_do_not_carry_it_to_from_stack(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, 'a.fits')
+            cli.save_effective_config(argparse.Namespace(linear_only=True, stretch='ghs'), out)
+            with open(os.path.join(d, 'a_config.toml'), encoding='utf-8') as f:
+                text = f.read()
+        self.assertIn('stretch', text)
+        self.assertNotIn('linear_only', text)
+
+    def test_from_stack_refuses_it(self):
+        with self.assertRaises(SystemExit):
+            cli.parse_args(['--from-stack', 'a.fits', '--linear-only'])
+        self.assertTrue(cli.parse_args(['-d', 'x', '--linear-only']).linear_only)
+        self.assertFalse(cli.parse_args(['-d', 'x']).linear_only)
+
+    def test_not_in_the_desktop_form(self):
+        from src.desktop_control import get_form_schema
+        dests = {f['dest'] for fields in get_form_schema().values() for f in fields}
+        self.assertIn('skip_step', dests)
+        self.assertNotIn('linear_only', dests)
 
 
 if __name__ == '__main__':

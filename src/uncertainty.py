@@ -90,7 +90,7 @@ from typing import Callable, Optional, Tuple
 import numpy as np
 
 from src.models import RunCancelled
-from src.utils import safe_print
+from src.utils import safe_print, write_fits
 
 _log = logging.getLogger("originstack")
 
@@ -112,6 +112,7 @@ _QUIET_OFF = (
     'photometric_calibration',  # Gaia/VizieR network queries, per-channel scalar
     'halo_removal',            # halo_removal_method=psf queries Gaia (cached)
     'dbe_halpha_reference',    # downloads the H-alpha map on first use
+    'dbe_dust_reference',      # downloads the dust map on first use
     'deconvolve_survey',       # downloads Pan-STARRS images (realizations run the plain nn deconvolver)
     'annotate',
     'verbose',
@@ -395,7 +396,7 @@ def summarize_confidence(snr: np.ndarray, thresholds=(3.0, 5.0)) -> str:
 def save_uncertainty_outputs(output_path: str, sigma_post: np.ndarray,
                              snr: Optional[np.ndarray] = None) -> None:
     """Write the propagated sigma (and confidence map) as FITS sidecars."""
-    from astropy.io import fits
+    from src import fits_file as fits
 
     stem = os.path.splitext(output_path)[0]
 
@@ -405,7 +406,7 @@ def save_uncertainty_outputs(output_path: str, sigma_post: np.ndarray,
     hdu.header['COMMENT'] = ('Per-pixel standard error AFTER post-processing, '
                              'from Monte Carlo propagation of the Phase 3 '
                              'uncertainty map through the Phase 4 chain')
-    hdu.writeto(sigma_path, overwrite=True)
+    write_fits(hdu, sigma_path)
     safe_print(f"  Propagated uncertainty: {os.path.basename(sigma_path)}")
 
     if snr is not None:
@@ -414,7 +415,7 @@ def save_uncertainty_outputs(output_path: str, sigma_post: np.ndarray,
         snr_hdu.header['CREATOR'] = 'originstack uncertainty'
         snr_hdu.header['COMMENT'] = ('Per-pixel signal-to-noise above sky, using '
                                      'the propagated post-processing sigma')
-        snr_hdu.writeto(snr_path, overwrite=True)
+        write_fits(snr_hdu, snr_path)
         safe_print(f"  Confidence map:         {os.path.basename(snr_path)}")
 
 

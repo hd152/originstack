@@ -10,7 +10,7 @@
 #   PYTHON=python3.12 ./packaging/build_linux.sh        # which interpreter (default python3)
 #   CLEAN=1 ./packaging/build_linux.sh                  # recreate the venv
 #
-# Needs: Python with tkinter (the desktop app is a Tk window), a Rust toolchain (cargo), and
+# Needs: Python with tkinter (the startup error boxes use it; the window is Qt), a Rust toolchain (cargo), and
 # for portability of the result, an old-enough glibc: the bundle needs at least the glibc of the
 # machine that built it. The release workflow builds on ubuntu-22.04 (glibc 2.35).
 set -euo pipefail
@@ -32,8 +32,10 @@ VPY="$VENV/bin/python"
 "$VPY" -m pip install --quiet --upgrade pip
 
 # Core + the extras the packaged app bundles (see build_windows.ps1 for why).
-"$VPY" -m pip install --quiet -r "$ROOT/requirements.txt"
-"$VPY" -m pip install --quiet "psutil>=5.9" "rawpy>=0.19" "tifffile>=2023.1" \
+# -c: the exact versions of constraints.txt, so a release does not pick up whatever was newest that day.
+CONSTRAINTS="$ROOT/packaging/constraints.txt"
+"$VPY" -m pip install --quiet -c "$CONSTRAINTS" -r "$ROOT/requirements.txt"
+"$VPY" -m pip install --quiet -c "$CONSTRAINTS" "psutil>=5.9" "rawpy>=0.19" "tifffile>=2023.1" \
     "pyinstaller>=6.0" "pyinstaller-hooks-contrib" "maturin>=1.7,<2.0"
 
 # astro_native as a REAL wheel. No RUSTFLAGS=target-cpu=native: that wheel may use instructions
@@ -45,7 +47,7 @@ VPY="$VENV/bin/python"
   "$VPY" -m maturin build --release
   wheels=(target/wheels/astro_native-*.whl)
   [ "${#wheels[@]}" -eq 1 ] || { echo "ERROR: expected exactly 1 wheel, found ${#wheels[@]}" >&2; exit 1; }
-  "$VPY" -m pip install --quiet --force-reinstall "${wheels[0]}" )
+  "$VPY" -m pip install --quiet --force-reinstall -c "$CONSTRAINTS" "${wheels[0]}" )
 
 # Fail now if the native module silently fell back to numpy or is a stale version.
 cargo_version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$ROOT/ext/astro_native/Cargo.toml" | head -1 | tr -d '')"

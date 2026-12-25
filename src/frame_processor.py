@@ -8,6 +8,8 @@ import os
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
+from contextlib import closing
 from multiprocessing.shared_memory import SharedMemory
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -27,6 +29,8 @@ from src.debayer import (
     green_equalize,
     luminance,
     measure_chromatic_aberration,
+    neutralise_clipped,
+    raw_clip_mask,
     remove_hot_pixels_bayer,
     remove_hot_pixels_rgb_with_lum,
     remove_spikes_bayer,
@@ -43,6 +47,7 @@ from src.models import Config, FrameInfo, ProcessingStats, RunCancelled, check_c
 from src.quality import (
     collect_frame_statistics,
     compute_quality_metrics,
+    ellipticity_limit,
     estimate_bortle,
     validate_image_data,
 )
@@ -53,10 +58,12 @@ from src.utils import (
     header_get_first,
     mp_context,
     print_quality_table,
+    processes_available,
+    progress_bar,
     progress_disabled,
     safe_print,
-    tqdm,
 )
+from src.worker_pool import exit_with_parent, pool_results
 
 _log = logging.getLogger("originstack")
 
@@ -284,6 +291,11 @@ def raw_saturated_fraction(data, be16_bzero=None, step: int = 3):
     return float(np.count_nonzero(v >= 0.99 * full)) / v.size
 
 
+# Key in a frame's ``timings`` for the steps the user asked for that failed on it,
+# {option: reason}. It travels with the timings because every dispatch path already returns them.
+_SKIPPED = '_skipped'
+
+
 def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[np.ndarray]],
                           debayer_method: str, white_balance: str,
                           ca_correction: bool = False,
@@ -311,7 +323,7 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
     Returns dict with keys: 'rgb', 'lum', 'metrics', 'error'.
     Used by both sequential and parallel paths.
     """
-    timings: Dict[str, float] = {}
+    timings: Dict[str, Any] = {}    # seconds per step, plus _SKIPPED
     _t = time.perf_counter()
 
     _be16 = None        # BZERO when `data` is a raw BITPIX=16 block still to be converted
@@ -343,6 +355,14 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
     _sat = raw_saturated_fraction(data, _be16)
     if _sat is not None and _sat > Config.OVEREXPOSED_FRACTION:
         return {'error': f'overexposed ({_sat * 100:.0f}% of pixels at the sensor maximum)'}
+    # Where the raw mosaic clipped, read before calibration spreads the channels' clip
+    # levels apart (debayer.raw_clip_mask); those pixels are made neutral after white balance
+    _clip_mask = None
+    if data.ndim == 2 and not _mono:
+        try:
+            _clip_mask = raw_clip_mask(data, _be16)
+        except Exception:
+            _log.debug("_process_single_frame: raw clip mask failed", exc_info=True)
     # True once hot pixels have been fixed on the mosaic itself (map + statistical
     # pass with the star-support rule); the luminance-based RGB pass after the
     # debayer is then skipped -- see the hot-pixel step below
@@ -476,8 +496,9 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
     if spike_reject and isinstance(data, np.ndarray) and data.ndim == 2 and not _mono:
         try:
             data, _n_spk = remove_spikes_bayer(data)
-        except Exception:
-            _log.debug("_process_single_frame: ignored error", exc_info=True)
+        except Exception as e:
+            _log.debug("_process_single_frame: spike rejection failed", exc_info=True)
+            timings.setdefault(_SKIPPED, {})['--spike-reject'] = str(e) or type(e).__name__
     timings['spike_reject'], _t = time.perf_counter() - _t, time.perf_counter()
 
     # Row/column banding removal (--banding-removal): on the calibrated mosaic,
@@ -491,8 +512,9 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
             data = (remove_banding_2d(data, _amt, _sig) if _mono
                     else remove_banding_bayer(data, _amt, _sig) if data.ndim == 2
                     else remove_banding_rgb(data, _amt, _sig))
-        except Exception:
-            _log.debug("_process_single_frame: ignored error", exc_info=True)
+        except Exception as e:
+            _log.debug("_process_single_frame: banding removal failed", exc_info=True)
+            timings.setdefault(_SKIPPED, {})['--banding-removal'] = str(e) or type(e).__name__
     timings['banding'], _t = time.perf_counter() - _t, time.perf_counter()
 
     # Session CFA probe (`_measure_session_cfa`): report what the per-frame
@@ -576,9 +598,18 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
         try:
             from src.vignette_calib import apply_vignette_correction
             rgb = get_gpu().to_host(rgb)
-            rgb = apply_vignette_correction(rgb, vignette_map)
+            rgb = apply_vignette_correction(rgb, vignette_map, inplace=_rgb_owned)
         except Exception as e:
             return {'error': f'vignette correction error: {e}'}
+    # Learned map (--learned-vignette): a fraction of the sky, scaled by this frame's own sky.
+    vignette_frac = masters.get('vignette_frac')
+    if vignette_frac is not None:
+        try:
+            from src.vignette_learn import apply_fraction
+            rgb = get_gpu().to_host(rgb)
+            rgb = apply_fraction(rgb, vignette_frac, inplace=_rgb_owned)
+        except Exception as e:
+            return {'error': f'learned vignette correction error: {e}'}
     timings['vignette'], _t = time.perf_counter() - _t, time.perf_counter()
 
     # White balance -- skipped under a nebula/light-pollution filter (e.g.
@@ -616,6 +647,16 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
 
     gpu = get_gpu()
     rgb = gpu.to_host(rgb)
+    if _clip_mask is not None:
+        try:
+            if not (_rgb_owned and rgb.flags['WRITEABLE']):
+                rgb = np.array(rgb, dtype=np.float32)
+            if neutralise_clipped(rgb, _clip_mask, lum=wb_lum):
+                wb_validate = None      # its statistics were of the luminance before
+                if wb_lum is None:
+                    lum = None          # recomputed below
+        except Exception:
+            _log.debug("_process_single_frame: clipped-core neutralising failed", exc_info=True)
     timings['white_balance'], _t = time.perf_counter() - _t, time.perf_counter()
 
     if ca_correction:
@@ -905,13 +946,15 @@ def _pin_worker_to_single_thread(rayon_threads: int = _RAYON_WORKER_CAP) -> None
       (~3.5x back at 4 threads) while bounding worst-case oversubscription
       to workers x _RAYON_WORKER_CAP instead of workers x cores.
 
-    Env vars are read lazily by OpenBLAS/MKL/rayon at first use, so setting
-    them here (in the pool initializer, before any task runs) takes effect.
+    rayon and MKL read their variables at first use, so setting them here (in the
+    pool initializer, before any task runs) takes effect. OpenBLAS reads its own
+    while numpy loads, which is before this runs: src/__init__.py sets that one.
     """
     for var in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS',
                'NUMEXPR_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
         os.environ[var] = '1'
     os.environ['RAYON_NUM_THREADS'] = str(max(1, int(rayon_threads)))
+    exit_with_parent()
 
 
 def phase1_uses_gpu(args: argparse.Namespace) -> bool:
@@ -1221,8 +1264,10 @@ def _parallel_frame_worker(
         # measured, so its initializer could not carry them)
         set_session_cfa(args_tuple[15])
     global _worker_masters
-    from src.frame_store import COMPRESSED_PREFIX, open_frame_array
-    compressed_store = mm_rgb_path.startswith(COMPRESSED_PREFIX)
+    from src.frame_store import COMPRESSED_PREFIX, FILES_PREFIX, open_frame_array
+    # a frame-indexed store (compressed, or one file per frame): reads are copies, so the
+    # finished frame is written back as a whole
+    compressed_store = mm_rgb_path.startswith((COMPRESSED_PREFIX, FILES_PREFIX))
     mem_rgb = open_frame_array(mm_rgb_path, 'float32', rgb_shape)
     slot = (np.empty(rgb_shape[1:], dtype=np.float32) if compressed_store
             else mem_rgb[frame_idx])
@@ -1312,6 +1357,7 @@ def execute_frame_processing(
     # dominates "Quality+Load" instead of leaving it as one opaque number.
     _step_totals: Dict[str, float] = {}
     _step_frames = 0
+    _skipped: Dict[str, List[str]] = {}     # option -> one reason per frame it failed on
     _worker_count_used = 1  # updated below once the real dispatch path is known
     _wv_thumb_count = [0]   # accepted frames seen, for per-frame thumbnails
 
@@ -1320,6 +1366,8 @@ def execute_frame_processing(
         if not timings:
             return
         _step_frames += 1
+        for option, reason in timings.pop(_SKIPPED, {}).items():
+            _skipped.setdefault(option, []).append(reason)
         for k, v in timings.items():
             _step_totals[k] = _step_totals.get(k, 0.0) + v
 
@@ -1327,6 +1375,7 @@ def execute_frame_processing(
     if hasattr(args, '_phase1_gpu'):
         del args._phase1_gpu            # a new Phase 1 re-decides GPU vs CPU pool
     use_process_pool = (getattr(args, 'parallel', 1) != 1
+                        and processes_available()
                         and not phase1_uses_gpu(args)
                         and n >= 4)
 
@@ -1375,17 +1424,23 @@ def execute_frame_processing(
         _pgr = getattr(args, 'pre_gradient_removal', False)
         _tr = getattr(args, 'trail_reject', False)
 
+        def _new_pool(k: int) -> ProcessPoolExecutor:
+            return ProcessPoolExecutor(max_workers=k, mp_context=mp_context(),
+                                       initializer=_init_worker_shm,
+                                       initargs=(shm_specs, _tr, _banding_cfg(args),
+                                                 None, scalar_masters,
+                                                 getattr(args, 'spike_reject', False),
+                                                 _rayon_threads))
+
         try:
-            with ProcessPoolExecutor(max_workers=workers, mp_context=mp_context(),
-                                     initializer=_init_worker_shm,
-                                     initargs=(shm_specs, _tr, _banding_cfg(args),
-                                               None, scalar_masters,
-                                               getattr(args, 'spike_reject', False),
-                                               _rayon_threads)) as pool:
+            with _new_pool(workers) as pool:
                 # start every worker now (one trivial task each): they spawn and import
                 # while the main process measures the session below
-                for _ in range(workers):
-                    pool.submit(_worker_ready)
+                try:
+                    for _ in range(workers):
+                        pool.submit(_worker_ready)
+                except BrokenProcessPool:       # pool_results starts another
+                    _log.debug("a worker died while starting", exc_info=True)
                 # The two session probes are independent: measure them concurrently. The
                 # session CFA values are installed only after both finish, so the CA
                 # measurement's green_equalize never sees them half-way (deterministic).
@@ -1409,15 +1464,17 @@ def execute_frame_processing(
                           mm_rgb_path, mm_lum_path, rgb_shape, lum_shape, _ca, _cr, _adv, _sb, _pgr,
                           False, _ca_shifts, _session_cfa)
                          for i in range(n)]
-                futures = {pool.submit(_parallel_frame_worker, t): t[1] for t in tasks}
                 _wv = _get_ui_events()
                 _wv_done = 0
-                try:
-                    for future in tqdm(as_completed(futures), total=n,
-                                       desc="  Processing", unit="frame",
-                                       disable=progress_disabled(getattr(args, 'verbose', False))):
+                # closing: on a cancel or an error the frames not yet started are dropped, and
+                # the `with` block's own shutdown waits only for those already in a worker
+                with closing(pool_results(_new_pool, _parallel_frame_worker, tasks, workers,
+                                          pool)) as results:
+                    for frame_idx, result, died in progress_bar(
+                            results, total=n, desc="  Processing", unit="frame",
+                            disable=progress_disabled(getattr(args, 'verbose', False))):
                         _check_cancel(args)
-                        frame_idx, metrics, error, timings = future.result()
+                        _, metrics, error, timings = result or (frame_idx, None, died, None)
                         _accum(timings)
                         f = lights[frame_idx]
                         _wv_done += 1
@@ -1447,15 +1504,6 @@ def execute_frame_processing(
                                            f'brightness={m.get("brightness",0):.1f}  '
                                            f'contrast={m.get("contrast",0):.1f}  '
                                            f'dynamic_range={m.get("dynamic_range",0):.0f}')
-                except RunCancelled:
-                    # Cancel every not-yet-started future so the `with` block's
-                    # own shutdown(wait=True) on the way out only waits for
-                    # whatever's already mid-frame in the worker processes --
-                    # not the full remainder of the session (every future was
-                    # submitted upfront, so a plain exit here would otherwise
-                    # wait for all n frames regardless of the cancel).
-                    pool.shutdown(wait=False, cancel_futures=True)
-                    raise
         finally:
             # Release shared memory after all workers are done.
             for shm in shm_blocks:
@@ -1556,9 +1604,9 @@ def execute_frame_processing(
             futures = {executor.submit(_thread_process_frame, i, f): i
                        for i, f in enumerate(lights)}
             try:
-                for future in tqdm(as_completed(futures), total=n,
-                                   desc="  Processing", unit="frame",
-                                   disable=progress_disabled(getattr(args, 'verbose', False))):
+                for future in progress_bar(as_completed(futures), total=n,
+                                           desc="  Processing", unit="frame",
+                                           disable=progress_disabled(getattr(args, 'verbose', False))):
                     _check_cancel(args)
                     i, metrics, error, lum_arr, timings = future.result()
                     _accum(timings)
@@ -1606,11 +1654,11 @@ def execute_frame_processing(
                     # from accumulating unused cached blocks across many completed frames.
                     if gpu.active and (_completed % _free_interval == 0):
                         gpu.free_pool()
-            except RunCancelled:
-                # Same reasoning as the ProcessPool path above: every future
-                # was submitted upfront, so cancel the ones not yet started
-                # before letting the `with` block's own shutdown wait only on
-                # whatever's already in flight.
+            except BaseException:
+                # A cancel, or an error no frame recovers from: every future was
+                # submitted upfront, so cancel the ones not yet started before
+                # letting the `with` block's own shutdown wait only on whatever's
+                # already in flight.
                 if _use_qpool:
                     _qpool.shutdown(wait=False, cancel_futures=True)
                 _load_pool.shutdown(wait=False, cancel_futures=True)
@@ -1651,9 +1699,9 @@ def execute_frame_processing(
             safe_print(f"  CA correction: session-constant shifts "
                        f"R={_fmt_ca(_ca_shifts.get(0))} B={_fmt_ca(_ca_shifts.get(2))} "
                        f"(measured once, applied per frame)")
-        for i, f in tqdm(enumerate(lights), total=n,
-                         desc="  Processing", unit="frame",
-                         disable=progress_disabled(getattr(args, 'verbose', False))):
+        for i, f in progress_bar(enumerate(lights), total=n,
+                                 desc="  Processing", unit="frame",
+                                 disable=progress_disabled(getattr(args, 'verbose', False))):
             _check_cancel(args)
             result = _process_single_frame(
                 f.path, f.header, masters, args.debayer_method, args.white_balance,
@@ -1700,6 +1748,14 @@ def execute_frame_processing(
         mem_lum.flush()
 
     _print_step_breakdown(_step_totals, _step_frames, _worker_count_used)
+    _print_skipped_steps(_skipped, _step_frames)
+
+
+def _print_skipped_steps(skipped: Dict[str, List[str]], n_frames: int) -> None:
+    """One warning per requested step that failed: those frames are in the stack without it."""
+    for option, reasons in skipped.items():
+        safe_print(f"  WARNING: {option} failed on {len(reasons)} of {n_frames} frames, which are "
+                   f"used without it ({reasons[0]})")
 
 
 _STEP_ORDER = ('load', 'calibrate', 'banding', 'debayer', 'hotpix', 'vignette', 'white_balance',
@@ -1712,7 +1768,7 @@ _STEP_LABELS = {
     'banding': 'Banding removal (--banding-removal)',
     'debayer': 'Debayer',
     'hotpix': 'Hot-pixel removal',
-    'vignette': 'Vignette map (--vignette-map)',
+    'vignette': 'Vignette map (--vignette-map / --learned-vignette)',
     'white_balance': 'White balance',
     'ca_correction': 'CA correction (--ca-correction)',
     'cosmic_ray_rejection': 'Cosmic-ray rejection (lacosmic)',
@@ -1773,8 +1829,11 @@ def reload_accepted_frames(
     mm_lum_path: str = '',
     rgb_shape: tuple = (),
     lum_shape: tuple = (),
-) -> None:
+) -> Dict[int, str]:
     """Re-load and calibrate accepted frames into memmaps after a checkpoint restore.
+
+    Returns ``{position in final: reason}`` for the frames that could not be loaded, also not
+    on a second try: their place in the frame store is empty, so the caller must drop them.
 
     Skips quality analysis — metrics were already restored from the checkpoint JSON.
     Mirrors execute_frame_processing: uses ProcessPoolExecutor when args.parallel != 1
@@ -1815,11 +1874,28 @@ def reload_accepted_frames(
         return n_workers
 
     use_process_pool = (getattr(args, 'parallel', 1) != 1
+                        and processes_available()
                         and not phase1_uses_gpu(args)
                         and n >= 4
                         and bool(mm_rgb_path and mm_lum_path and rgb_shape and lum_shape))
 
-    n_failed = 0
+    failed: Dict[int, str] = {}
+    fatal: set = set()              # ended their worker process: never tried in this one
+
+    def _process(f: FrameInfo, preloaded=None) -> dict:
+        return _process_single_frame(
+            f.path, f.header, masters, args.debayer_method, args.white_balance,
+            ca_correction=_ca,
+            cosmic_ray_rejection=_cr,
+            skip_quality=True,
+            session_bayer=_sb,
+            pre_gradient_removal=_pgr,
+            preloaded_data=preloaded,
+            ca_shifts=_ca_shifts,
+            trail_reject=_tr,
+            banding=_banding_cfg(args),
+            spike_reject=getattr(args, 'spike_reject', False),
+            quality_level='gate')
 
     if use_process_pool:
         workers, _rayon_threads = phase1_layout(args, n)
@@ -1835,30 +1911,28 @@ def reload_accepted_frames(
                   _ca, _cr, False, _sb, _pgr, True, _ca_shifts)
                  for i in range(n)]
 
-        _orig_to_j = {orig: j for j, orig in enumerate(final_indices)}
+        def _new_pool(k: int) -> ProcessPoolExecutor:
+            return ProcessPoolExecutor(max_workers=k, mp_context=mp_context(),
+                                       initializer=_init_worker_shm,
+                                       initargs=(shm_specs, _tr, _banding_cfg(args),
+                                                 _session_cfa, scalar_masters,
+                                                 getattr(args, 'spike_reject', False),
+                                                 _rayon_threads))
 
         try:
-            with ProcessPoolExecutor(max_workers=workers, mp_context=mp_context(),
-                                     initializer=_init_worker_shm,
-                                     initargs=(shm_specs, _tr, _banding_cfg(args),
-                                               _session_cfa, scalar_masters,
-                                               getattr(args, 'spike_reject', False),
-                                               _rayon_threads)) as pool:
-                futures = {pool.submit(_parallel_frame_worker, t): t[1] for t in tasks}
-                for future in tqdm(as_completed(futures), total=n,
-                                   desc="  Reloading", unit="frame",
-                                   disable=progress_disabled(getattr(args, 'verbose', False))):
-                    orig_idx, _, error, _ = future.result()
+            with closing(pool_results(_new_pool, _parallel_frame_worker, tasks,
+                                      workers)) as results:
+                for j, result, died in progress_bar(
+                        results, total=n, desc="  Reloading", unit="frame",
+                        disable=progress_disabled(getattr(args, 'verbose', False))):
+                    _check_cancel(args)
+                    error = died or result[2]
+                    if died:
+                        fatal.add(j)
                     if error:
-                        j = _orig_to_j.get(orig_idx, -1)
-                        fname = (os.path.basename(final[j].path)
-                                 if j >= 0 else str(orig_idx))
-                        safe_print(f"  WARNING: Could not reload {fname}: {error}")
-                        n_failed += 1
+                        failed[j] = error
                     elif args.verbose:
-                        j = _orig_to_j.get(orig_idx, -1)
-                        if j >= 0:
-                            safe_print(f"    Reloaded: {os.path.basename(final[j].path)}")
+                        safe_print(f"    Reloaded: {os.path.basename(final[j].path)}")
         finally:
             for shm in shm_blocks:
                 try:
@@ -1903,19 +1977,7 @@ def reload_accepted_frames(
                 return j, orig_idx, None, None, f'load error: {e}'
             try:
                 with gpu.stream_context():
-                    result = _process_single_frame(
-                        f.path, f.header, masters, args.debayer_method, args.white_balance,
-                        ca_correction=_ca,
-                        cosmic_ray_rejection=_cr,
-                        skip_quality=True,
-                        session_bayer=_sb,
-                        pre_gradient_removal=_pgr,
-                        preloaded_data=preloaded,
-                        ca_shifts=_ca_shifts,
-                        trail_reject=_tr,
-                        banding=_banding_cfg(args),
-                        spike_reject=getattr(args, 'spike_reject', False),
-                        quality_level='gate')
+                    result = _process(f, preloaded)
                 if result.get('error'):
                     return j, orig_idx, None, None, result['error']
                 return j, orig_idx, result['rgb'], result['lum'], None
@@ -1927,16 +1989,14 @@ def reload_accepted_frames(
             with ThreadPoolExecutor(max_workers=n_workers) as executor:
                 futures = {executor.submit(_reload_one, j, f, orig_idx): j
                            for j, (f, orig_idx) in enumerate(zip(final, final_indices))}
-                for future in tqdm(as_completed(futures), total=n,
-                                   desc="  Reloading", unit="frame",
-                                   disable=progress_disabled(getattr(args, 'verbose', False))):
+                for future in progress_bar(as_completed(futures), total=n,
+                                           desc="  Reloading", unit="frame",
+                                           disable=progress_disabled(getattr(args, 'verbose', False))):
                     _check_cancel(args)
                     j, orig_idx, rgb, lum, error = future.result()
                     futures.pop(future)
                     if error:
-                        safe_print(f"  WARNING: Could not reload "
-                                   f"{os.path.basename(final[j].path)}: {error}")
-                        n_failed += 1
+                        failed[j] = error
                     else:
                         mem_rgb[orig_idx] = rgb
                         mem_lum[orig_idx] = lum
@@ -1952,11 +2012,34 @@ def reload_accepted_frames(
         mem_rgb.flush()
         mem_lum.flush()
 
-    if n_failed > 0:
-        safe_print(f"  WARNING: {n_failed}/{n} frames failed to reload")
-        if n_failed == n:
-            raise RuntimeError("All frames failed to reload — cannot proceed "
-                               "(likely out of memory)")
+    # A second try, one frame at a time: a disk that hiccuped answers again, and a frame that
+    # ran out of memory beside the others has room now
+    for j in sorted(failed):
+        _check_cancel(args)
+        try:
+            if j in fatal:
+                error = failed[j]
+            else:
+                with gpu.stream_context():
+                    result = _process(final[j])
+                error = result.get('error')
+                if not error:
+                    mem_rgb[final_indices[j]] = result['rgb']
+                    mem_lum[final_indices[j]] = result['lum']
+        except RunCancelled:
+            raise
+        except Exception as e:
+            error = str(e) or type(e).__name__
+        if error:
+            failed[j] = error
+            safe_print(f"  WARNING: Could not reload {os.path.basename(final[j].path)}: {error}")
+        else:
+            del failed[j]
+    if len(failed) == n:
+        raise RuntimeError("All frames failed to reload — cannot proceed "
+                           "(likely out of memory)")
+    return failed
+
 
 def parse_frame_names(text) -> set:
     """File names from a comma, semicolon or newline separated list (``--exclude-frames``)."""
@@ -2046,7 +2129,9 @@ def quality_gate(
             reject_reason = f"extremely low SNR ({m['snr']:.2f} < 0.5)"
         elif m['contrast'] < 2.0:
             reject_reason = f"extremely low contrast ({m['contrast']:.1f} < 2.0)"
-        elif m['dynamic_range'] < 20:
+        elif m['dynamic_range'] < 20 and m['star_count'] < Config.REG_MIN_STARS:
+            # A blank frame. ADU, so a 12-bit camera behind a dual-band filter under a dark
+            # sky falls below it with good frames: 15 of 15 on a DWARF mini (19 ADU, 40 stars)
             reject_reason = f"extremely low dynamic range ({m['dynamic_range']:.1f} < 20)"
         # NOTE: the old "excessive noise" hard limit (noise > brightness*0.8)
         # compared a robust noise *sigma* to the background *median* — a
@@ -2130,7 +2215,10 @@ def quality_gate(
     # Soft ellipticity check — warns but does NOT reject frames
     max_ellipticity = getattr(args, 'max_ellipticity', 0.5)
     if max_ellipticity > 0:
-        for f in [fr for fr in lights if fr.accepted and fr.metrics]:
+        _shown = [fr for fr in lights if fr.accepted and fr.metrics]
+        max_ellipticity = ellipticity_limit([fr.metrics.get('ellipticity') for fr in _shown],
+                                            max_ellipticity)
+        for f in _shown:
             ellip = f.metrics.get('ellipticity', 0.0)
             if ellip > max_ellipticity:
                 print(f"  WARNING: {os.path.basename(f.path)}: high star ellipticity "

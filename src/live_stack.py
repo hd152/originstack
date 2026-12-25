@@ -37,7 +37,7 @@ from typing import Dict, Optional, Tuple
 import numpy as np
 
 from src.debayer import luminance
-from src.utils import format_time, safe_print
+from src.utils import format_time, safe_print, write_fits
 
 try:
     from scipy import ndimage as _ndi
@@ -207,26 +207,16 @@ class LiveStacker:
     def _rigid(self, lum: np.ndarray, metrics: dict, seed: Tuple[float, float]):
         """Rotation + translation onto the reference from the two star catalogs
         (Phase 2's own matchers and sanity limits), or None."""
-        from src.models import Config
-        from src.registration import HAS_SKIMAGE_TRANSFORM, _blind_match_transform, match_stars_affine
+        from src.registration import HAS_SKIMAGE_TRANSFORM, credible_fit, match_stars_affine
         if (not HAS_SKIMAGE_TRANSFORM or self.ref_stars is None
                 or getattr(self.args, 'no_affine', False)):
             return None
         stars = self._stars(lum, metrics)
         if stars is None or len(stars) < 3:
             return None
-        tf = match_stars_affine(self.ref_stars, stars, initial_shift=seed)
-        if tf is None:
-            tf = _blind_match_transform(self.ref_stars, stars)
-        if tf is None:
-            return None
         H, W = lum.shape
-        rot = abs(np.degrees(np.arctan2(tf.params[1, 0], tf.params[0, 0])))
-        if (abs(tf.params[0, 2]) > Config.MAX_REALISTIC_SHIFT_FRAC * W
-                or abs(tf.params[1, 2]) > Config.MAX_REALISTIC_SHIFT_FRAC * H
-                or rot > Config.AFFINE_MAX_ROTATION_DEG):
-            return None
-        return tf
+        tf = match_stars_affine(self.ref_stars, stars, initial_shift=seed)
+        return credible_fit(tf, self.ref_stars, stars, H, W)
 
     def current_stack(self) -> Optional[np.ndarray]:
         if self.acc is None:
@@ -345,7 +335,7 @@ class LiveStacker:
         if stack is None or self.n == 0:
             safe_print("  Live stacking: no frames stacked — nothing to save")
             return
-        from astropy.io import fits
+        from src import fits_file as fits
         data_out = np.transpose(stack, (2, 0, 1)).astype(np.float32)
         hdu = fits.PrimaryHDU(data=data_out)
         # The reference frame's cards (time, pointing, camera, a WCS): every other frame was
@@ -366,7 +356,7 @@ class LiveStacker:
         if self.total_exposure > 0:
             hdu.header['TOTEXP'] = (round(self.total_exposure, 1), 'Total exposure (s)')
             hdu.header['INTGTIME'] = (round(self.total_exposure, 1), 'Integration time (s)')
-        hdu.writeto(output_path, overwrite=True)
+        write_fits(hdu, output_path)
         safe_print(f"  Live stack saved: {output_path} ({self.n} frames)")
         try:
             from src.io_fits import preview_stretch_kw, save_preview_rgb

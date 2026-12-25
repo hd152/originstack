@@ -32,8 +32,11 @@ import logging
 import math
 import os
 import threading
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -49,6 +52,8 @@ _N_BANDS = int(round(180.0 / BAND_DEG))
 IMG_STARS = 40            # brightest image stars used for the pattern match
 MIN_INLIERS = 8
 MAX_RMS_PX = 1.5
+TRIAL_THREADS = 6         # the matcher releases the GIL; most of a failed solve is spent in it
+TRIALS_BEFORE_THREADS = 2  # both parities at the hint: where a good hint solves
 SCALE_STEP = 1.02         # trial-scale ratio; the matcher tolerates ~1% in pair distances
 
 
@@ -250,8 +255,8 @@ class SolveHint:
 
 
 def _sexagesimal(val, hours: bool) -> Optional[float]:
-    """Degrees from a numeric keyword (already degrees) or a sexagesimal string
-    (hours for RA when *hours*)."""
+    """Degrees from a numeric keyword or numeric string (already degrees) or a
+    sexagesimal string (hours for RA when *hours*)."""
     if isinstance(val, (int, float)):
         return float(val)
     try:
@@ -307,9 +312,11 @@ def hint_from_header(header, shape: Tuple[int, int]) -> Optional[SolveHint]:
         scale = None
     if scale is None:
         try:
+            # XPIXSZ is the binned pixel (MaxIm/SBIG convention, which TheSkyX and
+            # N.I.N.A. write: 18 um at 2x2 for a 9 um sensor); XBINNING must not scale it again
             fl, px = float(header.get('FOCALLEN') or 0), float(header.get('XPIXSZ') or 0)
             if fl > 0 and px > 0:
-                scale = px / 1000.0 / fl * 206264.806 * float(header.get('XBINNING') or 1)
+                scale = px / 1000.0 / fl * 206264.806
         except (TypeError, ValueError):
             scale = None
     if scale is None:
@@ -317,7 +324,7 @@ def hint_from_header(header, shape: Tuple[int, int]) -> Optional[SolveHint]:
     ctype = str(header.get('CTYPE1', ''))
     if 'TAN' in ctype and header.get('CRVAL1') is not None and scale:
         try:
-            from astropy.wcs import WCS
+            from src.wcs import WCS
             wcs = WCS(header, naxis=2)
             ra, dec = wcs.all_pix2world([[(w - 1) / 2.0, (h - 1) / 2.0]], 0)[0]
             fov = scale * max(h, w) / 3600.0
@@ -325,10 +332,11 @@ def hint_from_header(header, shape: Tuple[int, int]) -> Optional[SolveHint]:
                              scale=scale, scale_tol=0.03, source='header WCS')
         except Exception as e:
             _log.debug("header WCS hint failed: %s", e)
-    for rk, dk, hours in (('RA', 'DEC', False), ('OBJCTRA', 'OBJCTDEC', True),
-                          ('RA_OBJ', 'DEC_OBJ', False)):
+    for rk, dk in (('RA', 'DEC'), ('OBJCTRA', 'OBJCTDEC'), ('RA_OBJ', 'DEC_OBJ')):
         if header.get(rk) is not None and header.get(dk) is not None:
-            ra = _sexagesimal(header[rk], hours)
+            # a number is degrees; a sexagesimal string is hours under any of these
+            # keys (TheSkyX writes RA = '21 00 12.5' beside OBJCTRA)
+            ra = _sexagesimal(header[rk], hours=True)
             dec = _sexagesimal(header[dk], False)
             if ra is not None and dec is not None:
                 fov = (scale or 2.0) * max(h, w) / 3600.0
@@ -481,6 +489,27 @@ def _trial(img_xy: np.ndarray, cat: np.ndarray, ra0: float, dec0: float,
     return to_arcsec @ M, len(i), rms, (i, j)
 
 
+def _map_in_order(fn: Callable, items: Iterable) -> Iterator:
+    """``map(fn, items)`` with the calls after the first ``TRIALS_BEFORE_THREADS`` in threads: the
+    results come in the order of ``items``, which is read only a few calls ahead. Close it
+    (``contextlib.closing``) to drop the calls not needed any more."""
+    items = iter(items)
+    for _, item in zip(range(TRIALS_BEFORE_THREADS), items):
+        yield fn(item)
+    n = min(TRIAL_THREADS, os.cpu_count() or 1)
+    pool = ThreadPoolExecutor(max_workers=n, thread_name_prefix='solve-trial')
+    ahead: deque = deque()
+    try:
+        for item in items:
+            ahead.append(pool.submit(fn, item))
+            if len(ahead) >= 2 * n:
+                yield ahead.popleft().result()
+        while ahead:
+            yield ahead.popleft().result()
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def _scales(hint: SolveHint) -> List[float]:
     if hint.scale and hint.scale_tol > 0:
         lo, hi = hint.scale * (1 - hint.scale_tol), hint.scale * (1 + hint.scale_tol)
@@ -493,6 +522,46 @@ def _scales(hint: SolveHint) -> List[float]:
     grid = sorted({mid * SCALE_STEP ** k for k in range(-n // 2 - 1, n // 2 + 2)
                    if lo * 0.99 <= mid * SCALE_STEP ** k <= hi * 1.01})
     return sorted(grid, key=lambda s: abs(math.log(s / (hint.scale or mid))))
+
+
+DEEP_FIELD_STARS = 60     # index stars on the footprint below which a failed solve retries deeper
+DEEP_STARS_PER_FIELD = 250  # rows of the deeper cone, per footprint area
+DEEP_MAX_ROWS = 20000
+
+
+def _deep_catalog(hint: SolveHint, big: np.ndarray, half_diag: float, h: int, w: int,
+                  scales: List[float], verbose: bool) -> Optional[np.ndarray]:
+    """A brightest-first Gaia cone deeper than the index, for a field the index holds too
+    few stars of, or None. The index (~120 stars/deg^2, ``TILE_MAX_STARS`` per tile) is
+    sized for an Origin field; a 0.6 deg field at 1"/px (16" RCOS, NGC 7023) held 45 index
+    stars to G 12.5 and did not solve, and solved from Gaia to G 13 (rms 0.5 px). Only after
+    the index failed, so a field that solves offline today never queries the network."""
+    sep = angular_sep_deg(big[:, 0], big[:, 1], hint.ra, hint.dec) if len(big) else np.zeros(0)
+    n_field = int(np.sum(sep <= half_diag))
+    if n_field >= DEEP_FIELD_STARS:
+        return None
+    radius = hint.search_radius + half_diag * 1.2
+    scale = float(np.median(scales))
+    field_area = (h * scale / 3600.0) * (w * scale / 3600.0)
+    rows = int(min(DEEP_MAX_ROWS, math.ceil(DEEP_STARS_PER_FIELD * math.pi * radius ** 2
+                                             / max(field_area, 1e-6))))
+    try:
+        from src import net_query
+        tb = net_query.gaia_cone_search(hint.ra, hint.dec, radius,
+                                        ['ra', 'dec', 'phot_g_mean_mag'], max_rows=rows)
+    except Exception as e:                       # offline, network error: keep the index's answer
+        _log.debug("deeper Gaia cone for the local solve failed: %s", e)
+        return None
+    if tb is None or len(tb) <= len(big):
+        return None
+    arr = np.column_stack([np.asarray(tb['ra'], float), np.asarray(tb['dec'], float),
+                           np.asarray(tb['phot_g_mean_mag'], float)])
+    arr = arr[np.all(np.isfinite(arr), axis=1)]
+    arr = arr[np.argsort(arr[:, 2], kind='stable')]
+    if verbose:
+        safe_print(f"  [local solve] the index holds {n_field} stars on this field: "
+                   f"retrying with {len(arr)} Gaia stars (to G {arr[-1, 2]:.1f})")
+    return arr
 
 
 def solve_local(lum: np.ndarray, hint: SolveHint, fetch: bool = True,
@@ -535,36 +604,53 @@ def solve_local(lum: np.ndarray, hint: SolveHint, fetch: bool = True,
     if len(big) < MIN_INLIERS:
         return None
     n_cat = int(np.clip(1.5 * min(len(img_xy), IMG_STARS), 30, 80))
-    best = None
-    for ra0, dec0 in cands:
-        if time.time() - t0 > time_budget_s:
-            break
-        sep = angular_sep_deg(big[:, 0], big[:, 1], ra0, dec0)
-        cat = big[sep <= half_diag * 1.05]
-        if len(cat) < MIN_INLIERS:
-            continue
-        for scale in scales:
-            for parity in (1, -1):
-                if time.time() - t0 > time_budget_s:
+
+    def search(big, t_start):
+        def trials():
+            for k, (ra0, dec0) in enumerate(cands):
+                sep = angular_sep_deg(big[:, 0], big[:, 1], ra0, dec0)
+                cat = big[sep <= half_diag * 1.05]
+                if len(cat) < MIN_INLIERS:
+                    continue
+                for scale in scales:
+                    for parity in (1, -1):
+                        if time.time() - t_start > time_budget_s:
+                            return
+                        yield k, ra0, dec0, cat, scale, parity
+
+        def run(trial):
+            k, ra0, dec0, cat, scale, parity = trial
+            try:
+                r = _trial(img_xy, cat, ra0, dec0, scale, parity, center, n_cat)
+            except Exception as e:                   # a degenerate trial must not end the search
+                _log.debug("local solve trial failed: %s", e)
+                r = None
+            return trial, r
+
+        # Judged in the order of the trials, whichever thread finishes first: the best of the
+        # first centre that matches, and no further than a match of half the stars
+        best = best_k = None
+        with closing(_map_in_order(run, trials())) as results:
+            for (k, ra0, dec0, cat, _scale, _parity), r in results:
+                if best is not None and k != best_k:
                     break
-                try:
-                    r = _trial(img_xy, cat, ra0, dec0, scale, parity, center, n_cat)
-                except Exception as e:           # a degenerate trial must not end the search
-                    _log.debug("local solve trial failed: %s", e)
-                    r = None
                 if r is None:
                     continue
                 M, n, rms, _pairs = r
                 need = max(MIN_INLIERS, int(0.25 * min(len(img_xy), len(cat))))
                 if n >= need and rms <= MAX_RMS_PX:
                     if best is None or n > best[1]:
-                        best = (M, n, rms, ra0, dec0, cat)
+                        best, best_k = (M, n, rms, ra0, dec0, cat), k
                     if n >= 0.5 * min(len(img_xy), len(cat)):
                         break
-            if best is not None and best[1] >= 0.5 * min(len(img_xy), len(best[5])):
-                break
-        if best is not None:
-            break
+        return best
+
+    best = search(big, t0)
+    if best is None and fetch:
+        deep = _deep_catalog(hint, big, half_diag, h, w, scales, verbose)
+        if deep is not None:
+            big = deep
+            best = search(big, time.time())   # a budget of its own
     if best is None:
         if verbose:
             safe_print(f"  [local solve] no match ({time.time() - t0:.1f}s)")
@@ -628,7 +714,7 @@ def header_wcs_agreement(lum: np.ndarray, header, fetch: bool = False,
     truth: 0.40-1.00 on six real stacks, 0.40 on one with 2:1 trailed stars the solver could
     not match. One for another part of the sky (Stephan's Quintet 2025-10-30, pointed 5.4 deg
     off its info.json solve) gets 0.06: no shift matches more than chance."""
-    from astropy.wcs import WCS
+    from src.wcs import WCS
     h, w = lum.shape
     try:
         wcs = WCS(header, naxis=2)

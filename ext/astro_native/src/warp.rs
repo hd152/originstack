@@ -114,9 +114,89 @@ pub(crate) fn lanczos6_weights_lut(r: f64, out: &mut [f64; 6]) {
     }
 }
 
+/// One output pixel of the contiguous-input Lanczos-3 warp: the taps `base_y..base_y + 6` x
+/// `base_x..base_x + 6` with their row and column weights.
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn lanczos3_pixel(img: &[f32], h: usize, w: usize, c: usize, wyv: &[f64; 6], wxv: &[f64; 6],
+                  base_y: isize, base_x: isize, cval: f32, out: &mut [f32]) {
+    let row_stride = w * c;
+    let interior = base_y >= 0 && base_y + 6 <= h as isize && base_x >= 0 && base_x + 6 <= w as isize;
+    if interior {
+        // No bounds checks, no zero-weight branches: weights
+        // sum to 1, zero taps contribute exactly 0.0.
+        let by = base_y as usize;
+        let bx = base_x as usize;
+        if c == 3 {
+            // RGB (the pipeline's case): read each tap row's 18
+            // contiguous floats once and accumulate all three
+            // channels together, instead of three passes with
+            // stride-3 loads. Per channel the summation order is
+            // unchanged (taps in x, then rows in y), so the result
+            // is bit-identical to the generic loop below.
+            let (mut a0, mut a1, mut a2) = (0.0f64, 0.0f64, 0.0f64);
+            for ty in 0..6 {
+                let base = (by + ty) * row_stride + bx * 3;
+                let seg = &img[base..base + 18];
+                let (mut r0, mut r1, mut r2) = (0.0f64, 0.0f64, 0.0f64);
+                for tx in 0..6 {
+                    let wxt = wxv[tx];
+                    r0 += wxt * seg[tx * 3] as f64;
+                    r1 += wxt * seg[tx * 3 + 1] as f64;
+                    r2 += wxt * seg[tx * 3 + 2] as f64;
+                }
+                let wyt = wyv[ty];
+                a0 += wyt * r0;
+                a1 += wyt * r1;
+                a2 += wyt * r2;
+            }
+            out[0] = a0 as f32;
+            out[1] = a1 as f32;
+            out[2] = a2 as f32;
+        } else {
+            for ch in 0..c {
+                let mut acc = 0.0f64;
+                for ty in 0..6 {
+                    let base = (by + ty) * row_stride + bx * c + ch;
+                    let mut ra = 0.0f64;
+                    for tx in 0..6 {
+                        ra += wxv[tx] * img[base + tx * c] as f64;
+                    }
+                    acc += wyv[ty] * ra;
+                }
+                out[ch] = acc as f32;
+            }
+        }
+    } else {
+        for ch in 0..c {
+            let mut acc = 0.0f64;
+            let mut any = false;
+            for ty in 0..6 {
+                let yy = base_y + ty as isize;
+                if yy < 0 || yy >= h as isize || wyv[ty] == 0.0 {
+                    continue;
+                }
+                let mut ra = 0.0f64;
+                for tx in 0..6 {
+                    let xx = base_x + tx as isize;
+                    if xx < 0 || xx >= w as isize || wxv[tx] == 0.0 {
+                        continue;
+                    }
+                    ra += wxv[tx] * img[yy as usize * row_stride + xx as usize * c + ch] as f64;
+                    any = true;
+                }
+                acc += wyv[ty] * ra;
+            }
+            out[ch] = if any { acc as f32 } else { cval };
+        }
+    }
+}
+
 /// One output row of the contiguous-input Lanczos-3 warp (the body of
 /// `warp_affine_lanczos3`'s fast path, shared with `drizzle_accumulate_lanczos3`
-/// so the two are the same arithmetic by construction).
+/// so the two are the same arithmetic by construction). `src`: the row's own input
+/// coordinates `(rows, cols)`, one per output pixel, in place of `mat`/`off`
+/// (`warp_field_lanczos3_into`; `tab` is then `None`).
 #[allow(clippy::too_many_arguments)]
 #[inline]
 pub(crate) fn lanczos3_row_flat(
@@ -131,108 +211,168 @@ pub(crate) fn lanczos3_row_flat(
     tab: &Option<(Vec<[f64; 6]>, Vec<isize>)>,
     cval: f32,
     ox0: usize,
+    src: Option<(&[f64], &[f64])>,
 ) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if c == 3 && std::is_x86_feature_detected!("avx2") {
+            // SAFETY: the CPU reports AVX2, the only requirement of `lanczos3_row_rgb_avx2`.
+            return unsafe { lanczos3_row_rgb_avx2(img, h, w, oy, out_row, mat, off, tab, cval, ox0, src) };
+        }
+    }
     let (m00, m01, m10, m11) = (mat[0], mat[1], mat[2], mat[3]);
     let (o0, o1) = (off[0], off[1]);
-    let out_w = out_row.len() / c;
     let mut wy = [0f64; 6];
     let mut wx = [0f64; 6];
-                    let row_stride = w * c;
-                    for ox in 0..out_w {
-                        let (wyv, wxv, base_y, base_x): (&[f64; 6], &[f64; 6], isize, isize) =
-                            if let Some((wxs, bxs)) = tab.as_ref() {
-                                if ox == 0 {
-                                    let iy = m00 * oy as f64 + o0;
-                                    let fy = iy.floor();
-                                    lanczos6_weights_lut(iy - fy, &mut wy);
-                                }
-                                let iy = m00 * oy as f64 + o0;
-                                (&wy, &wxs[ox], iy.floor() as isize - 2, bxs[ox])
-                            } else {
-                                let oxg = (ox + ox0) as f64;
-                                let iy = m00 * oy as f64 + m01 * oxg + o0;
-                                let ix = m10 * oy as f64 + m11 * oxg + o1;
-                                let fy = iy.floor();
-                                let fx = ix.floor();
-                                lanczos6_weights_lut(iy - fy, &mut wy);
-                                lanczos6_weights_lut(ix - fx, &mut wx);
-                                (&wy, &wx, fy as isize - 2, fx as isize - 2)
-                            };
-                        let interior = base_y >= 0
-                            && base_y + 6 <= h as isize
-                            && base_x >= 0
-                            && base_x + 6 <= w as isize;
-                        if interior {
-                            // No bounds checks, no zero-weight branches: weights
-                            // sum to 1, zero taps contribute exactly 0.0.
-                            let by = base_y as usize;
-                            let bx = base_x as usize;
-                            if c == 3 {
-                                // RGB (the pipeline's case): read each tap row's 18
-                                // contiguous floats once and accumulate all three
-                                // channels together, instead of three passes with
-                                // stride-3 loads. Per channel the summation order is
-                                // unchanged (taps in x, then rows in y), so the result
-                                // is bit-identical to the generic loop below.
-                                let (mut a0, mut a1, mut a2) = (0.0f64, 0.0f64, 0.0f64);
-                                for ty in 0..6 {
-                                    let base = (by + ty) * row_stride + bx * 3;
-                                    let seg = &img[base..base + 18];
-                                    let (mut r0, mut r1, mut r2) = (0.0f64, 0.0f64, 0.0f64);
-                                    for tx in 0..6 {
-                                        let wxt = wxv[tx];
-                                        r0 += wxt * seg[tx * 3] as f64;
-                                        r1 += wxt * seg[tx * 3 + 1] as f64;
-                                        r2 += wxt * seg[tx * 3 + 2] as f64;
-                                    }
-                                    let wyt = wyv[ty];
-                                    a0 += wyt * r0;
-                                    a1 += wyt * r1;
-                                    a2 += wyt * r2;
-                                }
-                                out_row[ox * 3] = a0 as f32;
-                                out_row[ox * 3 + 1] = a1 as f32;
-                                out_row[ox * 3 + 2] = a2 as f32;
-                            } else {
-                                for ch in 0..c {
-                                    let mut acc = 0.0f64;
-                                    for ty in 0..6 {
-                                        let base = (by + ty) * row_stride + bx * c + ch;
-                                        let mut ra = 0.0f64;
-                                        for tx in 0..6 {
-                                            ra += wxv[tx] * img[base + tx * c] as f64;
-                                        }
-                                        acc += wyv[ty] * ra;
-                                    }
-                                    out_row[ox * c + ch] = acc as f32;
-                                }
-                            }
-                        } else {
-                            for ch in 0..c {
-                                let mut acc = 0.0f64;
-                                let mut any = false;
-                                for ty in 0..6 {
-                                    let yy = base_y + ty as isize;
-                                    if yy < 0 || yy >= h as isize || wyv[ty] == 0.0 {
-                                        continue;
-                                    }
-                                    let mut ra = 0.0f64;
-                                    for tx in 0..6 {
-                                        let xx = base_x + tx as isize;
-                                        if xx < 0 || xx >= w as isize || wxv[tx] == 0.0 {
-                                            continue;
-                                        }
-                                        ra += wxv[tx]
-                                            * img[yy as usize * row_stride + xx as usize * c + ch]
-                                                as f64;
-                                        any = true;
-                                    }
-                                    acc += wyv[ty] * ra;
-                                }
-                                out_row[ox * c + ch] = if any { acc as f32 } else { cval };
-                            }
-                        }
+    if let Some((wxs, bxs)) = tab.as_ref() {
+        // separable (no rotation): one set of row weights, tabulated column weights
+        let iy = m00 * oy as f64 + o0;
+        let fy = iy.floor();
+        lanczos6_weights_lut(iy - fy, &mut wy);
+        for (ox, px) in out_row.chunks_exact_mut(c).enumerate() {
+            lanczos3_pixel(img, h, w, c, &wy, &wxs[ox], fy as isize - 2, bxs[ox], cval, px);
+        }
+        return;
+    }
+    for (ox, px) in out_row.chunks_exact_mut(c).enumerate() {
+        let (iy, ix) = match src {
+            Some((ys, xs)) => (ys[ox], xs[ox]),
+            None => {
+                let oxg = (ox + ox0) as f64;
+                (m00 * oy as f64 + m01 * oxg + o0, m10 * oy as f64 + m11 * oxg + o1)
+            }
+        };
+        let (fy, fx) = (iy.floor(), ix.floor());
+        lanczos6_weights_lut(iy - fy, &mut wy);
+        lanczos6_weights_lut(ix - fx, &mut wx);
+        lanczos3_pixel(img, h, w, c, &wy, &wx, fy as isize - 2, fx as isize - 2, cval, px);
+    }
+}
+
+/// `lanczos3_row_flat` for RGB in AVX2 intrinsics: the three channels are lanes of one f64
+/// vector (the fourth lane is the next pixel's first channel, ignored), so the per-channel
+/// sums and their order -- taps in x, then rows in y, multiply and add kept separate -- are
+/// `lanczos3_pixel`'s and the output is bit-identical. (Letting LLVM vectorise the same loop
+/// over `[f64; 4]` arrays had gained nothing.) Pixels at the image edge take `lanczos3_pixel`.
+///
+/// # Safety
+/// The CPU must support AVX2 (check `is_x86_feature_detected!("avx2")` first).
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn lanczos3_row_rgb_avx2(
+    img: &[f32],
+    h: usize,
+    w: usize,
+    oy: usize,
+    out_row: &mut [f32],
+    mat: [f64; 4],
+    off: [f64; 2],
+    tab: &Option<(Vec<[f64; 6]>, Vec<isize>)>,
+    cval: f32,
+    ox0: usize,
+    src: Option<(&[f64], &[f64])>,
+) {
+    use std::arch::x86_64::*;
+
+    /// `lanczos6_weights_lut`, the six weights as a 4-vector and a 2-vector.
+    #[inline]
+    #[target_feature(enable = "avx2")]
+    fn weights(lut: &[[f64; 6]], r: f64, out: &mut [f64; 6]) {
+        if r == 0.0 {
+            *out = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+            return;
+        }
+        let t = r * LUT_N as f64;
+        let i = t.floor();
+        let f = t - i;
+        let j = i as usize;
+        let cm1 = -f * (f - 1.0) * (f - 2.0) * (1.0 / 6.0);
+        let c0 = (f + 1.0) * (f - 1.0) * (f - 2.0) * 0.5;
+        let c1 = -(f + 1.0) * f * (f - 2.0) * 0.5;
+        let c2 = (f + 1.0) * f * (f - 1.0) * (1.0 / 6.0);
+        let nodes: &[[f64; 6]; 4] = lut[j..j + 4].try_into().unwrap();
+        let k = [cm1, c0, c1, c2];
+        // SAFETY: each node and `out` hold six f64: four at 0, two at 4.
+        unsafe {
+            let mut lo = _mm256_mul_pd(_mm256_set1_pd(k[0]), _mm256_loadu_pd(nodes[0].as_ptr()));
+            let mut hi = _mm_mul_pd(_mm_set1_pd(k[0]), _mm_loadu_pd(nodes[0].as_ptr().add(4)));
+            for m in 1..4 {
+                lo = _mm256_add_pd(lo, _mm256_mul_pd(_mm256_set1_pd(k[m]), _mm256_loadu_pd(nodes[m].as_ptr())));
+                hi = _mm_add_pd(hi, _mm_mul_pd(_mm_set1_pd(k[m]), _mm_loadu_pd(nodes[m].as_ptr().add(4))));
+            }
+            _mm256_storeu_pd(out.as_mut_ptr(), lo);
+            _mm_storeu_pd(out.as_mut_ptr().add(4), hi);
+        }
+    }
+
+    let (m00, m01, m10, m11) = (mat[0], mat[1], mat[2], mat[3]);
+    let (o0, o1) = (off[0], off[1]);
+    let lut: &[[f64; 6]] = lanczos_lut();
+    let stride = w * 3;
+    let n_out = out_row.len();
+    let mut wy = [0f64; 6];
+    let mut wx = [0f64; 6];
+    let mut base_y = 0isize;
+    if tab.is_some() {
+        let iy = m00 * oy as f64 + o0;
+        let fy = iy.floor();
+        weights(lut, iy - fy, &mut wy);
+        base_y = fy as isize - 2;
+    }
+    for ox in 0..n_out / 3 {
+        let (wxv, base_x): (&[f64; 6], isize) = match tab.as_ref() {
+            Some((wxs, bxs)) => (&wxs[ox], bxs[ox]),
+            None => {
+                let (iy, ix) = match src {
+                    Some((ys, xs)) => (ys[ox], xs[ox]),
+                    None => {
+                        let oxg = (ox + ox0) as f64;
+                        (m00 * oy as f64 + m01 * oxg + o0, m10 * oy as f64 + m11 * oxg + o1)
                     }
+                };
+                let (fy, fx) = (iy.floor(), ix.floor());
+                weights(lut, iy - fy, &mut wy);
+                weights(lut, ix - fx, &mut wx);
+                base_y = fy as isize - 2;
+                (&wx, fx as isize - 2)
+            }
+        };
+        let interior = base_y >= 0 && base_y + 6 <= h as isize && base_x >= 0 && base_x + 6 <= w as isize;
+        let base = if interior { base_y as usize * stride + base_x as usize * 3 } else { 0 };
+        // each tap is read as four floats, one past the pixel: not at the end of the image
+        if !interior || base + 5 * stride + 19 > img.len() {
+            lanczos3_pixel(img, h, w, 3, &wy, wxv, base_y, base_x, cval, &mut out_row[ox * 3..ox * 3 + 3]);
+            continue;
+        }
+        // SAFETY: the highest float read is base + 5 * stride + 18, inside `img` (just
+        // checked); the write is inside `out_row` (four floats where they fit -- the fourth
+        // belongs to the next pixel, written after -- else three).
+        unsafe {
+            let p = img.as_ptr().add(base);
+            let vx: [__m256d; 6] = [
+                _mm256_broadcast_sd(&wxv[0]), _mm256_broadcast_sd(&wxv[1]), _mm256_broadcast_sd(&wxv[2]),
+                _mm256_broadcast_sd(&wxv[3]), _mm256_broadcast_sd(&wxv[4]), _mm256_broadcast_sd(&wxv[5]),
+            ];
+            let mut acc = _mm256_setzero_pd();
+            for ty in 0..6 {
+                let q = p.add(ty * stride);
+                let mut r = _mm256_setzero_pd();
+                for tx in 0..6 {
+                    r = _mm256_add_pd(r, _mm256_mul_pd(vx[tx], _mm256_cvtps_pd(_mm_loadu_ps(q.add(3 * tx)))));
+                }
+                acc = _mm256_add_pd(acc, _mm256_mul_pd(_mm256_broadcast_sd(&wy[ty]), r));
+            }
+            let v = _mm256_cvtpd_ps(acc);
+            if ox * 3 + 4 <= n_out {
+                _mm_storeu_ps(out_row.as_mut_ptr().add(ox * 3), v);
+            } else {
+                let mut last = [0f32; 4];
+                _mm_storeu_ps(last.as_mut_ptr(), v);
+                out_row[ox * 3..ox * 3 + 3].copy_from_slice(&last[..3]);
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -471,7 +611,7 @@ pub(crate) fn warp_affine_lanczos3<'py>(
             match (flat, &col_tab) {
                 // ---- fast path: contiguous input ----
                 (Some(img), tab) => {
-                    lanczos3_row_flat(img, h, w, c, oy, out_row, [m00, m01, m10, m11], [o0, o1], tab, cval, ox0);
+                    lanczos3_row_flat(img, h, w, c, oy, out_row, [m00, m01, m10, m11], [o0, o1], tab, cval, ox0, None);
                 }
                 // ---- non-contiguous fallback: original indexed loop ----
                 (None, _) => {
@@ -563,8 +703,79 @@ pub(crate) fn warp_affine_lanczos3_into<'py>(
     py.detach(|| {
         par_rows(&mut *dst, out_w * c, |oy_l, out_row| {
             lanczos3_row_flat(img, h, w, c, oy_l + oy0, out_row, [m00, m01, m10, m11], [o0, o1],
-                              &col_tab, cval, ox0);
+                              &col_tab, cval, ox0, None);
         });
+    });
+    Ok(())
+}
+
+/// `warp_affine_lanczos3_into` with a smooth local displacement field on top of the affine
+/// map (elastic registration, `registration.fit_displacement_field`):
+/// `out[o] = in[M @ o + off - M @ D(o)]`, `o` in full-frame coordinates (`origin` + window).
+/// `field` is a coarse `(gh, gw, 2)` grid of `(dy, dx)` whose corner nodes sit on the frame's
+/// corner pixels, read bilinearly and held at the edge -- `registration.sample_displacement_field`.
+/// The displacement goes into the one resample, by `lanczos3_row_flat`: a zero field gives
+/// `warp_affine_lanczos3_into`'s rotated-path output bit for bit.
+#[pyfunction]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn warp_field_lanczos3_into<'py>(
+    py: Python<'py>,
+    data: PyReadonlyArray3<'py, f32>,
+    mut out: numpy::PyReadwriteArray3<'py, f32>,
+    mat: [f64; 4],
+    off: [f64; 2],
+    field: PyReadonlyArray3<'py, f32>,
+    cval: f32,
+    origin: (usize, usize),
+) -> PyResult<()> {
+    let err = pyo3::exceptions::PyValueError::new_err;
+    let (oy0, ox0) = origin;
+    let arr = data.as_array();
+    let (h, w, c) = arr.dim();
+    let (_, out_w, out_c) = out.as_array().dim();
+    if out_c != c || c == 0 || out_w == 0 {
+        return Err(err("out must have the input's channel count and at least one column"));
+    }
+    let grid = field.as_array();
+    let (gh, gw, gc) = grid.dim();
+    if gh == 0 || gw == 0 || gc != 2 {
+        return Err(err("field must have shape (rows, cols, 2)"));
+    }
+    let img: &[f32] = arr.as_slice().ok_or_else(|| err("data must be C-contiguous"))?;
+    let dst: &mut [f32] = out.as_slice_mut().map_err(|_| err("out must be C-contiguous"))?;
+    let nodes: Vec<f64> = grid.iter().map(|&v| v as f64).collect();
+
+    // grid cell and fraction of full-frame index `i` on an axis of `len` pixels, `g` nodes
+    let cell = |i: usize, len: usize, g: usize| -> (usize, usize, f64) {
+        let last = (g - 1) as f64;
+        let t = (i as f64 / (len.max(2) - 1) as f64 * last).clamp(0.0, last);
+        let k = (t.floor() as usize).min(g - 1);
+        (k, (k + 1).min(g - 1), t - k as f64)
+    };
+    let cols: Vec<(usize, usize, f64)> = (0..out_w).map(|ox| cell(ox + ox0, w, gw)).collect();
+    let [m00, m01, m10, m11] = mat;
+    py.detach(|| {
+        dst.par_chunks_mut(out_w * c).enumerate().for_each_init(
+            || (vec![0f64; gw * 2], vec![0f64; out_w], vec![0f64; out_w]),
+            |(line, ys, xs), (oy_l, out_row)| {
+                let oy = oy_l + oy0;
+                // the field along this row, still on the grid's columns
+                let (r0, r1, f) = cell(oy, h, gh);
+                let (a, b) = (&nodes[r0 * gw * 2..(r0 + 1) * gw * 2], &nodes[r1 * gw * 2..(r1 + 1) * gw * 2]);
+                for (l, (&p, &q)) in line.iter_mut().zip(a.iter().zip(b)) {
+                    *l = p * (1.0 - f) + q * f;
+                }
+                for (ox, &(k0, k1, g)) in cols.iter().enumerate() {
+                    let dy = line[k0 * 2] * (1.0 - g) + line[k1 * 2] * g;
+                    let dx = line[k0 * 2 + 1] * (1.0 - g) + line[k1 * 2 + 1] * g;
+                    let oxg = (ox + ox0) as f64;
+                    ys[ox] = m00 * oy as f64 + m01 * oxg + off[0] - (m00 * dy + m01 * dx);
+                    xs[ox] = m10 * oy as f64 + m11 * oxg + off[1] - (m10 * dy + m11 * dx);
+                }
+                lanczos3_row_flat(img, h, w, c, oy, out_row, mat, off, &None, cval, ox0,
+                                  Some((ys.as_slice(), xs.as_slice())));
+            },
+        );
     });
     Ok(())
 }
@@ -718,4 +929,185 @@ pub(crate) fn warp_affine_kernel_table<'py>(
         });
     });
     Ok(numpy::ndarray::Array3::from_shape_vec((out_h, out_w, c), out).unwrap().into_pyarray(py))
+}
+
+/// Lanczos-3 resample of `img` (h, w, c) at arbitrary per-pixel input coordinates:
+/// `out[oy, ox, ch] = img(cy[oy, ox], cx[oy, ox], ch)`, taps beyond the frame taken from
+/// the nearest edge pixel (scipy's `mode='nearest'`). The planetary stacker's per-frame
+/// warp (`planetary._warp_chunk`): a whole-frame shift plus a smooth per-AP shift field
+/// (and the derotation field) is a different offset at every pixel, so neither the
+/// separable nor the affine path applies. Weights come from `lanczos6_weights_lut`, as the
+/// affine kernel's rotated path; the numpy mirror (`planetary._warp_coords_lanczos3_numpy`)
+/// uses the closed form, which agrees to ~1e-7 relative.
+#[pyfunction]
+pub(crate) fn warp_coords_lanczos3<'py>(
+    py: Python<'py>,
+    img: PyReadonlyArray3<'py, f32>,
+    cy: PyReadonlyArray2<'py, f32>,
+    cx: PyReadonlyArray2<'py, f32>,
+) -> PyResult<Bound<'py, PyArray3<f32>>> {
+    let a = img.as_array();
+    let (h, w, c) = (a.shape()[0], a.shape()[1], a.shape()[2]);
+    let (gy, gx) = (cy.as_array(), cx.as_array());
+    if gy.shape() != gx.shape() {
+        return Err(pyo3::exceptions::PyValueError::new_err("cy and cx must have the same shape"));
+    }
+    if h == 0 || w == 0 {
+        return Err(pyo3::exceptions::PyValueError::new_err("img must not be empty"));
+    }
+    let (oh, ow) = (gy.shape()[0], gy.shape()[1]);
+    let owned: Vec<f32>;
+    let src: &[f32] = match a.as_slice() {
+        Some(x) => x,
+        None => {
+            owned = a.iter().copied().collect();
+            &owned
+        }
+    };
+    let ycoord: Vec<f32> = gy.iter().copied().collect();
+    let xcoord: Vec<f32> = gx.iter().copied().collect();
+    let mut out = vec![0f32; oh * ow * c];
+    let row_stride = w * c;
+    py.detach(|| {
+        par_rows(&mut out, (ow * c).max(1), |oy, out_row| {
+            let mut wy = [0f64; 6];
+            let mut wx = [0f64; 6];
+            let mut acc = vec![0f64; c];
+            let mut ra = vec![0f64; c];
+            for ox in 0..ow {
+                let iy = ycoord[oy * ow + ox] as f64;
+                let ix = xcoord[oy * ow + ox] as f64;
+                let fy = iy.floor();
+                let fx = ix.floor();
+                lanczos6_weights_lut(iy - fy, &mut wy);
+                lanczos6_weights_lut(ix - fx, &mut wx);
+                let base_y = fy as isize - 2;
+                let base_x = fx as isize - 2;
+                let interior = base_y >= 0
+                    && base_y + 6 <= h as isize
+                    && base_x >= 0
+                    && base_x + 6 <= w as isize;
+                if interior && c == 3 {
+                    // RGB interior (nearly every pixel): each tap row's 18 contiguous floats
+                    // read once, all three channels together; per channel the same sums in
+                    // the same order as the generic loop below, so bit-identical to it.
+                    let (by, bx) = (base_y as usize, base_x as usize);
+                    let (mut a0, mut a1, mut a2) = (0.0f64, 0.0f64, 0.0f64);
+                    for ty in 0..6 {
+                        let base = (by + ty) * row_stride + bx * 3;
+                        let seg = &src[base..base + 18];
+                        let (mut r0, mut r1, mut r2) = (0.0f64, 0.0f64, 0.0f64);
+                        for tx in 0..6 {
+                            let wxt = wx[tx];
+                            r0 += wxt * seg[tx * 3] as f64;
+                            r1 += wxt * seg[tx * 3 + 1] as f64;
+                            r2 += wxt * seg[tx * 3 + 2] as f64;
+                        }
+                        let wyt = wy[ty];
+                        a0 += wyt * r0;
+                        a1 += wyt * r1;
+                        a2 += wyt * r2;
+                    }
+                    out_row[ox * 3] = a0 as f32;
+                    out_row[ox * 3 + 1] = a1 as f32;
+                    out_row[ox * 3 + 2] = a2 as f32;
+                    continue;
+                }
+                acc.iter_mut().for_each(|v| *v = 0.0);
+                for ty in 0..6 {
+                    let yy = if interior {
+                        base_y as usize + ty
+                    } else {
+                        (base_y + ty as isize).clamp(0, h as isize - 1) as usize
+                    };
+                    ra.iter_mut().for_each(|v| *v = 0.0);
+                    for tx in 0..6 {
+                        let xx = if interior {
+                            base_x as usize + tx
+                        } else {
+                            (base_x + tx as isize).clamp(0, w as isize - 1) as usize
+                        };
+                        let base = yy * row_stride + xx * c;
+                        let wxt = wx[tx];
+                        for ch in 0..c {
+                            ra[ch] += wxt * src[base + ch] as f64;
+                        }
+                    }
+                    let wyt = wy[ty];
+                    for ch in 0..c {
+                        acc[ch] += wyt * ra[ch];
+                    }
+                }
+                for ch in 0..c {
+                    out_row[ox * c + ch] = acc[ch] as f32;
+                }
+            }
+        });
+    });
+    Ok(numpy::ndarray::Array3::from_shape_vec((oh, ow, c), out).unwrap().into_pyarray(py))
+}
+
+/// One axis of `planetary._shift_batch_order1`'s taps: output index k samples input
+/// coordinate `k - s`, held to `[0, len - 1]` (`mode='nearest'`): `(i0, i1, w0, w1)`.
+#[inline]
+fn nearest_taps1(k: usize, s: f64, len: usize) -> (usize, usize, f64, f64) {
+    let c = (k as f64 - s).clamp(0.0, (len - 1) as f64);
+    let i0 = (c.floor() as usize).min(len.saturating_sub(2));
+    let f = c - i0 as f64;
+    (i0, (i0 + 1).min(len - 1), 1.0 - f, f)
+}
+
+/// `scipy.ndimage.shift(img, s, order=1, mode='nearest')` of each of `n` float32 images
+/// `(n, h, w)` by its own `(dy, dx)` (`shifts` `(n, 2)`), bit for bit with the numpy mirror
+/// `planetary._shift_batch_order1` (which matches scipy): each row is interpolated along x
+/// in float64 (`v0 * wx0 + v1 * wx1`), then the two rows along y (`r0 * wy0 + r1 * wy1`),
+/// rounded to float32 once. The planetary stacker's second shift pass runs this on every
+/// alignment-point patch of every frame; numpy's gathers cost ~3.5 ms a frame.
+#[pyfunction]
+pub(crate) fn shift_order1_nearest_batch<'py>(
+    py: Python<'py>,
+    imgs: PyReadonlyArray3<'py, f32>,
+    shifts: PyReadonlyArray2<'py, f64>,
+) -> PyResult<Bound<'py, PyArray3<f32>>> {
+    let a = imgs.as_array();
+    let (n, h, w) = (a.shape()[0], a.shape()[1], a.shape()[2]);
+    let s = shifts.as_array();
+    if s.shape() != [n, 2] {
+        return Err(pyo3::exceptions::PyValueError::new_err("shifts must be (n, 2)"));
+    }
+    if h == 0 || w == 0 {
+        return Err(pyo3::exceptions::PyValueError::new_err("images must not be empty"));
+    }
+    let owned: Vec<f32>;
+    let src: &[f32] = match a.as_slice() {
+        Some(x) => x,
+        None => {
+            owned = a.iter().copied().collect();
+            &owned
+        }
+    };
+    let sh: Vec<(f64, f64)> = (0..n).map(|i| (s[[i, 0]], s[[i, 1]])).collect();
+    let mut out = vec![0f32; n * h * w];
+    py.detach(|| {
+        out.par_chunks_mut((h * w).max(1)).enumerate().for_each(|(i, dst)| {
+            let img = &src[i * h * w..(i + 1) * h * w];
+            let (sy, sx) = sh[i];
+            let tx: Vec<(usize, usize, f64, f64)> = (0..w).map(|k| nearest_taps1(k, sx, w)).collect();
+            let mut r0 = vec![0f64; w];
+            let mut r1 = vec![0f64; w];
+            for oy in 0..h {
+                let (y0, y1, wy0, wy1) = nearest_taps1(oy, sy, h);
+                let (a0, a1) = (&img[y0 * w..y0 * w + w], &img[y1 * w..y1 * w + w]);
+                for (ox, &(x0, x1, wx0, wx1)) in tx.iter().enumerate() {
+                    r0[ox] = a0[x0] as f64 * wx0 + a0[x1] as f64 * wx1;
+                    r1[ox] = a1[x0] as f64 * wx0 + a1[x1] as f64 * wx1;
+                }
+                let row = &mut dst[oy * w..oy * w + w];
+                for ox in 0..w {
+                    row[ox] = (r0[ox] * wy0 + r1[ox] * wy1) as f32;
+                }
+            }
+        });
+    });
+    Ok(numpy::ndarray::Array3::from_shape_vec((n, h, w), out).unwrap().into_pyarray(py))
 }

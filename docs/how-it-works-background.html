@@ -21,7 +21,7 @@
 <link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
 
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 
@@ -31,9 +31,9 @@
       <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="Pages">
         <a href="./">Home</a>
-        <a href="stack-celestron-origin.html">Guide</a>
-        <a href="advanced.html">Advanced</a>
-        <a href="./#get">Install</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
       </nav>
     </div>
     <h1>Background</h1>
@@ -160,7 +160,7 @@
       <div><dt>Richardson-Lucy<code>--deconvolve rl</code></dt>
         <dd><p>An iterative method from 1972&ndash;74, derived for photon-counting data. Start from a flat guess; blur the guess with the PSF and compare it with the image; multiply the guess by the ratio, spread back through the PSF; repeat. It keeps the image positive and conserves flux. Stopped early it sharpens gently; run too long it starts fitting the noise, turning grain into speckles.</p></dd></div>
       <div><dt>Ringing</dt>
-        <dd><p>Around a bright star on a dark sky, deconvolution overshoots and leaves dark and bright rings, the same Gibbs effect as in any sharpening of a hard edge. That is why OriginStack masks stars when it deconvolves, and keeps deconvolution off by default.</p></dd></div>
+        <dd><p>Around a bright star on a dark sky, deconvolution overshoots and leaves dark and bright rings, the same Gibbs effect as in any sharpening of a hard edge. That is why OriginStack masks stars when it deconvolves this way, and keeps the classical methods off by default. The <a href="how-it-works.html#learned">learned deconvolution</a> the automatic settings use was checked for such rings.</p></dd></div>
       <div><dt>Regularised methods<code>tv</code> <code>sparse</code></dt>
         <dd><p>Total-variation and sparse methods add a preference for a plausible answer, piecewise smooth or built from few wavelet components, to hold the noise back. They trade some sharpening for fewer artefacts.</p></dd></div>
     </dl>

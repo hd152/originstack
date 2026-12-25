@@ -9,10 +9,10 @@ import re
 
 import numpy as np
 import pytest
-from astropy.table import Table
 
 import src.gaia_cache as gc
 import src.net_query as nq
+from src.astro_math import Catalog
 
 COLS = ["source_id", "ra", "dec", "phot_g_mean_mag", "phot_bp_mean_mag", "phot_rp_mean_mag"]
 NN = ["phot_g_mean_mag", "phot_bp_mean_mag", "phot_rp_mean_mag"]
@@ -46,7 +46,7 @@ def server(monkeypatch, tmp_path):
             sel &= cat['phot_g_mean_mag'].astype(np.float32).astype(float) > float(m.group(1))
         idx = np.flatnonzero(sel)
         idx = idx[np.argsort(cat['phot_g_mean_mag'][idx], kind='stable')][:top]
-        return Table({c: cat[c][idx] for c in cols})
+        return Catalog({c: cat[c][idx] for c in cols})      # the type the real tap_query returns
     monkeypatch.setattr(nq, 'tap_query', tap)
     return calls
 
@@ -110,6 +110,33 @@ def test_column_subset_and_other_orderings_bypass_correctly(server, monkeypatch)
     assert len(server) == n and sub.colnames == ["ra", "dec", "phot_bp_mean_mag"]
     nq.gaia_cone_search(100.0, 20.0, 0.5, COLS, max_rows=10, require_not_null=NN, order_by=None)
     assert len(server) == n + 1             # unordered queries are never cached
+
+
+def _asked_exactly(ra, dec, r, n, cols=COLS):
+    """The server's own answer to exactly this request."""
+    return nq.tap_query(nq._GAIA_TAP, nq._gaia_adql(ra, dec, r, cols, n, NN, 'phot_g_mean_mag', None))
+
+
+def test_exact_retry_is_used_when_the_padded_query_failed(server, monkeypatch):
+    tap, failed = nq.tap_query, []
+
+    def first_call_fails(*a, **k):
+        if not failed:
+            failed.append(a)
+            return None
+        return tap(*a, **k)
+    monkeypatch.setattr(nq, 'tap_query', first_call_fails)
+    cols = ["phot_bp_mean_mag", "ra"]           # fewer than the retry fetches, and in another order
+    got = _q(100.0, 20.0, 0.5, 300, cols=cols)
+    assert len(failed) == 1 and len(server) == 1
+    assert got.colnames == cols and _same(got, _asked_exactly(100.0, 20.0, 0.5, 300, cols))
+
+
+def test_exact_retry_is_used_when_the_padded_query_ran_out_of_rows(server):
+    # a small crowded cone: the padding adds more sky than the 25% extra rows cover
+    got = _q(100.0, 20.0, 0.1, 60)
+    assert len(server) == 2
+    assert len(got) == 60 and _same(got, _asked_exactly(100.0, 20.0, 0.1, 60))
 
 
 def test_disabled_cache_writes_nothing(server, monkeypatch, tmp_path):

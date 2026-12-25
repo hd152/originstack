@@ -1,6 +1,8 @@
-# Packaging the desktop app (Windows)
+# Packaging the desktop app
 
-Produces a standalone, double-click-runnable `OriginStack.exe` -- no Python
+Windows first; Linux, macOS, the installer and the Microsoft Store package have their own sections below.
+The Siril script and the engine archive it runs are described in [siril/README.md](siril/README.md).
+The Windows build produces a standalone, double-click-runnable `OriginStack.exe` -- no Python
 or pip install required by the end user.
 
 ## Prerequisites (build machine only)
@@ -22,7 +24,7 @@ or pip install required by the end user.
 ```
 
 Output: `packaging\dist\OriginStack\` (onedir -- starts instantly, unlike
-onefile which re-extracts the whole numpy/scipy/astropy payload to a temp
+onefile which re-extracts the whole numpy/scipy payload to a temp
 dir on every launch) and a zipped `packaging\dist\OriginStack-<version>-
 windows-x64.zip` for distribution. The same build also writes the single-file
 `OriginStack-<version>-windows-x64-portable.exe` (onefile, for people who want
@@ -43,8 +45,10 @@ running as a worker -- then confirms clean shutdown):
 
 ## What's bundled vs. not
 
-Bundled: numpy, astropy, scipy, tqdm, Pillow, psutil, rawpy (camera RAW),
-tifffile (TIFF I/O), PySide6 (the desktop app's Qt UI; PyInstaller's own hook collects the Qt modules, platform plugin and DLLs), tkinter (stdlib; only `src/native_dialog.py`'s non-Windows message boxes),
+The build scripts install the exact versions in [`constraints.txt`](constraints.txt).
+
+Bundled: numpy, scipy, Pillow, psutil, rawpy (camera RAW),
+tifffile (TIFF I/O), PySide6_Essentials (the desktop app's Qt UI; PyInstaller's own hook collects the Qt modules, platform plugin and DLLs), tkinter (Linux and macOS only: `src/native_dialog.py`'s message boxes),
 `astro_native` (built from a real `maturin build --release` wheel, not the
 dev-mode `maturin develop` editable install -- see `originstack.spec`'s
 comments for why that distinction matters for PyInstaller), and
@@ -55,16 +59,11 @@ Not bundled:
   the end user's own CUDA install); the app degrades to CPU gracefully
   (`src/gpu_context.py`), so `--use-gpu` isn't available in the packaged
   build.
-- `--transient-triage` scoring -- its native kernel
-  (`astro_native.transient_triage_score`, pure-Rust `tract`) is behind the
-  crate's optional `triage` Cargo feature, which release builds leave off (it
-  is ~24 MB of the binary); the packaged app warns and skips scoring. A source
-  build can enable it with `maturin build --release --features triage`.
 
 ## Known limitations
 
-- **Unsigned until SignPath is set up.** Without the SignPath variables below, releases are unsigned and
-  Windows SmartScreen and some antivirus engines flag them on first run. See "Code signing".
+- **Unsigned.** Releases are not code-signed, so Windows SmartScreen and some antivirus engines flag them
+  on first run. See "Code signing".
 - **Platforms.** Windows (zip + installer), Linux (tarball) and macOS (unsigned `.app` zip) -- see the
   sections below.
 - **Run it extracted or installed, never from inside the zip.** Double-clicking `OriginStack.exe` in
@@ -140,10 +139,10 @@ to the release next to the zip.
 
 ## Microsoft Store (MSIX)
 
-`packaginguild_msix.ps1` wraps a PyInstaller onedir build (`dist\OriginStack\`, or a release zip's
+`packaging\build_msix.ps1` wraps a PyInstaller onedir build (`dist\OriginStack\`, or a release zip's
 contents via `-DistDir`) in `dist\OriginStack-<VERSION>-x64.msix` with `makeappx.exe` from the Windows SDK
-(`winget install Microsoft.WindowsSDK.10.0.26100`). Tile images are pre-rendered from `icon.ico` in
-`packaging\msix\Assets` (Pillow; re-render if the icon changes). The package declares the
+(`winget install Microsoft.WindowsSDK.10.0.26100`). Tile images are pre-rendered in
+`packaging\msix\Assets` by `python tools/make_icon.py`. The package declares the
 `runFullTrust` capability (a normal desktop app) and version `<VERSION>.0` (the Store reserves the
 fourth part).
 
@@ -158,32 +157,20 @@ fourth part).
   temp) when installed from the package, and run the Windows App Certification Kit before submitting.
   Neither check has been done yet.
 
-## Code signing (SignPath Foundation)
+## Code signing
 
-`release.yml` signs `OriginStack.exe` (then re-zips) and the installer through
-[SignPath](https://signpath.org/) -- free for open-source projects. Signing is **skipped** unless the repo
-variable `SIGNPATH_ORGANIZATION_ID` is set, so releases keep working before approval.
-
-One-time setup (maintainer):
-1. Apply at https://signpath.org/apply (public repo, OSI licence, a code-signing policy page linked from
-   the README are required -- see [`CODE_SIGNING_POLICY.md`](../CODE_SIGNING_POLICY.md), linked from the
-   README's top link bar).
-2. In SignPath create project `originstack` with signing policy `release-signing`, and two artifact
-   configurations, both for a GitHub-uploaded zip: `exe` (`<pe-file path="OriginStack.exe">` sign) and
-   `installer` (`<pe-file path="OriginStack-*-setup.exe">` sign). Trust the GitHub.com connector and
-   restrict the policy to release tags.
-3. In GitHub: repo variable `SIGNPATH_ORGANIZATION_ID`, repo secret `SIGNPATH_API_TOKEN`.
-
-Each release needs **two manual approvals** in SignPath (one for the exe, then one for the installer built from it), because the Foundation requires an approver for every signing request. The workflow waits up to two hours for each, so approve them promptly after tagging or the build fails.
-
-Only the top-level exe and installer are signed; the bundled `.pyd`/`.dll` files stay unsigned. The
-workflow fails the release if a signed file's Authenticode status is not `Valid`.
+The Windows exe and installer are not code-signed; the project does not use SignPath or another signing
+service. The macOS app is only ad-hoc signed (see above), and the Store signs the MSIX itself. The policy
+is in [`CODE_SIGNING_POLICY.md`](../CODE_SIGNING_POLICY.md).
 
 ## Release automation
 
-`.github/workflows/release.yml` builds and attaches the Windows zip and installer, the Linux
+`.github/workflows/release.yml` builds and attaches the Windows zip, installer and portable exe, the Linux
 tarball and the two macOS zips to an already-existing GitHub Release on any `v*` tag push -- it does **not**
 create the release itself (matching this repo's established manual
 `gh release create` workflow). Create the release first, then push the tag
 (or push the tag after creating the release, either order works as long as
 the release exists by the time the workflow's upload step runs).
+
+The Android app has a workflow of its own, `.github/workflows/android.yml`; it attaches an APK only once the
+signing key and the `ANDROID_PUBLISH` variable are set ([dev-notes/android.md](../dev-notes/android.md)).

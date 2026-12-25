@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>天体写真をチェック：最も直す価値のある3点 | OriginStack</title>
+<meta name="description" content="どのソフトで作った天体写真でも、最も直す価値のある3点がわかります。それぞれ画像から測定し、簡単な対処を1つずつ示します。アップロードは一切ありません。無料のオープンソースです。">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/ja/check-picture.html">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/ja/check-picture.html">
+<meta property="og:title" content="天体写真をチェック：最も直す価値のある3点 | OriginStack">
+<meta property="og:description" content="どのソフトで作った天体写真でも、最も直す価値のある3点がわかります。それぞれ画像から測定し、簡単な対処を1つずつ示します。アップロードは一切ありません。無料のオープンソースです。">
+<meta property="og:image" content="https://originstack.site/img/pinwheel-galaxy-m101-seestar-s50.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../img/favicon.png">
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../browser/stack.css">
+<link rel="stylesheet" href="../browser/checkup.css">
+<script type="module" src="../browser/checkup.js"></script>
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+
+<!-- i18n:alternates -->
+<link rel="alternate" hreflang="en" href="https://originstack.site/check-picture.html">
+<link rel="alternate" hreflang="de" href="https://originstack.site/de/check-picture.html">
+<link rel="alternate" hreflang="es" href="https://originstack.site/es/check-picture.html">
+<link rel="alternate" hreflang="fr" href="https://originstack.site/fr/check-picture.html">
+<link rel="alternate" hreflang="it" href="https://originstack.site/it/check-picture.html">
+<link rel="alternate" hreflang="nl" href="https://originstack.site/nl/check-picture.html">
+<link rel="alternate" hreflang="pt-BR" href="https://originstack.site/pt-br/check-picture.html">
+<link rel="alternate" hreflang="ja" href="https://originstack.site/ja/check-picture.html">
+<link rel="alternate" hreflang="zh-CN" href="https://originstack.site/zh-cn/check-picture.html">
+<link rel="alternate" hreflang="x-default" href="https://originstack.site/check-picture.html">
+<!-- /i18n:alternates -->
+</head>
+<body>
+<a class="skip-link" href="#app">チェックへ移動</a>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="../img/logo-dark-200.webp 200w, ../img/logo-dark-400.webp 400w" sizes="188px"><img src="../img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="ページ">
+        <a href="./">ホーム</a> <a href="./#scopes">ガイド</a> <a href="../docs.html">ドキュメント</a> <a href="./#get">ダウンロード</a>
+      </nav>
+    </div>
+    <h1>画像をチェック</h1>
+    <p class="lede">どのソフトで作った天体写真でもドロップしてください。最も直す価値のある3点を、画像から測定し、簡単な対処とともに示します。<b>画像はこのコンピューターの外に出ません。</b></p>
+  </div>
+</header>
+
+<main>
+<section id="app" class="bs-section">
+  <div class="wrap">
+    <div class="bs-drop" id="drop">
+      <p class="bs-drop-title">画像を選ぶか、ここにドロップしてください</p>
+      <p class="bs-drop-text">JPEGやPNGのほか、できればリニアのスタック画像（FITS、TIFF、XISF）を選んでください。</p>
+      <div class="bs-pick">
+        <label class="btn primary" for="pick">画像を選択</label>
+        <input id="pick" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp,.fit,.fits,.fts,.fz,.tif,.tiff,.xisf" hidden>
+      </div>
+    </div>
+    <p class="bs-status" id="status" role="status" aria-live="polite"></p>
+    <div class="cu-findings" id="findings"></div>
+    <a class="btn bs-dl" id="save" hidden>レポートを保存</a>
+    <form class="cu-choices" id="choices" hidden>
+      <label class="bs-field">望遠鏡
+        <select id="telescope">
+          <option value="auto">ファイルの情報に従う</option>
+          <option value="origin">Celestron Origin</option>
+          <option value="seestar">ZWO Seestar</option>
+          <option value="dwarf">DWARF</option>
+          <option value="other">その他の望遠鏡</option>
+        </select>
+      </label>
+      <label class="bs-field">画像の種類
+        <select id="kind">
+          <option value="auto">自動判定</option>
+          <option value="linear">リニアのスタック画像</option>
+          <option value="finished">仕上げ済みの画像</option>
+        </select>
+      </label>
+      <button type="submit" class="btn bs-quiet" id="again">もう一度チェック</button>
+    </form>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>知っておきたいこと</h2>
+    <dl class="feat">
+      <div><dt>アップロードはありません</dt>
+        <dd><p>チェックはこのタブの中で動き、画像をディスクから読み込みます。ダウンロードするのはチェックのプログラムだけです。Python と numpy は CDN の jsDelivr から、OriginStack はこのサイトから読み込みます。初回は約25 MBです。</p></dd></div>
+      <div><dt>測定する内容</dt>
+        <dd><p>視野全体の星の形、背景のむら、ノイズを測定します。仕上げ済みの画像では、白飛びや真っ黒な部分、背景の色、星の膨らみも調べます。処理によって原因が見えにくくなる問題もあるため、リニアのスタック画像のほうが確かなアドバイスになります。</p></dd></div>
+      <div><dt>ベータ版です</dt>
+        <dd><p>限度の値は132個の実際のファイルから決めました。その多くは1台の Celestron Origin によるもので、ほかの望遠鏡では最初の目安です。アドバイスが画像に合わないときは、<a href="https://github.com/hd152/originstack/issues">お知らせください</a>。</p></dd></div>
+      <div><dt>デスクトップアプリでできること</dt>
+        <dd><p>無料の<a href="./#get">デスクトップアプリ</a>では、星の色を Gaia カタログとも比べます。生のフレームをスタックしたときは、その夜の状態や、細かいディテールが本物かどうかもわかります。</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack は GNU GPL v3 のフリーソフトウェアです。</span>
+    <span><a href="./">ホーム</a> &nbsp; <a href="../stack-in-browser.html">ブラウザーでスタック</a> &nbsp; <a href="../docs.html">ドキュメント</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">問題を報告</a> &nbsp; <a href="privacy.html">プライバシー</a></span>
+    <!-- i18n:langs --><span class="langs"><a href="../check-picture.html" hreflang="en" lang="en">English</a> <a href="../de/check-picture.html" hreflang="de" lang="de">Deutsch</a> <a href="../es/check-picture.html" hreflang="es" lang="es">Español</a> <a href="../fr/check-picture.html" hreflang="fr" lang="fr">Français</a> <a href="../it/check-picture.html" hreflang="it" lang="it">Italiano</a> <a href="../nl/check-picture.html" hreflang="nl" lang="nl">Nederlands</a> <a href="../pt-br/check-picture.html" hreflang="pt-BR" lang="pt-BR">Português</a> <a href="../ja/check-picture.html" hreflang="ja" lang="ja" aria-current="true">日本語</a> <a href="../zh-cn/check-picture.html" hreflang="zh-CN" lang="zh-CN">简体中文</a></span><!-- /i18n:langs -->
+  </div>
+</footer>
+<script type="application/json" id="i18n">{"loading": "チェックを読み込んでいます。初回は少し時間がかかります…", "checking": "{name} をチェック中…", "done": "{name} のチェックが終わりました。", "failed": "画像をチェックできませんでした: {error}", "memory": "この画像には、ブラウザーのタブで使えるよりも多くのメモリーが必要です。小さくしたコピーかデスクトップアプリをお試しください。", "wrong": "{name} は JPEG、PNG、FITS、TIFF、XISF のファイルではありません。", "old": "このブラウザーではチェックを実行できません。最新の Chrome、Edge、Firefox、Safari をお試しください。"}</script>
+</body>
+</html>

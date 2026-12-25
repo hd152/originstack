@@ -11,9 +11,11 @@ if ROOT not in sys.path:
 # test_observing_geometry); on a CI runner whose bundled table has gone stale
 # astropy tries to refresh it and the suite hangs on a socket timeout rather
 # than failing fast.
-from src.utils import disable_astropy_network  # noqa: E402
-
-disable_astropy_network()
+try:
+    from astropy.utils import iers
+    iers.conf.auto_download = False
+except ImportError:             # only the parity tests need astropy
+    pass
 
 
 import pytest  # noqa: E402
@@ -38,6 +40,17 @@ def _no_network():
     mp.setattr(urllib.request, 'urlopen', _refuse)
     yield
     mp.undo()
+
+
+@pytest.fixture(autouse=True, scope='module')
+def _back_online():
+    """``--offline`` is a process-wide switch: a command-line run in one test file
+    left it on and failed the mocked HTTP tests of the next one, depending on how
+    xdist shares the files out. Module-scoped, so that it also undoes a run in a
+    module-scoped fixture."""
+    yield
+    from src import net_query
+    net_query.set_offline(False)
 
 
 @pytest.fixture(autouse=True)
@@ -105,3 +118,11 @@ def _isolated_app_settings(tmp_path, monkeypatch):
     that need a particular file patch ``_settings_path`` again, over this."""
     import src.i18n as i18n
     monkeypatch.setattr(i18n, '_settings_path', lambda: tmp_path / '_app_settings.json')
+
+
+@pytest.fixture(autouse=True)
+def _private_learned_vignette_store(tmp_path_factory, monkeypatch):
+    """The auto advisor turns on --learned-vignette, which keeps a per-camera store in the
+    user's data folder. Pipeline tests would add their synthetic sessions to the real one and
+    then correct the user's next stack with them: every test gets an empty store of its own."""
+    monkeypatch.setenv('ORIGINSTACK_VIGNETTE_DIR', str(tmp_path_factory.mktemp('learned_vignette')))

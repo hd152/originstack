@@ -1,11 +1,11 @@
 
 # Core dependencies
 numpy>=2.4.6
-astropy>=8.0.3
 scipy>=1.7
-tqdm>=4.70.1
 Pillow>=13.0.0
-PySide6>=6.12.1     # the desktop app's window (python desktop_app.py); the CLI does not need it
+# The desktop app's window (python desktop_app.py); the CLI does not need it. Essentials, not the
+# full PySide6: the app uses only QtCore/QtGui/QtWidgets, and PySide6 adds ~460 MB on disk (WebEngine, Addons, Pdf).
+PySide6_Essentials>=6.12.1
 
 # Optional dependencies (install separately as needed):
 #
@@ -23,9 +23,6 @@ PySide6>=6.12.1     # the desktop app's window (python desktop_app.py); the CLI 
 #   HTTPS certificate store:
 #     certifi            — used for Gaia/SIMBAD/astrometry.net lookups when installed; some
 #                          Python installs (seen on Windows) have no usable default CA store
-#
-#   TOML --config files on Python 3.10 (3.11+ has tomllib built in):
-#     tomli
 #
 #   Native (Rust) acceleration — not a pip package; build ext/astro_native/ with maturin
 #   (see README "Native (Rust) acceleration"). The opt-in --compress-phase1 frame store
@@ -71,12 +68,19 @@ PySide6>=6.12.1     # the desktop app's window (python desktop_app.py); the CLI 
 #   GPU acceleration (--use-gpu): the CuPy wheel for your CUDA version, e.g.
 #     cupy-cuda12x       — see requirements-gpu.txt
 #
+#   astropy is NOT used by the app (2026-12): FITS files, sky coordinates, period searches and
+#   time/angle maths are src/fits_file.py, fits_tiles.py, wcs.py, periodogram.py and
+#   astro_math.py. The tests check them against astropy (requirements-dev.txt).
+#
+#   tqdm is NOT used anywhere in this codebase (2026-12): the console progress line is
+#   progress_bar in src/utils.py.
+#
 #   pywebview is NOT used anywhere in this codebase (2026-08). The desktop app
-#   (python desktop_app.py) is a Qt window (PySide6, listed above) -- no WebView2
+#   (python desktop_app.py) is a Qt window (PySide6_Essentials, listed above) -- no WebView2
 #   Runtime needed.
 #
-#   onnxruntime is NOT used: --transient-triage runs on the native kernel's pure-Rust
-#   tract runtime (the originvision classifier that also used it was removed in 2.6).
+#   onnxruntime is NOT used: --transient-triage reads its .onnx weights itself and runs in
+#   numpy (src/transient_triage.py).
 #
 #   astroquery is NOT used anywhere in this codebase (2026-07). Every network
 #   catalogue/service lookup it used to provide is direct HTTP now

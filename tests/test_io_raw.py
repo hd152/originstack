@@ -103,6 +103,68 @@ class TestReadRaw(unittest.TestCase):
         self.assertEqual(hdr['BAYERPAT'], 'RGGB')
 
 
+class _CountingRaw:
+    """rawpy stand-in that counts how often its CFA pattern (a pixel decode) is asked for."""
+    color_desc = b'RGBG'
+    num_colors = 3
+
+    def __init__(self, pattern=((2, 3), (1, 0)), width=4, broken=False):
+        self.pattern, self.broken, self.decoded = np.array(pattern), broken, 0
+        self.sizes = mock.Mock(raw_height=4, raw_width=width, height=4, width=width,
+                               top_margin=0, left_margin=0)
+
+    @property
+    def raw_pattern(self):
+        self.decoded += 1
+        if self.broken:
+            raise RuntimeError('unexpected end of file')
+        return self.pattern
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class TestHeaderScanDecodesOncePerCamera(unittest.TestCase):
+    def setUp(self):
+        for p in (mock.patch.object(io_raw, 'HAS_RAWPY', True),
+                  mock.patch.dict(io_raw._PATTERNS, clear=True)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _scan(self, raw, model='Canon EOS 40D'):
+        exif = {'INSTRUME': model} if model else {}
+        with mock.patch.object(io_raw, '_rawpy') as mod, \
+                mock.patch.object(io_raw, '_exif_from_pillow', return_value=exif):
+            mod.imread.return_value = raw
+            return io_raw.read_raw_header('fake.cr2')
+
+    def test_second_frame_of_a_camera_is_not_decoded(self):
+        first, second = _CountingRaw(), _CountingRaw()
+        self.assertEqual(self._scan(first)['BAYERPAT'], 'BGGR')
+        self.assertEqual(self._scan(second)['BAYERPAT'], 'BGGR')
+        self.assertGreater(first.decoded, 0)
+        self.assertEqual(second.decoded, 0)
+
+    def test_another_camera_or_frame_size_has_its_own_pattern(self):
+        self._scan(_CountingRaw())
+        rggb = ((0, 1), (3, 2))
+        self.assertEqual(self._scan(_CountingRaw(rggb), model='Nikon D90')['BAYERPAT'], 'RGGB')
+        self.assertEqual(self._scan(_CountingRaw(rggb, width=8))['BAYERPAT'], 'RGGB')
+
+    def test_unknown_camera_is_decoded_every_time(self):
+        self._scan(_CountingRaw(), model=None)
+        other = _CountingRaw(((0, 1), (3, 2)))
+        self.assertEqual(self._scan(other, model=None)['BAYERPAT'], 'RGGB')
+        self.assertGreater(other.decoded, 0)
+
+    def test_a_damaged_first_frame_is_kept_and_not_remembered(self):
+        self.assertEqual(self._scan(_CountingRaw(broken=True))['NAXIS1'], 4)
+        self.assertEqual(self._scan(_CountingRaw())['BAYERPAT'], 'BGGR')
+
+
 class TestExif(unittest.TestCase):
     def test_exposure_iso_and_camera_from_a_tiff_container(self):
         """CR2/NEF/ARW are TIFF containers: exposure and ISO sit in the Exif sub-IFD

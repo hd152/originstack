@@ -100,11 +100,11 @@ def test_loaded_snapshot_is_a_copy():
     assert snaps.load('start')[0][0, 0, 0] == 1.0
 
 
-def _ui_with_run(tmp_path):
+def _ui_with_run(tmp_path, skip=()):
     from src.io_fits import save_preview_rgb
     from src.ui_events import UIEvents
     img = _image()
-    args = _args()
+    args = _args(skip)
     snaps = pp.StepSnapshots()
     args._pp_snaps = snaps
     result = _run(img, args)
@@ -236,6 +236,11 @@ def test_compare_step_leaves_the_run_untouched_and_matches_full_runs(tmp_path):
     ui.rerun_postprocess(['scnr'])
     off2, on2 = ui.compare_postprocess_step('scnr', max_dim=96)
     assert (off2, on2) == (off, on)
+    # both sides look as the picture does now, with every change made in the editor
+    edited = {'ghs_b': 4.0, 'nebula_auto': False, 'finish': {'saturation': 60.0}}
+    ui._final_src['kw'].update(edited)
+    off3, on3 = ui.compare_postprocess_step('scnr', max_dim=96)
+    assert off3 == render_compare_jpeg(ref, None, {**kw, **edited}, 96) and off3 != off and on3 != off3
     # an early step too (redoes the background block on a private copy)
     ui.compare_postprocess_step('background', max_dim=96)
     assert ui._pp_session['args'].skip_step == ['scnr']
@@ -258,3 +263,15 @@ def test_compare_step_errors_and_cancel(tmp_path):
     with pytest.raises(RunCancelled):
         ui.compare_postprocess_step('scnr', max_dim=96, cancel=ev)
     assert ui._pp_session['snaps'].resume is None
+
+
+def test_ui_rerun_switches_on_a_sky_residual_step_auto_skipped(tmp_path):
+    # --auto skips sky_residual on nebulae and galaxies; the desktop box turns it back on
+    # (an early-block step: the re-run redoes the background block) and the result is a
+    # full run without the skip.
+    ui, img, _ = _ui_with_run(tmp_path, skip=['sky_residual'])
+    assert {s['id']: s['on'] for s in ui.postprocess_steps()}['sky_residual'] is False
+    ui.rerun_postprocess([])
+    assert np.array_equal(ui._final_src['rgb'], _run(img, _args()))
+    assert {s['id']: s['on'] for s in ui.postprocess_steps()}['sky_residual'] is True
+    assert pp.phase4_resume_step({'sky_residual'}) == 'early'

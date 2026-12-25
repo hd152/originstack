@@ -19,7 +19,7 @@
 <link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
 
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 
@@ -29,9 +29,9 @@
       <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="Pages">
         <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
         <a href="docs.html">Documentation</a>
-        <a href="stack-celestron-origin.html">Guide</a>
-        <a href="./#get">Install</a>
+        <a href="./#get">Download</a>
       </nav>
     </div>
     <h1>What's new</h1>
@@ -40,6 +40,68 @@
 </header>
 
 <main>
+<section id="v2-34">
+  <div class="wrap">
+    <h2>2.34 <small class="when">24 December 2026</small></h2>
+    <p class="intro measure">New in this release. Each card opens a guide.</p>
+    <div class="hub">
+      <a href="finish-a-picture.html"><img class="art" src="img/art/finish.svg" width="480" height="240" loading="lazy" alt=""><h3>Finish a picture in the app</h3><p>Detail at three sizes, curves, saturation and single colours, and looks you can save.</p></a>
+      <a href="picture-check-up.html"><img class="art" src="img/art/check.svg" width="480" height="240" loading="lazy" alt=""><h3>Check a picture</h3><p>Names the three things most worth fixing in a picture from any program, in the app or in your browser.</p></a>
+      <a href="stack-in-browser.html"><img class="art" src="img/art/browser.svg" width="480" height="240" loading="lazy" alt=""><h3>Stack in your browser</h3><p>A whole session in a tab, nothing to install, nothing uploaded.</p></a>
+      <a href="gas-layers.html"><img class="art" src="img/art/gas.svg" width="480" height="240" loading="lazy" alt=""><h3>With and without a dual-band filter</h3><p>Both kinds of session in one picture: natural stars, strong hydrogen and oxygen.</p></a>
+      <a href="desktop-app.html#science"><img class="art" src="img/art/chart.svg" width="480" height="240" loading="lazy" alt=""><h3>Science mode</h3><p>Choose what to measure on cards, and see the results in a table with plots.</p></a>
+      <a href="report-asteroids.html"><img class="art" src="img/art/trail.svg" width="480" height="240" loading="lazy" alt=""><h3>Reporting asteroids</h3><p>Collect positions and write the file for the Minor Planet Center.</p></a>
+      <a href="star-spectrum.html"><img class="art" src="img/art/spectrum.svg" width="480" height="240" loading="lazy" alt=""><h3>Star spectra</h3><p>A labelled chart from frames taken through a grating. Experimental.</p></a>
+      <a href="solar-eclipse.html"><img class="art" src="img/art/eclipse.svg" width="480" height="240" loading="lazy" alt=""><h3>Solar eclipse photos</h3><p>A series of exposures of totality merged into one picture. An early version.</p></a>
+      <a href="desktop-app.html#setup"><img class="art" src="img/art/app.svg" width="480" height="240" loading="lazy" alt=""><h3>A shorter Setup form</h3><p>Most settings moved to Additional options, where the search finds them.</p></a>
+      <a href="finish-a-picture.html#share"><img class="art" src="img/art/share.svg" width="480" height="240" loading="lazy" alt=""><h3>A caption for sharing</h3><p>Target, date, exposures and telescope in a strip under a copy of the picture.</p></a>
+    </div>
+    <div class="releases">
+      <article id="v2-34-0"><h3>2.34.0 <span>24 Dec</span></h3>
+        <ul>
+          <li><strong>Check a picture.</strong> <code>checkup</code> (or <em>File &gt; Check a picture…</em> in the app) measures a picture from any program and names the three things most worth fixing, each with a marked crop and one fix. The same check runs on one file in your browser, with nothing uploaded.</li>
+          <li><strong>A Finish tab in the app.</strong> Detail at three sizes, curves, saturation and single colours, with the picture following live. <em>Apply and save</em> keeps the settings as a look that <code>--look</code> applies to another picture.</li>
+          <li><strong>Stack in your browser.</strong> A whole session in a browser tab, nothing to install and nothing uploaded. It runs offline on one core, so it suits short sessions best.</li>
+          <li><strong>Science mode.</strong> A Stacking / Science switch at the top of the form: choose what to measure on cards, then read the results in a Measurements tab with a table and plots. A new guide helps you report asteroid positions to the Minor Planet Center; nothing is sent for you.</li>
+          <li><strong>Solar eclipse photos.</strong> Brackets of totality merged into one picture of the corona, ready for 2 August 2027. An early version: tried on simulated photos and on one real set from April 2024.</li>
+          <li><strong>Star spectra.</strong> Frames taken through a grating become a chart with the lines labelled. Experimental: tested on simulated frames so far.</li>
+          <li><strong>With and without a dual-band filter.</strong> Gas layers make one picture of both kinds of session, with natural stars and strong hydrogen and oxygen.</li>
+          <li><strong>Nicer pictures.</strong> Fewer stars burn to white dots in faint nebulae that fill the frame, short stacks have a smoother sky, Andromeda keeps its outer disc, bright stars on a galaxy lose their dark rings, and saturated star cores are no longer magenta.</li>
+          <li><strong>More frames kept.</strong> Long alt-az sessions whose field turns a lot keep their frames (715 of 757 instead of 446 on one DWARF mini night), stacks under a bright sky get their full sharpness again, and several DWARF nights in one folder are found.</li>
+          <li><strong>Faster and lighter.</strong> Elastic registration is several times faster, RAW folders are scanned faster, and a run needs less memory on Windows.</li>
+          <li><strong>Fixed.</strong> Gaia colour calibration and photometry no longer fail when only the archive's second query works, which went wrong in 2.33.0.</li>
+          <li><strong>A shorter Setup form</strong>, a caption for sharing in the app, and guides with screenshots for every new feature.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="v2-33">
+  <div class="wrap">
+    <h2>2.33 <small class="when">22 December 2026</small></h2>
+    <div class="releases">
+      <article id="v2-33-0"><h3>2.33.0 <span>22 Dec</span></h3>
+        <ul>
+          <li><strong>Mono cameras and filter sets.</strong> A folder of L, R, G, B or Ha, OIII, SII frames from a mono camera is stacked once per filter, and the stacks are combined into a colour picture (LRGB, RGB, SHO or HOO). OriginStack tells mono frames apart by their headers, folder names or camera name; <code>--mono</code> covers the rest. Tested on simulated mono sessions so far.</li>
+          <li><strong>Measured camera profiles for the Origin Mark II and the Seestar S50.</strong> The Mark II profile is measured at ISO 200, 500 and 1000 from sessions shared by roelb on Cloudy Nights (thank you), and the Seestar S50 has one at its usual gain. Photometry error bars and gain checks on these cameras use them.</li>
+          <li><strong>Your camera's vignetting, learned.</strong> Every session you stack teaches OriginStack your camera's fixed background shape, and from the sixth session of a camera on that shape is taken out of each frame. It is on with the automatic settings and stored in one small file per camera; <code>--no-learned-vignette</code> turns it off. Tested on simulated sessions so far.</li>
+          <li><strong>Faster.</strong> Stacking itself is faster with the same result to the last pixel (a 120-frame Origin combine took 5 s instead of 12 s), planetary video stacks about 3.4 times faster, the plate solver tries positions in parallel, and master darks and flats are combined several times faster.</li>
+          <li><strong>Files from other programs read correctly.</strong> Colour XISF files from PixInsight, 16-bit SER video, lights already calibrated to 0..1 in PixInsight or Siril, and frames with Siril's Bayer-offset keywords now come in right. <code>--plate-solver astap</code> works.</li>
+          <li><strong>Safer runs.</strong> A damaged file costs only that file; a crash in post-processing keeps the stack; a worker process that dies no longer ends the run; a power cut while a file is written keeps the earlier file; and your own files in the temp folder are no longer cleaned up by mistake. The files kept beside a stack to save time can no longer carry code.</li>
+          <li><strong>Cleaner short stacks.</strong> Stacks of around 25 frames no longer come out of the learned noise reduction with a blotchy sky.</li>
+          <li><strong>New opt-in tools.</strong> <code>--imagemm</code> restores the frames jointly into a sharper image beside the stack (simulated sessions so far), <code>--bg-method plane</code> keeps more of a nebula that fills the frame, and <code>--double-star</code> measures a double star's position angle and separation on every sub.</li>
+          <li><strong>OriginStack inside Siril.</strong> A script for Siril 1.4, <code>OriginStack.py</code>, stacks the folder open in Siril with OriginStack and opens the result there: <a href="siril.html">how to use it</a>. It downloads the stacker it needs by itself on its first run. Tested in Siril 1.4.5 on Windows, not yet in Siril on Linux or macOS, so please report what goes wrong.</li>
+          <li><strong>Moon and Sun close-ups.</strong> Planetary video where the Moon or Sun fills the frame can be stacked, and the colour of a Seestar RAW video is recognised. Tested on simulated video so far.</li>
+          <li><strong>A picture ready to post.</strong> <code>--share-card</code> also writes a copy of the finished picture with a caption strip: target, date, exposure and telescope.</li>
+          <li><strong>Stop at the linear stack.</strong> <code>--linear-only</code> skips post-processing when you finish the picture in Siril or PixInsight.</li>
+          <li><strong>On the website.</strong> Step-by-step guides for the ZWO Seestar and the DWARF, a "Pick your telescope" row on the home page, a Papers page and a new icon.</li>
+          <li><strong>Smaller.</strong> OriginStack has its own FITS reader and sky coordinates now, so it no longer needs astropy, and an install from source takes about 460 MB less. Two options that did nothing useful on Origin fields, <code>--bg-method physical</code> and <code>--fix-atmospheric-dispersion</code>, are gone; old configs that ask for them still run.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
 <section id="v2-32">
   <div class="wrap">
     <h2>2.32 <small class="when">15 December 2026</small></h2>

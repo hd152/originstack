@@ -17,8 +17,12 @@ window used. The tkinter window was removed (it had been kept as `--tk` for one 
 | `form_model.py` | `FormModel(QObject)`: one value per argparse `dest`, the defaults, `read_form`, target cards / run mode as views over `target_type` / `comet_mode` / `preset`, folder scan, presets, "This run" text. No widgets: testable headless. |
 | `setup_form.py` | `SetupForm`, `GoalPicker`/`Card`, `FieldView` (one field = dot, label, input, Browse, reset, hint). Additional options: sidebar of groups, search, only-changed, expert toggle. Pages are shown/hidden, not stacked (a `QStackedWidget` is as tall as its tallest page). |
 | `viewer.py` | `ImageView` (`QGraphicsView`: wheel zoom about the pointer, drag pan, wipe painted in `paintEvent` over the second image), `HistogramView` (the displayed picture's 8-bit histogram), `PreviewPane`. |
-| `stretch_panel.py`, `levels.py` | The stretch editor (below). |
+| `stretch_panel.py`, `levels.py` | The stretch editor (below). `StretchPanel` also owns the *Finish* tab's panel and its render thread, undo steps and *Saved looks*. |
+| `finish_panel.py`, `param_row.py` | The *Finish* tab: `CurveView` (curves over a histogram; mouse and keyboard), `FinishPanel` (detail, curves, colour). `ParamRow` and `ActionRow` are the slider row and the Undo / Reset / *Apply and save* row both tabs use. |
 | `post_panel.py` | Phase 4 step boxes (debounced re-run, or *Update as I tick* off + *Apply*), starless view, before/after of one step in a dialog. |
+| `results_panel.py` | *Measurements* tab: `ResultsPanel` (stack and measurement choice, sortable `ResultTable`, `CurvePlot`). Reads the CSVs the run wrote (`src/measurements.py`, no toolkit) on a thread after a successful run; only files newer than the run's start. A row rings its star on the picture (`ImageView.set_pick`). |
+| `spectrum_dialog.py` | *File > Star spectrum…*: `SpectrumDialog`, one window kept by `MainWindow` (closing hides it and cancels a run; its result stays). Runs `spectrum_cli.run` on a daemon thread of this process, not through `RunManager`; will not start during a stacking run. Naming lines by clicking (needed for prisms) is not built: command line `--line`. |
+| `checkup_dialog.py` | *File > Check a picture…* and the share bar's *Check this picture*: `CheckupDialog`, one window kept by `MainWindow` (closing hides it). Measures on a daemon thread of this process; a picture asked for while another is being checked follows it (`_next`); will not start during a stacking run. Writes files only on *Save report…*. The findings come from `src/checkup.py` as `T_()` text, shown with `i18n.shown`. |
 | `camera_dialog.py` | The first-run camera question (`qt_app.main` opens it when `camera_choice.asked()` is false; *File > My camera*). Closing or skipping it on first run stores `''`, so it is not asked again. The table, tips and `ORIGIN_ONLY_DESTS` live in toolkit-free `src/camera_choice.py` (scanned by `tools/i18n_strings.py`). The answer only changes Setup: `SetupForm.refresh_camera_label` (tip + guide link while no folder is chosen; the scan's camera note wins) and `refresh_visibility` (Origin-only fields hidden unless changed or searched for). It is never passed to a run: runs identify the camera from headers. |
 | `main_window.py` | Header in the menu bar's corners, left column (Setup form; the run's activity -- pipeline, diagnostics, log -- from a run's start; the fixed run bar with Start), right column (picture over tabbed tools, *This run* among them), poll timer, drag and drop, update download, report menu. |
 
@@ -40,6 +44,16 @@ Gotchas met:
   wedged run with no way to close the window. Both end in `_shutdown_and_exit`. The run
   thread is non-daemon so interpreter shutdown cannot abandon its cleanup.
 - `QPushButton` text `&&`: avoid ampersands in labels, write "and".
+
+## Stacking and Science
+
+One pipeline, two front ends (`FormModel.app_mode`, `ModeSwitch`, `SciencePicker`). Both make the
+same linear stack; Science submits `linear_only` unless `science_picture` is on. No setting is
+changed by switching: `FormModel.in_use(dest)` decides what is shown and submitted, from
+`SCIENCE_GROUP` (the argparse group), `_STACKING_ONLY_DESTS` and `_PICTURE_DESTS` in
+`desktop_common.py`. A new measuring flag goes in `cli.py`'s `g_science` group; one that Phase 1-3
+reads also goes in `checkpoint._P1_EXTRA`/`_P23_EXTRA`. A new option only Phase 4 reads and that
+sits on the main form goes in `_PICTURE_DESTS`. Opening a stacked image switches to Stacking.
 
 ## Stretch editor
 
@@ -77,9 +91,28 @@ A 3033 x 2017 stack renders at 1400 px in 0.36 s. To make that preview equal wha
    the sliders so nothing jumps.
 4. **White floor.** White is never closer than `PREVIEW_WHITE_MIN_SIGMA` (50) sky sigmas to the
    sky: on an empty field `white_pct` does nothing (the marker simply does not move).
+5. **Automatic white point.** `white_pct` None is automatic: 99.5, or up to 99.97 on a diffuse nebula
+   (`Config.PREVIEW_NEBULA_WHITE_PCT`). `fs['kw']` keeps the None, never the resolved number, because
+   99.97 carried into another stretch or with *Auto-lift* off renders dark. The slider shows the
+   percentile the last render reported (`effective['white_pct']`) until the user moves it; from then
+   on their value is sent, 99.5 included. Stretches saved before this hold a number and look as saved.
 
 Local stretches (`masked`, `multiscale`, `clahe`) work on pixel neighbourhoods, so the live
 preview approximates them; *Apply and save* is exact.
+
+### The Finish tab
+
+What it computes, and why, is in [finish-editor](finish-editor.md). In the window:
+
+- Both tabs edit one state (`fs['kw']`, the finishing under `finish`), so Undo, Reset, hold-B, *Saved
+  looks* and *Apply and save* work on both at once and it does not matter which one is open.
+- Zoomed in past the reduced copy, `live_stretch(box=...)` also returns the visible part at full size
+  and `ImageView.set_part` lays it over the copy. It needs the full-size stretch, which the picture's own
+  full-size view leaves behind; until then the copy is shown.
+- What the detail sliders must know of the full picture takes about a second; it is worked out when the
+  tab is opened (`prepare_finish`).
+- Widest row sets the window's narrowest size: the channel buttons say R, G, B, and the check box has
+  a row of its own (617 px in English, 628 in German; 619 px are there in a 1300 px window).
 
 ### Polish batch (same week)
 
@@ -190,13 +223,30 @@ What each state of the window shows, and why:
   Inline `setStyleSheet` calls became roles (`cardTitle`, `cardText`, `pill`, `status`, `check`,
   `link[alert]`).
 
+### Setup form cut to essentials (2026-12-23)
+
+The form was 1264 px tall in a 536 px viewport at 1280x720; it is now about 430 px with
+the target cards folded. Supersedes the
+points above on the run options and on *This run* before a run.
+
+- **Rule**: `_COMMON_DESTS` is `directory`, `live`, `output`, `temp_dir` and a test holds it there. A
+  new setting goes in its group under Additional options.
+- **Target**: a line names it (`FormModel.target_text`) above the cards. The cards show by default and
+  fold to that line (`goals_open`). Folding them by default was tried and undone on user request.
+- **Output** folds `output`, `temp_dir` and the window's own export boxes (`add_output_option`). The
+  temp folder shows by itself when its drive is short (`_temp_free`, `set_space_low`).
+- **Live stacking** shows for a folder still filling, empty, or with a frame in the last 12 h
+  (`_LIVE_OFFER_S`: a session paused by cloud), and always when switched off.
+- **Help**: a "?" per field in Additional options toggles its line; checkbox text stays beside the
+  box, where it takes no extra row.
+- ***This run*** shows from a run's start until *Start another run*.
+
 ### Not done
 
 - Per-step parameters for Phase 4 (denoise strength, star-reduction amount) with live feedback:
   `StepSnapshots` is keyed by step name, so parameters would have to join the key, and the
   expensive steps (wavelet, NN) take seconds to minutes. The step boxes re-run from the earliest
   changed step's snapshot, which is what keeps cheap late steps fast.
-- Curves / per-channel levels after the stretch.
 - Taskbar/dock progress: Qt 6 dropped `QWinTaskbarButton`; it would need `ITaskbarList3` through ctypes (Windows) and a dock badge on macOS.
 - The starless view is not edited live (the editor stretches the stars-in image, or the layered
   stretch when the run has a starless layer).

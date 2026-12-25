@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Política de privacidade · OriginStack</title>
-<meta name="description" content="O que o site e o app do OriginStack coletam: estatísticas de visitas sem cookies com o GoatCounter, logs de hospedagem do GitHub Pages e nenhuma coleta de dados pelo app de desktop.">
+<meta name="description" content="O que o site e os apps do OriginStack coletam: estatísticas de visitas sem cookies com o GoatCounter, logs de hospedagem do GitHub Pages e o que os apps de desktop e Android consultam online.">
 <meta name="author" content="Tom Davenport">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -13,7 +13,7 @@
 <link rel="preload" href="../fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../site.css">
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- i18n:alternates -->
 <link rel="alternate" hreflang="en" href="https://originstack.site/privacy.html">
 <link rel="alternate" hreflang="de" href="https://originstack.site/de/privacy.html">
@@ -34,13 +34,13 @@
     <div class="bar">
       <a href="./"><picture><source type="image/webp" srcset="../img/logo-dark-200.webp 200w, ../img/logo-dark-400.webp 400w" sizes="188px"><img src="../img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="Páginas">
-        <a href="./">Início</a> <a href="stack-celestron-origin.html">Guia</a> <a href="../advanced.html">Avançado</a> <a href="../how-it-works.html">Como funciona</a> <a href="./#get">Instalar</a>
+        <a href="./">Início</a> <a href="./#scopes">Guias</a> <a href="../docs.html">Documentação</a> <a href="./#get">Baixar</a>
       </nav>
     </div>
     <h1>Política de privacidade</h1>
-    <p class="lede">O que este site e o app OriginStack coletam sobre você, por quê e como recusar. Última atualização: 30 de outubro de 2026.</p>
+    <p class="lede">O que este site e o app OriginStack coletam sobre você, por quê e como recusar. Última atualização: 24 de dezembro de 2026.</p>
     <p class="toc">
-      <a href="#who">Quem mantém este site</a> <a href="#stats">Estatísticas de visitas</a> <a href="#hosting">Hospedagem</a> <a href="#app">O app OriginStack</a> <a href="#rights">Seus direitos</a>
+      <a href="#who">Quem mantém este site</a> <a href="#stats">Estatísticas de visitas</a> <a href="#hosting">Hospedagem</a> <a href="#app">O app OriginStack</a> <a href="#android">O app para Android</a> <a href="#rights">Seus direitos</a>
     </p>
   </div>
 </header>
@@ -67,11 +67,30 @@
   </div>
 </section>
 
+<section>
+  <div class="wrap">
+    <h2>Empilhar no navegador: jsDelivr</h2>
+    <p class="intro measure">A página <a href="../stack-in-browser.html">Empilhar no navegador</a> lê os quadros que você escolhe do seu próprio disco e não envia nada: os quadros, o processamento e os resultados ficam no seu computador. Durante o processamento, ela guarda cópias de trabalho dos quadros no armazenamento privado do navegador para este site e as apaga ao terminar. Para funcionar, a página carrega o Python e suas bibliotecas numéricas (Pyodide) da rede de distribuição de conteúdo jsDelivr, que pode registrar seu endereço IP conforme descrito na <a href="https://jsdelivr.com/privacy-policy-jsdelivr-net">política de privacidade do jsDelivr</a>.</p>
+    <p class="intro measure">A página <a href="check-picture.html">Verificar uma imagem</a> funciona do mesmo jeito: ela lê a imagem que você escolhe do seu próprio disco e não envia nada.</p>
+  </div>
+</section>
+
 <section id="app">
   <div class="wrap">
     <h2>O app OriginStack</h2>
-    <p class="intro measure">O app de desktop não tem conta, telemetria nem publicidade, e o dono do site não recebe nenhum dado dele. Ele só acessa a internet para consultas específicas, cada uma enviada diretamente a um serviço público: um nome de alvo que ele não reconhece (SIMBAD), as coordenadas celestes do seu campo para catálogos de estrelas (Gaia, VizieR), o nome de um cometa para as efemérides dele (JPL Horizons) e uma verificação anônima no GitHub por uma versão mais nova. Suas imagens ficam no seu computador, a menos que você escolha o resolvedor astrométrico astrometry.net com sua própria chave de API, o que envia a imagem ao astrometry.net para resolvê-la.</p>
+    <p class="intro measure">O app de desktop não tem conta, telemetria nem publicidade, e o dono do site não recebe nenhum dado dele. Ele só acessa a internet para consultas específicas, cada uma enviada diretamente a um serviço público: um nome de alvo que ele não reconhece (SIMBAD, CDS Sesame); as coordenadas celestes do seu campo, em algumas verificações com o horário da sessão, para catálogos de estrelas, asteroides conhecidos e imagens de levantamentos (Gaia, VizieR, IMCCE SkyBoT, CDS hips2fits, Pan-STARRS, AAVSO); para um cometa, o nome dele, os horários das suas observações e a posição do telescópio no arquivo da sessão, arredondada para 0,1° (cerca de 10 km), para as efemérides (JPL Horizons); até dois mapas de todo o céu da NASA LAMBDA, se você ativar essas opções; e uma verificação anônima no GitHub por uma versão mais nova. Suas imagens ficam no seu computador, a menos que você escolha o resolvedor astrométrico astrometry.net com sua própria chave de API, o que envia a imagem ao astrometry.net para resolvê-la.</p>
     <p class="plain measure">A <a href="https://github.com/hd152/originstack#network-use-and---offline">seção de rede do README</a> lista cada requisição e o que ela envia. Rode o app com <code>--offline</code>, ou marque Offline no app, para desativar as consultas; defina <code>ORIGINSTACK_NO_UPDATE_CHECK</code> para desativar a verificação de versão.</p>
+  </div>
+</section>
+
+<section id="android">
+  <div class="wrap">
+    <h2>O app para Android</h2>
+    <p class="intro measure">O app para Android não tem conta. Ele copia os frames que você escolhe para o próprio armazenamento privado e os processa no seu celular; seus frames e suas imagens nunca são enviados. Ele só pode ler as pastas que você escolhe e não pede a localização do seu celular.</p>
+    <p class="plain measure">Enquanto <b>Look up online catalogues</b> (consultar catálogos online) estiver ativado, como está no início, um processamento envia alguns destes dados diretamente a serviços públicos de astronomia: o nome do seu alvo (SIMBAD, CDS Sesame); as coordenadas celestes do seu campo, para as cores das estrelas (Gaia, VizieR); e, para um cometa, o nome dele, os horários das suas observações e a posição do telescópio no arquivo da sessão, arredondada para 0,1° (cerca de 10 km), para as efemérides (JPL Horizons). Esses serviços veem o seu endereço IP, como qualquer site. Se você desativar a opção antes de um processamento, ele não envia nada; os anúncios descritos abaixo não mudam.</p>
+    <p class="plain measure">Os frames copiados ficam no app até você escolher outra pasta, e uma imagem pronta e seu empilhamento FITS ficam até você excluí-los ali. Eles não entram no backup do Android, e desinstalar o app os exclui. As imagens que você salva ou compartilha em outro lugar ficam onde você as colocou. Se o arquivo da sessão contiver a localização do telescópio, o arquivo FITS também conterá a localização exata; a imagem JPEG não.</p>
+    <p class="plain measure">O app mostra um banner de anúncio do Google AdMob na parte inferior da tela. Para escolher, exibir e medir anúncios e para evitar fraudes, o software de anúncios do Google coleta e compartilha o seu endereço IP, que pode indicar a sua localização aproximada; o ID de publicidade do seu celular e identificadores semelhantes; como você usa o app, por exemplo aberturas e toques; e dados técnicos, como registros de falhas. O app não passa a ele os seus frames, as suas imagens nem a posição do seu alvo. Onde a lei exige, o app pede antes o seu consentimento, e você pode mudar a resposta em <b>Ad privacy choices</b> (opções de privacidade dos anúncios) na primeira tela. Você pode excluir o ID de publicidade nas configurações do Android. O dono do site vê apenas totais, como quantos anúncios foram exibidos e quanto renderam. Veja <a href="https://policies.google.com/technologies/partner-sites">como o Google usa informações de apps que utilizam os serviços dele</a>.</p>
+    <p class="plain measure">Se você instalar o app pelo Google Play, o Google coleta dados próprios de acordo com a <a href="https://policies.google.com/privacy">Política de Privacidade do Google</a>. Ele mostra ao dono do site números de instalação e, dos celulares que os compartilham, relatórios de falhas; nenhum dos dois traz o seu nome.</p>
   </div>
 </section>
 

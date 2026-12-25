@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Combine a dual-band filter session with an unfiltered one | OriginStack</title>
+<meta name="description" content="How to combine nebula frames shot with and without a dual-band filter (SV240, L-eNhance, Seestar LP, DWARF Duo-Band) into one picture with natural stars and strong hydrogen and oxygen.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/gas-layers.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/gas-layers.html">
+<meta property="og:title" content="Combine a dual-band filter session with an unfiltered one | OriginStack">
+<meta property="og:description" content="How to combine nebula frames shot with and without a dual-band filter (SV240, L-eNhance, Seestar LP, DWARF Duo-Band) into one picture with natural stars and strong hydrogen and oxygen.">
+<meta property="og:image" content="https://originstack.site/img/gas-layers-strength.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Combine sessions with and without a dual-band filter</h1>
+    <p class="lede">A dual-band filter shows a nebula well but spoils the star colours. Frames without it keep the stars natural but show less gas. <em>Gas layers</em> makes one picture from both: natural stars, with the glowing hydrogen and oxygen on top, as strong as you like. It is new in OriginStack 2.34.</p>
+    <p class="toc">
+      <a href="#need">What you need</a>
+      <a href="#steps">Step by step</a>
+      <a href="#strength">Set the strength</a>
+      <a href="#files">The files</a>
+      <a href="#cli">Command line</a>
+      <a href="#notes">Good to know</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="glance">
+  <div class="wrap">
+    <h2>In short</h2>
+    <ol class="camera-flow three" aria-label="In short">
+      <li><img class="art" src="img/art/gas-plain.svg" width="480" height="240" loading="lazy" alt=""><strong>Without the filter</strong><p>Natural stars, faint gas.</p></li>
+      <li><img class="art" src="img/art/gas-filtered.svg" width="480" height="240" loading="lazy" alt=""><strong>With the filter</strong><p>Strong gas, odd star colours.</p></li>
+      <li><img class="art" src="img/art/gas-both.svg" width="480" height="240" loading="lazy" alt=""><strong>Together</strong><p>Natural stars and strong gas.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="need">
+  <div class="wrap">
+    <h2>What you need</h2>
+    <dl class="feat">
+      <div><dt>Two kinds of session of one target</dt>
+        <dd><p>One without a narrowband filter, and one through a dual-band filter such as the SV240 or the L-eNhance, or the one built into a Seestar (LP) or a DWARF (Duo-Band). A light-pollution filter counts as the first kind.</p></dd></div>
+      <div><dt>The same telescope and camera</dt>
+        <dd><p>They can be from one evening or from different nights.</p></dd></div>
+      <div><dt>Enough frames without the filter</dt>
+        <dd><p>The stars come from that session. On the Dumbbell Nebula, under three minutes without the filter gave a worse picture than the filtered stack alone.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="steps">
+  <div class="wrap">
+    <h2>Step by step</h2>
+    <dl class="feat">
+      <div><dt>1. Put the sessions in one folder</dt>
+        <dd><p>One folder per session, inside a folder for the target: <code>Rosette Nebula/session without/</code> and <code>Rosette Nebula/session with/</code>. Any folder names will do. A DWARF's <code>CALI_FRAME</code> library can sit beside them.</p></dd></div>
+      <div><dt>2. Choose the outer folder</dt>
+        <dd><p>Choose <code>Rosette Nebula</code> under <em>Light frames</em>. The app counts the frames of both sessions.</p></dd></div>
+      <div><dt>3. Tick the box</dt>
+        <dd><p><em>One session was shot with a dual-band filter: make hydrogen and oxygen stand out</em>. The box appears when the folder holds several sessions.</p></dd></div>
+      <div><dt>4. Press Start</dt>
+        <dd><p>Each session is stacked on its own. You do not say which one had the filter: the stars' colours tell the app.</p></dd></div>
+    </dl>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/gas-layers-setup-800.webp 800w, img/gas-layers-setup-803.webp 803w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/gas-layers-setup.png" width="803" height="560" loading="lazy" alt="The Setup form with the folder Rosette Nebula chosen, 90 lights, 18 darks, 2 flats and 1 bias counted, and the box One session was shot with a dual-band filter ticked."></picture>
+      <figcaption>A folder with two short DWARF mini sessions, and the box ticked under the frame count.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="strength">
+  <div class="wrap">
+    <h2>Set the strength</h2>
+    <p class="intro measure">After the run, open <em>Post-processing steps</em> under the picture.</p>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/gas-layers-strength-797.webp 797w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/gas-layers-strength.png" width="797" height="905" loading="lazy" alt="The Rosette Nebula in red with blue and white stars in the preview, and under it the Post-processing steps tab with the Gas layers box ticked and the Gas strength slider at 5.0."></picture>
+      <figcaption>The Rosette Nebula from a DWARF mini, with the <em>Gas strength</em> slider at its default of 5.</figcaption>
+    </figure>
+    <dl class="feat">
+      <div><dt>Gas strength</dt>
+        <dd><p>How much of the hydrogen and oxygen light is added. The picture updates when you let go of the slider.</p></dd></div>
+      <div><dt>Gas layers</dt>
+        <dd><p>Untick it to see the picture without the added gas. <em>Compare a step</em> with <em>Gas layers</em> chosen shows both.</p></dd></div>
+    </dl>
+    <figure class="shot-wide">
+      <picture><source type="image/webp" srcset="img/gas-layers-before-after-800.webp 800w, img/gas-layers-before-after-1200.webp 1200w, img/gas-layers-before-after-1600.webp 1600w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/gas-layers-before-after.jpg" width="1600" height="761" loading="lazy" alt="The same part of the Rosette Nebula twice: left without the added gas, stars and a barely visible red glow; right with it, the red nebula with its dark lanes."></picture>
+      <figcaption>Part of the same picture, finished the same way: without the added gas (left) and at the default strength (right). 712 frames of 15 s without the dual-band filter, 230 with it.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="files">
+  <div class="wrap">
+    <h2>The files</h2>
+    <table class="measure">
+      <thead><tr><th>File</th><th>What it is</th></tr></thead>
+      <tbody>
+        <tr><td><code>NAME.jpg</code></td><td>The finished picture, gas included.</td></tr>
+        <tr><td><code>NAME.fits</code></td><td>The linear stack without the dual-band filter. It is not changed.</td></tr>
+        <tr><td><code>NAME_dualband.fits</code></td><td>The linear stack of the filtered session.</td></tr>
+        <tr><td><code>NAME_hydrogen.fits</code>, <code>NAME_oxygen.fits</code></td><td>The light of each gas on its own, for your own colour combinations.</td></tr>
+        <tr><td><code>NAME_gas.jpg</code></td><td>A quick look at the two maps: hydrogen red, oxygen teal.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="cli">
+  <div class="wrap">
+    <h2>Command line</h2>
+    <dl class="feat">
+      <div><dt>From a folder of sessions<code>--gas-layers</code></dt>
+        <dd><p><code>python originstack.py -d "Rosette Nebula/" -o rosette.fits --gas-layers</code></p></dd></div>
+      <div><dt>From stacks you already have<code>--gas-with</code></dt>
+        <dd><p><code>python originstack.py --gas-with regular.fits dualband.fits -o rosette.fits</code>. Use the linear FITS files that OriginStack wrote.</p></dd></div>
+      <div><dt>Another strength later<code>--gas-strength</code></dt>
+        <dd><p><code>python originstack.py --from-stack rosette.fits -o rosette_soft.fits --gas-strength 2</code>. Keep the hydrogen and oxygen files beside the stack.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <dl class="feat">
+      <div><dt>How true the maps are</dt>
+        <dd><p>Compared with a professional narrowband survey (1 is a perfect match), the maps of the Rosette from a DWARF mini scored 0.97 for hydrogen and 0.95 for oxygen, and those of the Veil Nebula from a Celestron Origin with an SV240 0.89 and 0.94.</p></dd></div>
+      <div><dt>Oxygen includes some hydrogen</dt>
+        <dd><p>Dual-band filters also pass hydrogen's blue-green line in the oxygen band, so the two cannot be told apart completely.</p></dd></div>
+      <div><dt>When there is only one kind</dt>
+        <dd><p>The sessions are stacked together as usual, and the log says what was missing.</p></dd></div>
+      <div><dt>Tested with</dt>
+        <dd><p>A Celestron Origin with an SV240, and a DWARF mini with its own filters. Other filters should work the same way but have not been tried: <a href="https://github.com/hd152/originstack/issues">tell us how it goes</a>.</p></dd></div>
+    </dl>
+    <p class="plain measure">How it works is under <a href="advanced.html#rotation">Advanced features</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a href="desktop-app.html">The desktop app</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

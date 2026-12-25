@@ -3,6 +3,10 @@
 Skipped entirely when `astro_native` is not built/installed, so the suite
 still passes in a pure-Python environment.
 """
+import os
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
@@ -3130,7 +3134,7 @@ def test_apply_transform_crop_matches_slicing_the_full_warp(use_transform):
     crop = (12, 88, 9, 97)
     np.testing.assert_array_equal(apply_transform(img, crop=crop, **kw),
                                   full[crop[0]:crop[1], crop[2]:crop[3]])
-    # a non-native request (a local displacement field) still honours the crop
+    # a warp with a local displacement field honours the crop too
     field = np.zeros((4, 4, 2), np.float64)
     a = apply_transform(img, local_field=field, crop=crop, **kw)
     assert a.shape == (76, 88, 3)
@@ -3170,6 +3174,78 @@ def test_warp_into_matches_the_allocating_warp(mat_off):
         native.warp_affine_lanczos3_into(img, np.zeros((70, 80, 2), np.float32), mat, off, 0.0, (0, 0))
 
 
+_needs_field_warp = pytest.mark.skipif(not hasattr(native, "warp_field_lanczos3_into"),
+                                       reason="astro_native lacks warp_field_lanczos3_into")
+_ROT = ([0.9877, -0.1564, 0.1564, 0.9877], [13.7, -6.3])
+_SHIFT = ([1.0, 0.0, 0.0, 1.0], [3.37, -2.21])
+
+
+def _field_warp(img, mat_off, field, window):
+    top, left, hh, ww = window
+    out = np.full((hh, ww, img.shape[2]), -7.0, np.float32)
+    native.warp_field_lanczos3_into(img, out, *mat_off, field, 0.0, (top, left))
+    return out
+
+
+@_needs_field_warp
+@pytest.mark.parametrize("channels", [3, 1])
+def test_field_warp_with_a_zero_field_is_the_affine_warp(channels):
+    rng = np.random.default_rng(31)
+    img = rng.normal(500, 60, (100, 110, channels)).astype(np.float32)
+    zero = np.zeros((24, 24, 2), np.float32)
+    want = native.warp_affine_lanczos3(img, *_ROT, 70, 80, 0.0, (11, 17))
+    np.testing.assert_array_equal(_field_warp(img, _ROT, zero, (11, 17, 70, 80)), want)
+    # a pure shift: the affine kernel reads its column weights from the closed form, not the table
+    want = native.warp_affine_lanczos3(img, *_SHIFT, 70, 80, 0.0, (11, 17))
+    np.testing.assert_allclose(_field_warp(img, _SHIFT, zero, (11, 17, 70, 80)), want, rtol=1e-5)
+
+
+@_needs_field_warp
+@pytest.mark.parametrize("mat_off", [_ROT, _SHIFT])
+@pytest.mark.parametrize("grid", [(24, 24), (3, 7), (1, 1)])
+def test_field_warp_matches_a_numpy_lanczos_at_the_displaced_coordinates(mat_off, grid):
+    """Coordinates as `registration._apply_transform_impl` composes them, sampled in numpy."""
+    from src.planetary import _lanczos3_weights
+    rng = np.random.default_rng(32)
+    H, W = 100, 110
+    img = rng.normal(500, 60, (H, W, 3)).astype(np.float32)
+    field = rng.uniform(-4, 4, (*grid, 2)).astype(np.float32)
+    oy, ox = np.mgrid[0:H, 0:W].astype(np.float64)
+    gi = oy / (H - 1) * (grid[0] - 1)
+    gj = ox / (W - 1) * (grid[1] - 1)
+    from scipy import ndimage
+    dy, dx = (ndimage.map_coordinates(field[..., k], [gi, gj], output=np.float64, order=1,
+                                      mode='nearest') for k in (0, 1))
+    m, off = np.reshape(mat_off[0], (2, 2)), mat_off[1]
+    iy = m[0, 0] * oy + m[0, 1] * ox + off[0] - (m[0, 0] * dy + m[0, 1] * dx)
+    ix = m[1, 0] * oy + m[1, 1] * ox + off[1] - (m[1, 0] * dy + m[1, 1] * dx)
+    by, bx = np.floor(iy).astype(int) - 2, np.floor(ix).astype(int) - 2
+    wy, wx = _lanczos3_weights(iy - np.floor(iy)), _lanczos3_weights(ix - np.floor(ix))
+    want = np.zeros((H, W, 3))
+    for ty in range(6):
+        for tx in range(6):
+            yy, xx = by + ty, bx + tx
+            ok = (yy >= 0) & (yy < H) & (xx >= 0) & (xx < W)       # taps off the frame: skipped
+            tap = img[yy.clip(0, H - 1), xx.clip(0, W - 1)].astype(np.float64)
+            want += (wy[..., ty] * wx[..., tx] * ok)[..., None] * tap
+    got = _field_warp(img, mat_off, field, (0, 0, H, W))
+    np.testing.assert_allclose(got, want, atol=2e-2)
+    # a window is the same crop of the full warp, bit for bit
+    np.testing.assert_array_equal(_field_warp(img, mat_off, field, (17, 23, 50, 61)),
+                                  got[17:67, 23:84])
+
+
+@_needs_field_warp
+def test_field_warp_refuses_arrays_of_the_wrong_shape():
+    img = np.zeros((40, 50, 3), np.float32)
+    good = np.zeros((4, 4, 2), np.float32)
+    for out, field in ((np.zeros((40, 50, 2), np.float32), good),
+                       (np.zeros((40, 50, 3), np.float32), np.zeros((4, 4, 3), np.float32)),
+                       (np.zeros((40, 50, 3), np.float32), np.zeros((0, 4, 2), np.float32))):
+        with pytest.raises(ValueError):
+            native.warp_field_lanczos3_into(img, out, *_SHIFT, field, 0.0, (0, 0))
+
+
 def test_gpu_quality_pool_size_stays_within_core_budget():
     """execute_frame_processing's GPU-mode quality-thread-pool sizing --
     see _gpu_quality_pool_size's own docstring for why this is capped at
@@ -3187,42 +3263,6 @@ def test_gpu_quality_pool_size_stays_within_core_budget():
 
 
 # ---------------------------------------------------------------------------
-# transient_triage_score (src/transient_triage.py, --transient-triage)
-# ---------------------------------------------------------------------------
-
-import src.transient_triage as _tt_mod  # noqa: E402
-
-_tt_model = _tt_mod.resolve_model_path(None)
-_have_tt = hasattr(native, 'transient_triage_score') and _tt_model is not None
-_tt_skip = pytest.mark.skipif(
-    not _have_tt,
-    reason='native transient_triage_score / bundled model absent -- build astro_native '
-          'with `maturin build --release --features triage`, or run '
-          'tools/gen_transient_triage_data.py + tools/train_transient_triage.py')
-
-
-@_tt_skip
-def test_transient_triage_score_native_shape_and_range():
-    rng = np.random.default_rng(3)
-    stamps = rng.normal(0, 1, (5, 3, 31, 31)).astype(np.float32)
-    probs = native.transient_triage_score(stamps, _tt_model, 31)
-    assert len(probs) == 5
-    assert all(0.0 <= p <= 1.0 for p in probs)
-
-
-@_tt_skip
-def test_transient_triage_score_native_empty_batch():
-    stamps = np.zeros((0, 3, 31, 31), dtype=np.float32)
-    assert native.transient_triage_score(stamps, _tt_model, 31) == []
-
-
-@_tt_skip
-def test_transient_triage_score_native_rejects_wrong_shape():
-    stamps = np.zeros((2, 3, 20, 20), dtype=np.float32)  # size mismatch
-    with pytest.raises(ValueError):
-        native.transient_triage_score(stamps, _tt_model, 31)
-
-
 @pytest.mark.skipif(not hasattr(native, "validate_frame_stats"), reason="astro_native lacks validate_frame_stats")
 def test_validate_frame_stats_matches_numpy_verdicts():
     """Same (finite, max, zeros, saturated) as validate_image_data's numpy passes."""
@@ -3566,3 +3606,154 @@ def test_nn_forward_buffers_recycled_without_changing_results(fma):
     np.testing.assert_array_equal(native.nn_forward(x, w, nd.LEAK, fma), first)
     native.nn_release_buffers()
     np.testing.assert_array_equal(native.nn_forward(x, w, nd.LEAK, fma), first)
+
+
+@pytest.mark.skipif(not hasattr(native, "warp_coords_lanczos3"),
+                    reason="astro_native lacks warp_coords_lanczos3")
+def test_warp_coords_lanczos3_matches_numpy_mirror():
+    # planetary._warp_chunk's per-pixel warp: smooth per-pixel offsets, some taps off
+    # every edge (held to the edge, mode='nearest'). The kernel's weights come from the
+    # Lanczos table, the mirror's from the closed form: ~1e-7 relative, not bit for bit.
+    from src import planetary
+    rng = np.random.default_rng(20261221)
+    for c in (3, 1):
+        img = (rng.random((70, 80, c)) * 1000).astype(np.float32)
+        yy, xx = np.mgrid[0:60, 0:66].astype(np.float32)
+        cy = yy + 4.3 + 0.8 * np.sin(xx / 9)
+        cx = xx + 5.6 - 0.4 * np.cos(yy / 7)
+        cy[:3] -= 9.0          # above the top edge
+        cx[:, -4:] += 30.0     # past the right edge
+        cy[10, 10], cx[10, 10] = 12.0, 20.0   # exactly on a sample
+        got = np.asarray(native.warp_coords_lanczos3(img, cy, cx))
+        want = planetary._warp_coords_lanczos3_numpy(img, cy, cx)
+        assert got.shape == want.shape == (60, 66, c)
+        np.testing.assert_allclose(got, want, rtol=1e-6, atol=1e-4)
+        np.testing.assert_allclose(got[10, 10], img[12, 20], rtol=0, atol=1e-3)
+
+
+@pytest.mark.skipif(not hasattr(native, "shift_order1_nearest_batch"),
+                    reason="astro_native lacks shift_order1_nearest_batch")
+def test_shift_order1_nearest_batch_bit_identical_to_scipy():
+    from scipy import ndimage
+
+    from src import planetary
+    rng = np.random.default_rng(20261222)
+    for shape in ((7, 48, 48), (1, 33, 51), (2, 1, 9)):
+        imgs = (rng.random(shape) * 1000).astype(np.float32)
+        sh = rng.uniform(-4, 4, (shape[0], 2))
+        sh[0] = (0.0, -60.0)   # every sample past an edge
+        got = np.asarray(native.shift_order1_nearest_batch(imgs, sh))
+        mirror = planetary._shift_batch_order1_numpy(imgs, sh)
+        ref = np.stack([ndimage.shift(a, s, order=1, mode='nearest') for a, s in zip(imgs, sh)])
+        assert np.array_equal(got, mirror)
+        assert np.array_equal(mirror, ref)
+
+
+# ---------------------------------------------------------------------------
+# Eight-pixel lanes (src/lanes.rs): the combines' fast path
+# ---------------------------------------------------------------------------
+def _strided(d):
+    """The same values as a non-contiguous view, which the combines send down the scalar path."""
+    v = np.repeat(d, 2, axis=1)[:, ::2]
+    assert not v.flags.c_contiguous
+    return v
+
+
+def _lane_stack(kind, n, w, c, rng):
+    d = rng.normal(1000, 30, (n, 3, w, c)).astype(np.float32)
+    d[rng.random(d.shape) < 0.02] += 4000
+    if kind == 'ties':
+        d = np.round(d / 25) * 25
+        d[:, 0, ::2] = d[:1, 0, ::2]                             # constant pixels: MAD 0, std 0
+        d[::5, 0, ::4] += 3                                      # MAD 0, std > 0
+    elif kind == 'nan':
+        d[rng.random(d.shape) < 0.1] = np.nan
+        d[:, 1, ::3] = np.nan                                    # no sample at all
+    elif kind == 'inf':
+        d[rng.random(d.shape) < 0.01] = np.inf
+        d[rng.random(d.shape) < 0.01] = -np.inf
+        d[rng.random(d.shape) < 0.01] = 1e35
+    return np.ascontiguousarray(d, dtype=np.float32)
+
+
+@pytest.mark.parametrize('kind', ['plain', 'ties', 'nan', 'inf'])
+@pytest.mark.parametrize('n', [1, 2, 3, 8, 9, 16, 33, 64, 107, 130])
+def test_lane_combines_are_bit_identical_to_the_scalar_path(kind, n):
+    """Sorting network + binary-search MAD == quickselect, for every combine that uses it, at
+    widths that leave a partial group of eight."""
+    rng = np.random.default_rng(n)
+    for w, c in ((1, 3), (8, 3), (21, 3), (13, 1), (10, 4)):
+        d = _lane_stack(kind, n, w, c, rng)
+        s = _strided(d)
+        gw = rng.uniform(0.5, 1.5, n).astype(np.float32)
+        gw[0] = 0.0
+        grid = rng.uniform(0.0, 1.0, (n, 4, 5)).astype(np.float32)
+        full = rng.uniform(0.0, 1.0, (n, 3, w)).astype(np.float32)
+        geom = (5.0, float(w + 6), 1.0, 2.0)
+        for sigma, iters in ((3.0, 3), (0.5, 5), (2.8, 0)):
+            for qm, g in ((grid, geom), (full, None)):
+                np.testing.assert_array_equal(
+                    native.patch_weighted_sigma_combine_fast(d, qm, gw, sigma, iters, True, g),
+                    native.patch_weighted_sigma_combine_fast(s, qm, gw, sigma, iters, True, g))
+            for weights in (None, gw):
+                for winsorize in (False, True):
+                    np.testing.assert_array_equal(
+                        native.sigma_clip_combine(d, sigma, iters, weights, winsorize, True),
+                        native.sigma_clip_combine(s, sigma, iters, weights, winsorize, True))
+        if kind != 'nan':
+            np.testing.assert_array_equal(native.median_combine(d), native.median_combine(s))
+            np.testing.assert_array_equal(native.median_combine(d), np.median(d, axis=0))
+
+
+def test_winsorized_combine_survives_infinite_samples():
+    """The winsorizing bounds of a pixel holding an infinity can be NaN; f32::clamp panicked on
+    them, and a panic is not an Exception, so the numpy fallback never ran."""
+    d = np.full((9, 1, 8, 3), 100.0, np.float32)
+    d[:6, 0, 0] = np.inf
+    out = native.sigma_clip_combine(d, 3.0, 3, None, True, True)
+    np.testing.assert_array_equal(out[0, 1:], 100.0)
+
+
+def test_gaussian_blur_does_not_depend_on_the_thread_count():
+    """With more than four threads a wide kernel's column pass runs in vertical strips, with fewer
+    over whole rows: the same bits either way. The pool's size is fixed at first use, hence the
+    child processes."""
+    code = ("import sys, hashlib, numpy as np, astro_native as n\n"
+            "a = np.random.default_rng(5).normal(1000, 30, (150, 1100)); a[70, 500] = np.nan\n"
+            "h = hashlib.sha256()\n"
+            "for img in (a, a[:9], a[:, :50].copy()):\n"
+            "    for s in (1.0, 4.0, 9.0, 30.0):\n"
+            "        h.update(np.asarray(n.gaussian_filter_native(img, s)).tobytes())\n"
+            "print(h.hexdigest())")
+    digests = [subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, check=True,
+                              env={**os.environ, 'RAYON_NUM_THREADS': t}).stdout for t in ('1', '6')]
+    assert digests[0] and digests[0] == digests[1]
+
+
+@pytest.mark.skipif(not hasattr(native, 'robust_sigma'), reason='astro_native lacks robust_sigma')
+def test_robust_sigma_is_bit_identical_to_numpy(monkeypatch):
+    """The bracketed parallel medians == np.median's, with a mask, non-finite pixels, ties and a
+    layout whose strided sample says nothing about the rest."""
+    from src import nn_denoise as nn
+    rng = np.random.default_rng(11)
+
+    def cases():
+        for h, w in ((1, 1), (1, 2), (3, 5), (10, 10), (17, 23), (150, 220), (401, 503)):
+            yield rng.normal(5, 2, (h, w))
+        d = rng.normal(0, 1, (300, 400))
+        d[100:140, 50:300] += 40.0
+        yield d
+        yield np.round(d)                                    # ties; MAD on the grid
+        yield np.where(rng.random(d.shape) < 0.6, 0.0, d)    # MAD 0
+        yield np.where(rng.random(d.shape) < 0.05, np.nan, np.where(rng.random(d.shape) < 0.05, np.inf, d))
+        yield np.full((20, 30), np.nan)
+        big = rng.normal(0, 1, (512, 1024))
+        big[:, ::32] += 1e3                                  # the sample's columns are the odd ones
+        yield big
+    for d in cases():
+        for valid in (None, rng.random(d.shape) < 0.7):
+            got = nn._masked_sigma(d, valid)
+            with monkeypatch.context() as m:
+                m.setattr(nn, '_native', None)
+                want = nn._masked_sigma(d, valid)
+            assert got == want, d.shape

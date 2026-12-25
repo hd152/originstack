@@ -57,7 +57,7 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path "$stage\Assets" | Out-Null
 Copy-Item "$DistDir\*" $stage -Recurse -Force
 
-# Tile images: pre-rendered from icon.ico into packaging\msix\Assets (re-render with Pillow if the icon changes).
+# Tile images: pre-rendered into packaging\msix\Assets by tools\make_icon.py.
 Copy-Item "$PSScriptRoot\msix\Assets\*.png" "$stage\Assets" -Force
 
 $manifest = @"

@@ -1,4 +1,5 @@
-"""A survey H-alpha reference for background extraction (``--config dbe_halpha_reference=true``).
+"""Survey references for background extraction: H-alpha (``--config dbe_halpha_reference=true``) and
+dust (``--config dbe_dust_reference=true``).
 
 DBE cannot tell a faint nebula that fills the frame from a sky gradient: both are large and
 smooth, and the surface it fits takes both. The all-sky H-alpha composite of Finkbeiner (2003;
@@ -21,6 +22,12 @@ Nebula 0.339 -> 0.221, kept 0.36 -> 0.76.
 
 The map (12.6 MB, NASA LAMBDA) is downloaded once into the star index folder;
 ``$ORIGINSTACK_HALPHA_MAP`` points at a copy elsewhere.
+
+**Dust.** Reflection nebulae and cirrus shine by starlight that dust scatters, which H-alpha does not
+show; the same dust glows in the far infrared. ``dbe_dust_reference`` does the above with the IRIS
+100 um map (Miville-Deschenes & Lagache 2005, 4.3 arcmin, MJy/sr; 50 MB, ``$ORIGINSTACK_DUST_MAP``).
+With both settings on, the two maps are fitted together (``fit_maps``). Each map has its own gates.
+Measurements: dev-notes/research-2026-12.md #14.
 """
 from __future__ import annotations
 
@@ -36,6 +43,11 @@ MAP_NAME = 'lambda_halpha_fwhm06_0512.fits'
 MAP_URL = 'https://lambda.gsfc.nasa.gov/data/foregrounds/halpha/' + MAP_NAME
 MAP_BYTES = 12_594_240
 HEALPIX_PIXEL_ARCMIN = 6.87          # nside 512
+DUST_NAME = 'IRIS_nohole_4_1024.fits'
+DUST_URL = 'https://lambda.gsfc.nasa.gov/data/foregrounds/iris/' + DUST_NAME
+DUST_BYTES = 50_339_520
+DUST_PIXEL_ARCMIN = 3.44             # nside 1024
+MIN_CONTRAST_DUST = 3.0              # MJy/sr, 5th-95th percentile over the field: below, no dust to see
 BLOCK = 64                           # px; the fit runs on block medians
 MIN_CONTRAST_R = 20.0                # Rayleigh, 5th-95th percentile over the field: below, no nebula
 MIN_INDEPENDENT = 0.25               # share of the map's spread a quadratic surface cannot follow
@@ -94,6 +106,30 @@ def ang2pix_nest(nside: int, theta: np.ndarray, phi: np.ndarray) -> np.ndarray:
     return face * nside * nside + _spread_bits(ix) + 2 * _spread_bits(iy)
 
 
+def ang2pix_ring(nside: int, theta: np.ndarray, phi: np.ndarray) -> np.ndarray:
+    """HEALPix RING pixel of colatitude ``theta`` and longitude ``phi`` (radians). Gorski et al.
+    2005, as healpy's ``ang2pix(nest=False)``."""
+    z = np.cos(np.asarray(theta, dtype=np.float64))
+    za = np.abs(z)
+    tt = np.mod(np.asarray(phi, dtype=np.float64), 2.0 * np.pi) / (0.5 * np.pi)
+    ncap = 2 * nside * (nside - 1)
+    # equatorial belt
+    t1 = nside * (0.5 + tt)
+    t2 = nside * z * 0.75
+    jp = np.floor(t1 - t2).astype(np.int64)
+    jm = np.floor(t1 + t2).astype(np.int64)
+    ir = nside + 1 + jp - jm
+    ip = np.mod((jp + jm - nside + 1 - (ir & 1) + 1) // 2, 4 * nside)
+    p_eq = ncap + (ir - 1) * 4 * nside + ip
+    # polar caps
+    tp = tt - np.floor(tt)
+    tmp = nside * np.sqrt(3.0 * (1.0 - za))
+    ir = (tp * tmp).astype(np.int64) + ((1.0 - tp) * tmp).astype(np.int64) + 1
+    ip = np.mod((tt * ir).astype(np.int64), 4 * ir)
+    p_pol = np.where(z >= 0, 2 * ir * (ir - 1) + ip, 12 * nside * nside - 2 * ir * (ir + 1) + ip)
+    return np.where(za <= 2.0 / 3.0, p_eq, p_pol)
+
+
 def icrs_to_galactic(ra_deg: np.ndarray, dec_deg: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """Galactic ``(l, b)`` in radians of ICRS positions in degrees (a fixed rotation)."""
     ra, dec = np.radians(ra_deg), np.radians(dec_deg)
@@ -110,8 +146,24 @@ def map_path() -> str:
     return os.path.join(star_index_dir(), 'halpha', MAP_NAME)
 
 
-def load_map(path: Optional[str] = None, download: bool = True) -> Optional[np.ndarray]:
-    """The map as a float32 NESTED HEALPix array (Rayleigh, Galactic), or None when it is
+def dust_map_path() -> str:
+    env = os.environ.get('ORIGINSTACK_DUST_MAP')
+    if env:
+        return env
+    from src.local_solve import star_index_dir
+    return os.path.join(star_index_dir(), 'dust', DUST_NAME)
+
+
+def load_dust_map(download: bool = True) -> Optional[np.ndarray]:
+    """The IRIS 100 um map as a float32 RING HEALPix array (MJy/sr, Galactic), or None."""
+    return load_map(dust_map_path(), download, label='dust', url=DUST_URL, size=DUST_BYTES,
+                    ordering='RING')
+
+
+def load_map(path: Optional[str] = None, download: bool = True, *, label: str = 'H-alpha',
+             url: str = MAP_URL, size: int = MAP_BYTES, ordering: str = 'NESTED'
+             ) -> Optional[np.ndarray]:
+    """The H-alpha map (or the one the keywords describe) as a float32 HEALPix array, or None when it is
     not on disk and cannot be fetched (``--offline``, no network). Read once per process."""
     path = path or map_path()
     m = _map_cache.get(path)
@@ -121,27 +173,27 @@ def load_map(path: Optional[str] = None, download: bool = True) -> Optional[np.n
         if not download:
             return None
         try:
-            from src.net_query import fetch_halpha_map
-            fetch_halpha_map(MAP_URL, path, MAP_BYTES)
+            from src.net_query import fetch_sky_map
+            fetch_sky_map(url, path, size)
         except Exception as e:
-            _log.debug("H-alpha map download failed", exc_info=True)
+            _log.debug("%s map download failed", label, exc_info=True)
             from src.utils import safe_print
-            safe_print(f"    H-alpha reference map not available ({e})")
+            safe_print(f"    {label} reference map not available ({e})")
             return None
     try:
-        from astropy.io import fits
+        from src import fits_file as fits
         with fits.open(path, memmap=False) as hdul:
             hdr = hdul[1].header
-            if str(hdr.get('ORDERING', '')).strip().upper() != 'NESTED':
-                raise ValueError('not a NESTED HEALPix table')
+            if str(hdr.get('ORDERING', '')).strip().upper() != ordering:
+                raise ValueError(f'not a {ordering} HEALPix table')
             m = np.asarray(hdul[1].data.field(0), dtype=np.float32).ravel()
         nside = int(round(np.sqrt(m.size / 12.0)))
         if 12 * nside * nside != m.size or nside & (nside - 1):
             raise ValueError(f'{m.size} pixels is not a HEALPix map')
     except Exception as e:
-        _log.debug("H-alpha map unreadable", exc_info=True)
+        _log.debug("%s map unreadable", label, exc_info=True)
         from src.utils import safe_print
-        safe_print(f"    H-alpha reference map unreadable ({e})")
+        safe_print(f"    {label} reference map unreadable ({e})")
         return None
     _map_cache[path] = m
     return m
@@ -154,7 +206,15 @@ def halpha_at(hmap: np.ndarray, ra_deg: np.ndarray, dec_deg: np.ndarray) -> np.n
     return hmap[ang2pix_nest(nside, 0.5 * np.pi - lat, lon)]
 
 
-def field_map(hmap: np.ndarray, header, shape: Tuple[int, int], step: int = 32) -> Optional[np.ndarray]:
+def dust_at(dmap: np.ndarray, ra_deg: np.ndarray, dec_deg: np.ndarray) -> np.ndarray:
+    """Dust map value (MJy/sr) at ICRS positions: the HEALPix pixel each falls in."""
+    nside = int(round(np.sqrt(dmap.size / 12.0)))
+    lon, lat = icrs_to_galactic(ra_deg, dec_deg)
+    return dmap[ang2pix_ring(nside, 0.5 * np.pi - lat, lon)]
+
+
+def field_map(hmap: np.ndarray, header, shape: Tuple[int, int], step: int = 32,
+              lookup=halpha_at, pixel_arcmin: float = HEALPIX_PIXEL_ARCMIN) -> Optional[np.ndarray]:
     """The map on the stack's pixel grid (H, W) float32, or None without a celestial WCS.
     Sampled every ``step`` px, smoothed by about half a map pixel (the lookup is
     nearest-pixel) and interpolated linearly."""
@@ -165,7 +225,7 @@ def field_map(hmap: np.ndarray, header, shape: Tuple[int, int], step: int = 32) 
         w = _celestial_wcs(header)
         if w is None or not w.has_celestial:
             return None
-        from astropy.wcs.utils import proj_plane_pixel_scales
+        from src.wcs import proj_plane_pixel_scales
         scale_deg = float(np.mean(np.abs(proj_plane_pixel_scales(w))))
     except Exception:
         _log.debug("H-alpha reference: no usable WCS", exc_info=True)
@@ -179,8 +239,8 @@ def field_map(hmap: np.ndarray, header, shape: Tuple[int, int], step: int = 32) 
     ra, dec = w.all_pix2world(X, Y, 0)
     if not (np.all(np.isfinite(ra)) and np.all(np.isfinite(dec))):
         return None
-    grid = halpha_at(hmap, ra, dec).astype(np.float64)
-    map_px = HEALPIX_PIXEL_ARCMIN / 60.0 / scale_deg          # stack px per map pixel
+    grid = lookup(hmap, ra, dec).astype(np.float64)
+    map_px = pixel_arcmin / 60.0 / scale_deg          # stack px per map pixel
     grid = ndimage.gaussian_filter(grid, 0.45 * map_px / step, mode='nearest')
     zy = (np.arange(H, dtype=np.float64) + 2 * step) / step
     zx = (np.arange(W, dtype=np.float64) + 2 * step) / step
@@ -249,6 +309,124 @@ def fit_scales(rgb: np.ndarray, hfield: np.ndarray) -> Tuple[Optional[np.ndarray
         return None, f"the image does not follow the map (red correlation {corr[0]:+.2f})"
     return scales, (f"scale R/G/B {scales[0]:.3g}/{scales[1]:.3g}/{scales[2]:.3g} per Rayleigh, "
                     f"correlation {corr[0]:.2f}/{corr[1]:.2f}/{corr[2]:.2f}, field {lo:.0f}-{hi:.0f} R")
+
+
+def _rank_partial(y: np.ndarray, m: np.ndarray, base: np.ndarray) -> float:
+    """Rank correlation of ``y`` and ``m`` with the columns of ``base`` fitted out of both: by
+    rank, so stars and a bright core do not carry it."""
+    ry, rm = (np.argsort(np.argsort(v - base @ np.linalg.lstsq(base, v, rcond=None)[0])) for v in (y, m))
+    return float(np.corrcoef(ry, rm)[0, 1])
+
+
+def fit_maps(rgb: np.ndarray, fields: dict) -> Tuple[dict, str]:
+    """Per-channel scales of several maps, from block medians fitted as ``sum(scale * map) +
+    quadratic surface``. ``fields``: ``{name: (map on the image's grid, least contrast)}``.
+    Returns ``({name: scales}, note)`` holding only the maps the image follows.
+
+    A map must pass the gates of ``fit_scales`` (contrast, a shape a quadratic cannot follow, a red
+    rank correlation of ``MIN_PARTIAL_CORR``, as it is or with the other map taken out); a channel
+    uses it only when that channel follows it too. Scales then come from one joint fit, so light two maps share is not
+    taken twice, and a map whose red scale is not positive there is left out."""
+    names, notes, columns, usable = [], [], {}, {}
+    P = shape = None
+    Y = []
+    for name, (field, min_contrast) in fields.items():
+        b = _block_medians(field).astype(np.float64)
+        if P is None:
+            shape = b.shape
+            if min(shape) < 6:
+                return {}, "frame too small"
+            yy, xx = np.mgrid[0:shape[0], 0:shape[1]]
+            yy, xx = (yy / shape[0] - 0.5).ravel(), (xx / shape[1] - 0.5).ravel()
+            P = np.stack([np.ones_like(xx), xx, yy, xx * xx, xx * yy, yy * yy], axis=1)
+            Y = [_block_medians(rgb[:, :, c]).astype(np.float64).ravel() for c in range(3)]
+        lo, hi = np.percentile(b, [5, 95])
+        m = b.ravel()
+        res = m - P @ np.linalg.lstsq(P, m, rcond=None)[0]
+        independent = float(np.std(res) / (np.std(m) + 1e-12))
+        if hi - lo < min_contrast:
+            notes.append(f"{name}: no structure in the field ({lo:.0f}-{hi:.0f})")
+            continue
+        if independent < MIN_INDEPENDENT:
+            notes.append(f"{name}: its shape over this field is close to a smooth gradient")
+            continue
+        columns[name] = m
+    for name, m in columns.items():
+        others = [columns[n] for n in columns if n != name]
+        corr = np.zeros(3)
+        for c, y in enumerate(Y):
+            ok = np.isfinite(y)
+            if ok.sum() >= 30:
+                corr[c] = _rank_partial(y[ok], m[ok], P[ok])
+                if others:
+                    # a strong nebula in the other map can hide this one's light, so also
+                    # with the other map's share of both taken out
+                    corr[c] = max(corr[c], _rank_partial(y[ok], m[ok], np.column_stack([P, *others])[ok]))
+        if corr[0] < MIN_PARTIAL_CORR:
+            notes.append(f"{name}: the image does not follow the map (red correlation {corr[0]:+.2f})")
+            continue
+        names.append(name)
+        usable[name] = corr
+    scales: dict = {}
+    while names:
+        scales = {n: np.zeros(3) for n in names}
+        for c, y in enumerate(Y):
+            use = [n for n in names if usable[n][c] >= MIN_PARTIAL_CORR]
+            ok = np.isfinite(y)
+            while use:
+                co = _robust_fit(np.column_stack([columns[n] for n in use] + [P])[ok], y[ok])[:len(use)]
+                if co.min() > 0:
+                    for n, v in zip(use, co):
+                        scales[n][c] = v
+                    break
+                use.pop(int(np.argmin(co * [np.std(columns[n]) for n in use])))
+        gone = [n for n in names if scales[n][0] <= 0]
+        if not gone:
+            break
+        for n in gone:
+            names.remove(n)
+            scales.pop(n)
+            notes.append(f"{n}: adds nothing in red beside the other map")
+    for n in names:
+        s, r = scales[n], usable[n]
+        notes.append(f"{n}: scale R/G/B {s[0]:.3g}/{s[1]:.3g}/{s[2]:.3g}, "
+                     f"correlation {r[0]:.2f}/{r[1]:.2f}/{r[2]:.2f}")
+    return scales, "; ".join(notes)
+
+
+def _above_base(field: np.ndarray) -> np.ndarray:
+    """The map above its faintest part over the field (5th percentile), never negative."""
+    return np.maximum(field - np.float32(np.percentile(field[::8, ::8], 5)), np.float32(0.0))
+
+
+def dust_reference_model(rgb: np.ndarray, header, halpha: bool = False, download: bool = True
+                         ) -> Tuple[Optional[np.ndarray], str]:
+    """``reference_model`` with the dust map, and with ``halpha`` the H-alpha map fitted beside it."""
+    if rgb.ndim != 3 or rgb.shape[2] != 3:
+        return None, "needs a colour image"
+    if header is None:
+        return None, "no stack WCS"
+    fields = {}
+    dmap = load_dust_map(download=download)
+    if dmap is not None:
+        f = field_map(dmap, header, rgb.shape[:2], lookup=dust_at, pixel_arcmin=DUST_PIXEL_ARCMIN)
+        if f is None:
+            return None, "no usable WCS"
+        fields['dust'] = (f, MIN_CONTRAST_DUST)
+    hmap = load_map(download=download) if halpha else None
+    if hmap is not None:
+        f = field_map(hmap, header, rgb.shape[:2])
+        if f is not None:
+            fields['H-alpha'] = (f, MIN_CONTRAST_R)
+    if not fields:
+        return None, "map not available"
+    scales, note = fit_maps(rgb, fields)
+    if not scales:
+        return None, note
+    model = np.zeros(rgb.shape, dtype=np.float32)
+    for n, s in scales.items():
+        model += _above_base(fields[n][0])[:, :, None] * s.astype(np.float32)[None, None, :]
+    return model, note
 
 
 def reference_model(rgb: np.ndarray, header, download: bool = True) -> Tuple[Optional[np.ndarray], str]:

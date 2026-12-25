@@ -4,24 +4,23 @@ from __future__ import annotations
 import argparse
 import contextlib
 import contextvars
+import itertools
 import logging
 import os
 import tempfile
 from typing import Dict, List, NamedTuple, Optional, Tuple, Union
 
 import numpy as np
-from astropy.io import fits
 
+from src import fits_file as fits
+from src.astro_math import clipped_median_std
 from src.debayer import luminance
+from src.filter_sets import annotate_header, camera_is_mono
 from src.models import FrameInfo, ProcessingStats
+from src.utils import safe_print
 
 _log = logging.getLogger("originstack")
 
-
-def sigma_clipped_stats(*args, **kwargs):
-    # astropy.stats costs ~0.3 s to import; only the preview/sky paths need it.
-    from astropy.stats import sigma_clipped_stats as _scs
-    return _scs(*args, **kwargs)
 
 try:
     from PIL import Image
@@ -67,17 +66,40 @@ def _rescale_intensity(x: np.ndarray, lo: float, hi: float) -> np.ndarray:
     return np.clip((x.astype(np.float64) - lo) / (hi - lo), 0.0, 1.0)
 
 
-def _sky_stats(lum: np.ndarray, noise_scale: float = 1.0) -> Tuple[float, float]:
+def _sky_stats(lum: np.ndarray, noise_scale: float = 1.0,
+               sky_ref: Optional[Tuple[float, float]] = None) -> Tuple[float, float]:
     """Robust (median, sigma) of the sky background via 2.5-sigma /
     3-iteration clipping -- shared by the ghs and arcsinh preview stretch
     branches below. ``noise_scale`` multiplies the sigma: the stretch is chosen
     from the sky noise, and after ``--denoiser nn`` (which removes ~90% of it)
     the measured sigma would make it far stronger than the same data without
-    denoising -- the pipeline passes the noise the image had before the step."""
-    _, med, sigma = sigma_clipped_stats(lum, sigma=2.5, maxiters=3)
+    denoising -- the pipeline passes the noise the image had before the step.
+    ``sky_ref`` (``survey_sky_ref``) corrects both for survey-mapped nebula light that
+    fills the frame and would otherwise be counted as sky."""
+    med, sigma = clipped_median_std(lum, sigma=2.5, maxiters=3)
     med = float(med)
     sigma = float(sigma) if np.isfinite(sigma) and sigma > 0 else 1.0
+    if sky_ref is not None:
+        med -= float(sky_ref[0])
+        sigma *= float(sky_ref[1])
     return med, sigma * float(noise_scale)
+
+
+def survey_sky_ref(rgb: np.ndarray, model: np.ndarray) -> Optional[Tuple[float, float]]:
+    """How far the survey light ``model`` (``dbe_halpha_reference`` / ``dbe_dust_reference``)
+    raises the sky the preview stretch measures in ``rgb``: (ADU to take off the level, factor
+    on the sigma), or None when it raises neither.
+
+    A nebula over the whole frame is most of the pixels, so its median became the black point
+    and its spread the noise, and the light kept by the sky steps rendered black (NGC 2244).
+    The sigma goes half way (geometric mean of with and without the model): all the way
+    over-stretched the Horsehead, the level alone left NGC 2244 nearly invisible."""
+    lum = luminance(rgb)
+    med, sigma = _sky_stats(lum)
+    med0, sigma0 = _sky_stats(lum - luminance(model))
+    offset = max(med - med0, 0.0)
+    factor = float(np.sqrt(min(sigma0 / sigma, 1.0)))
+    return None if offset == 0.0 and factor == 1.0 else (offset, factor)
 
 
 # Area of the image being stretched relative to the full frame it stands for (1 = the frame
@@ -126,6 +148,9 @@ def _header_of(hd) -> dict:
     out = dict(hd[0].header)
     if i:
         out.update({k: v for k, v in hd[i].header.items() if k not in _STRUCTURAL_KEYS})
+        for k in ('NAXIS1', 'NAXIS2'):      # the empty primary has none; the row order needs it
+            if hd[i].header.get(k) is not None:
+                out.setdefault(k, hd[i].header[k])
     return out
 
 
@@ -153,10 +178,49 @@ def load_frame(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict
     to the caller instead of being masked by a confusing downstream FITS-open
     failure on a path that was never a FITS file.
 
-    ``replicate_mono=False`` returns a monochrome FITS frame (``mono_reason``) as the 2-D
-    plane it is. The calibration code (masters, the frame processor) takes it that way: it
+    The header is completed by ``filter_sets.annotate_header`` (``FILTER`` from the frame's
+    folder, ``--mono``), so every format is judged monochrome or Bayer by one rule
+    (``mono_reason``), and a monochrome frame of any format comes back ``(H, W, 3)``.
+    ``replicate_mono=False`` returns a monochrome frame as the 2-D plane it is. The calibration code (masters, the frame processor) takes it that way: it
     calibrates one plane and replicates after the hot-pixel fix, instead of carrying three
-    identical planes through every master and calibration pass."""
+    identical planes through every master and calibration pass.
+
+    A frame stored as 0..1 floats comes back on the 0..65535 scale (``to_adu_scale``)."""
+    data, hdr = _load_any(path)
+    data = to_adu_scale(data, hdr)
+    annotate_header(path, hdr)
+    if replicate_mono and data.ndim == 2 and mono_reason(hdr):
+        data = np.repeat(data[:, :, None], 3, axis=2)      # pass-through, like mono SER / XISF
+    return data, hdr
+
+
+# Frames other programs save as floats run from 0 to 1 (PixInsight, Siril: the camera's 16-bit
+# value / 65535). A flat's division can push a clipped star somewhat above 1, so the maximum may
+# exceed it, but not 1% of the pixels: a dark in camera units with its bias removed scatters by a
+# unit or more around zero, and can have a small maximum too.
+_UNIT_RANGE_MAX = 10.0
+
+
+def to_adu_scale(data: np.ndarray, hdr: dict) -> np.ndarray:
+    """A frame of 0..1 floats on the 0..65535 scale of the camera's own frames, which the
+    calibration, the noise figures and the quality gates work in (left alone, every such light
+    was rejected as a "flat image"). Only a file that stores floats is looked at; the factor is
+    kept in ``hdr['_ADU_SCALE']``. Lights and masters are judged alike, so calibration frames
+    still in camera units match."""
+    if not hdr.get('_FLOAT_DATA') or data.size == 0:
+        return data
+    top = float(np.nanmax(data))
+    if not 0.0 < top <= _UNIT_RANGE_MAX:
+        return data
+    if float(np.nanpercentile(np.abs(data[::4, ::4] if data.shape[0] > 512 else data), 99)) > 1.0:
+        return data
+    hdr['_ADU_SCALE'] = 65535.0
+    return data * np.float32(65535.0)
+
+
+def _load_any(path: str) -> Tuple[np.ndarray, dict]:
+    """``load_frame``'s format dispatch: the reader's own ``(pixels, header)``, a 2-D frame
+    left 2-D."""
     try:
         from src.io_ser import is_ser_virtual_path, read_ser_frame
     except ImportError:
@@ -186,7 +250,7 @@ def load_frame(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict
     else:
         if ext in XISF_EXTENSIONS:
             return read_xisf(path)
-    return load_fits(path, replicate_mono)
+    return load_fits(path, replicate_mono=False)
 
 
 _MONO_PATTERNS = frozenset({'MONO', 'NONE', 'N/A', 'NA', 'MONOCHROME', 'GRAY', 'GREY'})
@@ -198,8 +262,11 @@ def mono_reason(hdr) -> Optional[str]:
     ``'header'``: ``BAYERPAT`` (or ``COLORTYP``) says so (MONO, NONE, ...). ``'filter'``: no
     pattern keyword at all but a filter name (``FILTER = 'rp'``), which is how capture programs
     write a mono camera's frames; every colour camera this pipeline knows writes its pattern
-    (Origin ``RGGB``, Seestar ``GRBG``) and Origin's ``FILTER`` is empty. An unrecognised
-    pattern string is a Bayer pattern."""
+    (Origin ``RGGB``, Seestar ``GRBG``) and Origin's ``FILTER`` is empty. ``'camera'``: no
+    pattern keyword and a camera name only a mono model has (``ZWO ASI2600MM Pro``,
+    ``filter_sets.camera_is_mono``). An unrecognised pattern string is a Bayer pattern.
+    ``--mono`` and a filter named by the frame's folder reach this through the header
+    (``filter_sets.annotate_header``)."""
     bp = hdr.get('BAYERPAT', hdr.get('COLORTYP'))
     bp = str(bp).strip().upper() if bp is not None else ''
     if bp in _MONO_PATTERNS:
@@ -207,7 +274,15 @@ def mono_reason(hdr) -> Optional[str]:
     if bp:
         return None
     flt = str(hdr.get('FILTER') or '').strip().upper()
-    return 'filter' if flt and flt not in _MONO_PATTERNS else None
+    if flt and flt not in _MONO_PATTERNS:
+        return 'filter'
+    return 'camera' if camera_is_mono(hdr) else None
+
+
+def _stores_floats(hd) -> bool:
+    """Whether the image is stored as floating point. Asked before the pixels are read:
+    astropy rewrites ``BITPIX`` when it applies ``BZERO``/``BSCALE``."""
+    return int(hd[_image_hdu_index(hd)].header.get('BITPIX', 16) or 16) < 0
 
 
 def _pixels_of(hd) -> np.ndarray:
@@ -227,21 +302,24 @@ def load_fits(path: str, replicate_mono: bool = True) -> Tuple[np.ndarray, dict]
     A monochrome 2-D frame comes back as ``(H, W, 3)`` unless ``replicate_mono`` is False."""
     try:
         with fits.open(path, memmap=True) as hd:
+            is_float = _stores_floats(hd)
             data = _pixels_of(hd)
             hdr = _header_of(hd)
-        if replicate_mono and data.ndim == 2 and mono_reason(hdr):
-            data = np.repeat(data[:, :, None], 3, axis=2)      # pass-through, like mono SER / XISF
     except Exception as e:
         # Retry without memmap for files with BZERO/BSCALE/BLANK keywords or any memmap issue
         err_str = str(e).lower()
         if 'memmap' in err_str or 'bzero' in err_str or 'bscale' in err_str or 'blank' in err_str:
             with fits.open(path, memmap=False) as hd:
+                is_float = _stores_floats(hd)
                 data = _pixels_of(hd)
                 hdr = _header_of(hd)
-            if replicate_mono and data.ndim == 2 and mono_reason(hdr):
-                data = np.repeat(data[:, :, None], 3, axis=2)
         else:
             raise
+    if is_float:
+        hdr['_FLOAT_DATA'] = True
+    annotate_header(path, hdr)
+    if replicate_mono and data.ndim == 2 and mono_reason(hdr):
+        data = np.repeat(data[:, :, None], 3, axis=2)      # pass-through, like mono SER / XISF
     return data, hdr
 
 
@@ -250,45 +328,106 @@ def read_fits_be16(path: str):
     or 32768, no BLANK), with ``raw`` the data block's bytes as native uint16 (still
     big-endian: ``debayer.calibrate_frame_be16`` swaps them while it calibrates). None
     for anything else -- the caller then uses ``load_frame``. The physical values are
-    exactly what ``load_fits`` returns; reading the block directly skips astropy's
-    conversion (~30 ms of the ~34 ms it took per Origin frame)."""
+    exactly what ``load_fits`` returns; reading the block directly skips the
+    conversion to them (~30 ms per Origin frame)."""
     if not str(path).lower().endswith(('.fits', '.fit', '.fts')):
         return None
     try:
-        with fits.open(path, memmap=False, lazy_load_hdus=True) as hd:
+        with fits.open(path, memmap=False) as hd:
             h = hd[0].header
             if (h.get('NAXIS') != 2 or h.get('BITPIX') != 16 or 'BLANK' in h
                     or float(h.get('BSCALE', 1.0)) != 1.0
                     or float(h.get('BZERO', 0.0)) not in (0.0, 32768.0)
                     or h.get('XTENSION') is not None):
                 return None
-            off = hd.fileinfo(0)['datLoc']
+            off = hd[0].data_offset
+            if off is None:                     # a compressed file
+                return None
             H, W = int(h['NAXIS2']), int(h['NAXIS1'])
             hdr = dict(h)
             bzero = float(h.get('BZERO', 0.0))
         raw = np.fromfile(path, dtype=np.uint16, count=H * W, offset=off)
         if raw.size != H * W:
             return None
+        annotate_header(path, hdr)
         return raw.reshape(H, W), bzero, hdr
     except Exception:
         return None
 
 
-def make_master(frames: List[FrameInfo], method: str = 'median',
-                downsample: int = 1) -> Optional[np.ndarray]:
+def _calibration_pixels(frames: List[FrameInfo], left_out: list):
+    """Yield ``(frame, pixels)`` for the calibration frames that can be used: the first one that
+    can be read sets the shape. The others are added to ``left_out`` as ``(frame, reason)``."""
+    shape = None
+    for f in frames:
+        try:
+            data, _ = load_frame(f.path, replicate_mono=False)
+        except MemoryError:
+            raise
+        except Exception as e:
+            left_out.append((f, str(e) or type(e).__name__))
+            continue
+        if shape is None:
+            shape = data.shape
+        elif data.shape != shape:
+            left_out.append((f, f"its size {data.shape} differs from {shape}"))
+            continue
+        yield f, data
+
+
+def _warn_left_out(frames: List[FrameInfo], left_out: list) -> None:
+    kind = getattr(frames[0], 'type', None) or 'calibration'
+    f, why = left_out[0]
+    first = f"{os.path.basename(f.path)}: {why}"
+    if len(left_out) == len(frames):
+        safe_print(f"  WARNING: no {kind} frame could be read ({len(frames)} tried), so there is "
+                   f"no master {kind} ({first})")
+        return
+    names = ', '.join(os.path.basename(g.path) for g, _ in left_out[:5])
+    more = f" and {len(left_out) - 5} more" if len(left_out) > 5 else ''
+    safe_print(f"  WARNING: {len(left_out)} of {len(frames)} {kind} frames left out of the "
+               f"master: {names}{more} ({why if len(left_out) == 1 else first})")
+
+
+def make_master(frames: List[FrameInfo], method: str = 'median', downsample: int = 1,
+                left_out: Optional[List[FrameInfo]] = None) -> Optional[np.ndarray]:
     """Create master calibration frame using streaming (mean), memmap (median),
     or robust PCA (low-rank + sparse decomposition, ``method='robust_pca'``).
 
     ``downsample`` only affects the robust_pca path (see
-    ``robust_pca_master``'s docstring) -- median/mean ignore it."""
+    ``robust_pca_master``'s docstring) -- median/mean ignore it.
+
+    A file that cannot be read, or whose size differs from the first readable one's, is left
+    out with a warning and added to ``left_out``; None when nothing could be read."""
     if not frames:
         return None
-    # Probe first frame for shape
-    try:
-        first_data, _ = load_frame(frames[0].path, replicate_mono=False)
-        shape = first_data.shape
-    except Exception:
+    bad: list = []
+    master = _make_master(frames, method, downsample, bad)
+    if bad:
+        _warn_left_out(frames, bad)
+        if left_out is not None:
+            left_out.extend(f for f, _ in bad)
+    return master
+
+
+def _median_of(stack: np.ndarray) -> np.ndarray:
+    """``np.median(stack, axis=0)`` as float32, with the stacker's native kernel where it gives the
+    same (it does not carry a NaN through, as numpy does) and without numpy's copy of the stack."""
+    if any(np.isnan(frame).any() for frame in stack):
+        return np.median(stack, axis=0).astype(np.float32)
+    from src.stacking import median_combine
+    if stack.ndim == 4:
+        return median_combine(stack)
+    return np.ascontiguousarray(median_combine(stack[..., None])[..., 0])
+
+
+def _make_master(frames: List[FrameInfo], method: str, downsample: int,
+                 bad: list) -> Optional[np.ndarray]:
+    pixels = _calibration_pixels(frames, bad)
+    first = next(pixels, None)          # sets the shape; the rest are read one at a time
+    if first is None:
         return None
+    shape = first[1].shape
 
     # Pre-averaged library masters of different depth (DWARF 'dark_..._stack_20' beside
     # '..._stack_1'): a median or plain mean gives the one-frame master the weight of
@@ -299,27 +438,22 @@ def make_master(frames: List[FrameInfo], method: str = 'median',
     from src.frame_discovery import _combined_count
     _ncomb = [_combined_count(getattr(f, 'header', None) or {}) for f in frames]
     if min(_ncomb) >= 1 and len(set(_ncomb)) > 1:
+        weight = {id(f): w for f, w in zip(frames, _ncomb)}
         acc = np.zeros(shape, dtype=np.float64)
         wsum = 0.0
-        for f, w in zip(frames, _ncomb):
-            try:
-                data, _ = load_frame(f.path, replicate_mono=False)
-            except Exception:
-                continue
-            if data.shape != shape:
-                continue
-            acc += w * data.astype(np.float64)
-            wsum += w
-        if wsum == 0:
-            return None
+        for f, data in itertools.chain([first], pixels):
+            acc += weight[id(f)] * data.astype(np.float64)
+            wsum += weight[id(f)]
         _log.info("make_master: %d pre-averaged masters weighted by NCOMBINE %s",
                   len(frames), sorted(set(_ncomb)))
         return (acc / wsum).astype(np.float32)
 
     if method == 'robust_pca':
         from src.robust_pca import robust_pca_master
-        master = robust_pca_master(frames, shape, downsample=downsample)
+        skipped: list = []
+        master = robust_pca_master(frames, shape, downsample=downsample, left_out=skipped)
         if master is not None:
+            bad[:] = skipped
             return master
         method = 'median'  # too few frames for RPCA -- fall back
 
@@ -327,15 +461,9 @@ def make_master(frames: List[FrameInfo], method: str = 'median',
         # Streaming mean — O(1) memory per frame
         acc = np.zeros(shape, dtype=np.float64)
         count = 0
-        for f in frames:
-            try:
-                data, _ = load_frame(f.path, replicate_mono=False)
-                acc += data.astype(np.float64)
-                count += 1
-            except Exception:
-                continue
-        if count == 0:
-            return None
+        for _, data in itertools.chain([first], pixels):
+            acc += data.astype(np.float64)
+            count += 1
         return (acc / count).astype(np.float32)
 
     # Median — use memmap for large datasets to avoid OOM
@@ -348,42 +476,23 @@ def make_master(frames: List[FrameInfo], method: str = 'median',
     except Exception:
         _memmap_threshold = 500_000_000
     if estimated_bytes > _memmap_threshold:
-        mm_path = os.path.join(tempfile.gettempdir(), f'master_{os.getpid()}.dat')
+        mm_path = os.path.join(tempfile.gettempdir(), f'originstack_master_{os.getpid()}.dat')
         mem = np.memmap(mm_path, dtype='float32', mode='w+', shape=(n, *shape))
-        count = 0
-        for i, f in enumerate(frames):
-            try:
-                data, _ = load_frame(f.path, replicate_mono=False)
+        try:
+            count = 0
+            for _, data in itertools.chain([first], pixels):
                 mem[count] = data.astype(np.float32)
                 count += 1
-            except Exception:
-                continue
-        if count == 0:
+            return _median_of(mem[:count])
+        finally:
             del mem
             try:
                 os.remove(mm_path)
             except Exception:
                 _log.debug("make_master: ignored error", exc_info=True)
-            return None
-        result = np.median(mem[:count], axis=0).astype(np.float32)
-        del mem
-        try:
-            os.remove(mm_path)
-        except Exception:
-            _log.debug("make_master: ignored error", exc_info=True)
-        return result
-    else:
-        # Small enough for in-memory
-        imgs = []
-        for f in frames:
-            try:
-                data, _ = load_frame(f.path, replicate_mono=False)
-                imgs.append(data.astype(np.float32))
-            except Exception:
-                continue
-        if not imgs:
-            return None
-        return np.median(np.stack(imgs, axis=0), axis=0).astype(np.float32)
+    # Small enough for in-memory
+    imgs = [data.astype(np.float32) for _, data in itertools.chain([first], pixels)]
+    return _median_of(np.stack(imgs, axis=0))
 
 
 OBJECT_DOWNSAMPLE = 4        # px per block for finding the object (speed; stars are median-filtered out)
@@ -417,7 +526,7 @@ def _object_region(lum: np.ndarray, sky: float = 0.0, anchor: Optional[Tuple[flo
     smooth = ndi.gaussian_filter(ndi.median_filter(small, size=OBJECT_STAR_FILTER), 1.5)
     # the smoothed sky's own level and noise (clipped, like _sky_stats): the MAD of the
     # lower 60% alone underestimated the noise and found "objects" in empty sky
-    _, sky_s, sig = sigma_clipped_stats(smooth, sigma=2.5, maxiters=5)
+    sky_s, sig = clipped_median_std(smooth, sigma=2.5, maxiters=5)
     sky_s, sig = float(sky_s), float(sig)
     if not np.isfinite(sig) or sig <= 0:
         return None
@@ -1036,13 +1145,15 @@ def render_preview_uint8(rgb: np.ndarray, stretch: str = 'linear',
                          black_sigma: float = 0.0,
                          color: str = 'preserve',
                          noise_scale: float = 1.0,
-                         anchor: Optional[Tuple[float, float]] = None) -> Optional[np.ndarray]:
+                         sky_ref: Optional[Tuple[float, float]] = None,
+                         anchor: Optional[Tuple[float, float]] = None, **look) -> Optional[np.ndarray]:
     """Stretch an HWC float32 image to display uint8 (the shared core of the
-    preview JPEG file writer and the live web view). Returns None when the
-    required stretch backend is unavailable."""
-    out = render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
-                               ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                               noise_scale=noise_scale, anchor=anchor)
+    preview JPEG file writer and the live web view). ``look``: what only a saved look has
+    (see ``save_preview_rgb``). Returns None when the required stretch backend is unavailable."""
+    render = render_preview_rgb_float if look else render_preview_float
+    out = render(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
+                 ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
+                 noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor, **look)
     if out is None:
         return None
     return to_uint8(out)
@@ -1054,20 +1165,23 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                          black_sigma: float = 0.0,
                          color: str = 'preserve',
                          noise_scale: float = 1.0,
+                         sky_ref: Optional[Tuple[float, float]] = None,
                          anchor: Optional[Tuple[float, float]] = None,
-                         white_pct: float = 99.5,
+                         white_pct: Optional[float] = None,
                          nebula_auto: bool = True,
                          info: Optional[dict] = None) -> Optional[np.ndarray]:
     """The display stretch of ``render_preview_uint8`` before quantisation:
     HWC float in [0, 1]. ``tools/bench_phase4.py`` scores this.
 
     ``white_pct``: the luminance percentile that becomes white in the ghs family, 'arcsinh',
-    'noisefloor' and 'seti' (the interactive stretch editor moves it; 99.5 is the default
-    for the reason given in the 'ghs' branch). ``nebula_auto=False`` keeps ``ghs_b`` and
+    'noisefloor' and 'seti' (the interactive stretch editor moves it). None is automatic:
+    99.5, for the reason given in the 'ghs' branch, raised to at most 99.97
+    (``Config.PREVIEW_NEBULA_WHITE_PCT``) on a diffuse frame-filling nebula with 'ghs', 'oklab'
+    and 'clahe'. ``nebula_auto=False`` turns that off too, and keeps ``ghs_b`` and
     ``ghs_sp`` as given on a frame-filling bright nebula, where otherwise they are raised
     to at least what lifts its faint wings (``_extended_nebula_ghs``); ``info``, when given,
-    is filled with the strength and symmetry point used (``ghs_b``, ``ghs_sp``) and whether
-    the nebula lift changed them (``lifted``).
+    is filled with the strength and symmetry point used (``ghs_b``, ``ghs_sp``), whether
+    the nebula lift changed them (``lifted``) and the percentile used (``white_pct``).
 
     ``color`` ('ghs', 'arcsinh', and 'seti'): 'preserve' (default) applies the
     curve to luminance and keeps each pixel's RGB ratios
@@ -1084,6 +1198,11 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
     'ghs' when there is no separate object."""
     from src.denoising import arcsinh_stretch, generalized_hyperbolic_stretch
     from src.models import Config
+    auto_white = white_pct is None
+    if white_pct is None:
+        white_pct = Config.PREVIEW_WHITE_PCT
+    if info is not None:
+        info['white_pct'] = float(white_pct)
     if stretch in ('ghs', 'masked', 'multiscale', 'oklab', 'clahe', 'object'):
         # Generalized Hyperbolic Stretch — uses unified luminance-based normalization
         # so all three channels share the same black/white reference, preserving
@@ -1091,7 +1210,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # per-channel sky statistics.
         out = np.zeros_like(rgb)
         lum = luminance(rgb)
-        _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _med, _bg_sigma = _sky_stats(lum, noise_scale, sky_ref)
         # Black point relative to the sky median in units of sky sigma -- the noise
         # actually left in the image: after --denoiser nn, black_sigma times the
         # pre-denoising sigma clipped the whole (now clean) sky to black.
@@ -1113,6 +1232,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # signal several times more of the normalized range to live in.
         unified_white, _sp_scale = _preview_white(lum, _med, _bg_sigma, white_pct, unified_black,
                                                   noise_scale)
+        _sp_given = ghs_sp
         ghs_sp = ghs_sp * _sp_scale
         if stretch == 'object':
             unified_white, ghs_sp = _object_stretch_points(
@@ -1137,7 +1257,6 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
             elif _top is None and black_sigma <= 0 and nebula_auto:
                 # a diffuse nebula that fills the frame below the white point (the stars are
                 # the brightest pixels, so no roll-off case): the same faint-wing lift
-                from src.models import Config
                 _frac = _diffuse_extent(lum, _med)
                 if info is not None:
                     info['diffuse_frac'] = _frac
@@ -1146,6 +1265,22 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                     ghs_b, ghs_sp = _extended_nebula_ghs(lum, _med, _bg_sigma, unified_black,
                                                          unified_white, ghs_b, ghs_sp, ghs_hp,
                                                          knee=1.0)
+                    # Nothing holds the star cores back here, so move white up to them, as far as
+                    # the curve can go and still keep the faint light where it was. Not for
+                    # 'masked' / 'multiscale' (their second curve is not solved again for the new
+                    # white) or 'object' (its own white point).
+                    if auto_white and stretch in ('ghs', 'oklab', 'clahe'):
+                        for _pct in Config.PREVIEW_NEBULA_WHITE_PCT:
+                            _white, _scale = _preview_white(lum, _med, _bg_sigma, _pct,
+                                                            unified_black, noise_scale)
+                            _b, _sp = _extended_nebula_ghs(lum, _med, _bg_sigma, unified_black,
+                                                           _white, _b0, _sp_given * _scale, ghs_hp,
+                                                           knee=1.0)
+                            if _b < Config.PREVIEW_NEBULA_MAX_B:
+                                unified_white, ghs_b, ghs_sp = _white, _b, _sp
+                                if info is not None:
+                                    info['white_pct'] = _pct
+                                break
                     if info is not None:
                         info['lifted'] = (ghs_b, ghs_sp) != (_b0, _sp0)
         if info is not None:
@@ -1200,7 +1335,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # instead of the preset's b / SP / black point.
         out = np.zeros_like(rgb)
         lum = luminance(rgb)
-        _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _med, _bg_sigma = _sky_stats(lum, noise_scale, sky_ref)
         black = _med - Config.PREVIEW_NOISE_BLACK_SIGMA * _bg_sigma
         white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, black, noise_scale)
         nb = _noise_limited_b(_med, _bg_sigma, black, white, ghs_hp)
@@ -1215,7 +1350,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                 out[:, :, c] = noise_curve(rgb[:, :, c])
     elif stretch == 'seti':
         lum = luminance(rgb)
-        _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _med, _bg_sigma = _sky_stats(lum, noise_scale, sky_ref)
         black = max(float(np.min(lum)), _med - 2.7 * _bg_sigma)
         white, _ = _preview_white(lum, _med, _bg_sigma, white_pct, black, noise_scale)
         span = max(white - black, 1e-12)
@@ -1242,7 +1377,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         # Arcsinh stretch — unified luminance-based normalization to preserve color
         out = np.zeros_like(rgb)
         lum = luminance(rgb)
-        _med, _bg_sigma = _sky_stats(lum, noise_scale)
+        _med, _bg_sigma = _sky_stats(lum, noise_scale, sky_ref)
         unified_black = _med + black_sigma * _bg_sigma / noise_scale   # as in 'ghs'
         # See the 'ghs' branch above for why 99.5 rather than a higher
         # percentile: saturated-star pixels otherwise set a white point far
@@ -1317,7 +1452,8 @@ def render_preview_layered_float(rgb: np.ndarray, starless: np.ndarray,
                                  ghs_b: float = 8.0, ghs_sp: float = 0.15,
                                  ghs_hp: float = 0.95, black_sigma: float = 0.0,
                                  color: str = 'preserve',
-                                 noise_scale: float = 1.0) -> np.ndarray:
+                                 noise_scale: float = 1.0,
+                                 sky_ref: Optional[Tuple[float, float]] = None) -> np.ndarray:
     """GHS preview whose black and white points come from the starless layer.
 
     One stretch has to pick a single white point, and on a starry frame the
@@ -1339,7 +1475,7 @@ def render_preview_layered_float(rgb: np.ndarray, starless: np.ndarray,
     """
     from src.denoising import generalized_hyperbolic_stretch
     lum_s = luminance(starless)
-    med, sigma = _sky_stats(lum_s, noise_scale)
+    med, sigma = _sky_stats(lum_s, noise_scale, sky_ref)
     black = med + black_sigma * sigma / noise_scale       # the noise left (see 'ghs')
     # 99.9, not the 99.5 the plain stretch uses: with the stars gone the top of
     # the histogram is the galaxy's own bright body, and 99.5 lands inside the
@@ -1391,17 +1527,19 @@ def save_preview_rgb(rgb: np.ndarray, path: str, stretch: str = 'linear',
                      starless: Optional[np.ndarray] = None,
                      color: str = 'preserve',
                      noise_scale: float = 1.0,
+                     sky_ref: Optional[Tuple[float, float]] = None,
                      anchor: Optional[Tuple[float, float]] = None,
-                     exports=()) -> None:
+                     exports=(), **look) -> None:
     """Write the preview JPEG (and the lossless ``exports``, see ``write_final_images``).
     ``starless`` (same shape as ``rgb``), with ``stretch='ghs'``, switches to the layered
-    stretch -- see ``render_preview_layered_float``."""
+    stretch -- see ``render_preview_layered_float``. ``look``: the settings only a saved look
+    has (``white_pct``, ``nebula_auto``, ``temperature``, ``finish``)."""
     if Image is None:
         return
     out = render_preview_rgb_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                    ghs_hp=ghs_hp, black_sigma=black_sigma,
-                                   starless=starless, color=color, noise_scale=noise_scale,
-                                   anchor=anchor)
+                                   starless=starless, color=color, noise_scale=noise_scale, sky_ref=sky_ref,
+                                   anchor=anchor, **look)
     if out is None:
         return
     write_final_images(out, path, exports)
@@ -1413,18 +1551,19 @@ def render_preview_rgb_uint8(rgb: np.ndarray, stretch: str = 'linear',
                              starless: Optional[np.ndarray] = None,
                              color: str = 'preserve',
                              noise_scale: float = 1.0,
+                             sky_ref: Optional[Tuple[float, float]] = None,
                              anchor: Optional[Tuple[float, float]] = None) -> Optional[np.ndarray]:
     """The full-resolution uint8 image ``save_preview_rgb`` writes:
     ``render_preview_rgb_float`` rounded to 8 bits."""
     out = render_preview_rgb_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                    ghs_hp=ghs_hp, black_sigma=black_sigma, starless=starless,
-                                   color=color, noise_scale=noise_scale, anchor=anchor)
+                                   color=color, noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor)
     return None if out is None else to_uint8(out)
 
 
 def render_preview_float(rgb: np.ndarray, *args, pixel_scale: float = 1.0, **kwargs):
     """``_render_preview_float`` (arguments there: stretch, ghs_b, ghs_sp, ghs_hp,
-    black_sigma, color, noise_scale, anchor, white_pct, nebula_auto, info), with
+    black_sigma, color, noise_scale, sky_ref, anchor, white_pct, nebula_auto, info), with
     ``pixel_scale``: the area of ``rgb`` relative to the full frame it stands for, 1 unless it
     is a reduced copy (see ``_PIXEL_SCALE``)."""
     with _pixel_scale(pixel_scale):
@@ -1473,30 +1612,40 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
                              starless: Optional[np.ndarray] = None,
                              color: str = 'preserve',
                              noise_scale: float = 1.0,
+                             sky_ref: Optional[Tuple[float, float]] = None,
                              anchor: Optional[Tuple[float, float]] = None,
-                             white_pct: float = 99.5,
+                             white_pct: Optional[float] = None,
                              nebula_auto: bool = True,
                              info: Optional[dict] = None,
                              pixel_scale: float = 1.0,
-                             temperature: float = 0.0) -> Optional[np.ndarray]:
+                             temperature: float = 0.0,
+                             finish: Optional[dict] = None) -> Optional[np.ndarray]:
     """The final display image in [0, 1], before any quantisation: the layered stretch
     when ``starless`` is given with ``stretch='ghs'``, else ``render_preview_float``.
     The JPEG and the ``--export png`` / ``png16`` files are all made from it.
     ``temperature`` (mireds, positive warmer) shifts the linear colour before the stretch
-    (``apply_temperature``); display only, the linear stack is not touched."""
+    (``apply_temperature``); display only, the linear stack is not touched. ``finish``: the
+    finishing by hand after the stretch (``src/finish.py``: detail, curves, colour)."""
+    linear = rgb
     if temperature:
         rgb = apply_temperature(rgb, temperature)
         starless = apply_temperature(starless, temperature)
     with _pixel_scale(pixel_scale):
         if starless is not None and stretch == 'ghs' and starless.shape == rgb.shape:
-            return render_preview_layered_float(rgb, starless, ghs_b=ghs_b, ghs_sp=ghs_sp,
-                                                ghs_hp=ghs_hp, black_sigma=black_sigma,
-                                                color=color, noise_scale=noise_scale)
-        out = _render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
-                                    ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                                    noise_scale=noise_scale, anchor=anchor, white_pct=white_pct,
-                                    nebula_auto=nebula_auto, info=info)
-    return None if out is None else np.clip(out, 0.0, 1.0).astype(np.float32)
+            out = render_preview_layered_float(rgb, starless, ghs_b=ghs_b, ghs_sp=ghs_sp,
+                                               ghs_hp=ghs_hp, black_sigma=black_sigma,
+                                               color=color, noise_scale=noise_scale, sky_ref=sky_ref)
+        else:
+            out = _render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
+                                        ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
+                                        noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor,
+                                        white_pct=white_pct, nebula_auto=nebula_auto, info=info)
+            if out is not None:
+                out = np.clip(out, 0.0, 1.0).astype(np.float32)
+    if finish and out is not None:
+        from src.finish import apply_finish
+        out = apply_finish(out, finish, linear, pixel_scale)
+    return out
 
 
 def preview_jpeg_from_uint8(out: np.ndarray, max_dim: int = 1024) -> bytes:
@@ -1507,11 +1656,17 @@ def preview_jpeg_from_uint8(out: np.ndarray, max_dim: int = 1024) -> bytes:
     return buf.getvalue()
 
 
+# the settings a look replaces: which flag (or config key) sets which keyword of the stretch
+_LOOK_FLAGS = {'stretch': 'stretch', 'stretch_color': 'color', 'ghs_b': 'ghs_b', 'ghs_sp': 'ghs_sp',
+               'ghs_hp': 'ghs_hp', 'preview_black_sigma': 'black_sigma'}
+
+
 def preview_stretch_kw(args) -> dict:
     """The preview stretch settings in ``args`` (defaults where unset, or for
     ``args=None``), as keyword arguments of ``save_preview_rgb``."""
     ns = getattr(args, '_preview_noise_scale', 1.0)    # set by Phase 4's --denoiser nn step
-    return dict(
+    ref = getattr(args, '_preview_sky_ref', None)      # set by Phase 4's final sky flatten
+    kw = dict(
         stretch=getattr(args, 'stretch', 'ghs'),
         ghs_b=float(getattr(args, 'ghs_b', 8.0)),
         ghs_sp=float(getattr(args, 'ghs_sp', 0.15)),
@@ -1519,7 +1674,16 @@ def preview_stretch_kw(args) -> dict:
         black_sigma=float(getattr(args, 'preview_black_sigma', 0.0) or 0.0),
         color=getattr(args, 'stretch_color', 'preserve'),
         noise_scale=float(ns) if isinstance(ns, (int, float)) and ns > 0 else 1.0,
+        sky_ref=ref if isinstance(ref, tuple) else None,
         anchor=object_anchor(args))
+    look = getattr(args, 'look', None)
+    if look and isinstance(look, str):                 # --look: over the stretch flags and --auto
+        from src.stretch_editor import look_settings
+        given = getattr(args, '_explicit_cli_dests', ())
+        # a look out of an earlier run's saved settings (--from-stack) is older than a flag typed now
+        newer = {} if 'look' in given else {k: kw[k] for d, k in _LOOK_FLAGS.items() if d in given}
+        kw.update({**look_settings(look), **newer})
+    return kw
 
 
 def preview_exports(args) -> tuple:
@@ -1536,8 +1700,8 @@ def object_anchor(args) -> Optional[Tuple[float, float]]:
     if si is None or not cards or getattr(si, 'ra_rad', None) is None or getattr(si, 'dec_rad', None) is None:
         return None
     try:
-        from astropy.io import fits
-        from astropy.wcs import WCS
+        from src import fits_file as fits
+        from src.wcs import WCS
         h = fits.Header()
         for key, (val, _c) in cards.items():
             h[key] = val
@@ -1640,7 +1804,8 @@ def preview_jpeg_bytes(rgb: np.ndarray, stretch: str = 'ghs',
                        max_dim: int = 1024, desaturate: float = 0.0,
                        color: str = 'preserve',
                        noise_scale: float = 1.0,
-                       anchor: Optional[Tuple[float, float]] = None) -> Optional[bytes]:
+                       sky_ref: Optional[Tuple[float, float]] = None,
+                       anchor: Optional[Tuple[float, float]] = None, **look) -> Optional[bytes]:
     """Stretched preview JPEG as bytes (for the live web view).
 
     ``desaturate`` (0-1) blends the stretched result toward luminance -- see
@@ -1650,7 +1815,7 @@ def preview_jpeg_bytes(rgb: np.ndarray, stretch: str = 'ghs',
         return None
     out = render_preview_uint8(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
-                               noise_scale=noise_scale, anchor=anchor)
+                               noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor, **look)
     if out is None:
         return None
     return preview_jpeg_from_uint8(_desaturate_preview_uint8(out, desaturate), max_dim)
@@ -1699,6 +1864,9 @@ def populate_fits_header(header: fits.Header, frames: List[FrameInfo],
     header['BIASCAL'] = (masters.get('bias') is not None, 'Bias calibration applied')
     header['DARKCAL'] = (masters.get('dark') is not None, 'Dark calibration applied')
     header['FLATCAL'] = (masters.get('flat') is not None, 'Flat calibration applied')
+    header['VIGNMAP'] = ('file' if masters.get('vignette') is not None else
+                         'learned' if masters.get('vignette_frac') is not None else 'none',
+                         'Vignette map applied (file/learned/none)')
 
     # Registration info
     if not args.no_registration and len(shifts) > 0:
@@ -1739,6 +1907,13 @@ def populate_fits_header(header: fits.Header, frames: List[FrameInfo],
         for key in copy_keys:
             if key in first_header:
                 header[key] = first_header[key]
+        # FILTER only when it names one (Origin writes an empty FILTER and its info.json
+        # names the filter, below): a hierarchical combine keeps each filter's stacks apart
+        # by it, and a mono filter set's colour combine finds its channels by it
+        _flt = str(first_header.get('FILTER') or '').strip()
+        if _flt:
+            header['FILTER'] = (_flt[:68], 'Filter' + (' (from the folder name)'
+                                if first_header.get('_FILTER_FROM') == 'folder' else ''))
 
         # Inferred target metadata (set by target_inference before this call)
         inferred_name = getattr(args, '_inferred_target', None)

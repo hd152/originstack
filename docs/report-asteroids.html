@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report asteroids to the Minor Planet Center from a smart telescope | OriginStack</title>
+<meta name="description" content="How to measure asteroids on your own frames with OriginStack and send the positions to the Minor Planet Center, with or without an observatory code.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/report-asteroids.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/report-asteroids.html">
+<meta property="og:title" content="Report asteroids to the Minor Planet Center from a smart telescope | OriginStack">
+<meta property="og:description" content="How to measure asteroids on your own frames with OriginStack and send the positions to the Minor Planet Center, with or without an observatory code.">
+<meta property="og:image" content="https://originstack.site/img/asteroid-guide-no-code.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.png">
+<link rel="preload" href="fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Report asteroids to the Minor Planet Center</h1>
+    <p class="lede">The Minor Planet Center (MPC) collects positions of asteroids from observers everywhere, amateurs included. OriginStack measures them on your frames and writes the file; you look at it and send it. The guide window is new in OriginStack 2.34. It is an early version: in 2.34.0 the field check finds hardly any asteroid by itself and can list a known one as a possible new source. The next release follows known asteroids along their predicted paths: in a test on six Origin sessions it measured four of seven asteroids of magnitude 15 to 16, each within 1 arcsecond of the predicted position. Check every position before you send anything.</p>
+    <p class="toc">
+      <a href="#before">Before you start</a>
+      <a href="#code">With an observatory code</a>
+      <a href="#no-code">Without a code</a>
+      <a href="#check">Check before you send</a>
+      <a href="#notes">Good to know</a>
+    </p>
+  </div>
+</header>
+
+<main>
+<section id="glance">
+  <div class="wrap">
+    <h2>In short</h2>
+    <ol class="camera-flow" aria-label="In short">
+      <li><img class="art" src="img/art/every-frame.svg" width="480" height="240" loading="lazy" alt=""><strong>Stack one long session</strong><p>The asteroid must move between the frames.</p></li>
+      <li><img class="art" src="img/art/trail.svg" width="480" height="240" loading="lazy" alt=""><strong>Look at what moved</strong><p>The app rings each one.</p></li>
+      <li><img class="art" src="img/art/file-check.svg" width="480" height="240" loading="lazy" alt=""><strong>Check the file</strong><p>Against the prediction, then on the test page.</p></li>
+      <li><img class="art" src="img/art/send.svg" width="480" height="240" loading="lazy" alt=""><strong>Send it yourself</strong><p>On the Minor Planet Center's page.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="before">
+  <div class="wrap">
+    <h2>Before you start</h2>
+    <dl class="feat">
+      <div><dt>A telescope whose clock is known</dt>
+        <dd><p>A Celestron Origin or a Seestar works. DWARF frames cannot be used yet: they record local time, and the MPC needs UTC.</p></dd></div>
+      <div><dt>A field with an asteroid</dt>
+        <dd><p>The MPC's <a href="https://minorplanetcenter.net/whatsup/index">What's Up page</a> lists what can be seen from your place.</p></dd></div>
+      <div><dt>One long session</dt>
+        <dd><p>The asteroid must move between the frames, and faint ones only show when many frames are added up.</p></dd></div>
+      <div><dt>An internet connection</dt>
+        <dd><p>The field check looks up known asteroids and stars.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="code">
+  <div class="wrap">
+    <h2>With an observatory code</h2>
+    <dl class="feat">
+      <div><dt>1. Open the guide<code>Help &gt; Reporting asteroids: how to start</code></dt>
+        <dd><p>Type your name the way the MPC wants it, initials and surname: <code>J. R. Smith</code>. Choose <em>I have an observatory code</em> and enter it.</p></dd></div>
+      <div><dt>2. Set up the field check</dt>
+        <dd><p>The button switches the app to Science, ticks <em>What changed?</em> and fills in your name and code.</p></dd></div>
+      <div><dt>3. Stack the session</dt>
+        <dd><p>Choose the folder with the frames and press Start.</p></dd></div>
+      <div><dt>4. Look, test, send</dt>
+        <dd><p>When an asteroid was measured at least twice, a report ending in <code>_mpc_ades.psv</code> is saved beside the stack. <a href="#check">Check it</a>, test it, then upload it. The guide links to both MPC pages.</p></dd></div>
+    </dl>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/asteroid-guide-code-640.webp 640w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/asteroid-guide-code.png" width="640" height="340" loading="lazy" alt="The guide window with I have an observatory code chosen: a field for the code, what the report is called, the advice to look at every object under Findings first, and links to test and upload a file."></picture>
+      <figcaption>The guide for observers who have a code.</figcaption>
+    </figure>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/asteroid-science-800.webp 800w, img/asteroid-science-803.webp 803w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/asteroid-science.png" width="803" height="900" loading="lazy" alt="Science mode with the What changed? card chosen and the fields MPC observer name, filled in with J. R. Smith, and MPC observatory code under the cards."></picture>
+      <figcaption>What the button sets up: Science mode with <em>What changed?</em> chosen and your name filled in.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="no-code">
+  <div class="wrap">
+    <h2>Without a code</h2>
+    <p class="intro measure">The MPC gives you a code after you send one file that proves you can measure. The rules are strict, so plan for many nights.</p>
+    <dl class="feat">
+      <div><dt>What the file must hold</dt>
+        <dd><p>Ten numbered near-Earth asteroids fainter than magnitude 16, each measured on two nights with at least three positions a night. Comets and other asteroids do not count. <a href="https://docs.minorplanetcenter.net/mpc-ops-docs/observatory-and-program-codes/observatory-codes/">The MPC's rules</a>.</p></dd></div>
+      <div><dt>1. Collect</dt>
+        <dd><p>Stack each session with the field check on and keep all the results under one folder.</p></dd></div>
+      <div><dt>2. Follow the table</dt>
+        <dd><p>Choose that folder in the guide. For each asteroid it says whether it is ready or what is missing.</p></dd></div>
+      <div><dt>3. Add where the telescope stood</dt>
+        <dd><p>Coordinates with at least five decimals, and the height above sea level. It must be the same place every night. They go in the file, which the MPC may publish, so do this only if you are happy to share your location.</p></dd></div>
+      <div><dt>4. Save the request file</dt>
+        <dd><p>The button works once ten asteroids are ready. Test the file, upload it and wait for the email with the submission ID.</p></dd></div>
+      <div><dt>5. Fill in the request form</dt>
+        <dd><p>The same day, with the same email address and the same coordinates.</p></dd></div>
+    </dl>
+    <figure class="shot-wide narrow">
+      <picture><source type="image/webp" srcset="img/asteroid-guide-no-code-640.webp 640w" sizes="(min-width: 860px) 800px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/asteroid-guide-no-code.png" width="640" height="800" loading="lazy" alt="The guide window with I do not have a code yet chosen: a table of four asteroids with magnitude, nights and status, such as Ready, Needs a second night and Not a near-Earth asteroid, and below it fields for coordinates and altitude and links to the MPC&#x27;s pages."></picture>
+      <figcaption>The table keeps count over all your sessions. The four asteroids here are made-up examples.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="check">
+  <div class="wrap">
+    <h2>Check before you send</h2>
+    <dl class="feat">
+      <div><dt>Look at every object<code>Findings</code> <code>M</code></dt>
+        <dd><p>Tick <em>Findings</em> above the picture: a ring marks each one. Report only what you can clearly see.</p></dd></div>
+      <div><dt>Compare with the prediction</dt>
+        <dd><p><code>NAME_field_check.html</code> shows the known asteroids in the field. A measured object that is not where its asteroid should be is more likely a mistake than a discovery.</p></dd></div>
+      <div><dt>Test the file</dt>
+        <dd><p>The MPC's <a href="https://minorplanetcenter.net/submit_psv_test">test page</a> checks the format without submitting anything.</p></dd></div>
+      <div><dt>Then upload it</dt>
+        <dd><p>On the <a href="https://minorplanetcenter.net/submit_psv">submission page</a>. OriginStack never sends anything itself.</p></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <dl class="feat">
+      <div><dt>Just curious?</dt>
+        <dd><p>You do not need the MPC to look for asteroids: choose the card <em>Asteroids</em> in <a href="desktop-app.html#science">Science mode</a>.</p></dd></div>
+      <div><dt>On the command line</dt>
+        <dd><p><code>python originstack.py -d session/ -o field.fits --field-check --mpc-observer "J. R. Smith" --mpc-code CODE</code>, with your own name and code.</p></dd></div>
+      <div><dt>Did you catch one?</dt>
+        <dd><p>We would like to hear how well the positions matched: <a href="https://github.com/hd152/originstack/issues">write to us</a>.</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack is free software under the GNU GPL v3.</span>
+    <span><a href="./">Home</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a href="desktop-app.html">The desktop app</a> &nbsp; <a href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+</body>
+</html>

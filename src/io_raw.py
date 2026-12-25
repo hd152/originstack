@@ -9,7 +9,8 @@ Supported extensions: CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF, 3FR, …
 from __future__ import annotations
 
 import logging
-from typing import Tuple
+import threading
+from typing import Dict, Optional, Tuple
 
 import numpy as np
 
@@ -64,8 +65,9 @@ def _visible_raw_pattern(raw) -> np.ndarray:
     Phase-shifts the full-frame ``raw_pattern`` by the (odd) crop margins so the
     black-level channel assignment and BAYERPAT string stay correct on sensors
     whose visible area starts on an odd row/column. For any standard 2×2 CFA
-    this equals ``raw_colors_visible[:2, :2]`` but uses metadata only, so it
-    never forces a pixel unpack in the header-only scan path."""
+    this equals ``raw_colors_visible[:2, :2]``. Not a metadata read: rawpy decodes
+    the pixels before it answers ``raw_pattern`` (0.4-0.9 s for a 10 MP CR2), so the
+    header scan asks once per camera (``_scan_pattern_str``)."""
     pattern = np.asarray(raw.raw_pattern)
     tm, lm = _margin_phase(raw)
     if tm or lm:
@@ -82,6 +84,19 @@ def _bayer_pattern_str(raw) -> str:
         return ''.join(desc[int(pattern[r, c])] for r in range(2) for c in range(2))
     except Exception:
         return 'RGGB'
+
+
+def _is_monochrome(raw) -> bool:
+    """A RAW with no colour filter array: LibRaw reports one colour (``num_colors == 1``),
+    as for a monochrome DNG or a camera made monochrome. A missing CFA pattern alone is not
+    enough (a Foveon file has none and is colour)."""
+    n = getattr(raw, 'num_colors', None)
+    return isinstance(n, (int, np.integer)) and not isinstance(n, bool) and int(n) == 1
+
+
+def _pattern_str(raw) -> str:
+    """``BAYERPAT`` for this RAW: its CFA pattern, or ``'MONO'`` for a monochrome sensor."""
+    return 'MONO' if _is_monochrome(raw) else _bayer_pattern_str(raw)
 
 
 def _exif_from_pillow(path: str) -> dict:
@@ -125,12 +140,54 @@ def _exif_from_pillow(path: str) -> dict:
         return {}
 
 
+# BAYERPAT per camera and frame geometry, for the header scan (``_scan_pattern_str``)
+_PATTERNS: Dict[tuple, str] = {}
+_PATTERNS_LOCK = threading.Lock()
+
+
+def _scan_key(raw, exif: dict) -> Optional[tuple]:
+    """What fixes a RAW file's CFA pattern without decoding it: camera, frame size and
+    margins, and the colours. None when the camera is unknown (a CR3, which Pillow cannot
+    open): two cameras could then share a key."""
+    if not exif.get('INSTRUME'):
+        return None
+    try:
+        sz = raw.sizes
+        return (exif['INSTRUME'], exif.get('TELESCOP'), int(sz.raw_height), int(sz.raw_width),
+                int(sz.height), int(sz.width), int(sz.top_margin), int(sz.left_margin),
+                bytes(raw.color_desc), int(raw.num_colors))
+    except Exception:
+        _log.debug("_scan_key: no geometry", exc_info=True)
+        return None
+
+
+def _scan_pattern_str(raw, exif: dict) -> str:
+    """``_pattern_str`` for the header scan: decoded for the first frame of a camera and
+    geometry, remembered for the rest. The lock is held while decoding, so the scan's threads
+    wait for the first answer instead of each decoding a frame."""
+    key = _scan_key(raw, exif)
+    if key is None:
+        return _pattern_str(raw)
+    with _PATTERNS_LOCK:
+        if key not in _PATTERNS:
+            try:
+                _ = raw.raw_pattern
+            except Exception:
+                # cut off in its pixels: the usual guess for this file, not for the camera
+                _log.debug("_scan_pattern_str: pixels unreadable", exc_info=True)
+                return _pattern_str(raw)
+            _PATTERNS[key] = _pattern_str(raw)
+        return _PATTERNS[key]
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 
 def read_raw_header(path: str) -> dict:
-    """Read metadata from a RAW file without decoding pixel data.
+    """Read metadata from a RAW file; pixels are decoded only for the first frame of each
+    camera (``_scan_pattern_str``), so a later file cut off in its pixels is not noticed here
+    but when it is loaded, as with FITS.
 
     Returns a dict shaped like the FITS header dicts used elsewhere.
     Used by frame_discovery for fast header-only scanning.
@@ -139,16 +196,18 @@ def read_raw_header(path: str) -> dict:
     if not HAS_RAWPY:
         return hdr
     try:
+        exif = _exif_from_pillow(path)
         with _rawpy.imread(path) as raw:
             sz = raw.sizes
+            pattern = _scan_pattern_str(raw, exif)
             hdr.update({
                 'NAXIS':   2,
                 'NAXIS1':  sz.width,
                 'NAXIS2':  sz.height,
-                'BAYERPAT': _bayer_pattern_str(raw),
-                'COLORTYP': _bayer_pattern_str(raw),
+                'BAYERPAT': pattern,
+                'COLORTYP': pattern,
             })
-        hdr.update(_exif_from_pillow(path))
+        hdr.update(exif)
     except Exception:
         _log.debug("read_raw_header: ignored error", exc_info=True)
     return hdr
@@ -171,7 +230,7 @@ def read_raw(path: str) -> tuple:
         )
     with _rawpy.imread(path) as raw:
         sz = raw.sizes
-        bayer_str = _bayer_pattern_str(raw)
+        bayer_str = _pattern_str(raw)
         hdr: dict = {
             'NAXIS':    2,
             'NAXIS1':   sz.width,

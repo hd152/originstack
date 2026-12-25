@@ -62,11 +62,38 @@ def test_name_lists_refer_to_real_dests():
         assert not missing, f'{name} names unknown dests: {sorted(missing)}'
 
 
+def test_mode_tables_refer_to_real_dests():
+    from src import desktop_common as dc
+    schema = get_form_schema()
+    science = {f['dest'] for f in schema[dc.SCIENCE_GROUP]}
+    for _key, _title, _text, sets, fields in dc._SCIENCE_CARDS:
+        assert set(sets) <= science and set(fields) <= set(dc._SCIENCE_FIELDS)
+    assert set(dc._SCIENCE_FIELDS) <= science
+    assert (dc._STACKING_ONLY_DESTS | dc._PICTURE_DESTS) <= _all_dests()
+
+
 def test_example_images_exist():
     from src.desktop_common import _EXAMPLES_DIR, _TARGET_CARDS
     for card in _TARGET_CARDS:
         if card[5]:
             assert (_EXAMPLES_DIR / card[5]).is_file()
+
+
+def test_imagemm_is_a_tick_box_that_submits_iterations():
+    from src.desktop_control import _CHECKBOX_INTS, build_argv_from_form
+    field = next(f for fs in get_form_schema().values() for f in fs if f['dest'] == 'imagemm')
+    assert field['kind'] == 'bool_true' and field['default'] is False
+    assert build_argv_from_form({'imagemm': True}) == ['--imagemm', str(_CHECKBOX_INTS['imagemm'])]
+    assert build_argv_from_form({'imagemm': False}) == []
+    assert build_argv_from_form({'imagemm': 80}) == ['--imagemm', '80']
+
+
+def test_imagemm_scale_tick_box_leaves_the_default_unticked():
+    from src.desktop_control import build_argv_from_form
+    field = next(f for fs in get_form_schema().values() for f in fs if f['dest'] == 'imagemm_scale')
+    assert field['kind'] == 'bool_true' and field['default'] is False   # CLI default is 1
+    assert build_argv_from_form({'imagemm_scale': True}) == ['--imagemm-scale', '2']
+    assert build_argv_from_form({'imagemm_scale': False}) == []
 
 
 def test_hidden_aliases_do_not_replace_the_visible_option():

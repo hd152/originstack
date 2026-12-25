@@ -87,8 +87,7 @@ def tile_noise(lum: np.ndarray, tile: int = 64) -> float:
 
 def stack_metrics(path: str) -> Dict[str, object]:
     """Median FWHM of the stack's unsaturated stars and its per-pixel noise (luminance), ADU."""
-    from astropy.io import fits
-
+    from src import fits_file as fits
     from src.debayer import luminance
     from src.merge import load_merge_stack
     from src.psf_field import bright_unsaturated, star_fwhm

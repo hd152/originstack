@@ -43,7 +43,7 @@
 <link rel="icon" href="../img/favicon.png">
 <link rel="stylesheet" href="../site.css">
 
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- i18n:alternates -->
 <link rel="alternate" hreflang="en" href="https://originstack.site/stack-celestron-origin.html">
 <link rel="alternate" hreflang="de" href="https://originstack.site/de/stack-celestron-origin.html">
@@ -64,7 +64,7 @@
     <div class="bar">
       <a href="./"><picture><source type="image/webp" srcset="../img/logo-dark-200.webp 200w, ../img/logo-dark-400.webp 400w" sizes="188px"><img src="../img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="页面">
-        <a href="./">首页</a> <a href="../advanced.html">高级</a> <a href="../how-it-works.html">工作原理</a> <a href="./#get">安装</a>
+        <a href="./">首页</a> <a href="./#scopes">指南</a> <a href="../docs.html">文档</a> <a href="./#get">下载</a>
       </nav>
     </div>
     <h1>如何在电脑上叠加 Celestron Origin 图像</h1>
@@ -76,6 +76,29 @@
 </header>
 
 <main>
+<section id="glance">
+  <div class="wrap">
+    <h2>三步看懂它如何工作</h2>
+    <div class="phases">
+      <div>
+        <img class="art" src="../img/art/folder.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>1. 选择文件夹</h3>
+        <p>选择望远镜或相机保存的文件夹。OriginStack 会统计帧数，并判断你拍摄的是什么。</p>
+      </div>
+      <div>
+        <img class="art" src="../img/art/start.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>2. 点击开始</h3>
+        <p>它把数百张短而嘈杂的曝光合成为一张干净的图像，然后替你完成后期。一整晚的帧在普通笔记本电脑上大约需要两分钟。</p>
+      </div>
+      <div>
+        <img class="art" src="../img/art/picture.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>3. 获得你的图像</h3>
+        <p>你会得到可直接分享的成品 JPEG，以及未经处理的合成图像，方便你在其他软件中继续编辑。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="folder">
   <div class="wrap">
     <h2>Celestron Origin 会话文件夹里有什么</h2>
@@ -132,7 +155,7 @@
 <section id="why">
   <div class="wrap">
     <h2>为什么要重新叠加，而不是直接使用 FinalStackedMaster.tiff</h2>
-    <p class="intro measure">在四个 Origin 会话上，使用相同的帧，望远镜自带叠加的星点比 OriginStack 宽 3% 到 38%，而噪声相差在几个百分点以内。Origin 的文件确实有一个优势：天空梯度已经被去除。OriginStack 则在成品处理步骤中去除梯度。</p>
+    <p class="intro measure">在四个 Origin 会话上，使用相同的帧，望远镜自带叠加的星点比 OriginStack 宽 4% 到 36%，而噪声相差在几个百分点以内。Origin 的文件确实有一个优势：天空梯度已经被去除。OriginStack 则在成品处理步骤中去除梯度。</p>
     <div class="figs">
       <figure class="wide">
         <picture><source type="image/webp" srcset="../img/crab-nebula-celestron-origin-vs-siril-vs-originstack-800.webp 800w, ../img/crab-nebula-celestron-origin-vs-siril-vs-originstack-1200.webp 1200w, ../img/crab-nebula-celestron-origin-vs-siril-vs-originstack-1460.webp 1460w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="../img/crab-nebula-celestron-origin-vs-siril-vs-originstack.jpg" width="1460" height="514" loading="lazy" alt="同一批帧得到的蟹状星云全分辨率三幅裁切：Celestron Origin 自带的叠加、Siril 的叠加和 OriginStack 的叠加，均施加相同的拉伸。Origin 的星点和星云丝状结构明显更柔和。"></picture>

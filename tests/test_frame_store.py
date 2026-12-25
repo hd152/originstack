@@ -4,6 +4,7 @@ import multiprocessing as mp
 import os
 import sys
 import tempfile
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -40,6 +41,46 @@ def test_available_memory_falls_back_to_windows_api_without_psutil(monkeypatch):
     monkeypatch.setattr(fs.sys, 'platform', 'win32')
     monkeypatch.setattr(fs, '_windows_memory_mb', lambda: (32_000.0, 64_000.0))
     assert fs._available_mb() == (32_000.0, 64_000.0)
+
+
+@pytest.fixture
+def process(monkeypatch):
+    """Pretend system memory (bytes available) and this process's ``memory_info``."""
+    psutil = pytest.importorskip('psutil')
+
+    def pretend(available, **info):
+        monkeypatch.setattr(psutil, 'virtual_memory', lambda: SimpleNamespace(available=available))
+        monkeypatch.setattr(psutil, 'Process', lambda: SimpleNamespace(
+            memory_info=lambda: SimpleNamespace(**info)))
+    return pretend
+
+
+def test_free_memory_adds_mapped_temp_files_on_windows(process):
+    process(1_000, rss=9_000, private=2_000)
+    assert fs.free_memory() == 8_000
+    process(1_000, rss=2_000, private=5_000)        # memory reserved but not used yet
+    assert fs.free_memory() == 1_000
+
+
+def test_free_memory_is_the_available_memory_elsewhere(process):
+    process(1_000, rss=9_000)                       # Linux, macOS: no ``private``
+    assert fs.free_memory() == 1_000
+
+
+def test_free_memory_leaves_out_frames_in_shared_memory(process, mem, disk):
+    """They are mapped like a temp file, but Windows could only write them to the page file."""
+    s = fs.FrameStore('ram')
+    s.create('shm_', 'float32', (3, 8, 8), shared=True)
+    size = s._shms[0].size
+    process(1_000, rss=size + 9_000, private=2_000)
+    assert fs.free_memory() == 8_000
+    s.cleanup()
+    assert fs.free_memory() == size + 8_000
+
+
+def test_free_memory_is_unknown_without_psutil(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'psutil', None)
+    assert fs.free_memory() is None
 
 
 def test_auto_aligned_prefers_ram_when_it_fits(mem, disk):
@@ -178,7 +219,7 @@ def test_disk_spec_opens_as_memmap(mem, disk):
     assert path.startswith(tempfile.gettempdir()) and not os.path.exists(path)
 
 
-def test_pipeline_results_do_not_depend_on_placement(tmp_path):
+def test_pipeline_results_do_not_depend_on_placement(tmp_path, monkeypatch):
     """The whole stack through stack_target, process-pool Phase 1 included."""
     from astropy.io import fits
 
@@ -192,12 +233,14 @@ def test_pipeline_results_do_not_depend_on_placement(tmp_path):
                                 'NAXIS1': paths['W'], 'NAXIS2': paths['H']})
               for p in paths['light']]
     out = {}
-    modes = ['disk', 'ram']
+    modes = ['disk', 'ram', 'files']
     if importlib.util.find_spec('astro_native') is not None:
         modes.append('compressed')
     for mode in modes:
+        # 'files': one file per frame, as in a browser
+        monkeypatch.setattr(fs, 'CAN_MAP_FILES', mode != 'files')
         o = str(tmp_path / f'stack_{mode}.fits')
-        args = _make_minimal_args(parallel=2, frame_store=mode if mode != 'compressed' else 'disk',
+        args = _make_minimal_args(parallel=2, frame_store=mode if mode in ('disk', 'ram') else 'disk',
                                   no_resume=True,
                                   stack_method='sigma_clip')
         args.compress_phase1 = mode == 'compressed'
@@ -205,5 +248,121 @@ def test_pipeline_results_do_not_depend_on_placement(tmp_path):
                       for f in lights], o, args, {}, ProcessingStats())
         out[mode] = np.array(fits.getdata(o, memmap=False))
     np.testing.assert_array_equal(out['disk'], out['ram'])
+    np.testing.assert_array_equal(out['disk'], out['files'])
     if 'compressed' in out:
         np.testing.assert_array_equal(out['disk'], out['compressed'])
+
+
+# --- frame files: where temp files cannot be memory-mapped (a web browser) -------------------
+
+
+@pytest.fixture
+def no_mmap(monkeypatch):
+    monkeypatch.setattr(fs, 'CAN_MAP_FILES', False)
+
+
+def test_frame_files_round_trip_rows_views_and_updates(mem, disk, no_mmap):
+    store = fs.FrameStore('disk')
+    shape = (3, 9, 7, 3)
+    arr, spec = store.create('stack_rgb_', 'float32', shape, frames_ok=True)
+    assert spec.startswith(fs.FILES_PREFIX) and getattr(arr, 'on_disk', False)
+    assert store.placement['stack_rgb_'].startswith('frame files')
+    np.testing.assert_array_equal(arr[2], np.zeros(shape[1:], np.float32))   # never written
+    source = np.random.default_rng(3).normal(size=shape).astype(np.float32)
+    for i in range(shape[0]):
+        arr[i] = source[i]
+    np.testing.assert_array_equal(np.asarray(arr), source)
+    for key in [(1, slice(2, 6)), (1, slice(2, 6), slice(1, 4)), (2, 4), (0, -1, 3),
+                (1, slice(None, None, 2)), (slice(0, 2),), (slice(1, 3), slice(0, 4)),
+                (-1, Ellipsis), (np.int64(1), slice(5, 99))]:
+        np.testing.assert_array_equal(arr[key], source[key], err_msg=str(key))
+    arr[1, :, :, 2] = 0.0
+    source[1, :, :, 2] = 0.0
+    arr[0:2] = source[0:2] * 2
+    source[0:2] *= 2
+    np.testing.assert_array_equal(np.asarray(arr), source)
+    bits = arr.view(np.uint32)
+    np.testing.assert_array_equal(bits[2, 3:5], source[2, 3:5].view(np.uint32))
+    with pytest.raises(ValueError):
+        arr.view(np.float64)
+    other = fs.open_frame_array(spec, 'float32', shape)        # a worker's view: same files
+    np.testing.assert_array_equal(other[2], source[2])
+    paths = list(store._files)
+    del arr, other, bits
+    store.cleanup()
+    assert all(not os.path.exists(p) for p in paths)
+
+
+def test_without_mmap_other_arrays_stay_in_ram(mem, disk, no_mmap):
+    store = fs.FrameStore('disk')
+    arr, spec = store.create('stack_aligned_', 'float32', (2, 4, 4, 3))
+    assert spec == '' and isinstance(arr, np.ndarray) and not isinstance(arr, np.memmap)
+    assert _placed(store, 'stack_aligned_') == 'RAM'
+    store.cleanup()
+
+
+def test_half_stack_reads_the_same_from_frame_files(mem, disk, no_mmap):
+    rng = np.random.default_rng(5)
+    frames = rng.normal(1000, 30, size=(4, 12, 10, 3)).astype(np.float32)
+    stacks = []
+    for frames_ok in (False, True):
+        store = fs.FrameStore('disk')
+        raw, _ = store.create('stack_aligned_', 'float16', frames.shape, frames_ok=frames_ok)
+        h = fs.HalfFloatStack(raw)
+        for j in range(frames.shape[0]):
+            h.write_frame(j, frames[j].copy())
+        stacks.append((h, store))
+    (a, sa), (b, sb) = stacks
+    assert isinstance(b.raw, fs._FrameFileArray)
+    np.testing.assert_array_equal(a[1], b[1])
+    np.testing.assert_array_equal(a[0:3], b[0:3])
+    np.testing.assert_array_equal(a.read_band(3, 9), b.read_band(3, 9))
+    np.testing.assert_array_equal(a[2, 4:7, 1:5], b[2, 4:7, 1:5])
+    sa.cleanup()
+    sb.cleanup()
+
+
+class _FakeDisk:
+    """A scratch store like the browser's private-disk file (browser_run.Scratch)."""
+
+    def __init__(self):
+        self.data = bytearray()
+        self.used = 0
+
+    def alloc(self, nbytes):
+        off, self.used = self.used, self.used + int(nbytes) + 64
+        return off
+
+    def read_into(self, offset, buf):
+        b = memoryview(buf).cast('B')
+        chunk = self.data[offset:offset + len(b)]
+        b[:len(chunk)] = chunk
+
+    def write(self, offset, buf):
+        b = bytes(memoryview(buf).cast('B'))
+        end = offset + len(b)
+        if len(self.data) < end:
+            self.data.extend(bytes(end - len(self.data)))
+        self.data[offset:end] = b
+
+
+def test_frame_files_in_a_scratch_store(mem, disk, no_mmap, monkeypatch):
+    scratch = _FakeDisk()
+    monkeypatch.setattr(fs, 'SCRATCH', scratch)
+    store = fs.FrameStore('disk')
+    shape = (3, 6, 5, 3)
+    a, spec_a = store.create('stack_rgb_', 'float32', shape, frames_ok=True)
+    b, spec_b = store.create('stack_lum_', 'float32', shape[:3], frames_ok=True)
+    assert spec_a.startswith(fs.FILES_PREFIX + '@') and spec_a != spec_b
+    assert 'scratch disk' in store.placement['stack_rgb_'] and not store._files
+    np.testing.assert_array_equal(a[1], 0)                  # never written: zeros
+    src = np.random.default_rng(9).normal(size=shape).astype(np.float32)
+    for i in range(3):
+        a[i] = src[i]
+        b[i] = src[i, ..., 0]
+    np.testing.assert_array_equal(np.asarray(a), src)       # b's frames did not overwrite a's
+    np.testing.assert_array_equal(np.asarray(b), src[..., 0])
+    np.testing.assert_array_equal(a[2, 1:4, 2:], src[2, 1:4, 2:])
+    np.testing.assert_array_equal(a.view(np.int32)[0, 5], src[0, 5].view(np.int32))
+    np.testing.assert_array_equal(fs.open_frame_array(spec_a, 'float32', shape)[1], src[1])
+    store.cleanup()

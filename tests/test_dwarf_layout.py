@@ -71,6 +71,9 @@ def test_dwarf_calibration_names_fill_the_header():
     assert h['GAIN'] == 2 and 'EXPTIME' not in h
     assert h['DWARFIR'] == 1 and h['FILTER'] == 'Astro'
     h = {}
+    fd._merge_dwarf_calibration_name('c/flat_gain_2_bin_1_ir_2.fits', h)
+    assert h['DWARFIR'] == 2 and h['FILTER'] == 'HO'                     # as the lights write it
+    h = {}
     fd._merge_dwarf_calibration_name('c/flat_gain_2_bin_1_ir_7.fits', h)
     assert h['DWARFIR'] == 7 and 'FILTER' not in h                       # position unknown
     h = {'GAIN': 0}                                                        # never overwrites
@@ -249,6 +252,21 @@ def test_flats_of_several_filters_are_never_averaged():
     # neither matches: none, rather than an average of two filters
     other = [fd.FrameInfo('l', 'light', {'FILTER': 'VIS', 'NAXIS1': 8, 'NAXIS2': 8})]
     assert fd.select_matching_flats(other, flats) == []
+
+
+def test_duo_band_lights_take_the_ir_2_flat():
+    # DWARF mini firmware 1.1.5.19 writes FILTER = 'HO' on Duo-Band lights and 'Astro' on
+    # Astro ones; the library's flats carry the filter only as 'ir_N' in their names
+    flats = []
+    for ir in (1, 2):
+        h = {'NAXIS1': 1920, 'NAXIS2': 1080}
+        fd._merge_dwarf_calibration_name(f'c/flat_gain_2_bin_1_ir_{ir}.fits', h)
+        flats.append(fd.FrameInfo(f'ir_{ir}', 'flat', h))
+    for light_filter, want in (('HO', 'ir_2'), ('Astro', 'ir_1')):
+        lights = [fd.FrameInfo('l', 'light', {'FILTER': light_filter, 'NAXIS1': 1920,
+                                              'NAXIS2': 1080})]
+        assert [f.path for f in fd.select_matching_flats(lights, flats)] == [want]
+    assert fd.is_nebula_filter('HO') and not fd.is_nebula_filter('Astro')
 
 
 def test_session_scan_is_cancellable_and_reports_progress(tmp_path):
@@ -462,3 +480,34 @@ def test_scope_folder_is_one_session_with_both_libraries(tmp_path):
     extra = _load_calibration_dir(args)
     assert (len(extra['dark']), len(extra['flat']), len(extra['bias'])) == (2, 1, 1)
     assert not any('cam_1' in f.path for t in extra for f in extra[t])
+
+
+# ── C: several nights ────────────────────────────────────────────────────────
+
+def test_nights_copied_as_raw_and_calibration_are_sessions(tmp_path, capsys):
+    """Two DWARF nights each laid out as the NGC 869 dataset is (raw/, onboard_stack/,
+    calibration/): the folder of nights used to give 'no frames found'."""
+    for night in ('night1', 'night2'):
+        _session(tmp_path / night)
+    subdirs = [str(tmp_path / d) for d in ('night1', 'night2')]
+    args = argparse.Namespace(cal_dir=None)
+    sessions = _split_off_calibration_dirs(subdirs, args, root_has_lights=False)
+    assert sessions == [str(tmp_path / 'night1' / 'raw'), str(tmp_path / 'night2' / 'raw')]
+    assert args._auto_cal_dirs == [str(tmp_path / n / 'calibration') for n in ('night1', 'night2')]
+    out = capsys.readouterr().out
+    assert os.path.join('night1', 'calibration') in out and 'Not a session' not in out
+    # each night goes by its own name, not 'raw'
+    assert [fd.session_name(s) for s in sessions] == ['night1', 'night2']
+
+
+def test_a_folder_of_several_nights_is_not_one_nested_session(tmp_path):
+    for night in ('night1', 'night2'):
+        _session(tmp_path / 'target' / night)
+    sessions, cal, skipped = fd.scan_session_tree([str(tmp_path / 'target')], root_has_lights=False)
+    assert sessions == [] and cal == [] and skipped == [str(tmp_path / 'target')]
+
+
+def test_session_names():
+    assert fd.session_name(os.path.join('a', 'M 42_sub')) == 'M 42_sub'
+    assert fd.session_name(os.path.join('a', 'Pleiades', 'lights')) == 'Pleiades'
+    assert fd.session_name(os.path.join('a', 'NGC869_2026-09-03', 'raw')) == 'NGC869_2026-09-03'

@@ -14,18 +14,20 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       - name: Cache cargo build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ext/astro_native
 
@@ -44,9 +46,7 @@ jobs:
         shell: pwsh
         run: .\packaging\verify_build.ps1
 
-      # The single-file portable exe: same checks, with time for it to unpack. Not
-      # signed by the SignPath steps below (they sign the onedir exe and the
-      # installer); signing it needs its own SignPath artifact configuration.
+      # The single-file portable exe: same checks, with time for it to unpack.
       - name: Verify portable exe launches
         shell: pwsh
         run: |
@@ -54,87 +54,16 @@ jobs:
           if (-not $portable) { throw "portable exe not built" }
           .\packaging\verify_build.ps1 -ExePath $portable.FullName -StartupSeconds 60
 
-      # Code signing via SignPath Foundation (free for open source). Optional:
-      # runs only once the repo variable SIGNPATH_ORGANIZATION_ID and the secret
-      # SIGNPATH_API_TOKEN exist, so releases keep working unsigned until the
-      # SignPath application is approved. See packaging/README.md ("Code signing").
-      - name: Upload exe for signing
-        id: upload-exe
-        if: vars.SIGNPATH_ORGANIZATION_ID != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: unsigned-exe
-          path: packaging/dist/OriginStack/OriginStack.exe
-
-      - name: Sign exe (SignPath)
-        if: vars.SIGNPATH_ORGANIZATION_ID != ''
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: originstack
-          signing-policy-slug: release-signing
-          artifact-configuration-slug: exe
-          github-artifact-id: ${{ steps.upload-exe.outputs.artifact-id }}
-          wait-for-completion: true
-          # SignPath Foundation needs a person to approve every release; the default wait is 10 min
-          wait-for-completion-timeout-in-seconds: 7200
-          output-artifact-directory: signed-exe
-
-      # Swap the signed exe into the onedir and rebuild the zip, so the zip and
-      # the installer both ship the signed binary.
-      - name: Install signed exe and re-zip
-        if: vars.SIGNPATH_ORGANIZATION_ID != ''
-        shell: pwsh
-        run: |
-          $signed = Get-ChildItem signed-exe -Recurse -Filter OriginStack.exe | Select-Object -First 1
-          if (-not $signed) { throw "signed OriginStack.exe not found in signed-exe/" }
-          $sig = Get-AuthenticodeSignature $signed.FullName
-          if ($sig.Status -ne 'Valid') { throw "signed exe has status $($sig.Status)" }
-          Copy-Item $signed.FullName packaging\dist\OriginStack\OriginStack.exe -Force
-          $zip = Get-ChildItem "packaging\dist\OriginStack-*-windows-x64.zip" | Select-Object -First 1
-          Remove-Item $zip.FullName -Force
-          Compress-Archive -Path "packaging\dist\OriginStack\*" -DestinationPath $zip.FullName
-          .\packaging\verify_build.ps1
-
       - name: Build installer (Inno Setup)
         shell: pwsh
         run: |
-          choco install innosetup --no-progress -y
+          # The runner image normally has Inno Setup already; if not, install the version the
+          # releases were built with rather than the newest.
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --version=6.7.1 --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "installing Inno Setup failed" }
+          }
           .\packaging\build_installer.ps1
-
-      - name: Upload installer for signing
-        id: upload-setup
-        if: vars.SIGNPATH_ORGANIZATION_ID != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: unsigned-setup
-          path: packaging/dist/OriginStack-*-setup.exe
-
-      - name: Sign installer (SignPath)
-        if: vars.SIGNPATH_ORGANIZATION_ID != ''
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: originstack
-          signing-policy-slug: release-signing
-          artifact-configuration-slug: installer
-          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
-          wait-for-completion: true
-          # SignPath Foundation needs a person to approve every release; the default wait is 10 min
-          wait-for-completion-timeout-in-seconds: 7200
-          output-artifact-directory: signed-setup
-
-      - name: Install signed installer
-        if: vars.SIGNPATH_ORGANIZATION_ID != ''
-        shell: pwsh
-        run: |
-          $signed = Get-ChildItem signed-setup -Recurse -Filter *-setup.exe | Select-Object -First 1
-          if (-not $signed) { throw "signed installer not found in signed-setup/" }
-          $sig = Get-AuthenticodeSignature $signed.FullName
-          if ($sig.Status -ne 'Valid') { throw "signed installer has status $($sig.Status)" }
-          Copy-Item $signed.FullName "packaging\dist\$($signed.Name)" -Force
 
       - name: Verify the installer installs a working app
         shell: pwsh
@@ -146,7 +75,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "installer exited $($p.ExitCode)" }
           .\packaging\verify_build.ps1 -ExePath "$dir\OriginStack.exe"
 
-      - name: Attach zip, installer and portable exe to existing GitHub Release
+      - name: Attach zip, installer, portable exe and checksums to existing GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
@@ -160,28 +89,38 @@ jobs:
           $stablePortable = Join-Path $portable.DirectoryName 'OriginStack-windows-x64-portable.exe'
           Copy-Item $setup.FullName $stableSetup -Force
           Copy-Item $portable.FullName $stablePortable -Force
-          gh release upload "${{ github.ref_name }}" $zip.FullName $setup.FullName $portable.FullName $stableSetup $stablePortable --clobber
+          # One .sha256 per versioned file, in sha256sum's format like the Linux and macOS ones.
+          $sums = foreach ($f in @($zip, $setup, $portable)) {
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            $out = "$($f.FullName).sha256"
+            [IO.File]::WriteAllText($out, "$hash  $($f.Name)`n")
+            $out
+          }
+          gh release upload "${{ github.ref_name }}" $zip.FullName $setup.FullName $portable.FullName $stableSetup $stablePortable @sums --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
 
   # Linux bundle: built on the oldest runner still offered so the result runs on any glibc at
-  # least as new (Ubuntu 22.04 / Debian 12 / Fedora 36 and later). The Windows job above signs;
-  # this one does not (Linux has no equivalent of Authenticode).
+  # least as new (Ubuntu 22.04 / Debian 12 / Fedora 36 and later). Unsigned, like the Windows
+  # files; a .sha256 is attached.
   build-linux:
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       - name: Cache cargo build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ext/astro_native
 
@@ -206,7 +145,7 @@ jobs:
 
       - name: Keep the bundle as a workflow artifact (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OriginStack-linux-x64
           path: |
@@ -244,18 +183,20 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       - name: Cache cargo build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ext/astro_native
           key: macos-${{ matrix.arch }}
@@ -280,7 +221,7 @@ jobs:
 
       - name: Keep the app as a workflow artifact (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OriginStack-macos-${{ matrix.arch }}
           path: |
@@ -295,3 +236,95 @@ jobs:
           # A copy without the version in the name: the website links to releases/latest/download/<it>.
           cp packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip packaging/dist/OriginStack-macos-${{ matrix.arch }}.zip
           gh release upload "${GITHUB_REF_NAME}" packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip packaging/dist/OriginStack-*-macos-${{ matrix.arch }}.zip.sha256 packaging/dist/OriginStack-macos-${{ matrix.arch }}.zip --clobber
+
+  # The OriginStack engine for the Siril script (packaging/siril/OriginStack.py): the command-line
+  # stacker without the Qt window, one archive per platform with its Rust kernels (the abi3 wheel
+  # unpacked beside originstack.py, so one archive serves every Python >= 3.10) and one pure-Python
+  # archive for anything else. Each archive is run on a synthetic session in a clean environment
+  # holding only the engine's own requirements (no PySide6) before it is attached. Built on each
+  # platform's own runner, so every archive is also run where it will be used.
+  build-engine:
+    name: engine (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: windows-x64, os: windows-latest, target: x64}
+          - {name: linux-x86_64, os: ubuntu-latest, target: x86_64}
+          - {name: macos-arm64, os: macos-15, target: aarch64}
+          - {name: macos-x86_64, os: macos-15-intel, target: x86_64}
+          - {name: any, os: ubuntu-latest, target: ''}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify VERSION matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          ver="$(tr -d '[:space:]' < VERSION)"
+          [ "$tag" = "$ver" ] || { echo "Tag v$tag does not match VERSION file ($ver)"; exit 1; }
+
+      - name: Build astro_native wheel
+        if: matrix.target != ''
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          target: ${{ matrix.target }}
+          manylinux: auto
+          args: --release --out wheels --manifest-path ext/astro_native/Cargo.toml
+          sccache: true
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Build engine archive
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            python tools/build_engine.py --out engine --wheel wheels/astro_native-*.whl --platform ${{ matrix.name }}
+          else
+            python tools/build_engine.py --out engine
+          fi
+          ls -l engine
+
+      # Unpack the archive and stack the CI's synthetic session with it, in a venv that has only
+      # what engine.json asks for: proves the engine runs without Qt and finds its native module.
+      - name: Run the engine on a synthetic session
+        shell: bash
+        run: |
+          python -m venv clean
+          if [ -d clean/Scripts ]; then PY="$PWD/clean/Scripts/python"; else PY="$PWD/clean/bin/python"; fi
+          mkdir unpacked && cd unpacked
+          "$PY" -c "import zipfile,glob; zipfile.ZipFile(glob.glob('../engine/*.zip')[0]).extractall('.')"
+          ENGINE="$(ls -d originstack-engine-*)"
+          "$PY" -m pip install --quiet $("$PY" -c "import json,sys; print(' '.join(json.load(open(sys.argv[1]))['requires']))" "$ENGINE/engine.json")
+          "$PY" -c "import importlib.util as u, sys; sys.exit(1 if u.find_spec('PySide6') else 0)"
+          "$PY" ../tools/create_synthetic.py
+          "$PY" -u "$ENGINE/originstack.py" -d ../synthetic_data -o synthetic.fits --offline \
+            --debayer-method malvar --white-balance grayworld --stack-method median 2>&1 | tee run.log
+          test -f synthetic.fits
+          if [ -n "${{ matrix.target }}" ]; then grep -q "Native accel: astro_native" run.log; fi
+
+      - name: Keep the engine as a workflow artifact (manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-${{ matrix.name }}
+          path: engine
+
+      - name: Attach engine archive (and the Siril script) to existing GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          files=(engine/*.zip engine/*.zip.sha256)
+          if [ -z "${{ matrix.target }}" ]; then files+=(packaging/siril/OriginStack.py); fi
+          gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber

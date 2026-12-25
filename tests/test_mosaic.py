@@ -216,6 +216,54 @@ def test_matched_tiles_are_not_reported(tmp_path, capsys):
     assert "fainter than" not in capsys.readouterr().out
 
 
+def test_sparse_star_field_gain_is_matched(tmp_path, capsys, monkeypatch):
+    # A star field with no extended signal and different seeing in each panel (M45, 4x4
+    # Origin mosaic: ~20 of ~9500 overlap blocks above the sky). The gain fitted over
+    # every block came out 0.06-0.18 and was reported as a clouded tile; block medians
+    # followed the star profile, not its flux.
+    rng = np.random.default_rng(11)
+    H, W = 420, 1000
+    w_truth = _wcs(10.0, 41.0, 1.476 / 3600, (W / 2, H / 2))
+    yy, xx = np.mgrid[:H, :W].astype(np.float32)
+    stars = [(rng.uniform(0, H), rng.uniform(0, W), rng.uniform(3e3, 6e4)) for _ in range(300)]
+
+    def render(fwhm):
+        s = fwhm / 2.3548
+        img = np.full((H, W, 3), 500.0, np.float32)
+        for cy, cx, f in stars:
+            img += (f / (2 * math.pi * s * s) * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * s * s)))[..., None]
+        return img
+
+    gains = [1.0, 1.06]
+    boxes = [(0, 420, 0, 600), (0, 420, 400, 1000)]
+    paths = []
+    for k, ((y0, y1, x0, x1), g, fwhm) in enumerate(zip(boxes, gains, (3.0, 4.5))):
+        sub = render(fwhm)[y0:y1, x0:x1]
+        data = sub / g + rng.normal(0, 8.0, sub.shape).astype(np.float32)
+        w = w_truth.deepcopy()
+        w.wcs.crpix = [w_truth.wcs.crpix[0] - x0, w_truth.wcs.crpix[1] - y0]
+        hdr = w.to_header()
+        hdr["RAWSTACK"] = True
+        hdr["INTGTIME"] = float(2000 + 100 * k)
+        p = tmp_path / f"panel{k}.fits"
+        fits.PrimaryHDU(np.transpose(data, (2, 0, 1)).astype(np.float32), hdr).writeto(p)
+        paths.append(str(p))
+
+    seen = {}
+    real_match = mosaic._match
+
+    def spy(panels, *a, **kw):
+        real_match(panels, *a, **kw)
+        seen["gains"] = [p.gain.copy() for p in panels]
+    monkeypatch.setattr(mosaic, "_match", spy)
+    assert mosaic.stitch_mosaic_panels(paths, str(tmp_path / "m.fits"),
+                                       types.SimpleNamespace(verbose=False))
+    assert "fainter than" not in capsys.readouterr().out
+    # panel1 (deepest, the reference) keeps gain 1; panel0 must come out at 1 / 1.06
+    g0 = seen["gains"][0]
+    assert np.all(np.abs(g0 * gains[1] - 1.0) < 0.02), g0
+
+
 def test_a_panel_without_wcs_is_refused(tmp_path):
     p = tmp_path / "nowcs.fits"
     fits.PrimaryHDU(np.zeros((3, 64, 64), np.float32)).writeto(p)
@@ -288,3 +336,56 @@ def test_one_mosaic_uuid_per_session_falls_back_to_pointing(tmp_path):
                           {"MosaicUuid": f"M-{i}", "TileRow": 0, "TileCol": 0}) for i in range(2)]
     assert mosaic.mosaic_manifest(dirs) is None
     assert mosaic.predict_mosaic(dirs) is None        # same pointing, not a mosaic
+
+
+def test_uncovered_mosaic_area_is_filled_with_sky_and_restored():
+    # Phase 4 has no "no data": zeros outside the panels' footprint made DBE paint
+    # coloured smears along the outline. The fill continues the nearby sky, with its noise.
+    rng = np.random.default_rng(7)
+    H, W = 300, 400
+    yy, xx = np.mgrid[:H, :W].astype(np.float32)
+    sky = (800.0 + 0.5 * xx + 0.2 * yy)[..., None] * np.array([1.0, 1.2, 0.9], np.float32)
+    img = (sky + rng.normal(0, 10.0, (H, W, 3))).astype(np.float32)
+    covered = np.ones((H, W), bool)
+    covered[:60, :150] = False                 # a missing corner, as at a mosaic's ragged edge
+    covered[-40:, :] = False
+    img[~covered] = 0.0
+    filled, got = mosaic.fill_uncovered(img)
+    assert np.array_equal(got, covered)
+    assert np.array_equal(filled[covered], img[covered])
+    from scipy import ndimage as ndi
+    hole = ~covered
+    inside = hole & ~ndi.binary_erosion(hole, iterations=16)       # 16 px into the hole
+    deep = ndi.binary_erosion(hole, iterations=8)
+    for c in range(3):
+        # continuous across the footprint edge: no step for DBE to fit
+        step = np.median((filled[..., c] - sky[..., c])[inside])
+        assert abs(step) < 0.02 * sky[..., c].mean(), (c, step)
+        # the sky's own noise, not a flat patch that would shrink Phase 4's sigma
+        hp = filled[..., c] - ndi.uniform_filter(filled[..., c], 9)
+        assert 0.7 < np.std(hp[deep]) / np.std(hp[ndi.binary_erosion(covered, iterations=8)]) < 1.3
+    # nothing to fill: the image comes back unchanged
+    full, cov = mosaic.fill_uncovered(sky.copy())
+    assert cov.all() and full is not None
+
+
+@pytest.mark.parametrize("auto_value, used", [(0.25, 1.0), (0.6, 0.6)])
+def test_finish_mosaic_fills_gaps_and_uses_the_normal_diffuse_threshold(tmp_path, monkeypatch, auto_value, used):
+    # --auto's 0.25 is for a nebula filling one frame; on a mosaic it kept a gradient as nebula.
+    from src import cli
+    img = np.full((96, 128, 3), 500.0, np.float32)
+    img[:40, :40] = 0.0                                  # no tile reached this corner
+    seen = {}
+
+    def phase4(stack, eff, output):
+        seen["zeros"], seen["thr"] = int((stack == 0).sum()), eff.dbe_diffuse_threshold_sigma
+        return stack + 10.0
+    monkeypatch.setattr("src.merge.load_merge_stack", lambda p: (img.copy(), {}))
+    monkeypatch.setattr("src.merge.read_merge_meta", lambda p: {"nframes": 3})
+    monkeypatch.setattr(cli, "_postprocess_combined", phase4)
+    monkeypatch.setattr(cli, "save_final_preview", lambda im, *a: seen.update(final=im))
+    monkeypatch.setattr(cli, "save_effective_config", lambda *a: None)
+    eff = types.SimpleNamespace(dbe_diffuse_threshold_sigma=auto_value)
+    cli._finish_mosaic(str(tmp_path / "m.fits"), ["p"], types.SimpleNamespace(), {"p": eff})
+    assert seen["zeros"] == 0 and seen["thr"] == used
+    assert np.all(seen["final"][:40, :40] == 0) and np.all(seen["final"][40:, 40:] > 500)

@@ -43,7 +43,7 @@
 <link rel="icon" href="../img/favicon.png">
 <link rel="stylesheet" href="../site.css">
 
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- i18n:alternates -->
 <link rel="alternate" hreflang="en" href="https://originstack.site/stack-celestron-origin.html">
 <link rel="alternate" hreflang="de" href="https://originstack.site/de/stack-celestron-origin.html">
@@ -64,7 +64,7 @@
     <div class="bar">
       <a href="./"><picture><source type="image/webp" srcset="../img/logo-dark-200.webp 200w, ../img/logo-dark-400.webp 400w" sizes="188px"><img src="../img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="ページ">
-        <a href="./">ホーム</a> <a href="../advanced.html">上級者向け</a> <a href="../how-it-works.html">仕組み</a> <a href="./#get">インストール</a>
+        <a href="./">ホーム</a> <a href="./#scopes">ガイド</a> <a href="../docs.html">ドキュメント</a> <a href="./#get">ダウンロード</a>
       </nav>
     </div>
     <h1>Celestron Origin の画像をコンピューターでスタックする方法</h1>
@@ -76,6 +76,29 @@
 </header>
 
 <main>
+<section id="glance">
+  <div class="wrap">
+    <h2>3 つのステップで分かるしくみ</h2>
+    <div class="phases">
+      <div>
+        <img class="art" src="../img/art/folder.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>1. フォルダを選ぶ</h3>
+        <p>望遠鏡やカメラが保存したフォルダを選びます。OriginStack がフレーム数を数え、何を撮影したかを判断します。</p>
+      </div>
+      <div>
+        <img class="art" src="../img/art/start.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>2. スタートを押す</h3>
+        <p>数百枚の短くノイズの多い露出を 1 枚のきれいな画像にまとめ、仕上げまで行います。一晩分のフレームは、普通のノートパソコンで 2 分ほどです。</p>
+      </div>
+      <div>
+        <img class="art" src="../img/art/picture.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>3. 画像を受け取る</h3>
+        <p>共有できる完成した JPEG と、ほかのソフトで編集したい場合のための未処理の合成画像が得られます。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="folder">
   <div class="wrap">
     <h2>Celestron Origin のセッションフォルダの中身</h2>
@@ -132,7 +155,7 @@
 <section id="why">
   <div class="wrap">
     <h2>FinalStackedMaster.tiff を使わずに再スタックする理由</h2>
-    <p class="intro measure">Origin の4つのセッションで同じフレームを使って比べたところ、望遠鏡自身のスタックの星像は OriginStack より 3〜38% 太く、ノイズは数パーセント以内の差でした。Origin のファイルにも利点が1つあり、空のかぶりがすでに除去されています。OriginStack は仕上げの処理でかぶりを除去します。</p>
+    <p class="intro measure">Origin の4つのセッションで同じフレームを使って比べたところ、望遠鏡自身のスタックの星像は OriginStack より 4〜36% 太く、ノイズは数パーセント以内の差でした。Origin のファイルにも利点が1つあり、空のかぶりがすでに除去されています。OriginStack は仕上げの処理でかぶりを除去します。</p>
     <div class="figs">
       <figure class="wide">
         <picture><source type="image/webp" srcset="../img/crab-nebula-celestron-origin-vs-siril-vs-originstack-800.webp 800w, ../img/crab-nebula-celestron-origin-vs-siril-vs-originstack-1200.webp 1200w, ../img/crab-nebula-celestron-origin-vs-siril-vs-originstack-1460.webp 1460w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="../img/crab-nebula-celestron-origin-vs-siril-vs-originstack.jpg" width="1460" height="514" loading="lazy" alt="同じフレームから作ったかに星雲の等倍の切り抜き3枚：Celestron Origin 自身のスタック、Siril、OriginStack で、すべて同じ強調をかけています。Origin の星像と星雲のフィラメントは明らかに甘くなっています。"></picture>

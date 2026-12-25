@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OriginStack</string>
+    <string name="cancel">Cancel</string>
+    <string name="back">Back</string>
+    <string name="delete">Delete</string>
+    <string name="ok">OK</string>
+
+    <string name="home_empty">Pick the folder with one night\'s frames of one target. OriginStack aligns, stacks and finishes them on this phone.</string>
+    <string name="choose_folder">Choose a folder</string>
+    <string name="continue_session">Continue with the copied frames</string>
+    <string name="ad_privacy">Ad privacy choices</string>
+    <string name="pictures">Pictures</string>
+    <string name="frames_time">%1$d frames, %2$s</string>
+    <string name="copying">Copying the frames</string>
+    <string name="copy_count">%1$d of %2$d files</string>
+    <string name="reading">Reading the frames</string>
+
+    <string name="session">Session</string>
+    <string name="lights">Light frames</string>
+    <string name="calibration">Calibration</string>
+    <string name="calibration_counts">%1$d bias, %2$d dark, %3$d flat</string>
+    <string name="calibration_none">None</string>
+    <string name="add_calibration">Add a calibration folder</string>
+    <string name="remove_calibration">Remove the calibration folder</string>
+    <string name="camera">Camera</string>
+    <string name="target">Target</string>
+    <string name="exposure">Exposure</string>
+    <string name="exposure_value">%1$s s each, %2$s in total</string>
+    <string name="frame_size">Frame size</string>
+    <string name="temp_space">Temporary space</string>
+    <string name="temp_space_value">%1$.1f GB of %2$.1f GB free</string>
+    <string name="not_enough_space">Not enough free space for this session. Free some space, or stack fewer frames.</string>
+    <string name="no_lights">No light frames were found in this folder.</string>
+    <string name="target_type">Target type</string>
+    <string name="quick">Quick look</string>
+    <string name="quick_note">Faster, simpler processing</string>
+    <string name="online">Look up online catalogues</string>
+    <string name="online_note">Star colours from Gaia and the target\'s name from SIMBAD. Sends sky positions and target names, never pictures. For a comet, also the observing times and the telescope\'s position, rounded to about 10 km.</string>
+    <string name="start">Stack</string>
+
+    <string name="stacking">Stacking</string>
+    <string name="starting">Starting the stacker</string>
+    <string name="cancelling">Stopping at the next safe point</string>
+    <string name="show_log">Show log</string>
+    <string name="hide_log">Hide log</string>
+    <string name="time_left">About %1$s left in this step</string>
+
+    <string name="share">Share</string>
+    <string name="save_picture">Save picture</string>
+    <string name="save_fits">Save FITS</string>
+    <string name="saved">Saved</string>
+    <string name="adjust">Adjust</string>
+    <string name="adjust_later">The sliders work until the app is closed after a run.</string>
+    <string name="strength">Strength</string>
+    <string name="black_point">Black point</string>
+    <string name="white_point">White point</string>
+    <string name="reset">Reset</string>
+    <string name="apply">Apply</string>
+    <string name="applying">Applying…</string>
+    <string name="delete_title">Delete this picture?</string>
+    <string name="delete_text">The picture and its FITS stack are removed from the app. Copies you saved elsewhere stay.</string>
+    <string name="run_failed">The run failed</string>
+    <string name="run_cancelled">The run was cancelled</string>
+    <string name="run_killed">Android stopped the stacker, most likely because memory ran out. Close other apps, or stack fewer frames.</string>
+    <string name="run_crashed">The stacker crashed. This is a fault in OriginStack, not in your frames.</string>
+    <string name="run_stopped">The run was stopped from the system settings.</string>
+    <string name="err_no_frames">There are no frames OriginStack can read in this folder (FITS, XISF, TIFF, SER or AVI).</string>
+    <string name="err_no_space">The frames need %1$.1f GB; %2$.1f GB is free.</string>
+    <string name="err_generic">Something went wrong: %1$s</string>
+
+    <string name="channel_run">Stacking progress</string>
+    <string name="channel_done">Finished pictures</string>
+    <string name="note_stacking">Stacking</string>
+    <string name="note_done">Your picture is ready</string>
+    <string name="note_failed">The run failed</string>
+
+    <string name="type_auto">Automatic</string>
+    <string name="type_galaxy">Galaxy</string>
+    <string name="type_emission_nebula">Emission nebula</string>
+    <string name="type_reflection_nebula">Reflection nebula</string>
+    <string name="type_planetary_nebula">Planetary nebula</string>
+    <string name="type_globular_cluster">Globular cluster</string>
+    <string name="type_star_field">Star field</string>
+    <string name="type_wide_field">Wide field</string>
+</resources>

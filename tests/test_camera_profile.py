@@ -102,11 +102,44 @@ def test_resolve_camera(monkeypatch):
 
 def test_other_origin_platform_cameras_are_named(capsys):
     args = argparse.Namespace()
-    info = cp.resolve_camera([_F({'CAMERA': 'Origin678C-0123456789abcdef', 'ISOSPEED': 200,
-                                  'NAXIS1': 3840, 'NAXIS2': 2160})], args)
+    info = cp.resolve_camera([_F({'CAMERA': 'ASI294MC-0123456789abcdef', 'ISOSPEED': 200,
+                                  'NAXIS1': 4144, 'NAXIS2': 2822})], args)
     out = capsys.readouterr().out
-    assert info['model'] == 'Origin678C' and info['gain'] is None
+    assert info['model'] == 'ASI294MC' and info['gain'] is None
     assert 'Origin platform supports' in out and 'no measured profile yet' in out
+
+
+def test_origin_mark2_measured_profile(capsys):
+    """The Mark II (Origin678C) profile is measured (one unit, ISO 200, 500 and 1000): the gain
+    per stored ADU sits about 6% under EGAIN / 25, since EGAIN is per ADC count and each
+    count is stored as 25 ADU."""
+    prof = cp.load_profile('Origin678C')
+    assert not prof.get('provisional') and prof['bayer'] == 'GBRG'
+    for iso in ('500', '1000'):
+        entry = prof['iso'][iso]
+        assert entry['gain_e_per_adu'] == pytest.approx(entry['header_egain'] / 25 * 0.944, rel=0.01)
+        assert len(entry['noise_floor_var_adu2']) == 3 and 4900 < entry['pedestal_adu'] < 5100
+    args = argparse.Namespace()
+    hdr = {'CAMERA': 'Origin678C-0123456789abcdef', 'ISOSPEED': 1000,
+           'NAXIS1': 3856, 'NAXIS2': 2180, 'EGAIN': 0.2793}
+    info = cp.resolve_camera([_F(hdr)], args)
+    out = capsys.readouterr().out
+    assert info['profiled'] and not info.get('provisional')
+    assert info['gain'] == pytest.approx(0.01055)
+    assert 'provisional profile' not in out and 'header EGAIN 0.2793 ignored' in out
+    info = cp.resolve_camera([_F(dict(hdr, ISOSPEED=500, EGAIN=0.5586))], args)
+    assert info['gain'] == pytest.approx(0.02109)
+    # ISO 200 from a twilight fit: about 8% under EGAIN / 25
+    entry = prof['iso']['200']
+    assert entry['gain_e_per_adu'] == pytest.approx(entry['header_egain'] / 25 * 0.922, rel=0.01)
+    info = cp.resolve_camera([_F(dict(hdr, ISOSPEED=200, EGAIN=1.3965))], args)
+    assert info['gain'] == pytest.approx(0.0515)
+    # an ISO with no entry: no gain from the table
+    info = cp.resolve_camera([_F(dict(hdr, ISOSPEED=100))], args)
+    assert info['profiled'] and info['gain'] is None
+    # another frame size is not this profile's
+    info = cp.resolve_camera([_F(dict(hdr, NAXIS1=3840, NAXIS2=2160))], args)
+    assert not info['profiled'] and info['gain'] is None
 
 
 def _dwarf_hdr(**kw):

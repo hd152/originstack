@@ -45,7 +45,7 @@
 <link rel="preload" href="../fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../site.css">
 
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- i18n:alternates -->
 <link rel="alternate" hreflang="en" href="https://originstack.site/stack-celestron-origin.html">
 <link rel="alternate" hreflang="de" href="https://originstack.site/de/stack-celestron-origin.html">
@@ -66,7 +66,7 @@
     <div class="bar">
       <a href="./"><picture><source type="image/webp" srcset="../img/logo-dark-200.webp 200w, ../img/logo-dark-400.webp 400w" sizes="188px"><img src="../img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
       <nav aria-label="Páginas">
-        <a href="./">Inicio</a> <a href="../advanced.html">Avanzado</a> <a href="../how-it-works.html">Cómo funciona</a> <a href="./#get">Instalar</a>
+        <a href="./">Inicio</a> <a href="./#scopes">Guías</a> <a href="../docs.html">Documentación</a> <a href="./#get">Descargar</a>
       </nav>
     </div>
     <h1>Cómo apilar imágenes del Celestron Origin en tu ordenador</h1>
@@ -78,6 +78,29 @@
 </header>
 
 <main>
+<section id="glance">
+  <div class="wrap">
+    <h2>Cómo funciona, en tres pasos</h2>
+    <div class="phases">
+      <div>
+        <img class="art" src="../img/art/folder.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>1. Elige tu carpeta</h3>
+        <p>Elige la carpeta que guardó tu telescopio o tu cámara. OriginStack cuenta los fotogramas y deduce qué has fotografiado.</p>
+      </div>
+      <div>
+        <img class="art" src="../img/art/start.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>2. Pulsa Iniciar</h3>
+        <p>Combina cientos de exposiciones cortas y ruidosas en una imagen limpia y luego la termina por ti. Una noche de fotogramas tarda unos dos minutos en un portátil normal.</p>
+      </div>
+      <div>
+        <img class="art" src="../img/art/picture.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>3. Obtén tu imagen</h3>
+        <p>Obtienes un JPEG terminado listo para compartir, además de la imagen combinada sin procesar por si quieres seguir editándola en otro programa.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="folder">
   <div class="wrap">
     <h2>Qué hay en una carpeta de sesión del Celestron Origin</h2>
@@ -134,7 +157,7 @@
 <section id="why">
   <div class="wrap">
     <h2>Por qué volver a apilar en lugar de usar FinalStackedMaster.tiff</h2>
-    <p class="intro measure">En cuatro sesiones del Origin, con las mismas tomas, el apilado del propio telescopio tenía estrellas entre un 3 y un 38% más anchas que las de OriginStack, con un ruido a pocos puntos porcentuales. El archivo del Origin sí tiene una ventaja: ya tiene eliminados los gradientes del cielo. OriginStack los elimina en sus pasos de acabado.</p>
+    <p class="intro measure">En cuatro sesiones del Origin, con las mismas tomas, el apilado del propio telescopio tenía estrellas entre un 4 y un 36% más anchas que las de OriginStack, con un ruido a pocos puntos porcentuales. El archivo del Origin sí tiene una ventaja: ya tiene eliminados los gradientes del cielo. OriginStack los elimina en sus pasos de acabado.</p>
     <div class="figs">
       <figure class="wide">
         <picture><source type="image/webp" srcset="../img/crab-nebula-celestron-origin-vs-siril-vs-originstack-800.webp 800w, ../img/crab-nebula-celestron-origin-vs-siril-vs-originstack-1200.webp 1200w, ../img/crab-nebula-celestron-origin-vs-siril-vs-originstack-1460.webp 1460w" sizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="../img/crab-nebula-celestron-origin-vs-siril-vs-originstack.jpg" width="1460" height="514" loading="lazy" alt="Tres recortes de la nebulosa del Cangrejo a resolución completa a partir de las mismas tomas: el apilado del propio Celestron Origin, el de Siril y el de OriginStack, todos con el mismo estirado. Las estrellas del Origin y los filamentos de la nebulosa son visiblemente más suaves."></picture>

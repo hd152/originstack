@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astrofoto prüfen: die drei wichtigsten Verbesserungen | OriginStack</title>
+<meta name="description" content="Laden Sie ein Astrofoto aus einem beliebigen Programm und sehen Sie die drei Dinge, deren Verbesserung sich am meisten lohnt, jeweils an Ihrem Bild gemessen und mit einer einfachen Abhilfe. Nichts wird hochgeladen. Kostenlos und quelloffen.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0b1220">
+<link rel="canonical" href="https://originstack.site/de/check-picture.html">
+<meta property="og:locale" content="de_DE">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OriginStack">
+<meta property="og:url" content="https://originstack.site/de/check-picture.html">
+<meta property="og:title" content="Astrofoto prüfen: die drei wichtigsten Verbesserungen | OriginStack">
+<meta property="og:description" content="Laden Sie ein Astrofoto aus einem beliebigen Programm und sehen Sie die drei Dinge, deren Verbesserung sich am meisten lohnt, jeweils an Ihrem Bild gemessen und mit einer einfachen Abhilfe. Nichts wird hochgeladen. Kostenlos und quelloffen.">
+<meta property="og:image" content="https://originstack.site/img/pinwheel-galaxy-m101-seestar-s50.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../img/favicon.png">
+<link rel="preload" href="../fonts/bricolage-grotesque-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/source-serif-4-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../site.css">
+<link rel="stylesheet" href="../browser/stack.css">
+<link rel="stylesheet" href="../browser/checkup.css">
+<script type="module" src="../browser/checkup.js"></script>
+
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+
+<!-- i18n:alternates -->
+<link rel="alternate" hreflang="en" href="https://originstack.site/check-picture.html">
+<link rel="alternate" hreflang="de" href="https://originstack.site/de/check-picture.html">
+<link rel="alternate" hreflang="es" href="https://originstack.site/es/check-picture.html">
+<link rel="alternate" hreflang="fr" href="https://originstack.site/fr/check-picture.html">
+<link rel="alternate" hreflang="it" href="https://originstack.site/it/check-picture.html">
+<link rel="alternate" hreflang="nl" href="https://originstack.site/nl/check-picture.html">
+<link rel="alternate" hreflang="pt-BR" href="https://originstack.site/pt-br/check-picture.html">
+<link rel="alternate" hreflang="ja" href="https://originstack.site/ja/check-picture.html">
+<link rel="alternate" hreflang="zh-CN" href="https://originstack.site/zh-cn/check-picture.html">
+<link rel="alternate" hreflang="x-default" href="https://originstack.site/check-picture.html">
+<!-- /i18n:alternates -->
+</head>
+<body>
+<a class="skip-link" href="#app">Zur Prüfung springen</a>
+
+<header class="hero slim">
+  <div class="wrap">
+    <div class="bar">
+      <a href="./"><picture><source type="image/webp" srcset="../img/logo-dark-200.webp 200w, ../img/logo-dark-400.webp 400w" sizes="188px"><img src="../img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture></a>
+      <nav aria-label="Seiten">
+        <a href="./">Startseite</a> <a href="./#scopes">Anleitungen</a> <a href="../docs.html">Dokumentation</a> <a href="./#get">Download</a>
+      </nav>
+    </div>
+    <h1>Bild prüfen</h1>
+    <p class="lede">Legen Sie ein Astrofoto aus einem beliebigen Programm ab. Sie erhalten die drei Dinge, deren Verbesserung sich am meisten lohnt, jeweils an Ihrem Bild gemessen und mit einer einfachen Abhilfe. <b>Ihr Bild bleibt auf diesem Computer.</b></p>
+  </div>
+</header>
+
+<main>
+<section id="app" class="bs-section">
+  <div class="wrap">
+    <div class="bs-drop" id="drop">
+      <p class="bs-drop-title">Bild wählen oder hier ablegen</p>
+      <p class="bs-drop-text">Ein JPEG oder PNG oder besser der lineare Stack (FITS, TIFF, XISF).</p>
+      <div class="bs-pick">
+        <label class="btn primary" for="pick">Bild wählen</label>
+        <input id="pick" type="file" accept=".jpg,.jpeg,.png,.webp,.bmp,.fit,.fits,.fts,.fz,.tif,.tiff,.xisf" hidden>
+      </div>
+    </div>
+    <p class="bs-status" id="status" role="status" aria-live="polite"></p>
+    <div class="cu-findings" id="findings"></div>
+    <a class="btn bs-dl" id="save" hidden>Bericht speichern</a>
+    <form class="cu-choices" id="choices" hidden>
+      <label class="bs-field">Teleskop
+        <select id="telescope">
+          <option value="auto">Laut Datei</option>
+          <option value="origin">Celestron Origin</option>
+          <option value="seestar">ZWO Seestar</option>
+          <option value="dwarf">DWARF</option>
+          <option value="other">Anderes Teleskop</option>
+        </select>
+      </label>
+      <label class="bs-field">Art des Bildes
+        <select id="kind">
+          <option value="auto">Automatisch erkennen</option>
+          <option value="linear">Linearer Stack</option>
+          <option value="finished">Fertiges Bild</option>
+        </select>
+      </label>
+      <button type="submit" class="btn bs-quiet" id="again">Erneut prüfen</button>
+    </form>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Gut zu wissen</h2>
+    <dl class="feat">
+      <div><dt>Nichts wird hochgeladen</dt>
+        <dd><p>Die Prüfung läuft in diesem Tab und liest das Bild von Ihrer Festplatte. Geladen wird nur die Prüfung selbst: Python und numpy vom CDN jsDelivr, OriginStack von dieser Website. Beim ersten Besuch sind das etwa 25 MB.</p></dd></div>
+      <div><dt>Was gemessen wird</dt>
+        <dd><p>Die Sternform über das Bildfeld, ungleichmäßiger Hintergrund und Rauschen. Bei einem fertigen Bild auch ausgebrannte und rein schwarze Bereiche, die Hintergrundfarbe und aufgeblähte Sterne. Die Bearbeitung verdeckt die Ursache mancher Probleme, deshalb sind die Ratschläge zu einem linearen Stack sicherer.</p></dd></div>
+      <div><dt>Dies ist eine Beta</dt>
+        <dd><p>Die Grenzwerte stammen aus 132 echten Dateien, die meisten von einem einzigen Celestron Origin; für andere Teleskope sind sie eine erste Schätzung. Wenn der Rat zu Ihrem Bild nicht stimmt, <a href="https://github.com/hd152/originstack/issues">sagen Sie es uns bitte</a>.</p></dd></div>
+      <div><dt>Mehr in der Desktop-App</dt>
+        <dd><p>Die kostenlose <a href="./#get">Desktop-App</a> vergleicht auch die Sternfarben mit dem Gaia-Katalog. Wenn sie Ihre Rohbilder stackt, kann sie außerdem sagen, wie die Nacht verlief und ob die feinen Details echt sind.</p></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>OriginStack ist freie Software unter der GNU GPL v3.</span>
+    <span><a href="./">Startseite</a> &nbsp; <a href="../stack-in-browser.html">Im Browser stacken</a> &nbsp; <a href="../docs.html">Dokumentation</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Problem melden</a> &nbsp; <a href="privacy.html">Datenschutz</a></span>
+    <!-- i18n:langs --><span class="langs"><a href="../check-picture.html" hreflang="en" lang="en">English</a> <a href="../de/check-picture.html" hreflang="de" lang="de" aria-current="true">Deutsch</a> <a href="../es/check-picture.html" hreflang="es" lang="es">Español</a> <a href="../fr/check-picture.html" hreflang="fr" lang="fr">Français</a> <a href="../it/check-picture.html" hreflang="it" lang="it">Italiano</a> <a href="../nl/check-picture.html" hreflang="nl" lang="nl">Nederlands</a> <a href="../pt-br/check-picture.html" hreflang="pt-BR" lang="pt-BR">Português</a> <a href="../ja/check-picture.html" hreflang="ja" lang="ja">日本語</a> <a href="../zh-cn/check-picture.html" hreflang="zh-CN" lang="zh-CN">简体中文</a></span><!-- /i18n:langs -->
+  </div>
+</footer>
+<script type="application/json" id="i18n">{"loading": "Die Prüfung wird geladen. Beim ersten Mal dauert es etwas länger…", "checking": "{name} wird geprüft…", "done": "{name} ist geprüft.", "failed": "Das Bild konnte nicht geprüft werden: {error}", "memory": "Dieses Bild braucht mehr Speicher, als ein Browser-Tab hat. Versuchen Sie eine kleinere Kopie oder die Desktop-App.", "wrong": "{name} ist keine JPEG-, PNG-, FITS-, TIFF- oder XISF-Datei.", "old": "Dieser Browser kann die Prüfung nicht ausführen. Versuchen Sie einen aktuellen Chrome, Edge, Firefox oder Safari."}</script>
+</body>
+</html>

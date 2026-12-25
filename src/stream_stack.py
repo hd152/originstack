@@ -51,8 +51,8 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from src.debayer import luminance
-from src.models import Config, FrameInfo, ProcessingStats
-from src.utils import format_time, get_memory_usage_mb, progress_disabled, safe_print, tqdm
+from src.models import FrameInfo, ProcessingStats
+from src.utils import format_time, get_memory_usage_mb, progress_bar, progress_disabled, safe_print, write_fits
 
 _log = logging.getLogger("originstack")
 
@@ -103,8 +103,8 @@ def survey(args, directory: str, masters: Dict, mem_mgr
     cache_shape: Optional[Tuple[int, int, int]] = None
 
     t_start = time.time()
-    for i, fi in enumerate(tqdm(lights, desc='  STREAM survey', unit='frame',
-                                disable=progress_disabled(verbose or not lights))):
+    for i, fi in enumerate(progress_bar(lights, desc='  STREAM survey', unit='frame',
+                                        disable=progress_disabled(verbose or not lights))):
         t0 = time.time()
         try:
             res = _process_single_frame(
@@ -232,6 +232,7 @@ def _register_frame_to_reference(ref_lum: np.ndarray, ref_stars, img_lum: np.nda
         HAS_SKIMAGE_TRANSFORM,
         _blind_match_transform,
         calculate_shift,
+        credible_fit,
         match_stars_affine,
     )
 
@@ -248,14 +249,10 @@ def _register_frame_to_reference(ref_lum: np.ndarray, ref_stars, img_lum: np.nda
                 corr_downsample=2)
             affine_tf = match_stars_affine(ref_stars, img_stars, initial_shift=(sy, sx))
             method = 'blind_match+seed'
+        affine_tf = credible_fit(affine_tf, ref_stars, img_stars, H, W, shift_frac=0.1)
         if affine_tf is not None:
-            tf_tx, tf_ty = affine_tf.params[0, 2], affine_tf.params[1, 2]
-            tf_rot_deg = abs(np.degrees(np.arctan2(
-                affine_tf.params[1, 0], affine_tf.params[0, 0])))
-            if not (abs(tf_tx) > 0.1 * W or abs(tf_ty) > 0.1 * H
-                    or tf_rot_deg > Config.AFFINE_MAX_ROTATION_DEG):
-                return tf_ty, tf_tx, affine_tf, method
-            # Unrealistic affine fit -- fall through to translation-only.
+            return affine_tf.params[1, 2], affine_tf.params[0, 2], affine_tf, method
+        # No credible fit -- fall through to translation-only.
 
     sy, sx = calculate_shift(
         ref_lum, img_lum, verbose=getattr(args, 'verbose', False),
@@ -485,16 +482,20 @@ def run_stream_stack(args) -> int:
 
     args.stack_method = 'online_sigma_clip'
 
-    from astropy.io import fits
-
+    from src import fits_file as fits
     from src.io_fits import populate_fits_header, preview_stretch_kw, save_preview_rgb
-    from src.pipeline import _save_tiff
+    from src.pipeline import _save_tiff, _sky_neutral_preview
     from src.postprocess import postprocess_stack
 
     fits_stacked = stacked.copy()
 
     t2 = time.time()
-    processed = postprocess_stack(stacked, args, frame_infos, stats)
+    linear_only = bool(getattr(args, 'linear_only', False))
+    if linear_only:
+        safe_print("  Post-processing (Phase 4) left out (--linear-only)")
+        processed = stacked
+    else:
+        processed = postprocess_stack(stacked, args, frame_infos, stats)
     stats.post_processing_time = time.time() - t2
 
     output_path = args.output
@@ -507,13 +508,13 @@ def run_stream_stack(args) -> int:
     if total_exposure > 0:
         hdu.header['TOTEXP'] = (round(total_exposure, 1), 'Total exposure (s)')
     hdu.header['STREAMED'] = (True, 'Produced by --stream (frame-at-a-time)')
-    hdu.writeto(output_path, overwrite=True)
+    write_fits(hdu, output_path)
 
     if getattr(args, 'output_tiff', False):
         _save_tiff(processed, output_path, args)
 
     preview_path = os.path.splitext(output_path)[0] + '.jpg'
-    save_preview_rgb(processed, preview_path, **preview_stretch_kw(args))
+    save_preview_rgb(_sky_neutral_preview(processed) if linear_only else processed, preview_path, **preview_stretch_kw(args))
 
     safe_print(f"\n  STREAM complete: {len(frame_infos)}/{n_total} frames, "
               f"{n_rej} pixel-samples rejected, total {format_time(time.time() - t0)}")

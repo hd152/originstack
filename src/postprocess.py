@@ -10,6 +10,7 @@ from typing import List, Optional
 import numpy as np
 from scipy import ndimage
 
+from src.astro_math import clipped_median_std
 from src.background import (
     _border_pixels,
     _dbe_prepare_emission_mask,
@@ -18,6 +19,7 @@ from src.background import (
     apply_background_extraction,
     dynamic_background_extraction,
     gaussian_filter_ds,
+    plane_background_extraction,
     remove_edge_bands,
     remove_sky_residual,
     sky_floor_normalize,
@@ -54,14 +56,9 @@ from src.psf_deconvolution import (
     tv_regularized_deconvolve,
 )
 from src.quality import detect_stars_auto, generate_star_mask
-from src.utils import format_time, safe_print
+from src.utils import format_time, load_arrays, safe_print, save_arrays, write_fits
 
 _log = logging.getLogger('originstack')
-
-try:
-    from astropy.stats import sigma_clipped_stats
-except Exception:
-    sigma_clipped_stats = None
 
 try:
     import astro_native as _native
@@ -71,20 +68,28 @@ except Exception:
     _HAS_NATIVE_MEDIAN = False
 
 
-def _halpha_reference_model(stacked: np.ndarray, args):
-    """The survey H-alpha model DBE must not remove (``dbe_halpha_reference``), or None with a
-    note in the log; never fails the run (``halpha_reference.reference_model``)."""
+def _halpha_reference_model(stacked: np.ndarray, args, step: str = "background fit"):
+    """The survey light the sky fits must not remove (``dbe_halpha_reference``,
+    ``dbe_dust_reference``, or both fitted together), or None with a note in the log; never fails
+    the run. ``step`` names the fit in the log."""
+    halpha = getattr(args, 'dbe_halpha_reference', False)
+    label = 'H-alpha'
     try:
-        from src.halpha_reference import reference_model
+        from src.halpha_reference import dust_reference_model, reference_model
         from src.pipeline import stack_header_for_phase4
-        model, note = reference_model(stacked, stack_header_for_phase4(args))
+        header = stack_header_for_phase4(args)
+        if getattr(args, 'dbe_dust_reference', False):
+            label = 'H-alpha and dust' if halpha else 'Dust'
+            model, note = dust_reference_model(stacked, header, halpha=halpha)
+        else:
+            model, note = reference_model(stacked, header)
     except Exception as e:
-        _log.debug("H-alpha reference failed", exc_info=True)
+        _log.debug("background reference failed", exc_info=True)
         model, note = None, f"failed ({e})"
     if model is None:
-        safe_print(f"    H-alpha reference not used: {note}")
+        safe_print(f"    {label} reference not used in the {step}: {note}")
     else:
-        safe_print(f"    H-alpha reference kept out of the background fit: {note}")
+        safe_print(f"    {label} reference kept out of the {step}: {note}")
     return model
 
 
@@ -138,14 +143,14 @@ def _diag_save(img: np.ndarray, diag_dir: Optional[str], counter: list, slug: st
     if not diag_dir:
         return
     try:
-        from astropy.io import fits as _fits
+        from src import fits_file as _fits
         fname = f"{counter[0]:02d}_{slug}.fits"
         path = os.path.join(diag_dir, fname)
         data_out = np.transpose(img, (2, 0, 1)).astype(np.float32)
         hdu = _fits.PrimaryHDU(data=data_out)
         hdu.header['DIAGSTEP'] = (slug, 'Diagnostic step name')
         hdu.header['DIAGIDX'] = (counter[0], 'Diagnostic step index')
-        hdu.writeto(path, overwrite=True)
+        write_fits(hdu, path)
         safe_print(f"  [diagnostic] saved {fname}")
     except Exception as e:
         safe_print(f"  [diagnostic] WARNING: could not save {slug}: {e}")
@@ -160,7 +165,7 @@ def _diag_save(img: np.ndarray, diag_dir: Optional[str], counter: list, slug: st
 def _save_sidecar_fits(img: np.ndarray, output_path: str, suffix: str, header=None) -> str:
     """Save a (H, W, 3) or (H, W) float32 array as a sidecar FITS file; returns its path.
     ``header`` (optional) supplies the cards; the data's own structure cards win."""
-    from astropy.io import fits as _fits
+    from src import fits_file as _fits
     path = os.path.splitext(output_path)[0] + suffix + ".fits"
     if img.ndim == 3:
         data_out = np.transpose(img.astype(np.float32), (2, 0, 1))
@@ -170,12 +175,12 @@ def _save_sidecar_fits(img: np.ndarray, output_path: str, suffix: str, header=No
     if header is None:
         hdu.header["CREATOR"] = "originstack.py postprocess"
         hdu.header["COMBINED"] = (True, "Sidecar output")
-    hdu.writeto(path, overwrite=True)
+    write_fits(hdu, path)
     safe_print(f"  Saved: {os.path.basename(path)}")
     return path
 
 
-# Cards a copied header must not carry onto new float32 data (astropy writes the structure)
+# Cards a copied header must not carry onto new float32 data (PrimaryHDU writes the structure)
 _STRUCTURE_CARDS = ('SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'NAXIS3', 'EXTEND',
                     'BZERO', 'BSCALE', 'BLANK', 'DATAMIN', 'DATAMAX', 'CHECKSUM', 'DATASUM')
 
@@ -187,7 +192,7 @@ def starless_linear_header(args, base=None):
     starless image again: it has no stars to calibrate on). ``base`` is the stack's own
     header when known (``--from-stack``'s input; a full run completes the file from its main
     FITS header afterwards, ``complete_starless_header``)."""
-    from astropy.io import fits as _fits
+    from src import fits_file as _fits
     if base is None:
         try:
             from src.pipeline import stack_header_for_phase4
@@ -213,15 +218,15 @@ def complete_starless_header(path: str, main_header) -> None:
     a full run writes the nn starless sidecar in Phase 4, before its main header exists. Its
     own cards (``CREATOR``, ``STARLESS``) are kept. Never fails the run."""
     try:
-        from astropy.io import fits as _fits
-        with _fits.open(path, mode='update') as hdul:
-            hdr = hdul[0].header
-            for card in main_header.cards:
-                key = card.keyword
-                if (not key or key in _STRUCTURE_CARDS or key in ('COMMENT', 'HISTORY')
-                        or key in hdr):
-                    continue
-                hdr[key] = (card.value, card.comment)
+        from src import fits_file as _fits
+        hdr = _fits.getheader(path)
+        for card in main_header.cards:
+            key = card.keyword
+            if (not key or key in _STRUCTURE_CARDS or key in ('COMMENT', 'HISTORY')
+                    or key in hdr):
+                continue
+            hdr[key] = (card.value, card.comment)
+        _fits.rewrite_header(path, hdr)
     except Exception:
         _log.debug("starless sidecar: header not completed", exc_info=True)
 
@@ -348,6 +353,26 @@ def _split_starless(stacked: np.ndarray, sources, final, args, nn_sky=None):
         return None, None
 
 
+def _protect_galaxies(img: np.ndarray, starless: np.ndarray, args) -> np.ndarray:
+    """``starless`` with the Gaia DR4 galaxies (nuclei, small background galaxies) the nn star
+    remover took put back (``gaia_dr4.protect_galaxies``); unchanged without a WCS or the
+    catalogue. Never fails the run."""
+    try:
+        from src import gaia_dr4
+        from src.pipeline import stack_header_for_phase4
+        hdr = stack_header_for_phase4(args)
+        if hdr is None or not gaia_dr4.enabled():
+            return starless
+        out, kept = gaia_dr4.protect_galaxies(img, starless, hdr)
+        if len(kept):
+            safe_print(f"  ✓ Kept {len(kept)} Gaia DR4 galax{'y' if len(kept) == 1 else 'ies'} "
+                       f"in the starless image")
+        return out
+    except Exception:
+        _log.debug("galaxy protection failed", exc_info=True)
+        return starless
+
+
 def _sanitize(img: np.ndarray, step_name: str = "") -> np.ndarray:
     """Replace NaN/Inf with zero and clip negatives."""
     if not np.isfinite(img).all():
@@ -371,6 +396,15 @@ def _noise_rel_map(args, stacked: np.ndarray) -> Optional[np.ndarray]:
     if rel.shape != stacked.shape[:2] or float(rel.max()) < 1.05:
         return None
     return rel
+
+
+def _no_vignette_map(args) -> bool:
+    """True when the stack is known to hold no vignette map correction. ``--from-stack`` runs no
+    Phase 1, so there the input's ``VIGNMAP`` card decides; a stack without the card is not known."""
+    if getattr(args, 'vignette_map', None) or getattr(args, '_learned_vignette_digest', None):
+        return False
+    header = getattr(args, '_stack_header', None)
+    return header is None or str(header.get('VIGNMAP', '')).strip().lower() == 'none'
 
 
 def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
@@ -416,20 +450,19 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
     _pp_sources = None
     _bg_star_mask = None   # star mask for background *sampling* only (wing-aware)
     _check_cancel()
-    if sigma_clipped_stats is not None:
-        try:
-            _pp_lum = luminance(stacked)
-            _, _bg_med, _bg_std = sigma_clipped_stats(_pp_lum, sigma=3.0, maxiters=5)
-            _pp_sources = detect_stars_auto(_pp_lum, float(_bg_std), background=float(_bg_med))
-            if _pp_sources is not None and len(_pp_sources) > 0:
-                pp_star_mask = generate_star_mask(_pp_lum.shape, _pp_sources, fwhm=4.0)
-                if args.verbose:
-                    safe_print(f"    Post-processing star mask: {len(_pp_sources)} stars")
-                if getattr(args, 'bg_wing_mask', False):
-                    _bg_star_mask = wing_aware_star_mask(
-                        _pp_lum, _pp_sources, pp_star_mask, verbose=args.verbose)
-        except Exception:
-            _log.debug("_postprocess_early: ignored error", exc_info=True)
+    try:
+        _pp_lum = luminance(stacked)
+        _bg_med, _bg_std = clipped_median_std(_pp_lum, sigma=3.0, maxiters=5)
+        _pp_sources = detect_stars_auto(_pp_lum, float(_bg_std), background=float(_bg_med))
+        if _pp_sources is not None and len(_pp_sources) > 0:
+            pp_star_mask = generate_star_mask(_pp_lum.shape, _pp_sources, fwhm=4.0)
+            if args.verbose:
+                safe_print(f"    Post-processing star mask: {len(_pp_sources)} stars")
+            if getattr(args, 'bg_wing_mask', False):
+                _bg_star_mask = wing_aware_star_mask(
+                    _pp_lum, _pp_sources, pp_star_mask, verbose=args.verbose)
+    except Exception:
+        _log.debug("_postprocess_early: ignored error", exc_info=True)
     if _bg_star_mask is None:
         _bg_star_mask = pp_star_mask
 
@@ -504,6 +537,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
     # function -- reuses the same comet/galaxy exclusion instead of silently
     # re-flattening the object it was built to protect.
     _bg_excl_mask = None
+    _ha_model = None                  # survey light the sky fits below must not remove
     _check_cancel()
     if getattr(args, 'keep_intermediates', False) and args.background_extraction:
         _pre_bg = stacked.copy()
@@ -607,7 +641,8 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             _entropy_bg = getattr(args, 'entropy_bg', False)
             _diffuse_threshold = getattr(args, 'dbe_diffuse_threshold_sigma', 1.0)
             _ha_model = (_halpha_reference_model(stacked, args)
-                         if getattr(args, 'dbe_halpha_reference', False) else None)
+                         if (getattr(args, 'dbe_halpha_reference', False)
+                             or getattr(args, 'dbe_dust_reference', False)) else None)
             if _ha_model is not None:
                 stacked = stacked - _ha_model
             stacked = dynamic_background_extraction(
@@ -620,8 +655,30 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                               if getattr(args, 'dbe_halpha_mask', False) else 0.0))
             if _ha_model is not None:
                 stacked += _ha_model
-                del _ha_model
             safe_print(f"  ✓ Dynamic Background Extraction ({format_time(time.time() - bg_start)})")
+        elif bg_method == 'plane':
+            dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
+            safe_print(f"\n  Applying plane background extraction "
+                       f"(patch={dbe_patch}px, one robust plane per channel, sigma={args.bg_clip_sigma})...")
+            if _no_vignette_map(args):
+                safe_print("    Note: no vignette map (--vignette-map or a learned one from --learned-vignette); "
+                           "any curvature in the gradient stays in the image")
+            _ha_model = (_halpha_reference_model(stacked, args)
+                         if (getattr(args, 'dbe_halpha_reference', False)
+                             or getattr(args, 'dbe_dust_reference', False)) else None)
+            if _ha_model is not None:
+                stacked = stacked - _ha_model
+            stacked = plane_background_extraction(
+                stacked, patch_size=dbe_patch, clip_sigma=args.bg_clip_sigma,
+                verbose=args.verbose, star_mask=_bg_star_mask,
+                use_entropy_weights=getattr(args, 'entropy_bg', False),
+                exclusion_mask=_bg_excl_mask,
+                diffuse_threshold_sigma=getattr(args, 'dbe_diffuse_threshold_sigma', 1.0),
+                halpha_sigma=(Config.DBE_HALPHA_SIGMA
+                              if getattr(args, 'dbe_halpha_mask', False) else 0.0))
+            if _ha_model is not None:
+                stacked += _ha_model
+            safe_print(f"  ✓ Plane background extraction ({format_time(time.time() - bg_start)})")
         elif bg_method == 'wavelet':
             dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
             wavelet_scales = getattr(args, 'bg_wavelet_scales', 6)
@@ -719,23 +776,15 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             except Exception:
                 _log.debug("_postprocess_early: ignored error", exc_info=True)
             try:
-                if sigma_clipped_stats is not None:
-                    sample = lum_s[sky_mask].ravel() if sky_mask.any() else lum_s.ravel()
-                    _, lum_med, lum_std = sigma_clipped_stats(sample, sigma=3.0, maxiters=5)
-                    sky_mask &= (lum_s < float(lum_med) + 3.0 * float(lum_std))
+                sample = lum_s[sky_mask].ravel() if sky_mask.any() else lum_s.ravel()
+                lum_med, lum_std = clipped_median_std(sample, sigma=3.0, maxiters=5)
+                sky_mask &= (lum_s < float(lum_med) + 3.0 * float(lum_std))
             except Exception:
                 _log.debug("_postprocess_early: ignored error", exc_info=True)
             if sky_mask.sum() > 1000:
                 for c in range(3):
                     col = stacked[:, :, c][sky_mask].ravel()
-                    if sigma_clipped_stats is not None:
-                        try:
-                            _, sky_floor, _ = sigma_clipped_stats(col, sigma=3.0, maxiters=5)
-                            sky_floor = float(sky_floor)
-                        except Exception:
-                            sky_floor = float(np.median(col))
-                    else:
-                        sky_floor = float(np.median(col))
+                    sky_floor = float(clipped_median_std(col, sigma=3.0, maxiters=5)[0])
                     if sky_floor > 0:
                         stacked[:, :, c] -= sky_floor
                         if args.verbose:
@@ -752,6 +801,10 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
         _sr_broad_mesh = max(args.bg_mesh_size, min(_H_pp, _W_pp) // 6)
         print(f"\n  Correcting sky residuals (broad={_sr_broad_mesh}px, fine={_sr_mesh}px)...")
         _sr_start = time.time()
+        if _ha_model is not None:
+            # these meshes take a frame-filling nebula for sky as DBE does: all of the light the
+            # reference had kept on NGC 2244 went here
+            stacked = stacked - _ha_model
         stacked = remove_sky_residual(stacked, mesh_size=_sr_broad_mesh, filter_size=1,
                                       clip_sigma=args.bg_clip_sigma,
                                       star_mask=pp_star_mask, verbose=args.verbose,
@@ -763,6 +816,9 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                                           exclusion_mask=_bg_excl_mask)
         safe_print(f"  ✓ Sky residual correction ({format_time(time.time() - _sr_start)})")
         stacked = sky_floor_normalize(stacked, star_mask=pp_star_mask, verbose=args.verbose)
+        if _ha_model is not None:
+            stacked += _ha_model
+    del _ha_model
 
     # Sky pedestal — lift the background off zero before the downstream
     # non-negativity clips (Richardson-Lucy, star reduction) crush every
@@ -817,10 +873,20 @@ _SNAP_BUDGET_BYTES = 1_500_000_000
 # The steps the desktop app lets the user switch on and off after a run:
 # (skip_step name, label, enabled in this run?, where a re-run resumes). 'early' redoes the
 # background/sky block and everything after it; a step name resumes at that step's snapshot.
+def _extracts_background(a) -> bool:
+    """The background steps run: on, and not replaced by the sky the gas layers measured."""
+    from src.gas_layers import gas_sets_the_sky
+    return bool(a.background_extraction) and not gas_sets_the_sky(a)
+
+
 PHASE4_TOGGLES = (
+    ('gas', 'Gas layers', lambda a: getattr(a, '_gas', None) is not None, 'early'),
     ('hot_pixel', 'Hot pixels', lambda a: True, 'early'),
-    ('background', 'Background extraction', lambda a: bool(a.background_extraction), 'early'),
+    ('background', 'Background extraction', _extracts_background, 'early'),
     ('chroma_nr', 'Chroma noise reduction', lambda a: bool(getattr(a, 'chroma_nr', True)), 'early'),
+    # --auto skips it on nebulae and galaxies (it can fit faint nebulosity away as sky), so a
+    # gradient DBE left behind stays too: switching it back on is the user's call, per image.
+    ('sky_residual', 'Sky residual correction', _extracts_background, 'early'),
     ('bilateral', 'Bilateral denoise', lambda a: bool(getattr(a, 'denoise_bilateral', False)), 'bilateral'),
     ('acdnr', 'ACDNR denoise', lambda a: bool(getattr(a, 'denoise_acdnr', False)), 'acdnr'),
     ('wavelet', 'Wavelet denoise', lambda a: bool(getattr(a, 'denoise_curvelet', False)), 'wavelet'),
@@ -835,17 +901,21 @@ PHASE4_TOGGLES = (
     ('star_reduce', 'Star reduction', lambda a: bool(getattr(a, 'star_reduce', False)), 'star_reduce'),
     ('local_contrast', 'Local contrast', lambda a: bool(getattr(a, 'local_contrast', False)),
      'local_contrast'),
-    ('sky_neutralize', 'Final sky flatten', lambda a: bool(a.background_extraction),
-     'sky_neutralize'),
-    ('edge_bands', 'Edge bands', lambda a: bool(a.background_extraction), 'sky_neutralize'),
+    ('sky_neutralize', 'Final sky flatten', _extracts_background, 'sky_neutralize'),
+    ('edge_bands', 'Edge bands', _extracts_background, 'sky_neutralize'),
 )
 
 
 def phase4_toggles(args) -> list:
-    """The steps ``args`` ran, in run order, as dicts {id, label, on} (``on``: not in skip_step)."""
+    """The steps ``args`` ran, in run order, as dicts {id, label, on} (``on``: not in skip_step);
+    the gas layers' also holds their ``strength``."""
     skip = set(getattr(args, 'skip_step', None) or [])
-    return [{'id': i, 'label': label, 'on': i not in skip}
-            for i, label, enabled, _ in PHASE4_TOGGLES if enabled(args)]
+    steps = [{'id': i, 'label': label, 'on': i not in skip}
+             for i, label, enabled, _ in PHASE4_TOGGLES if enabled(args)]
+    for st in steps:
+        if st['id'] == 'gas':
+            st['strength'] = float(getattr(args, 'gas_strength', 0) or 0)
+    return steps
 
 
 def phase4_resume_step(changed: set) -> str:
@@ -934,6 +1004,25 @@ def _apply_auto_nn_guard(stacked: np.ndarray, args: argparse.Namespace) -> None:
                    "back to the default denoising")
 
 
+def _apply_auto_plane_background(stacked: np.ndarray, args: argparse.Namespace) -> None:
+    """--auto found a galaxy (``auto_settings._offer_plane_background``): when it runs off the
+    frame there is no sky on that side for DBE, so take the plane instead. Runs once per run."""
+    if not getattr(args, '_auto_plane_background', False):
+        return
+    args._auto_plane_background = False
+    from src.background import galaxy_runs_off_frame
+    try:
+        off_frame, border, _peak = galaxy_runs_off_frame(stacked)
+    except Exception:
+        _log.debug("galaxy extent not measured, keeping DBE", exc_info=True)
+        return
+    if off_frame:
+        args.bg_method = 'plane'
+        safe_print(f"  --auto: the galaxy runs off the frame (its light covers {border:.0%} of the "
+                   "border): background removed as a plane, so its outer disc is kept "
+                   "(--bg-method dbe for the usual method)")
+
+
 def postprocess_stack(
     stacked: np.ndarray,
     args: argparse.Namespace,
@@ -941,6 +1030,13 @@ def postprocess_stack(
     stats: ProcessingStats,
 ) -> np.ndarray:
     """Apply all post-processing steps to the stacked image and return it."""
+    from src.gas_layers import finished_with_gas
+    with finished_with_gas(stacked, args) as image:
+        return _postprocess_stack(image, args, final, stats)
+
+
+def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: List[FrameInfo],
+                       stats: ProcessingStats) -> np.ndarray:
     from src.utils import is_mono_rgb
     # a mono stack (replicated planes): SCNR and gray-locus calibration have nothing to do on it
     _mono = is_mono_rgb(stacked)
@@ -949,6 +1045,7 @@ def postprocess_stack(
     args._starless_final = None          # set by --remove-stars below
     args._starless_linear_path = None
     _apply_auto_nn_guard(stacked, args)
+    _apply_auto_plane_background(stacked, args)
     skip_steps = set(getattr(args, 'skip_step', []) or [])
     if (getattr(args, 'deconvolve_nn', False) and getattr(args, 'deconvolve_survey', False)
             and not {'nn', 'deconvolve'} & skip_steps):
@@ -961,6 +1058,9 @@ def postprocess_stack(
     snaps: Optional[StepSnapshots] = getattr(args, '_pp_snaps', None)
     # a step toggled in the desktop app: the starless sidecar is not redone for it
     _replay = snaps is not None and snaps.resume is not None
+    # The preview's sky correction for survey light: set by the final sky flatten, which every
+    # run and resumed re-run passes, so no snapshot carries it.
+    args._preview_sky_ref = None
     # --remove-stars-method nn works on the linear stack (what its network was trained on),
     # so keep Phase 4's input; the later steps may change the array in place
     _rs_linear = (stacked.copy() if getattr(args, 'remove_stars', False)
@@ -1097,6 +1197,13 @@ def postprocess_stack(
             _rel = _noise_rel_map(args, stacked)     # shallow rims: flatten the noise first
             if _rel is not None:
                 stacked, _ped = noise_flatten(stacked, _rel)
+            # the restore's significance gate (nn_denoise.restore_gate). Not under the survey
+            # fusion (trained on the ungated deconvolver) or --nn-uncertainty (calibrated on it).
+            _gate_cfg = bool(getattr(args, 'nn_restore_gate', True))
+            if _gate_cfg and _nn_deconv and getattr(args, 'nn_uncertainty', False):
+                _gate_cfg = False
+                safe_print("    nn_restore_gate off: --nn-uncertainty is calibrated on the ungated restore")
+            _gate = _gate_cfg and not _survey
             nn_strength = float(getattr(args, 'nn_denoise_strength', 1.0))
             nn_restore = float(getattr(args, 'nn_deconv_restore_sigma' if _nn_deconv
                                        else 'nn_restore_sigma', 4.0))
@@ -1128,12 +1235,13 @@ def postprocess_stack(
                 _den_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='nn-denoise')
                 _den_fut = _den_pool.submit(
                     nn_denoise, _pre_nn, strength=nn_strength,
-                    restore_sigma=float(getattr(args, 'nn_restore_sigma', 4.0)))
+                    restore_sigma=float(getattr(args, 'nn_restore_sigma', 4.0)),
+                    restore_gate_on=_gate)
             try:
                 stacked = nn_denoise(stacked, strength=nn_strength, model_path=_nn_path,
                                      restore_sigma=nn_restore, fwhm_range=_fwhm_range,
                                      star_restore_frac=float(getattr(args, 'nn_deconv_star_restore_frac', 0.4))
-                                     if _nn_deconv else 0.0)
+                                     if _nn_deconv else 0.0, restore_gate_on=_gate)
                 _den = _den_fut.result() if _den_fut is not None else None
             finally:
                 if _den_pool is not None:
@@ -1154,7 +1262,8 @@ def postprocess_stack(
                                "kept the learned deconvolver's output")
                     if _blend < 1.0:
                         _den = nn_denoise(_pre_nn, strength=nn_strength,
-                                          restore_sigma=float(getattr(args, 'nn_restore_sigma', 4.0)))
+                                          restore_sigma=float(getattr(args, 'nn_restore_sigma', 4.0)),
+                                          restore_gate_on=_gate_cfg)
             if _den is not None:
                 stacked = (np.float32(_blend) * stacked + np.float32(1.0 - _blend) * _den).astype(np.float32)
                 del _den
@@ -1164,6 +1273,23 @@ def postprocess_stack(
                                "not the survey fusion -- skipped")
                 else:
                     _write_nn_uncertainty(args, _pre_nn, stacked, _blend, _rel)
+            # what the network leaves of the noise is mostly 4-32 px blotches (src/sky_mottle.py).
+            # Not under --nn-uncertainty (its map is calibrated on the network's own output) or
+            # the survey fusion (not measured there).
+            if (getattr(args, 'nn_sky_smooth', True) and nn_strength > 0 and not _fused
+                    and not (_nn_deconv and getattr(args, 'nn_uncertainty', False))):
+                from src.sky_mottle import smooth_sky
+                _sm_start = time.time()
+                stacked, _sm = smooth_sky(_pre_nn, stacked)
+                if _sm is None:
+                    safe_print("    Sky smoothing: too little empty sky to measure -- skipped")
+                else:
+                    safe_print("    Sky smoothing: kept "
+                               + "/".join(f"{100 * g:.0f}" for g in _sm['luminance'])
+                               + "% of the brightness and "
+                               + "/".join(f"{50 * (r + b):.0f}" for r, b in zip(_sm['red'], _sm['blue']))
+                               + "% of the colour fluctuations at 1/2/4/8/16 px and up "
+                               f"({format_time(time.time() - _sm_start)})")
             del _pre_nn
             if _nn_deconv and getattr(args, 'nn_tilt_equalise', False) and _fused:
                 safe_print("    --nn-local-optics: not applied over the survey fusion")
@@ -1177,7 +1303,8 @@ def postprocess_stack(
                 def _second_pass(seg, strength):
                     return nn_denoise(seg, strength=strength, model_path=_nn_path,
                                       restore_sigma=nn_restore, fwhm_range=_fwhm_range,
-                                      star_restore_frac=float(getattr(args, 'nn_deconv_star_restore_frac', 0.4)))
+                                      star_restore_frac=float(getattr(args, 'nn_deconv_star_restore_frac', 0.4)),
+                                      restore_gate_on=_gate)
                 _eq_start = time.time()
                 stacked, _eq = equalise_tilt(stacked, _second_pass,
                                              float(_pixel_noise_sigma(luminance(stacked).astype(np.float32))))
@@ -1531,20 +1658,33 @@ def postprocess_stack(
         # mask (already fixed for exactly this failure mode) keeps this
         # step consistent with it instead of re-introducing the same bug
         # through an independent, cruder mask.
+        # With a survey reference (dbe_halpha_reference / dbe_dust_reference) the sky is modelled
+        # with that light taken out, or this step removes what background extraction kept (up to
+        # all of it on the Horsehead). Fitted anew on this image: the steps between scale the
+        # channels, and a resumed or cached run needs no model carried along.
+        _sn_ref = (_halpha_reference_model(stacked, args, "final sky flatten")
+                   if (getattr(args, 'dbe_halpha_reference', False)
+                       or getattr(args, 'dbe_dust_reference', False)) else None)
         _skym, _, _, _ = _dbe_prepare_emission_mask(
-            stacked, pp_star_mask, _bg_excl_mask, False, "Sky neutralize")
+            stacked if _sn_ref is None else stacked - _sn_ref,
+            pp_star_mask, _bg_excl_mask, False, "Sky neutralize")
         _skym = 1.0 - _skym
         if 'edge_bands' not in skip_steps:
             # Localised edge strips are far narrower than the smoothing below.
-            stacked = remove_edge_bands(stacked, _skym, verbose=args.verbose)
+            if _sn_ref is None:
+                stacked = remove_edge_bands(stacked, _skym, verbose=args.verbose)
+            else:
+                stacked = remove_edge_bands(stacked - _sn_ref, _skym,
+                                            verbose=args.verbose) + _sn_ref
         _sig_sn = max(64.0, float(min(stacked.shape[:2])) / 8.0)
         _den = gaussian_filter_ds(_skym, sigma=_sig_sn)
         _gm = []
         for c in range(3):
             _ch = stacked[:, :, c]
-            _num = gaussian_filter_ds(_ch * _skym, sigma=_sig_sn)
+            _sky = _ch if _sn_ref is None else _ch - _sn_ref[:, :, c]
+            _num = gaussian_filter_ds(_sky * _skym, sigma=_sig_sn)
             _model = _num / (_den + 1e-6)          # smooth sky level per pixel
-            _cmed = float(np.median(_ch))
+            _cmed = float(np.median(_sky))
             stacked[:, :, c] = _ch - (_model - _cmed)   # subtract deviation only
             _gm.append(_cmed)
         # Equalise floors to a common neutral target (add-only).
@@ -1554,6 +1694,10 @@ def postprocess_stack(
             if _add > 0:
                 stacked[:, :, c] += np.float32(_add)
         np.clip(stacked, 0.0, None, out=stacked)
+        if _sn_ref is not None:
+            from src.io_fits import survey_sky_ref
+            args._preview_sky_ref = survey_sky_ref(stacked, _sn_ref)
+            del _sn_ref
         safe_print(f"  ✓ Sky flattened + neutralised to grey (floor={_target:.1f}, "
                    f"was R{_gm[0]:.1f} G{_gm[1]:.1f} B{_gm[2]:.1f})")
 
@@ -1575,6 +1719,7 @@ def postprocess_stack(
                 if _nuclei:
                     safe_print(f"    galaxy nucleus kept at x={_nuclei[0][1]}, y={_nuclei[0][0]}")
                 starless, _ = star_n2n.remove_stars_nn(_rs_linear, nuclei=_nuclei)
+                starless = _protect_galaxies(_rs_linear, starless, args)
                 _rs_linear = starless      # still not None (nn ran); drops the input copy
                 _output_path_rs = getattr(args, 'output', None)
                 if _output_path_rs:
@@ -1710,14 +1855,13 @@ def _early_cache_load(key, args, _diag_dir):
     if not os.path.exists(path):
         return None
     try:
-        import pickle
-        with open(path, 'rb') as fh:
-            blob = pickle.load(fh)  # nosec B301 -- our own file, next to the user's stack
-        if blob.get('key') != key:
+        blob = load_arrays(path)
+        if str(blob['key']) != key:
             return None
         safe_print(f"  Phase 4: background/sky steps reused from {os.path.basename(path)} "
                    f"(settings unchanged)")
-        return blob['stacked'], blob['star_mask'], blob['sources'], blob['excl_mask']
+        return (blob['stacked'], blob.get('star_mask'), blob.get('sources'),
+                blob.get('excl_mask'))
     except Exception as e:
         _log.debug("phase-4 early cache unreadable: %s", e)
         return None
@@ -1729,13 +1873,11 @@ def _early_cache_save(key, stacked, star_mask, sources, excl_mask, args, _diag_d
     if key is None or not _early_cache_usable(args, _diag_dir):
         return
     try:
-        import pickle
-        path = args._pp_early_cache
-        tmp = path + '.tmp'
-        with open(tmp, 'wb') as fh:
-            pickle.dump({'key': key, 'stacked': stacked, 'star_mask': star_mask,
-                         'sources': sources, 'excl_mask': excl_mask}, fh,
-                        protocol=pickle.HIGHEST_PROTOCOL)
-        os.replace(tmp, path)
+        save_arrays(args._pp_early_cache, key=key, stacked=stacked, star_mask=star_mask,
+                    sources=sources, excl_mask=excl_mask)
+        # up to 2.32 the cache was a pickle; it is never read now, and as large as the stack
+        old = os.path.splitext(args._pp_early_cache)[0] + '.pkl'
+        if os.path.exists(old):
+            os.remove(old)
     except Exception as e:
         _log.debug("phase-4 early cache not written: %s", e)

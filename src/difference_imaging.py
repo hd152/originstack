@@ -60,7 +60,7 @@ import numpy as np
 from scipy import fft as sp_fft
 
 from src.debayer import luminance
-from src.utils import safe_print
+from src.utils import safe_print, write_fits
 
 _log = logging.getLogger("originstack")
 
@@ -913,9 +913,9 @@ def _estimate_epoch_psfs(new_lum: np.ndarray, ref_lum: np.ndarray, new_stars=Non
 
 
 def _write_fits_plane(path: str, data: np.ndarray, comment: str) -> None:
-    from astropy.io import fits
+    from src import fits_file as fits
     hdu = fits.PrimaryHDU(data=np.asarray(data, dtype=np.float32))
     hdu.header['CREATOR'] = 'originstack difference imaging'
     hdu.header['COMMENT'] = comment
-    hdu.writeto(path, overwrite=True)
+    write_fits(hdu, path)
     safe_print(f"    {os.path.basename(path)}")

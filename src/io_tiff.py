@@ -33,6 +33,27 @@ except Exception:
     HAS_TIFFFILE = False
 
 
+def _colour_axis(shape: Tuple[int, ...], axes: str) -> int:
+    """Which axis of a 3-D image holds its colours: 0 for ``(3, H, W)`` (planar storage, or
+    three grey pages), 2 for ``(H, W, 3)``. More pages than colours is a stack of images,
+    refused: read as one, it was cut to three columns."""
+    if axes.endswith('S') or (shape[2] <= 4 and shape[0] > 4):
+        return 2
+    if axes.startswith('S') or shape[0] <= 4:
+        return 0
+    raise ValueError(f'the TIFF file holds {shape[0]} images; save one image per file')
+
+
+def _channels_last(data: np.ndarray, axes: str) -> np.ndarray:
+    """``(H, W)`` or ``(H, W, 3)`` from what tifffile returns, alpha left out."""
+    if data.ndim != 3:
+        if data.ndim == 2:
+            return data
+        raise ValueError(f'not a single image: shape {data.shape}')
+    data = np.moveaxis(data, _colour_axis(data.shape, axes), 2)
+    return data[:, :, :3] if data.shape[2] >= 3 else data[:, :, 0]
+
+
 def read_tiff_header(path: str) -> dict:
     """Read shape/dtype from TIFF tags only, without decoding pixel data."""
     hdr: dict = {'_TIFF_FILE': True, 'IMAGETYP': 'Light Frame'}
@@ -40,7 +61,15 @@ def read_tiff_header(path: str) -> dict:
         return hdr
     try:
         with _tifffile.TiffFile(path) as tf:
-            shape = tf.pages[0].shape
+            series = tf.series[0]
+            shape, axes = tuple(series.shape), series.axes
+            if series.dtype is not None and series.dtype.kind == 'f':
+                hdr['_FLOAT_DATA'] = True
+        if len(shape) == 3:
+            k = _colour_axis(shape, axes)
+            shape = tuple(n for i, n in enumerate(shape) if i != k) + (min(shape[k], 3),)
+            if shape[2] < 3:
+                shape = shape[:2]
         hdr['NAXIS'] = len(shape)
         hdr['NAXIS2'] = shape[0]
         hdr['NAXIS1'] = shape[1]
@@ -63,16 +92,17 @@ def read_tiff(path: str) -> Tuple[np.ndarray, dict]:
             f"tifffile is not installed — cannot load TIFF file: {path}\n"
             "Install with: pip install tifffile"
         )
-    data = _tifffile.imread(path)
-    if data.ndim == 3 and data.shape[2] > 3:
-        # RGBA or similar -- drop extra channels, keep RGB
-        data = data[:, :, :3]
+    with _tifffile.TiffFile(path) as tf:
+        series = tf.series[0]
+        data = _channels_last(series.asarray(), series.axes)
+    is_float = data.dtype.kind == 'f'
     # No rescaling: integer sample values are cast to float32 as-is (same
     # convention as load_fits, which never normalises pixel values either) so
     # a TIFF light stays on the same ADU-count scale as sibling FITS/RAW
     # calibration frames -- rescaling here would silently break bias/dark/flat
     # subtraction against calibration masters built from a different format.
-    data = data.astype(np.float32)
+    # (0..1 floats are put on that scale by load_frame, in every format alike.)
+    data = np.ascontiguousarray(data, dtype=np.float32)
 
     hdr: dict = {
         '_TIFF_FILE': True,
@@ -83,4 +113,6 @@ def read_tiff(path: str) -> Tuple[np.ndarray, dict]:
     }
     if data.ndim == 3:
         hdr['NAXIS3'] = data.shape[2]
+    if is_float:
+        hdr['_FLOAT_DATA'] = True
     return data, hdr

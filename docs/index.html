@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OriginStack: free stacker for Celestron Origin and ZWO Seestar</title>
-<meta name="description" content="Free, open-source astrophotography stacker for the Celestron Origin, the ZWO Seestar S50 and S50 Pro, and other colour cameras. Calibrates, stacks and processes FITS, RAW and TIFF frames.">
-<meta name="keywords" content="astrophotography, image stacking, deep sky stacking, Celestron Origin, Origin smart telescope, FITS stacker, astrophotography software, calibration frames, bias dark flat, sigma clipping, drizzle, plate solving, DeepSkyStacker alternative, Siril alternative, free, open source, Windows">
+<title>OriginStack: free astrophotography stacker for most cameras</title>
+<meta name="description" content="Free, open-source astrophotography stacking and processing for most cameras, including Celestron Origin, ZWO Seestar, DWARF, dedicated astro cameras, and DSLR or mirrorless cameras.">
+<meta name="keywords" content="astrophotography, image stacking, deep sky stacking, Celestron Origin, ZWO Seestar, DWARF telescope, DSLR, mirrorless, dedicated astronomy camera, FITS stacker, astrophotography software, calibration frames, bias dark flat, sigma clipping, drizzle, plate solving, DeepSkyStacker alternative, Siril alternative, free, open source, Windows">
 <meta name="author" content="Tom Davenport">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#0b1220">
@@ -14,12 +14,12 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="OriginStack">
 <meta property="og:url" content="https://originstack.site/">
-<meta property="og:title" content="OriginStack: free stacker for Celestron Origin and ZWO Seestar">
-<meta property="og:description" content="Fainter detail, tighter stars, cleaner sky. Free, open-source stacking and processing for the Celestron Origin, the ZWO Seestar and other colour cameras.">
+<meta property="og:title" content="OriginStack: free astrophotography stacker for most cameras">
+<meta property="og:description" content="Fainter detail, tighter stars, cleaner sky. Free, open-source astrophotography stacking and processing for most cameras, from smart telescopes to dedicated astro and DSLR or mirrorless cameras.">
 <meta property="og:image" content="https://originstack.site/img/omega-nebula-m17-stacked-celestron-origin.jpg">
 <meta property="og:image:alt" content="The Omega Nebula stacked from 114 frames of 30 seconds with OriginStack">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="OriginStack: free stacker for Celestron Origin and ZWO Seestar">
+<meta name="twitter:title" content="OriginStack: free astrophotography stacker for most cameras">
 <meta name="twitter:description" content="114 frames of 30 seconds, one image. Free, open-source stacking and processing for astrophotography.">
 <meta name="twitter:image" content="https://originstack.site/img/omega-nebula-m17-stacked-celestron-origin.jpg">
 <script type="application/ld+json">
@@ -28,7 +28,7 @@
   "@type": "SoftwareApplication",
   "name": "OriginStack",
   "url": "https://originstack.site/",
-  "description": "Free, open-source image stacking and processing software for astrophotography. Calibrates, aligns, stacks and processes frames from a Celestron Origin, a ZWO Seestar S50 or S50 Pro, or any one-shot-colour camera.",
+  "description": "Free, open-source astrophotography stacking and processing for most cameras, including smart telescopes such as the Celestron Origin, ZWO Seestar and DWARF, dedicated astro cameras, and DSLR or mirrorless cameras.",
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "Astrophotography image stacking",
   "operatingSystem": "Windows 10, Windows 11, Linux, macOS",
@@ -57,7 +57,7 @@
 <link rel="preload" as="image" type="image/webp" imagesrcset="img/omega-nebula-m17-stacked-celestron-origin-800.webp 800w, img/omega-nebula-m17-stacked-celestron-origin-1200.webp 1200w, img/omega-nebula-m17-stacked-celestron-origin-1600.webp 1600w" imagesizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))" fetchpriority="high">
 <link rel="stylesheet" href="site.css">
 
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- i18n:alternates -->
 <link rel="alternate" hreflang="en" href="https://originstack.site/">
 <link rel="alternate" hreflang="de" href="https://originstack.site/de/">
@@ -78,26 +78,23 @@
   <div class="wrap">
     <div class="bar">
       <picture><source type="image/webp" srcset="img/logo-dark-200.webp 200w, img/logo-dark-400.webp 400w" sizes="188px"><img src="img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture>
-      <nav aria-label="Sections">
-        <a href="#how">How it works</a>
-        <a href="#oneclick">What you get</a>
-        <a href="#app">The app</a>
-        <a href="#get">Install</a>
-        <a href="stack-celestron-origin.html">Guide</a>
-        <a href="sample-sessions.html">Sample data</a>
-        <a href="#technical">Technical details</a>
+      <nav aria-label="Pages">
+        <a href="./">Home</a>
+        <a href="./#scopes">Guides</a>
+        <a href="docs.html">Documentation</a>
+        <a href="./#get">Download</a>
       </nav>
     </div>
 
     <div class="hero-grid">
     <div class="hero-copy">
-    <h1><span class="kicker">Free one-click stacking and processing for the Celestron Origin and ZWO Seestar</span> From a night of raw frames to a finished image, in one click.</h1>
-    <p class="lede">Point OriginStack at the folder your Celestron Origin saved, the frames folder of a Seestar S50 or S50 Pro, the session folder of a DWARF mini, or frames from any colour camera, and press Start. It calibrates, aligns and stacks, then finishes the picture too: gradients removed, colours set from Gaia stars, noise reduced, stars tightened and the result stretched, with settings chosen for your target. It runs on your own computer and needs no account; it goes online only for star catalogue data and target names, and <code>--offline</code> turns even that off.</p>
+    <h1><span class="kicker">Free one-click astrophotography stacking and processing for most cameras</span> From a night of raw frames to a finished image, in one click.</h1>
+    <p class="lede">Point OriginStack at your frames from a smart telescope such as a Celestron Origin, ZWO Seestar or DWARF, a dedicated astronomy camera, or a DSLR or mirrorless camera, and press Start. It calibrates, aligns and stacks, then finishes the picture too: gradients removed, colours set from Gaia stars, noise reduced, stars tightened and the result stretched, with settings chosen for your target. It runs on your own computer and needs no account; it goes online only for star catalogue data and target names, and <code>--offline</code> turns even that off.</p>
 
     <div class="actions">
-      <a data-goatcounter-click="download-hero-win" class="btn primary" id="download" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">Download for Windows</a>
+      <a data-goatcounter-click="download-hero-msstore" class="btn primary" id="store-btn" href="https://apps.microsoft.com/detail/9p7j005gdttn">Get it from Microsoft Store</a>
+      <a data-goatcounter-click="download-hero-win" class="btn quiet" id="download" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">Download for Windows</a>
       <a data-goatcounter-click="source-github-index" class="btn quiet" href="https://github.com/hd152/originstack">View the source on GitHub</a>
-      <a data-goatcounter-click="download-hero-msstore" class="btn quiet" id="store-btn" href="https://apps.microsoft.com/detail/9p7j005gdttn">Get it from Microsoft Store</a>
     </div>
     <p class="platforms">All downloads:
       <a data-goatcounter-click="download-list-win" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe" data-asset="-setup\.exe$">Windows</a> &middot;
@@ -106,7 +103,9 @@
       <a data-goatcounter-click="download-list-mac-x86_64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-x86_64.zip" data-asset="-macos-x86_64\.zip$">Mac (Intel)</a> &middot;
       <a data-goatcounter-click="download-list-linux" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-linux-x64.tar.gz" data-asset="-linux-x64\.tar\.gz$">Linux</a>
     </p>
-    <p class="fine" id="fine-win">Windows 10 or 11, 64-bit, free and open source (GPLv3). The installer is not code-signed yet, so SmartScreen may warn you: choose More info, then Run anyway.</p>
+    <p class="platforms">Nothing to install: <a data-goatcounter-click="stack-in-browser-index" href="stack-in-browser.html">stack in your browser</a>, with your frames kept on your computer.</p>
+    <p class="platforms">Already have a picture? <a data-goatcounter-click="check-picture-index" href="check-picture.html">See what to fix first</a>, whichever program made it.</p>
+    <p class="fine" id="fine-win">Windows 10 or 11, 64-bit, free and open source (GPLv3). The Microsoft Store version installs without a warning. The installer from GitHub is not code-signed yet, so SmartScreen may warn you about it: choose More info, then Run anyway.</p>
     <p class="fine" id="fine-mac" hidden>macOS, free and open source (GPLv3). The Apple silicon build needs macOS 14 or later. The app is not signed by Apple yet, so macOS blocks the first launch: Control-click OriginStack in Applications and choose Open, or allow it under System Settings, Privacy &amp; Security, Open Anyway. <a href="#mac">Details</a></p>
     <p class="fine" id="fine-linux" hidden>Linux x86-64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later), free and open source (GPLv3). Extract it and run <code>./install.sh</code>. <a href="#get">Details</a></p>
 
@@ -130,20 +129,37 @@
 </header>
 
 <main id="main-content">
+<section id="scopes">
+  <div class="wrap">
+    <h2>Pick your telescope</h2>
+    <p class="intro measure">Each guide shows which folder to copy off your telescope or camera and how to stack it, step by step.</p>
+    <div class="hub five">
+      <a href="stack-celestron-origin.html"><img class="art" src="img/art/origin.svg" width="480" height="240" loading="lazy" alt=""><h3>Celestron Origin</h3><p>Session folders, the Origin's own calibration frames, mosaics and several nights.</p></a>
+      <a href="stack-seestar.html"><img class="art" src="img/art/seestar.svg" width="480" height="240" loading="lazy" alt=""><h3>ZWO Seestar</h3><p>S50 and S50 Pro: saving every frame and stacking the _sub folder.</p></a>
+      <a href="stack-dwarf.html"><img class="art" src="img/art/dwarf.svg" width="480" height="240" loading="lazy" alt=""><h3>DWARF</h3><p>DWARF mini and DWARF 3, with the scope's own darks, flats and bias.</p></a>
+      <a href="other-cameras.html#folder"><img class="art" src="img/art/dslr.svg" width="480" height="240" loading="lazy" alt=""><h3>DSLR or mirrorless camera</h3><p>RAW frames from Canon, Nikon, Sony and others, with your own calibration frames.</p></a>
+      <a href="other-cameras.html"><img class="art" src="img/art/astro-camera.svg" width="480" height="240" loading="lazy" alt=""><h3>Astronomy camera</h3><p>FITS frames from ZWO, QHY, Player One and others, colour or mono with filters.</p></a>
+    </div>
+  </div>
+</section>
+
 <section id="how">
   <div class="wrap">
     <h2>How it works, in three steps</h2>
     <p class="intro measure">You do not need to know anything about image processing. If you can pick a folder, you can use it.</p>
     <div class="phases">
       <div>
+        <img class="art" src="img/art/folder.svg" width="480" height="240" loading="lazy" alt="">
         <h3>1. Pick your folder</h3>
         <p>Choose the folder your telescope or camera saved. OriginStack counts the frames and works out what you photographed.</p>
       </div>
       <div>
+        <img class="art" src="img/art/start.svg" width="480" height="240" loading="lazy" alt="">
         <h3>2. Press Start</h3>
-        <p>It combines hundreds of short, noisy exposures into one clean picture and then finishes it for you. A night of frames takes about a minute on a normal laptop.</p>
+        <p>It combines hundreds of short, noisy exposures into one clean picture and then finishes it for you. A night of frames takes about two minutes on a normal laptop.</p>
       </div>
       <div>
+        <img class="art" src="img/art/picture.svg" width="480" height="240" loading="lazy" alt="">
         <h3>3. Get your picture</h3>
         <p>You get a finished JPEG ready to share, plus the unprocessed combined image in case you want to edit it further elsewhere.</p>
       </div>
@@ -158,26 +174,32 @@
     <p class="intro measure">Other programs stop at the stack, or hand you a box of tools to finish the image yourself. In OriginStack the stack is the halfway point: the finishing steps below run in the same click, in this order, tuned to the kind of target it recognised. Each one can be switched off, and the linear stack is saved too, for anyone who wants to finish it elsewhere.</p>
     <div class="phases">
       <div>
+        <img class="art" src="img/art/star-colour.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Colour from the stars</h3>
         <p>The stars in your frame are matched to the Gaia catalogue and the colours set from their known colours, so a Sun-like star comes out white. No manual white balance.</p>
       </div>
       <div>
+        <img class="art" src="img/art/gradient.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Gradients gone</h3>
         <p>Light pollution, moonlight and vignetting leave a slope of brightness across the frame. A background model is fitted to the sky around the object and subtracted.</p>
       </div>
       <div>
+        <img class="art" src="img/art/clean-sky.svg" width="480" height="240" loading="lazy" alt="">
         <h3>A clean, neutral sky</h3>
         <p>Leftover hot pixels and coloured speckle are cleaned up and the sky is set to an even, neutral black instead of a tinted one.</p>
       </div>
       <div>
+        <img class="art" src="img/art/denoise.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Noise reduced, detail kept</h3>
         <p>A wavelet denoiser that protects filaments and spiral arms. On Origin sessions, a small neural network trained on real Origin sessions sharpens the seeing blur and removes noise in one step.</p>
       </div>
       <div>
+        <img class="art" src="img/art/tighten.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Stars tightened, structure lifted</h3>
         <p>Stars are made smaller without losing their colour, so they stop crowding the object, and mid-scale detail on the object is brought out against the noise.</p>
       </div>
       <div>
+        <img class="art" src="img/art/stretch.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Stretched and ready to share</h3>
         <p>A stretch that brings up faint light without blowing out bright cores gives you the finished JPEG. In the app you can try another of ten stretches afterwards without running again.</p>
       </div>
@@ -248,38 +270,53 @@
         </select>
       </label>
     </div>
-    <p class="chooser-output" id="chooser-output">The Windows installer is the easiest way to begin.</p>
+    <p class="chooser-output" id="chooser-output">The Microsoft Store version is the easiest way to begin: it installs without a warning.</p>
     <div class="get">
       <div>
+        <img class="art" src="img/art/install-windows.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Windows installer</h3>
-        <p>Free stacking software for Windows 10 and 11. Download the setup file from the <a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">latest release</a> and run it. It installs for your user only, adds a Start Menu entry and an uninstaller, and needs no Python.</p>
-        <p>Prefer no install? The portable exe is one file you can run from any folder or a USB stick. It unpacks itself each time it starts, so it opens a few seconds slower than the installed app.</p>
-        <p>Prefer the zip? Use Extract All first, then run OriginStack.exe from the extracted folder. Running it from inside the zip fails.</p>
+        <p>Free stacking software for Windows 10 and 11. <a data-goatcounter-click="download-list-win" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">Download the Windows installer</a> and run it. It installs for your user only, adds a Start Menu entry and an uninstaller, and needs no Python.</p>
+        <p>Prefer no install? <a data-goatcounter-click="download-list-win-portable" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-windows-x64-portable.exe">Download the portable exe</a>, a single file you can run from any folder or a USB stick. It unpacks itself each time it starts, so it opens a few seconds slower than the installed app.</p>
+        <p>Prefer the zip? Download it from the <a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">latest release</a>. Use Extract All first, then run OriginStack.exe from the extracted folder. Running it from inside the zip fails.</p>
       </div>
       <div id="mac">
+        <img class="art" src="img/art/install-mac.svg" width="480" height="240" loading="lazy" alt="">
         <h3>macOS app</h3>
-        <p>Download the zip for your Mac from the <a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">latest release</a>: <code>macos-arm64</code> for Apple silicon (M1 and later, needs macOS 14 or later) or <code>macos-x86_64</code> for an Intel Mac. Open the zip and drag OriginStack into Applications. It needs no Python.</p>
+        <p>Download the <a data-goatcounter-click="download-list-mac-arm64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-arm64.zip">Apple silicon build</a> (M1 and later; needs macOS 14 or later) or the <a data-goatcounter-click="download-list-mac-x86_64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-x86_64.zip">Intel Mac build</a>. Open the zip and drag OriginStack into Applications. It needs no Python.</p>
         <p>The app is not signed by Apple yet, so macOS blocks the first launch. Control-click OriginStack and choose Open, then Open again; on macOS 15 and later, try to open it once, then choose Open Anyway under System Settings, Privacy &amp; Security. Or clear the download flag in Terminal:</p>
 <pre>xattr -dr com.apple.quarantine /Applications/OriginStack.app</pre>
         <p>The Mac builds have had less real-world use than the Windows build.</p>
       </div>
       <div>
+        <img class="art" src="img/art/install-linux.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Linux bundle</h3>
-        <p>Download <code>OriginStack-&lt;version&gt;-linux-x64.tar.gz</code> from the <a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">latest release</a>, extract it and run the installer. It installs for your user only, adds an application-menu entry, and needs no Python or root.</p>
+        <p><a data-goatcounter-click="download-list-linux" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-linux-x64.tar.gz">Download the Linux bundle</a>, extract it and run the installer. It installs for your user only, adds an application-menu entry, and needs no Python or root.</p>
 <pre>tar xzf OriginStack-*-linux-x64.tar.gz
 cd OriginStack-*-linux-x64
 ./install.sh</pre>
         <p>It needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later) and has had less real-world use than the Windows build. Run <code>./install.sh --uninstall</code> to remove it.</p>
       </div>
+      <div id="sample-data">
+        <img class="art" src="img/art/samples.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>Sample data</h3>
+        <p>No frames of your own yet? These are real raw frames, free to download and stack.</p>
+        <p><a data-goatcounter-click="download-list-sample-origin" class="btn primary" href="https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip">Celestron Origin sample (450 MB)</a></p>
+        <p>The Whirlpool Galaxy, 41 frames, with <a href="try-sample-data.html">the steps and the result to expect</a>.</p>
+        <p><a data-goatcounter-click="download-list-sample-dwarf" class="btn primary" href="https://zenodo.org/records/25611533/files/rosette_dwarfmini_starter_45_Astro_45_HO.zip?download=1">DWARF mini sample (205 MB)</a></p>
+        <p>The Rosette Nebula, 45 frames through the telescope's dual-band filter and 45 without it. Separating the hydrogen and oxygen light needs an OriginStack version newer than 2.33.0. <a href="sample-sessions.html#filter-pair">About this set</a>.</p>
+        <p>Want more, or longer sessions? <a href="sample-sessions.html">See all the sample sessions</a>.</p>
+      </div>
       <div>
+        <img class="art" src="img/art/reads.svg" width="480" height="240" loading="lazy" alt="">
         <h3>What it reads</h3>
         <p>Celestron Origin raw files (the FITS frames in each session folder, with their <code>info.json</code>), and colour-camera frames as FITS, camera RAW (Canon, Nikon, Sony and others, needs rawpy), TIFF and XISF. SER video is supported for planetary work. Mix formats freely in one folder.</p>
         <p>Want it fully offline? Pass <code>--offline</code>, or tick it in the app, and OriginStack makes no network requests at all.</p>
       </div>
       <div id="no-gen-ai">
+        <img class="art" src="img/art/no-cloud.svg" width="480" height="240" loading="lazy" alt="">
         <h3>No generative AI, nothing in the cloud</h3>
         <p>OriginStack never sends your images to an AI service and never generates or imagines image content. Its pipeline is classical, documented signal processing written for this project, from calibration and alignment to background removal and noise reduction, and you can read all of it in the source. It needs no other astronomy software, no account and no cloud service, only standard open-source scientific libraries.</p>
-        <p>Two optional steps, <code>--denoiser nn</code> and <code>--deconvolve nn</code>, use small neural networks trained on real Celestron Origin sessions (the second also against sharper survey images of the same sky). They run on your own computer and were checked against independent stacks to confirm they add no stars or detail that is not in the data. The automatic settings use the second one for Origin sessions; <code>--deconvolve off</code> turns it off. <a href="how-it-works.html#learned">How they work</a>.</p>
+        <p>Some optional steps use small neural networks, which run on your own computer. <code>--denoiser nn</code> and <code>--deconvolve nn</code> were trained on real Celestron Origin sessions (the second also against sharper survey images of the same sky) and checked against independent stacks to confirm they add no stars or detail that is not in the data. The automatic settings use the second one for Origin sessions, and for other cameras when the stack passes a star check; <code>--deconvolve off</code> turns it off. <code>--remove-stars-method nn</code> writes a separate picture without the stars. One option is different: <code>--deconvolve survey</code> takes part of its detail from a Pan-STARRS image of your field. It is off unless you ask for it, and its files say so. <a href="how-it-works.html#learned">How they work</a>.</p>
       </div>
     </div>
   </div>
@@ -291,22 +328,26 @@ cd OriginStack-*-linux-x64
     <p class="intro measure">Everything above is all you need to get a good picture. This section is for people who want the numbers: how fast it is, how it measures up against other software, and how to install it from source. Open any part to read it.</p>
 
     <details class="tech" id="time">
-      <summary>Speed and memory: a night of frames in about a minute</summary>
-    <p class="intro measure">The Omega Nebula, 114 frames, on an 8-core laptop: <strong>62 seconds</strong> from the raw files to a finished image, down from 89 at the start of October. The red block is the part that makes the picture look good; the rest is getting 114 frames to line up.</p>
+      <summary>Speed and memory: a night of frames in about two minutes</summary>
+    <p class="intro measure">The Omega Nebula, 114 frames, on an 8-core laptop: <strong>114 seconds</strong> from the raw files to a finished image. The red block is the part that makes the picture look good. The gold block sets the colours from stars in the Gaia catalogue, and is nearly all waiting for its archive: on the Sunflower session the same step took one second.</p>
 
-    <div class="run" role="img" aria-label="Bar showing 62 seconds split into loading and scoring 13.7, registration 1.6, aligning and stacking 22.0, finishing 18.1 and disk and setup 6.3 seconds">
-      <span style="width:22.2%; background:#1d7f86"></span>
-      <span style="width:2.6%; background:#4fa3a8"></span>
-      <span style="width:35.7%; background:#8cc5c8"></span>
-      <span style="width:29.3%; background:#b3312a"></span>
-      <span style="width:10.2%; background:#b9c3cf"></span>
+    <div class="run" role="img" aria-label="Bar showing 114 seconds split into loading and scoring 12.4, registration 2.1, aligning and stacking 26.9, colours from Gaia 26.9, finishing 24.1, comparing with the telescope's own stack 9.3 and disk and setup 12.5 seconds">
+      <span style="width:10.9%; background:#1d7f86"></span>
+      <span style="width:1.8%; background:#4fa3a8"></span>
+      <span style="width:23.6%; background:#8cc5c8"></span>
+      <span style="width:23.6%; background:#d9a441"></span>
+      <span style="width:21.1%; background:#b3312a"></span>
+      <span style="width:8.1%; background:#7d8b9a"></span>
+      <span style="width:10.9%; background:#b9c3cf"></span>
     </div>
     <ul class="legend">
-      <li><i style="background:#1d7f86"></i>Load, calibrate, score<b>13.7 s</b></li>
-      <li><i style="background:#4fa3a8"></i>Register<b>1.6 s</b></li>
-      <li><i style="background:#8cc5c8"></i>Align and stack<b>22.0 s</b></li>
-      <li><i style="background:#b3312a"></i>Finish the image<b>18.1 s</b></li>
-      <li><i style="background:#b9c3cf"></i>Disk and setup<b>6.3 s</b></li>
+      <li><i style="background:#1d7f86"></i>Load, calibrate, score<b>12.4 s</b></li>
+      <li><i style="background:#4fa3a8"></i>Register<b>2.1 s</b></li>
+      <li><i style="background:#8cc5c8"></i>Align and stack<b>26.9 s</b></li>
+      <li><i style="background:#d9a441"></i>Colours from Gaia<b>26.9 s</b></li>
+      <li><i style="background:#b3312a"></i>Finish the image<b>24.1 s</b></li>
+      <li><i style="background:#7d8b9a"></i>Compare with the telescope's own stack<b>9.3 s</b></li>
+      <li><i style="background:#b9c3cf"></i>Disk and setup<b>12.5 s</b></li>
     </ul>
 
     <div class="phases">
@@ -340,7 +381,7 @@ cd OriginStack-*-linux-x64
       <tbody>
         <tr><th>Raw frames to a finished image in one run</th><td class="yes">Yes, one click</td><td>Stacking by script, finishing step by step</td><td>Stack and basic levels</td><td>Stacking automated, finishing step by step</td><td class="yes">Yes, on the telescope</td></tr>
         <tr><th>Gradients, Gaia colour, noise, stars, stretch</th><td class="yes">All automatic, tuned per target</td><td>Separate tools</td><td>Not included</td><td>Separate processes, some paid add-ons</td><td>Gradient removal; the rest not stated</td></tr>
-        <tr><th>Star width on the same frames (OriginStack = 1.00, smaller is sharper)</th><td class="yes">1.00</td><td>1.01 to 1.13</td><td>1.09</td><td>Not measured</td><td>1.04 to 1.36</td></tr>
+        <tr><th>Star width on the same frames (OriginStack = 1.00, smaller is sharper)</th><td class="yes">1.00</td><td>1.01 to 1.12</td><td>1.09</td><td>Not measured</td><td>1.04 to 1.36</td></tr>
         <tr><th>Price</th><td class="yes">Free, open source</td><td>Free, open source</td><td>Free, open source</td><td>Paid licence</td><td>Comes with the telescope</td></tr>
       </tbody>
     </table>
@@ -349,12 +390,12 @@ cd OriginStack-*-linux-x64
     <p class="intro measure">Same frames, same bias, dark and flat, one machine, each tool on default-style settings. Three Celestron Origin sessions: the Omega Nebula (114 × 30 s), the Sunflower Galaxy (158 × 20 s) and the Sculptor Galaxy (532 × 10 s).</p>
 
     <table class="wide">
-      <caption>OriginStack first, Siril second. Stack only means without OriginStack's finishing steps, which Siril does not have.</caption>
+      <caption>OriginStack first, Siril second. Stack only means both programs do the same steps, timed from start to finish. The other columns are OriginStack's default run.</caption>
       <thead><tr><th>Session</th><th class="n">Stack only</th><th class="n">OriginStack, finished image</th><th class="n">Peak memory</th><th class="n">Star width</th></tr></thead>
       <tbody>
-        <tr><th>Omega, 114 frames</th><td class="n">44 s / 54 s</td><td class="n">62 s</td><td class="n">12.0 / 6.5 GB</td><td class="n">4.42 / 4.56 px</td></tr>
-        <tr><th>Sunflower, 158 frames</th><td class="n">54 s / 67 s</td><td class="n">81 s</td><td class="n">14.3 / 8.9 GB</td><td class="n">3.51 / 3.60 px</td></tr>
-        <tr><th>Sculptor, 532 frames</th><td class="n">128 s / 159 s</td><td class="n">144 s</td><td class="n">9.1 / 11.2 GB</td><td class="n">2.66 / 3.01 px</td></tr>
+        <tr><th>Omega, 114 frames</th><td class="n">53 s / 52 s</td><td class="n">114 s</td><td class="n">6.0 / 8.1 GB</td><td class="n">4.46 / 4.56 px</td></tr>
+        <tr><th>Sunflower, 158 frames</th><td class="n">65 s / 67 s</td><td class="n">102 s</td><td class="n">7.1 / 7.9 GB</td><td class="n">3.51 / 3.60 px</td></tr>
+        <tr><th>Sculptor, 532 frames</th><td class="n">137 s / 140 s</td><td class="n">261 s</td><td class="n">8.3 / 11.2 GB</td><td class="n">2.68 / 3.00 px</td></tr>
       </tbody>
     </table>
 
@@ -362,31 +403,31 @@ cd OriginStack-*-linux-x64
       <div class="chart">
         <h3>Star width on the same stars (smaller is sharper)</h3>
         <h3 class="sub">Omega</h3>
-        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:68.0%"></i><b>4.42 px</b></div></div>
+        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:68.6%"></i><b>4.46 px</b></div></div>
         <div class="row"><span>Siril</span><div class="track"><i style="width:70.2%"></i><b>4.56 px</b></div></div>
         <div class="row"><span>DeepSkyStacker</span><div class="track"><i style="width:74.3%"></i><b>4.83 px</b></div></div>
         <h3 class="sub">Sunflower</h3>
         <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:54.0%"></i><b>3.51 px</b></div></div>
         <div class="row"><span>Siril</span><div class="track"><i style="width:55.4%"></i><b>3.60 px</b></div></div>
         <h3 class="sub">Sculptor</h3>
-        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:40.9%"></i><b>2.66 px</b></div></div>
-        <div class="row"><span>Siril</span><div class="track"><i style="width:46.3%"></i><b>3.01 px</b></div></div>
+        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:41.2%"></i><b>2.68 px</b></div></div>
+        <div class="row"><span>Siril</span><div class="track"><i style="width:46.2%"></i><b>3.00 px</b></div></div>
         <small>A Gaussian fit to each of up to 400 bright, unsaturated, isolated stars, at the same positions in both stacks, each on its own pixel grid.</small>
       </div>
 
       <div class="verdict">
         <h3>What the numbers say</h3>
-        <p><strong>Sharpness: sharper than Siril on all three.</strong> On the same stars OriginStack is 3% narrower on Omega (4.42 against 4.56 px), 2% narrower on Sunflower and 10% narrower on Sculptor. Two changes got it there: <em>proper image coaddition</em>, on by default, weights each scale of detail by how sharp, transparent and noisy each frame was (Zackay &amp; Ofek, 2017); and a fix to a hot-pixel step that had been flattening the peak of most bright stars in every frame &mdash; on undersampled stars a star's centre looks exactly like a hot pixel to a test that only compares a pixel with its neighbours. It also used more frames: 114, 158 and 532, where Siril used 111, 157 and 525.</p>
-        <p><strong>Noise: quieter than Siril once sharpness is matched.</strong> A sharper stack is noisier per pixel, so the fair comparison blurs each OriginStack channel until its stars are exactly as wide as Siril's. Then its noise, red/green/blue, is 0.80, 0.86, 0.88 times Siril's on Omega, 0.84, 0.66, 0.93 on Sunflower (its red stars were already as wide as Siril's) and 0.82, 0.72, 0.89 on Sculptor. Unmatched, per pixel, it is 0.92, 1.02, 1.05; 0.84, 0.73, 0.97; and 0.98, 0.85, 1.28 &mdash; the sharper the stars, the higher that number.</p>
-        <p><strong>Speed: faster than Siril on all three.</strong> To the stack, run back to back on the same machine: 44 s against Siril's 54 s on Omega, 54 against 67 s on Sunflower and 128 against 159 s on Sculptor. OriginStack still does per-frame work Siril does not &mdash; quality scoring, white balance and star detection on every frame &mdash; and wins it back in registration and stacking. Both tools' times moved by up to a third between identical runs over the day (Siril alone took 55 to 86 s on Omega), so compare within a row. The finished image costs another 16 to 27 s.</p>
-        <p><strong>Memory and disk.</strong> OriginStack keeps the aligned frames in memory when there is room, as on the two shorter sessions: 12.0 and 14.3 GB, against Siril's 6.5 and 8.9. On Sculptor they go to temp files, and it uses 9.1 GB against Siril's 11.2. Temporary disk is lower on the two shorter sessions (11 and 15 GB against 19 and 23 GB) and higher on Sculptor (63 against 57 GB).</p>
-        <p><strong>Astro Pixel Processor</strong> (2.0.0-beta48, defaults, the Omega frames only): OriginStack's stars are 2% narrower on the same stars, but no narrower in red. At matched sharpness its noise is 0.92, 0.71 and 0.69 times APP's (red, green, blue). APP took 3 min 47 s, timed by hand in its window, against 57 s to the stack for OriginStack in the same run. One session, one run.</p>
-        <p><strong>StackingWizard</strong> (beta, defaults, the Omega frames only): OriginStack's stars are 5% narrower (4.39 against 4.61 px), and at matched sharpness its noise is 0.74, 0.62 and 0.54 times StackingWizard's (red, green, blue). StackingWizard kept 80 of the 114 frames, which accounts for part of the noise gap. It took 3 min 2 s, timed by hand, against 55 s to the stack for OriginStack. One session, one run.</p>
+        <p><strong>Sharpness: sharper than Siril on all three.</strong> On the same stars OriginStack is 3% narrower on Omega (4.46 against 4.56 px), 2% narrower on Sunflower and 10% narrower on Sculptor. Two changes got it there: <em>proper image coaddition</em>, on by default, weights each scale of detail by how sharp, transparent and noisy each frame was (Zackay &amp; Ofek, 2017); and a fix to a hot-pixel step that had been flattening the peak of most bright stars in every frame &mdash; on undersampled stars a star's centre looks exactly like a hot pixel to a test that only compares a pixel with its neighbours. It also used more frames: 114, 158 and 532, where Siril used 111, 157 and 525.</p>
+        <p><strong>Noise: level with Siril's, or slightly lower, once sharpness is matched.</strong> A sharper stack is noisier per pixel, so the fair comparison blurs each OriginStack channel until its stars are exactly as wide as Siril's. Then its noise, red/green/blue, is 0.88, 0.92, 0.92 times Siril's on Omega, 0.98, 0.93, 0.97 on Sunflower and 0.98, 0.97, 0.93 on Sculptor. Each figure rests on matching the brightness of the two stacks, so read it as plus or minus 5 to 10%. Unmatched, per pixel, it is 0.98, 1.09, 1.07; 0.99, 1.04, 1.02; and 1.14, 1.12, 1.29 &mdash; the sharper the stars, the higher that number.</p>
+        <p><strong>Speed: as fast as Siril for the same steps.</strong> Run one after the other on the same machine, OriginStack took 53 s against Siril's 52 s on Omega, 65 against 67 s on Sunflower and 137 against 140 s on Sculptor; identical runs differ by more than that. By default OriginStack does more, and takes 1.6 to 2.2 times as long: it extends the picture beyond the area all frames share (60 s on Sculptor, where that more than doubles the field, 2 to 4 s on the others), sets the colours from Gaia stars (1 to 30 s, nearly all waiting for the archive), compares the result with the telescope's own stack (9 s) and finishes the image (21 to 26 s).</p>
+        <p><strong>Memory and disk.</strong> OriginStack needs less memory than Siril on all three: at most 6.0, 7.1 and 8.3 GB, against 8.1, 7.9 and 11.2 GB. It keeps the aligned frames in memory when there is room, as on the two shorter sessions; on Sculptor they go to temp files. This counts what each program reserves for itself. Windows also keeps OriginStack's temp files in otherwise free memory, so the Task Manager can show more. Temporary disk is lower on the two shorter sessions (11 and 15 GB against 17 and 23 GB) and about the same on Sculptor (56 against 57 GB).</p>
+        <p><strong>Astro Pixel Processor</strong> (2.0.0-beta48, defaults, the Omega frames only): OriginStack's stars are 2% narrower on the same stars, but no narrower in red. APP took 3 min 47 s, timed by hand in its window, against 57 s to the stack for OriginStack in the same run. One session, one run.</p>
+        <p><strong>StackingWizard</strong> (beta, defaults, the Omega frames only): OriginStack's stars are 5% narrower (4.39 against 4.61 px). StackingWizard kept 80 of the 114 frames. It took 3 min 2 s, timed by hand, against 55 s to the stack for OriginStack. One session, one run.</p>
         <p><strong>DeepSkyStacker</strong> took 14 min 8 s on Omega, produced stars softer than both others, and at its default settings left hot-pixel streaks and a few misregistered frames.</p>
       </div>
     </div>
 
-    <p class="caveat measure">OriginStack's case is what comes after the stack: it finishes the image in the same run with no setup, explains the night with <a href="advanced.html#diagnostics">diagnostics</a>, solves the sky position on your own computer, runs <a href="advanced.html#workflow">fully offline</a> if you ask, and does the <a href="advanced.html">rest</a> the other tools leave to you. On a plain stack it is now sharper than Siril on all three sessions, quieter once sharpness is matched, and faster on all three. All three sessions were re-measured on 2026-10-02 with this version; the DeepSkyStacker figure is from an earlier run and was not repeated. These numbers have been corrected before: an earlier version of this page overstated sharpness because of how stars were chosen for measurement, and another credited a noise improvement to cosmic-ray detection that was really smoothing. Three sessions from one camera are a small sample, and both tools were left at default-style settings. <a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> repeats all of this on your own frames.</p>
+    <p class="caveat measure">OriginStack's case is what comes after the stack: it finishes the image in the same run with no setup, explains the night with <a href="advanced.html#diagnostics">diagnostics</a>, solves the sky position on your own computer, runs <a href="advanced.html#workflow">fully offline</a> if you ask, and does the <a href="advanced.html">rest</a> the other tools leave to you. On a plain stack it is sharper than Siril on all three sessions, as fast, needs less memory, and has about the same noise once sharpness is matched. All three sessions were measured again on 2026-12-23 with the development version after 2.33.0; the DeepSkyStacker, Astro Pixel Processor and StackingWizard figures are from earlier runs and were not repeated. These numbers have been corrected before: an earlier version of this page overstated sharpness because of how stars were chosen for measurement, another credited a noise improvement to cosmic-ray detection that was really smoothing, and until December 2026 the two stacks' brightness was matched on their brightest pixels, which made OriginStack look up to 30% quieter than it is. The noise figures against Astro Pixel Processor and StackingWizard were measured that way and are gone: their stacks were not kept. Three sessions from one camera are a small sample, and both tools were left at default-style settings. <a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> repeats all of this on your own frames.</p>
 
     <h2 id="vs-origin" class="again">And with the telescope's own stack</h2>
     <p class="intro measure">Every Celestron Origin session folder also holds the telescope's own result, <code>FinalStackedMaster.tiff</code>. Four sessions, the same lights for all three: the Black Eye Galaxy (81 &times; 20 s), the Sunflower Galaxy (158 &times; 20 s), the Crab Nebula (133 frames) and the Hercules Cluster (56 frames). OriginStack at its defaults, Siril with the settings above.</p>
@@ -426,7 +467,7 @@ cd OriginStack-*-linux-x64
 
       <div class="verdict">
         <h3>What the numbers say</h3>
-        <p><strong>Sharpness: the same order on every session.</strong> OriginStack, then Siril, then the Origin. The telescope's own stack is the softest of the three: its stars are 4% wider than OriginStack's on the Black Eye, 17% on the Sunflower, 27% on the Crab and 5% on the Hercules Cluster, and most of that is in blue. Siril sits close to OriginStack, 1 to 8% wider.</p>
+        <p><strong>Sharpness: the same order on every session.</strong> OriginStack, then Siril, then the Origin. The telescope's own stack is the softest of the three: its stars are 4% wider than OriginStack's on the Black Eye, 20% on the Sunflower, 36% on the Crab and 5% on the Hercules Cluster, and most of that is in blue. Siril sits close to OriginStack, 1 to 8% wider.</p>
         <p><strong>Noise: a tie.</strong> Measured at the scale of a star &mdash; the noise that decides how faint a star you can see &mdash; all three are within a few percent of each other in every channel. OriginStack's extra sharpness costs nothing in noise.</p>
         <p><strong>What the Origin does better out of the box:</strong> its saved image already has the sky gradients removed. OriginStack removes them in its finishing steps; Siril's stack here has none.</p>
         <p><strong>It found two faults in OriginStack.</strong> Putting the finished images side by side showed a speckled sky on small, faint targets and blue discs on saturated stars. Both are fixed, and the numbers above were measured again afterwards.</p>
@@ -457,7 +498,8 @@ python desktop_app.py</pre>
       </div>
       <div>
         <h3>What else it does</h3>
-        <p>Calibration with bias, dark and flat frames, hot-pixel and satellite-trail removal, sigma-clipping and other outlier-rejecting stacking methods, optional drizzle, background and gradient removal, noise reduction and deconvolution, plate solving, colour calibration, photometry and a comet mode. If you are looking for a free alternative to DeepSkyStacker or Siril for Celestron Origin and other one-shot-colour astrophotography data, this is built for that.</p>
+        <p>Calibration with bias, dark and flat frames, hot-pixel and satellite-trail removal, sigma-clipping and other outlier-rejecting stacking methods, optional drizzle, background and gradient removal, noise reduction and deconvolution, plate solving, colour calibration, photometry and a comet mode. If you are looking for a free alternative to DeepSkyStacker or Siril for data from most astrophotography cameras, including smart telescopes, dedicated astro cameras, and DSLR and mirrorless cameras, this is built for that.</p>
+        <p>From raw frames taken through a grating in front of the telescope it can also measure a star's spectrum and label its lines (after 2.33, experimental). <a href="advanced.html#spectra">Star spectra</a>.</p>
         <p>Nights of the same target add up: five nights on the Whirlpool Galaxy, combined, had 30% less sky noise and 12% narrower stars than the best of them alone. Keep adding nights with <code>--merge</code>, without keeping the old frames. <a href="stack-celestron-origin.html#nights">How it works</a>.</p>
       </div>
       </div>
@@ -470,6 +512,7 @@ python desktop_app.py</pre>
   <div class="wrap">
     <span>OriginStack is free software under the GNU GPL v3. <a data-goatcounter-click="support-footer" href="https://ko-fi.com/originstack">Support it on Ko-fi</a>.</span>
     <span><a href="stack-celestron-origin.html">How to stack Origin images</a> &nbsp; <a href="compare.html">Compared with other software</a> &nbsp; <a href="advanced.html">Advanced features</a> &nbsp; <a href="how-it-works.html">How it works</a> &nbsp; <a href="docs.html">Documentation</a> &nbsp; <a data-goatcounter-click="source-github-index" href="https://github.com/hd152/originstack">Source</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">Report a problem</a> &nbsp; <a href="https://github.com/hd152/originstack/blob/main/CHANGELOG.md">What changed</a> &nbsp; <a href="privacy.html">Privacy</a></span>
+    <span><a href="project-status.html">Project status</a></span>
     <!-- i18n:langs --><span class="langs"><a href="./" hreflang="en" lang="en" aria-current="true">English</a> <a href="de/" hreflang="de" lang="de">Deutsch</a> <a href="es/" hreflang="es" lang="es">Español</a> <a href="fr/" hreflang="fr" lang="fr">Français</a> <a href="it/" hreflang="it" lang="it">Italiano</a> <a href="nl/" hreflang="nl" lang="nl">Nederlands</a> <a href="pt-br/" hreflang="pt-BR" lang="pt-BR">Português</a> <a href="ja/" hreflang="ja" lang="ja">日本語</a> <a href="zh-cn/" hreflang="zh-CN" lang="zh-CN">简体中文</a></span><!-- /i18n:langs -->
   </div>
 </footer>
@@ -524,6 +567,7 @@ python desktop_app.py</pre>
   dl.setAttribute('data-goatcounter-click', 'download-hero-' + plat);
   if (plat !== 'win') {
     document.getElementById('store-btn').hidden = true;
+    dl.className = 'btn primary';
     document.getElementById('fine-win').hidden = true;
     document.getElementById(plat === 'linux' ? 'fine-linux' : 'fine-mac').hidden = false;
   }
@@ -554,7 +598,7 @@ python desktop_app.py</pre>
   const update = () => {
     const messages = {
       windows: {
-        beginner: 'The Windows installer is the easiest way to begin.',
+        beginner: 'The Microsoft Store version is the easiest way to begin: it installs without a warning.',
         cli: 'Download the Windows zip or install from source, then use originstack.py from a terminal.'
       },
       mac: {

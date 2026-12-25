@@ -1,4 +1,5 @@
-"""Learned star removal by Noisier2Noise (``--remove-stars-method nn``; weights in src/data/nn_starless.npz).
+"""Learned star removal by Noisier2Noise (``--remove-stars-method nn``, opt-in; the shipped
+model is ``src/data/nn_starless.npz``).
 
 On linear data stars are an additive layer: ``y = x + s1`` (x the starless sky). Inject a
 second layer ``s2`` drawn from the same distribution as the real one, ``z = y + s2``, and

@@ -2,7 +2,6 @@
 
 Requires:
   * The stacked image to have been plate-solved (WCS keywords in header).
-  * astropy     (already a core dependency)
 
 Gaia/2MASS catalogue access is direct HTTP (src/net_query.py, stdlib
 urllib) against the Gaia and VizieR TAP services -- no astroquery
@@ -27,19 +26,10 @@ from typing import Tuple
 
 import numpy as np
 
-# ---------------------------------------------------------------------------
-# Optional imports
-# ---------------------------------------------------------------------------
-
-try:
-    from astropy.wcs import WCS  # noqa: F401  (kept for HAS_ASTROPY_WCS gate)
-    HAS_ASTROPY_WCS = True
-except Exception:
-    HAS_ASTROPY_WCS = False
-
 from src import net_query
 from src.photometric_calibration import SCALE_LIMITS, clamp_scales
 from src.photometry_core import _pixel_coords, aperture_photometry_batch
+from src.wcs import WCS
 
 # ---------------------------------------------------------------------------
 # Catalog query
@@ -76,7 +66,7 @@ GAIA_MAX_STARS = 500
 def query_gaia_stars(header, max_stars: int = GAIA_MAX_STARS):
     """Query Gaia DR3 for stars within the image field.
 
-    Returns an astropy Table with columns: ra, dec, phot_g_mean_mag,
+    Returns a table with columns: ra, dec, phot_g_mean_mag,
     phot_bp_mean_mag, phot_rp_mean_mag, teff_gspphot.  Returns None on
     failure. ``teff_gspphot`` (GSP-Phot effective temperature estimate) is
     deliberately not in ``require_not_null`` -- most stars in a typical
@@ -84,8 +74,6 @@ def query_gaia_stars(header, max_stars: int = GAIA_MAX_STARS):
     colour-index relation per-star when it's NaN rather than losing those
     stars from the fit entirely.
     """
-    if not HAS_ASTROPY_WCS:
-        return None
     if "CRVAL1" not in header or "CRVAL2" not in header:
         return None
 
@@ -100,13 +88,16 @@ def query_gaia_stars(header, max_stars: int = GAIA_MAX_STARS):
         require_not_null=list(GAIA_NOT_NULL))
     if table is None or len(table) == 0:
         return None
+    from src import gaia_dr4
+    var = gaia_dr4.known_variable(table["ra"], table["dec"], table["phot_g_mean_mag"],
+                                  gaia_dr4.field_flags(ra, dec, radius_deg))
+    if var.any() and (~var).sum() >= 10:
+        table = table[~var]     # Gaia DR4 large-amplitude variables are no colour references
     return table if len(table) >= 10 else None
 
 
 def query_2mass_stars(header, max_stars: int = 500):
     """Fallback: query 2MASS PSC via VizieR for J/H/K magnitudes."""
-    if not HAS_ASTROPY_WCS:
-        return None
     if "CRVAL1" not in header or "CRVAL2" not in header:
         return None
 
@@ -455,7 +446,9 @@ def _merge_gaia_matches(a, b):
     else:
         new = np.ones(len(b.x), bool)
     fields = ('source_id', 'ra', 'dec', 'x', 'y', 'g', 'bp', 'rp', 'det_peak')
-    return replace(a, **{f: np.concatenate([getattr(a, f), getattr(b, f)[new]]) for f in fields})
+    from src.photometry import _variable_mask
+    return replace(a, **{f: np.concatenate([getattr(a, f), getattr(b, f)[new]]) for f in fields},
+                   variable=np.concatenate([_variable_mask(a), _variable_mask(b)[new]]))
 
 
 def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
@@ -490,7 +483,7 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
     """
     from scipy import stats
 
-    from src.photometry import match_gaia_field
+    from src.photometry import _variable_mask, match_gaia_field
     gm = match_gaia_field(img, header, verbose=verbose)
     if gm is None:
         return None
@@ -500,6 +493,8 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
     ceil = sky + 0.7 * (float(np.nanmax(lum)) - sky)
     need = min_stars if slope_prior is None else min(min_stars, min_prior_stars)
 
+    drop_var = [True]
+
     def select(gm):
         bp_rp = gm.bp - gm.rp
         xs, ys = gm.x, gm.y
@@ -507,6 +502,8 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
         np.fill_diagonal(d2, np.inf)
         isolated = d2.min(axis=1) > (2.0 * gm.r_out) ** 2 if len(xs) > 1 else np.ones(len(xs), bool)
         base = np.isfinite(bp_rp) & (bp_rp > -0.3) & (bp_rp < 2.5) & isolated
+        if drop_var[0]:
+            base &= ~_variable_mask(gm)     # Gaia DR4 large-amplitude variables
         ok = base & (gm.det_peak < sat)
         if ok.sum() < need:
             # On a sparse field the 99.99th percentile is the sky itself, so 0.6x it
@@ -549,15 +546,31 @@ def fit_channel_scales_solar(img: np.ndarray, header, verbose: bool = False,
                 safe_print(f"  [colour cal] deeper Gaia query: {int(ok.sum())} usable "
                            f"stars to G {float(np.nanmax(gm.g)):.1f}")
     xs, ys = gm.x, gm.y
+
+    def measure(ok):
+        if not ok.any():
+            return None, np.zeros(0, bool)
+        flux, _sky, sky_sigma, _peak, area = aperture_photometry_batch(
+            np.ascontiguousarray(img, dtype=np.float32), xs[ok], ys[ok],
+            float(gm.ap_radius), float(gm.r_in), float(gm.r_out))
+        snr = flux / np.maximum(sky_sigma * np.sqrt(area)[:, None], 1e-12)
+        return flux, np.all(np.isfinite(flux) & (flux > 0) & (snr > 20.0), axis=1)
+
+    flux, good = measure(ok)
+    if good.sum() < need and _variable_mask(gm).any():
+        # A young cluster: on Orion 188 of 410 matched stars are DR4 variables (T Tauri stars),
+        # and without them too few are left. Calibrating on them beats not calibrating.
+        drop_var[0] = False
+        bp_rp, base, ok = select(gm)
+        flux, good = measure(ok)
+        if verbose:
+            from src.utils import safe_print
+            safe_print(f"  [colour cal] too few constant stars: Gaia DR4 variables used too "
+                       f"({int(good.sum())} usable)")
     if ok.sum() < need:
         if verbose:
             print(f"  [colour cal] {int(ok.sum())} usable Gaia stars (< {need})")
         return None
-    flux, _sky, sky_sigma, _peak, area = aperture_photometry_batch(
-        np.ascontiguousarray(img, dtype=np.float32), xs[ok], ys[ok],
-        float(gm.ap_radius), float(gm.r_in), float(gm.r_out))
-    snr = flux / np.maximum(sky_sigma * np.sqrt(area)[:, None], 1e-12)
-    good = np.all(np.isfinite(flux) & (flux > 0) & (snr > 20.0), axis=1)
     if good.sum() < need:
         if verbose:
             print(f"  [colour cal] {int(good.sum())} stars with SNR > 20 (< {need})")
@@ -627,7 +640,7 @@ def calibrate_linear_stack(img: np.ndarray, header, method: str = 'solar',
     return scales, info
 
 
-def _clipped_weight(img: np.ndarray, grow_px: float = 0.0):
+def _clipped_weight(img: np.ndarray, grow_px: float = 0.0, grey_cores: bool = False):
     """Per pixel, 0..1: how close it is to a clipped plateau, or None if the
     stack has none. A channel has a plateau when ``Config.CLIP_PLATEAU_MIN_STARS``
     separate regions sit within 2% of its maximum: saturated star cores stack to
@@ -638,7 +651,14 @@ def _clipped_weight(img: np.ndarray, grow_px: float = 0.0):
 
     ``grow_px``: also weight pixels within this distance of a plateau (1 at its
     edge, tapering to 0), for wings that were clipped in some of the frames or
-    stacks that went into ``img`` but not in all of them."""
+    stacks that went into ``img`` but not in all of them.
+
+    ``grey_cores``: cores that clipped below the stack's top count too (the colour
+    scales; the merges keep the top-only rule): Phase 1 makes every pixel a
+    raw clip reaches grey (``debayer.neutralise_clipped``), at whatever level the flat
+    left it, so grey patches are such cores
+    (``_neutral_core_weight``). On a flat-fielded DWARF mini stack only 10 of 114
+    clipped-core pixels sat near the top."""
     from scipy import ndimage as ndi
 
     from src.models import Config
@@ -653,15 +673,51 @@ def _clipped_weight(img: np.ndarray, grow_px: float = 0.0):
             continue
         f = ch / np.float32(top)
         frac = f if frac is None else np.maximum(frac, f)
-    if frac is None:
+    neutral = _neutral_core_weight(img) if grey_cores else None
+    if frac is None and neutral is None:
         return None
-    w = np.clip((frac - 0.8) / 0.2, 0.0, 1.0)
+    w = (np.clip((frac - 0.8) / 0.2, 0.0, 1.0) if frac is not None
+         else np.zeros(img.shape[:2], np.float32))
+    if neutral is not None:
+        w = np.maximum(w, neutral)
     if grow_px > 0:
         plateau = w >= 0.75         # within 5% of the top: stacked clipped cores spread 2-3%
         if plateau.any():
             d = ndi.distance_transform_edt(~plateau)
             w = np.maximum(w, np.clip(1.0 - d / float(grow_px), 0.0, 1.0))
     return w
+
+
+def _neutral_core_weight(img: np.ndarray):
+    """1 on grey patches (R = G = B to 0.5%, as Phase 1 leaves a clipped star core and
+    the stack keeps it within ~0.2%), else 0; None unless ``Config.CLIP_PLATEAU_MIN_STARS``
+    such patches exist. A patch is at least 3 connected pixels above 5% of the image's
+    brightest value, peaking above 30% of it: single pixels grey by chance (7% of the
+    mid-bright pixels of a DWARF mini stack) and a fainter grey star (a simulated field,
+    ``tests/test_bench_vs_siril.py``) stay out; on that DWARF stack every patch was a
+    clipped core, and all 36 peaked above 30% of the top (the flat left them 0.4-1.0x)."""
+    from scipy import ndimage as ndi
+
+    from src.models import Config
+    if img.ndim != 3 or img.shape[2] != 3:
+        return None
+    mx = np.nanmax(img, axis=2)
+    top = float(np.nanmax(mx)) if mx.size else 0.0
+    if not np.isfinite(top) or top <= 0:
+        return None
+    mn = np.nanmin(img, axis=2)
+    grey = (mx > 0.05 * top) & ((mx - mn) <= 5e-3 * mx)
+    if not grey.any():
+        return None
+    labels, n = ndi.label(grey)
+    sizes = np.bincount(labels.ravel(), minlength=n + 1)
+    peaks = np.zeros(n + 1, np.float64)
+    np.maximum.at(peaks, labels.ravel(), mx.ravel().astype(np.float64))
+    keep = (sizes >= 3) & (peaks >= 0.3 * top)
+    keep[0] = False
+    if int(np.count_nonzero(keep)) < Config.CLIP_PLATEAU_MIN_STARS:
+        return None
+    return keep[labels].astype(np.float32)
 
 
 def apply_scales_inplace(img: np.ndarray, scales) -> np.ndarray:
@@ -673,7 +729,7 @@ def apply_scales_inplace(img: np.ndarray, scales) -> np.ndarray:
     Gaia fit of R x0.72, B x1.09 every bright star became a blue disc, and the
     colour-preserving stretch kept that blue. Pixels near a clipped plateau are
     blended towards their brightest scaled channel instead."""
-    weight = _clipped_weight(img)
+    weight = _clipped_weight(img, grey_cores=True)
     for c, s in enumerate(scales):
         img[:, :, c] *= np.float32(s)
     if weight is not None:

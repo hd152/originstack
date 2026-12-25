@@ -9,8 +9,12 @@ type: software
 authors:
   - family-names: Davenport
     given-names: Tom
+    orcid: "https://orcid.org/0009-0004-5561-1965"
 license: GPL-3.0-or-later
 identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25176339"
+    description: "Source code, all archived releases (concept DOI; resolves to the latest)"
   - type: doi
     value: "10.5281/zenodo.25176340"
     description: "Source code of release 2.30.0"
@@ -24,11 +28,12 @@ keywords:
   - photometry
 preferred-citation:
   type: report
-  title: "OriginStack: A Calibrated, Noise-Aware Stacking Pipeline for Smart-Telescope Astrophotography (Version 2.30.0)"
+  title: "OriginStack: A Calibrated, Noise-Aware Stacking Pipeline for Smart-Telescope Astrophotography"
   authors:
     - family-names: Davenport
       given-names: Tom
+      orcid: "https://orcid.org/0009-0004-5561-1965"
   year: 2026
   publisher:
     name: Zenodo
-  doi: "10.5281/zenodo.25110573"
+  doi: "10.5281/zenodo.25110572"

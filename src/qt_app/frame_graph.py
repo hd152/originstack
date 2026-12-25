@@ -61,17 +61,25 @@ class FrameGraph(QWidget):
         self._band: Optional[QRectF] = None
         self._press: Optional[QPointF] = None
         self._add = False
+        # The chosen measure's values and the vertical range, worked out once per set of rows
+        # and measure (``_cached``), not once per point: a long run has up to 1500 frames, and
+        # recomputing the range for every point made each repaint quadratic.
+        self._cache_key = None
+        self._cache_values = np.zeros(0)
+        self._cache_range = (0.0, 1.0)
 
     # ── data ────────────────────────────────────────────────────────────
 
     def set_rows(self, rows: List[dict]) -> None:
         self.rows = list(rows)
+        self._cache_key = None
         names = {r['name'] for r in self.rows}
         self.selected &= names
         self.update()
 
     def set_measure(self, key: str) -> None:
         self.measure = key
+        self._cache_key = None
         self.update()
 
     def set_excluded(self, names) -> None:
@@ -89,26 +97,31 @@ class FrameGraph(QWidget):
 
     # ── geometry ────────────────────────────────────────────────────────
 
-    def _values(self) -> np.ndarray:
-        return np.array([float(r.get(self.measure, 0.0) or 0.0) for r in self.rows])
+    def _cached(self):
+        key = (id(self.rows), len(self.rows), self.measure)
+        if key != self._cache_key:
+            v = np.array([float(r.get(self.measure, 0.0) or 0.0) for r in self.rows])
+            if len(v):
+                lo, hi = float(v.min()), float(v.max())
+                pad = (hi - lo) * 0.08 or max(abs(hi) * 0.1, 1.0)
+                rng = (lo - pad, hi + pad)
+            else:
+                rng = (0.0, 1.0)
+            self._cache_key, self._cache_values, self._cache_range = key, v, rng
+        return self._cache_values, self._cache_range
 
     def _plot(self) -> QRectF:
         return QRectF(44, 8, max(10, self.width() - 54), max(10, self.height() - 26))
 
     def _range(self):
-        v = self._values()
-        if not len(v):
-            return 0.0, 1.0
-        lo, hi = float(v.min()), float(v.max())
-        pad = (hi - lo) * 0.08 or max(abs(hi) * 0.1, 1.0)
-        return lo - pad, hi + pad
+        return self._cached()[1]
 
     def _point(self, i: int) -> QPointF:
         r = self._plot()
-        lo, hi = self._range()
+        values, (lo, hi) = self._cached()
         n = len(self.rows)
         x = r.left() + (i + 0.5) / max(1, n) * r.width()
-        y = r.bottom() - (float(self.rows[i].get(self.measure, 0.0) or 0.0) - lo) / (hi - lo) * r.height()
+        y = r.bottom() - (float(values[i]) - lo) / (hi - lo) * r.height()
         return QPointF(x, y)
 
     def _nearest(self, pos: QPointF) -> Optional[int]:

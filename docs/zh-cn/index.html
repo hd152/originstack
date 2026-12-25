@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OriginStack：免费的 Celestron Origin 与 ZWO Seestar 叠加软件</title>
-<meta name="description" content="免费、开源的天文摄影叠加软件，适用于 Celestron Origin、ZWO Seestar S50 和 S50 Pro 及其他彩色相机。可对 FITS、RAW 和 TIFF 帧进行校准、叠加和处理。">
-<meta name="keywords" content="astrophotography, image stacking, deep sky stacking, Celestron Origin, Origin smart telescope, FITS stacker, astrophotography software, calibration frames, bias dark flat, sigma clipping, drizzle, plate solving, DeepSkyStacker alternative, Siril alternative, free, open source, Windows">
+<title>OriginStack：适用于大多数相机的免费天文摄影叠加软件</title>
+<meta name="description" content="免费、开源的天文摄影叠加与处理软件，支持大多数相机，包括 Celestron Origin、ZWO Seestar、DWARF、专业天文相机以及单反或无反相机。">
+<meta name="keywords" content="astrophotography, image stacking, deep sky stacking, Celestron Origin, ZWO Seestar, DWARF telescope, DSLR, mirrorless, dedicated astronomy camera, FITS stacker, astrophotography software, calibration frames, bias dark flat, sigma clipping, drizzle, plate solving, DeepSkyStacker alternative, Siril alternative, free, open source, Windows">
 <meta name="author" content="Tom Davenport">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#0b1220">
@@ -15,12 +15,12 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="OriginStack">
 <meta property="og:url" content="https://originstack.site/zh-cn/">
-<meta property="og:title" content="OriginStack：免费的 Celestron Origin 与 ZWO Seestar 叠加软件">
-<meta property="og:description" content="更暗弱的细节、更锐利的星点、更干净的天空。为 Celestron Origin、ZWO Seestar 及其他彩色相机提供免费、开源的叠加与处理。">
+<meta property="og:title" content="OriginStack：适用于大多数相机的免费天文摄影叠加软件">
+<meta property="og:description" content="呈现更暗弱的细节、更锐利的星点和更干净的天空。免费、开源，支持从智能望远镜到专业天文相机、单反和无反相机等大多数天文摄影设备。">
 <meta property="og:image" content="https://originstack.site/img/omega-nebula-m17-stacked-celestron-origin.jpg">
 <meta property="og:image:alt" content="用 OriginStack 由 114 张 30 秒帧叠加而成的欧米茄星云">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="OriginStack：免费的 Celestron Origin 与 ZWO Seestar 叠加软件">
+<meta name="twitter:title" content="OriginStack：适用于大多数相机的免费天文摄影叠加软件">
 <meta name="twitter:description" content="114 张 30 秒的帧，合成一张图像。免费、开源的天文摄影叠加与处理。">
 <meta name="twitter:image" content="https://originstack.site/img/omega-nebula-m17-stacked-celestron-origin.jpg">
 <script type="application/ld+json">
@@ -29,7 +29,7 @@
   "@type": "SoftwareApplication",
   "name": "OriginStack",
   "url": "https://originstack.site/",
-  "description": "免费、开源的天文摄影图像叠加与处理软件。对来自 Celestron Origin、ZWO Seestar S50 或 S50 Pro，或任何单反/彩色单次曝光（OSC）相机的帧进行校准、对齐、叠加和处理。",
+  "description": "免费、开源的天文摄影叠加与处理软件，支持大多数相机，包括 Celestron Origin、ZWO Seestar 和 DWARF 等智能望远镜、专业天文相机以及单反或无反相机。",
   "applicationCategory": "MultimediaApplication",
   "applicationSubCategory": "Astrophotography image stacking",
   "operatingSystem": "Windows 10, Windows 11, Linux, macOS",
@@ -63,7 +63,7 @@
 <link rel="preload" as="image" type="image/webp" imagesrcset="../img/omega-nebula-m17-stacked-celestron-origin-800.webp 800w, ../img/omega-nebula-m17-stacked-celestron-origin-1200.webp 1200w, ../img/omega-nebula-m17-stacked-celestron-origin-1600.webp 1600w" imagesizes="(min-width: 1424px) 1176px, calc(100vw - 2 * clamp(20px, 5vw, 72px))" fetchpriority="high">
 <link rel="stylesheet" href="../site.css">
 
-<script data-goatcounter="https://hd152.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- i18n:alternates -->
 <link rel="alternate" hreflang="en" href="https://originstack.site/">
 <link rel="alternate" hreflang="de" href="https://originstack.site/de/">
@@ -84,22 +84,24 @@
   <div class="wrap">
     <div class="bar">
       <picture><source type="image/webp" srcset="../img/logo-dark-200.webp 200w, ../img/logo-dark-400.webp 400w" sizes="188px"><img src="../img/logo-dark.png" alt="OriginStack" width="920" height="256"></picture>
-      <nav aria-label="章节">
-        <a href="#how">工作原理</a> <a href="#oneclick">你会得到什么</a> <a href="#app">应用</a> <a href="#get">安装</a> <a href="stack-celestron-origin.html">指南</a> <a href="../sample-sessions.html">示例数据</a> <a href="#technical">技术细节</a>
+      <nav aria-label="页面">
+        <a href="./">首页</a> <a href="./#scopes">指南</a> <a href="../docs.html">文档</a> <a href="./#get">下载</a>
       </nav>
     </div>
 
     <div class="hero-grid">
     <div class="hero-copy">
-    <h1><span class="kicker">面向 Celestron Origin 与 ZWO Seestar 的免费一键叠加与处理</span> 一晚的原始帧，一键变成完成的图像。</h1>
-    <p class="lede">把 OriginStack 指向 Celestron Origin 保存的文件夹、Seestar S50 或 S50 Pro 的帧文件夹，DWARF mini 的会话文件夹，或任意彩色相机的帧，然后点击开始。它会完成校准、对齐和叠加，随后把图像也一并处理好：去除梯度、根据 Gaia 恒星校准颜色、降噪、收缩星点并完成拉伸，所有设置都会根据你的目标自动选择。它在你自己的电脑上运行，无需账户；只有获取星表数据和目标名称时才会联网，<code>--offline</code> 连这些也能关闭。</p>
+    <h1><span class="kicker">适用于大多数相机的免费一键式天文摄影叠加与处理</span> 一晚的原始帧，一键变成完成的图像。</h1>
+    <p class="lede">选择来自 Celestron Origin、ZWO Seestar 或 DWARF 等智能望远镜、专业天文相机、单反或无反相机的图像，然后点击“开始”。OriginStack 会进行校准、对齐和叠加，并完成后续处理：去除渐变背景、依据 Gaia 恒星校准色彩、降低噪声、收紧星点并拉伸图像，同时为目标选择合适设置。软件在本地运行，无需账户；仅在获取星表数据和目标名称时联网，使用 <code>--offline</code> 可完全禁用联网。</p>
 
     <div class="actions">
-      <a data-goatcounter-click="download-hero-win" class="btn primary" id="download" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">下载 Windows 版</a> <a data-goatcounter-click="source-github-index" class="btn quiet" href="https://github.com/hd152/originstack">在 GitHub 上查看源代码</a> <a data-goatcounter-click="download-hero-msstore" class="btn quiet" id="store-btn" href="https://apps.microsoft.com/detail/9p7j005gdttn">从 Microsoft Store 获取</a>
+      <a data-goatcounter-click="download-hero-msstore" class="btn primary" id="store-btn" href="https://apps.microsoft.com/detail/9p7j005gdttn">从 Microsoft Store 获取</a> <a data-goatcounter-click="download-hero-win" class="btn quiet" id="download" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">下载 Windows 版</a> <a data-goatcounter-click="source-github-index" class="btn quiet" href="https://github.com/hd152/originstack">在 GitHub 上查看源代码</a>
     </div>
     <p class="platforms">全部下载：<a data-goatcounter-click="download-list-win" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe" data-asset="-setup\.exe$">Windows</a> &middot; <a data-goatcounter-click="download-list-win-portable" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-windows-x64-portable.exe" data-asset="-windows-x64-portable\.exe$">Windows（便携版）</a> &middot; <a data-goatcounter-click="download-list-mac-arm64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-arm64.zip" data-asset="-macos-arm64\.zip$">Mac（Apple 芯片）</a> &middot; <a data-goatcounter-click="download-list-mac-x86_64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-x86_64.zip" data-asset="-macos-x86_64\.zip$">Mac（Intel）</a> &middot; <a data-goatcounter-click="download-list-linux" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-linux-x64.tar.gz" data-asset="-linux-x64\.tar\.gz$">Linux</a>
     </p>
-    <p class="fine" id="fine-win">Windows 10 或 11，64 位，免费，开源（GPLv3）。安装程序尚未进行代码签名，因此 SmartScreen 可能会发出警告：请选择“更多信息”，然后选择“仍要运行”。</p>
+    <p class="platforms">无需安装：<a data-goatcounter-click="stack-in-browser-index" href="../stack-in-browser.html">在浏览器中叠加</a>，你的帧始终留在你的电脑上。</p>
+    <p class="platforms">已经有图片了吗，无论用什么软件制作，都可以<a data-goatcounter-click="check-picture-index" href="check-picture.html">看看首先要改进什么</a>。</p>
+    <p class="fine" id="fine-win">Windows 10 或 11，64 位，免费开源（GPLv3）。Microsoft Store 版本安装时不会出现警告。GitHub 上的安装程序尚未进行代码签名，因此 SmartScreen 可能会发出警告：选择“更多信息”，然后选择“仍要运行”。</p>
     <p class="fine" id="fine-mac" hidden>macOS，免费，开源（GPLv3）。Apple 芯片版本需要 macOS 14 或更高版本。应用尚未经过 Apple 签名，因此 macOS 会阻止首次启动：在“应用程序”中按住 Control 点按 OriginStack 并选择“打开”，或在“系统设置”&gt;“隐私与安全性”中点按“仍要打开”。<a href="#mac">详情</a></p>
     <p class="fine" id="fine-linux" hidden>Linux x86-64，需要 glibc 2.35 或更新版本（Ubuntu 22.04、Debian 12、Fedora 36 及更高版本），免费，开源（GPLv3）。解压后运行 <code>./install.sh</code>。<a href="#get">详情</a></p>
 
@@ -123,20 +125,37 @@
 </header>
 
 <main id="main-content">
+<section id="scopes">
+  <div class="wrap">
+    <h2>选择你的望远镜</h2>
+    <p class="intro measure">每份指南都会说明要从望远镜或相机复制哪个文件夹，以及如何一步步叠加它。</p>
+    <div class="hub five">
+      <a href="stack-celestron-origin.html"><img class="art" src="../img/art/origin.svg" width="480" height="240" loading="lazy" alt=""><h3>Celestron Origin</h3><p>会话文件夹、Origin 自带的校准帧、拼接和多夜叠加。</p></a>
+      <a href="../stack-seestar.html"><img class="art" src="../img/art/seestar.svg" width="480" height="240" loading="lazy" alt=""><h3>ZWO Seestar</h3><p>S50 和 S50 Pro：保存每一帧并叠加 _sub 文件夹。</p></a>
+      <a href="../stack-dwarf.html"><img class="art" src="../img/art/dwarf.svg" width="480" height="240" loading="lazy" alt=""><h3>DWARF</h3><p>DWARF mini 和 DWARF 3，使用望远镜自带的暗场、平场和偏置帧。</p></a>
+      <a href="../other-cameras.html#folder"><img class="art" src="../img/art/dslr.svg" width="480" height="240" loading="lazy" alt=""><h3>单反或无反相机</h3><p>来自佳能、尼康、索尼等品牌的 RAW 帧，配合你自己的校准帧。</p></a>
+      <a href="../other-cameras.html"><img class="art" src="../img/art/astro-camera.svg" width="480" height="240" loading="lazy" alt=""><h3>天文相机</h3><p>来自 ZWO、QHY、Player One 等品牌的 FITS 帧，彩色，或单色加滤镜。</p></a>
+    </div>
+  </div>
+</section>
+
 <section id="how">
   <div class="wrap">
     <h2>三步看懂它如何工作</h2>
     <p class="intro measure">你不需要懂任何图像处理。只要会选择文件夹，就能使用。</p>
     <div class="phases">
       <div>
+        <img class="art" src="../img/art/folder.svg" width="480" height="240" loading="lazy" alt="">
         <h3>1. 选择文件夹</h3>
         <p>选择望远镜或相机保存的文件夹。OriginStack 会统计帧数，并判断你拍摄的是什么。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/start.svg" width="480" height="240" loading="lazy" alt="">
         <h3>2. 点击开始</h3>
-        <p>它把数百张短而嘈杂的曝光合成为一张干净的图像，然后替你完成后期。一整晚的帧在普通笔记本电脑上大约需要一分钟。</p>
+        <p>它把数百张短而嘈杂的曝光合成为一张干净的图像，然后替你完成后期。一整晚的帧在普通笔记本电脑上大约需要两分钟。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/picture.svg" width="480" height="240" loading="lazy" alt="">
         <h3>3. 获得你的图像</h3>
         <p>你会得到可直接分享的成品 JPEG，以及未经处理的合成图像，方便你在其他软件中继续编辑。</p>
       </div>
@@ -151,26 +170,32 @@
     <p class="intro measure">其他软件要么止步于叠加，要么给你一箱工具让你自己完成后期。在 OriginStack 中，叠加只是一半：下面的后期步骤会在同一次点击中按此顺序运行，并根据识别出的目标类型进行调整。每一步都可以关闭，线性叠加结果也会保存，方便想在别处继续处理的用户。</p>
     <div class="phases">
       <div>
+        <img class="art" src="../img/art/star-colour.svg" width="480" height="240" loading="lazy" alt="">
         <h3>从恒星得到颜色</h3>
         <p>画面中的恒星会与 Gaia 星表匹配，并根据它们已知的颜色设定色彩，使类太阳恒星呈现白色。无需手动白平衡。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/gradient.svg" width="480" height="240" loading="lazy" alt="">
         <h3>梯度消失</h3>
         <p>光污染、月光和暗角会在画面上留下亮度坡度。程序会在目标周围的天空上拟合背景模型并将其减去。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/clean-sky.svg" width="480" height="240" loading="lazy" alt="">
         <h3>干净、中性的天空</h3>
         <p>清除残留的热像素和彩色噪点，并把天空调成均匀、中性的黑色，而不是偏色的。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/denoise.svg" width="480" height="240" loading="lazy" alt="">
         <h3>降低噪点，保留细节</h3>
         <p>保护丝状结构和旋臂的小波降噪。对于 Origin 的会话，一个用真实 Origin 会话训练的小型神经网络一步完成视宁度模糊校正和降噪。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/tighten.svg" width="480" height="240" loading="lazy" alt="">
         <h3>收紧星点，突出结构</h3>
         <p>在不丢失颜色的前提下缩小星点，避免星点淹没目标，并相对于噪声突出目标的中等尺度细节。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/stretch.svg" width="480" height="240" loading="lazy" alt="">
         <h3>完成拉伸，随时分享</h3>
         <p>一种在提升暗弱光线的同时不让明亮核心过曝的拉伸，生成最终的 JPEG。在应用中，你之后还能在不重新运行的情况下尝试另外十种拉伸之一。</p>
       </div>
@@ -241,38 +266,53 @@
         </select>
       </label>
     </div>
-    <p class="chooser-output" id="chooser-output">Windows 安装程序是最简单的入门方式。</p>
+    <p class="chooser-output" id="chooser-output">Microsoft Store 版本是最简单的入门方式：安装时不会出现警告。</p>
     <div class="get">
       <div>
+        <img class="art" src="../img/art/install-windows.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Windows 安装程序</h3>
-        <p>适用于 Windows 10 和 11 的免费叠加软件。从<a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">最新版本</a>下载安装文件并运行。它只为当前用户安装，会添加开始菜单项和卸载程序，无需 Python。</p>
-        <p>不想安装？便携版 exe 只是一个文件，可以从任意文件夹或 U 盘运行。它每次启动时都会先自行解压，因此打开速度比安装版慢几秒。</p>
-        <p>更喜欢 zip 包？请先使用“全部解压缩”，再从解压后的文件夹中运行 OriginStack.exe。直接在 zip 内运行会失败。</p>
+        <p>适用于 Windows 10 和 11 的免费图像叠加软件。<a data-goatcounter-click="download-list-win" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-setup.exe">下载 Windows 安装程序</a>并运行。它仅为当前用户安装，会在“开始”菜单中添加入口和卸载程序，并且无需 Python。</p>
+        <p>不想安装？<a data-goatcounter-click="download-list-win-portable" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-windows-x64-portable.exe">下载便携版 exe</a>，这是一个可从任意文件夹或 U 盘运行的单文件程序。每次启动时都会自行解压，因此打开速度比安装版慢几秒。</p>
+        <p>更喜欢 ZIP 包？请从<a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">最新版本</a>下载。先使用“全部解压”，然后从解压后的文件夹运行 OriginStack.exe。从 ZIP 包内直接运行无法启动。</p>
       </div>
       <div id="mac">
+        <img class="art" src="../img/art/install-mac.svg" width="480" height="240" loading="lazy" alt="">
         <h3>macOS 应用</h3>
-        <p>从<a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">最新版本</a>下载适合你的 Mac 的 zip：Apple 芯片（M1 及更新，需要 macOS 14 或更高版本）选择 <code>macos-arm64</code>，Intel Mac 选择 <code>macos-x86_64</code>。打开 zip 并将 OriginStack 拖入“应用程序”。无需 Python。</p>
+        <p>下载适用于<a data-goatcounter-click="download-list-mac-arm64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-arm64.zip">Apple 芯片的版本</a>（M1 及更新机型；需要 macOS 14 或更高版本），或<a data-goatcounter-click="download-list-mac-x86_64" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-macos-x86_64.zip">Intel Mac 版本</a>。打开 ZIP 并将 OriginStack 拖到“应用程序”文件夹中。无需 Python。</p>
         <p>应用尚未经过 Apple 签名，因此 macOS 会阻止首次启动。按住 Control 点按 OriginStack 并选择“打开”，然后再次选择“打开”；在 macOS 15 及更高版本上，先尝试打开一次，然后在“系统设置”&gt;“隐私与安全性”中选择“仍要打开”。也可以在“终端”中清除下载标记：</p>
 <pre>xattr -dr com.apple.quarantine /Applications/OriginStack.app</pre>
         <p>Mac 版本的实际使用经验少于 Windows 版本。</p>
       </div>
       <div>
+        <img class="art" src="../img/art/install-linux.svg" width="480" height="240" loading="lazy" alt="">
         <h3>Linux 软件包</h3>
-        <p>从<code>OriginStack-&lt;version&gt;-linux-x64.tar.gz</code>，<a data-goatcounter-click="release-page-index" href="https://github.com/hd152/originstack/releases/latest">最新版本</a>页面下载解压后运行安装程序。它只为当前用户安装，会添加应用程序菜单项，无需 Python 或 root 权限。</p>
+        <p><a data-goatcounter-click="download-list-linux" href="https://github.com/hd152/originstack/releases/latest/download/OriginStack-linux-x64.tar.gz">下载 Linux 软件包</a>，解压后运行安装程序。它仅为当前用户安装，会在应用程序菜单中添加入口，无需 Python 或 root 权限。</p>
 <pre>tar xzf OriginStack-*-linux-x64.tar.gz
 cd OriginStack-*-linux-x64
 ./install.sh</pre>
         <p>需要 glibc 2.35 或更新版本（Ubuntu 22.04、Debian 12、Fedora 36 及更高版本），实际使用经验少于 Windows 版本。运行 <code>./install.sh --uninstall</code> 即可卸载。</p>
       </div>
+      <div id="sample-data">
+        <img class="art" src="../img/art/samples.svg" width="480" height="240" loading="lazy" alt="">
+        <h3>示例数据</h3>
+        <p>还没有自己的照片？这些是真实的原始帧，可免费下载并堆栈。</p>
+        <p><a data-goatcounter-click="download-list-sample-origin" class="btn primary" href="https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip">Celestron Origin 示例(450 MB)</a></p>
+        <p>涡状星系，41 帧，附有<a href="try-sample-data.html">操作步骤和预期结果</a>。</p>
+        <p><a data-goatcounter-click="download-list-sample-dwarf" class="btn primary" href="https://zenodo.org/records/25611533/files/rosette_dwarfmini_starter_45_Astro_45_HO.zip?download=1">DWARF mini 示例(205 MB)</a></p>
+        <p>玫瑰星云，使用望远镜内置双窄带滤镜的 45 帧和不使用滤镜的 45 帧。分离氢和氧的光需要高于 2.33.0 的 OriginStack 版本。<a href="../sample-sessions.html#filter-pair">关于这组数据</a>。</p>
+        <p>想要更多或更长的会话？<a href="../sample-sessions.html">查看所有示例会话</a>。</p>
+      </div>
       <div>
+        <img class="art" src="../img/art/reads.svg" width="480" height="240" loading="lazy" alt="">
         <h3>支持的格式</h3>
         <p>Celestron Origin 原始文件（每个会话文件夹中的 FITS 帧及其 <code>info.json</code>），以及彩色相机的 FITS、相机 RAW（Canon、Nikon、Sony 等，需要 rawpy）、TIFF 和 XISF 帧。行星摄影支持 SER 视频。同一文件夹中可以随意混用各种格式。</p>
         <p>想要完全离线？传入 <code>--offline</code>，或在应用中勾选，OriginStack 就不会发出任何网络请求。</p>
       </div>
       <div id="no-gen-ai">
+        <img class="art" src="../img/art/no-cloud.svg" width="480" height="240" loading="lazy" alt="">
         <h3>不使用生成式 AI，不上云</h3>
         <p>OriginStack 从不把你的图像发送给任何 AI 服务，也从不生成或臆造图像内容。它的处理流程是为本项目编写、有文档说明的经典信号处理，从校准、对齐到背景去除和降噪，全部可以在源代码中查看。它不需要其他天文软件，不需要账户，也不需要云服务，只用常见的开源科学计算库。</p>
-        <p><code>--denoiser nn</code> 和 <code>--deconvolve nn</code> 这两个可选步骤使用在真实 Celestron Origin 会话上训练的小型神经网络（后者还用同一片天空更清晰的巡天图像训练）。它们在您自己的电脑上运行，并已用独立叠加图像核对，确认不会添加数据中没有的星点或细节。自动设置对 Origin 的会话使用后者；<code>--deconvolve off</code> 可将其关闭。<a href="../how-it-works.html#learned">工作原理</a>。</p>
+        <p>部分可选步骤使用小型神经网络，它们在您自己的电脑上运行。<code>--denoiser nn</code> 和 <code>--deconvolve nn</code> 在真实 Celestron Origin 会话上训练（后者还用同一片天空更清晰的巡天图像训练），并已用独立叠加图像核对，确认不会添加数据中没有的星点或细节。自动设置对 Origin 的会话使用后者，对其他相机则在叠加图像通过星点检查时使用；<code>--deconvolve off</code> 可将其关闭。<code>--remove-stars-method nn</code> 会另外写出一张去除星点的图像。有一个选项不同：<code>--deconvolve survey</code> 的部分细节来自您所拍视场的 Pan-STARRS 图像。除非您主动选择，否则它是关闭的，其输出文件也会注明这一点。<a href="../how-it-works.html#learned">工作原理</a>。</p>
       </div>
     </div>
   </div>
@@ -284,22 +324,26 @@ cd OriginStack-*-linux-x64
     <p class="intro measure">上面的内容已足够获得一张好图像。本节面向想看数据的人：它有多快、与其他软件相比如何，以及如何从源码安装。点开任意部分即可阅读。</p>
 
     <details class="tech" id="time">
-      <summary>速度与内存：一整晚的帧约一分钟</summary>
-    <p class="intro measure">欧米茄星云，114 帧，在一台 8 核笔记本电脑上：从原始文件到成品图像只需 <strong>62 秒</strong>，10 月初为 89 秒。红色部分是让图像变好看的步骤；其余时间用于让 114 帧对齐。</p>
+      <summary>速度与内存：一整晚的帧约两分钟</summary>
+    <p class="intro measure">欧米茄星云，114 帧，在一台 8 核笔记本电脑上：从原始文件到成品图像需要 <strong>114 秒</strong>。红色部分是让图像变好看的步骤。金色部分根据 Gaia 星表中的恒星确定颜色，几乎全是在等待其数据库的响应：在向日葵会话上，同一步骤只用了一秒。</p>
 
-    <div class="run" role="img" aria-label="条形图，显示 62 秒的构成：加载与评分 13.7 秒、配准 1.6 秒、对齐与叠加 22.0 秒、成品处理 18.1 秒、磁盘与准备 6.3 秒">
-      <span style="width:22.2%; background:#1d7f86"></span>
-      <span style="width:2.6%; background:#4fa3a8"></span>
-      <span style="width:35.7%; background:#8cc5c8"></span>
-      <span style="width:29.3%; background:#b3312a"></span>
-      <span style="width:10.2%; background:#b9c3cf"></span>
+    <div class="run" role="img" aria-label="条形图，显示 114 秒的构成：加载与评分 12.4 秒、配准 2.1 秒、对齐与叠加 26.9 秒、Gaia 定色 26.9 秒、成品处理 24.1 秒、与望远镜自身叠加结果比较 9.3 秒、磁盘与准备 12.5 秒">
+      <span style="width:10.9%; background:#1d7f86"></span>
+      <span style="width:1.8%; background:#4fa3a8"></span>
+      <span style="width:23.6%; background:#8cc5c8"></span>
+      <span style="width:23.6%; background:#d9a441"></span>
+      <span style="width:21.1%; background:#b3312a"></span>
+      <span style="width:8.1%; background:#7d8b9a"></span>
+      <span style="width:10.9%; background:#b9c3cf"></span>
     </div>
     <ul class="legend">
-      <li><i style="background:#1d7f86"></i>加载、校准、评分<b>13.7 s</b></li>
-      <li><i style="background:#4fa3a8"></i>配准<b>1.6 s</b></li>
-      <li><i style="background:#8cc5c8"></i>对齐与叠加<b>22.0 s</b></li>
-      <li><i style="background:#b3312a"></i>成品处理<b>18.1 s</b></li>
-      <li><i style="background:#b9c3cf"></i>磁盘与准备<b>6.3 s</b></li>
+      <li><i style="background:#1d7f86"></i>加载、校准、评分<b>12.4 s</b></li>
+      <li><i style="background:#4fa3a8"></i>配准<b>2.1 s</b></li>
+      <li><i style="background:#8cc5c8"></i>对齐与叠加<b>26.9 s</b></li>
+      <li><i style="background:#d9a441"></i>Gaia 定色<b>26.9 s</b></li>
+      <li><i style="background:#b3312a"></i>成品处理<b>24.1 s</b></li>
+      <li><i style="background:#7d8b9a"></i>与望远镜自身叠加结果比较<b>9.3 s</b></li>
+      <li><i style="background:#b9c3cf"></i>磁盘与准备<b>12.5 s</b></li>
     </ul>
 
     <div class="phases">
@@ -333,7 +377,7 @@ cd OriginStack-*-linux-x64
       <tbody>
         <tr><th>一次运行从原始帧到完成的图像</th><td class="yes">是，一键完成</td><td>脚本叠加，逐步后期</td><td>叠加和基本色阶</td><td>叠加自动化，逐步后期</td><td class="yes">是，在望远镜内完成</td></tr>
         <tr><th>梯度、Gaia 色彩、噪点、星点、拉伸</th><td class="yes">全部自动，按目标调整</td><td>单独的工具</td><td>不包含</td><td>单独的处理流程，部分为付费插件</td><td>去除梯度；其余未说明</td></tr>
-        <tr><th>相同帧上的星点大小（OriginStack = 1.00，越小越锐利）</th><td class="yes">1.00</td><td>1.01 到 1.13</td><td>1.09</td><td>未测量</td><td>1.04 到 1.36</td></tr>
+        <tr><th>相同帧上的星点大小（OriginStack = 1.00，越小越锐利）</th><td class="yes">1.00</td><td>1.01 到 1.12</td><td>1.09</td><td>未测量</td><td>1.04 到 1.36</td></tr>
         <tr><th>价格</th><td class="yes">免费，开源</td><td>免费，开源</td><td>免费，开源</td><td>付费许可</td><td>随望远镜附带</td></tr>
       </tbody>
     </table>
@@ -342,12 +386,12 @@ cd OriginStack-*-linux-x64
     <p class="intro measure">相同的帧，相同的偏置场、暗场和平场，同一台机器，各工具均使用接近默认的设置。三个 Celestron Origin 会话：欧米茄星云（114 × 30 s）、向日葵星系（158 × 20 s）和玉夫座星系（532 × 10 s）。</p>
 
     <table class="wide">
-      <caption>OriginStack 在前，Siril 在后。“仅叠加”指不含 OriginStack 的成品处理步骤（Siril 没有这些步骤）。</caption>
+      <caption>OriginStack 在前，Siril 在后。“仅叠加”指两个程序执行相同的步骤，从开始到结束计时。其他各列是 OriginStack 的默认运行。</caption>
       <thead><tr><th>会话</th><th class="n">仅叠加</th><th class="n">OriginStack，成品图像</th><th class="n">峰值内存</th><th class="n">星点宽度</th></tr></thead>
       <tbody>
-        <tr><th>欧米茄，114 帧</th><td class="n">44 s / 54 s</td><td class="n">62 s</td><td class="n">12.0 / 6.5 GB</td><td class="n">4.42 / 4.56 px</td></tr>
-        <tr><th>向日葵，158 帧</th><td class="n">54 s / 67 s</td><td class="n">81 s</td><td class="n">14.3 / 8.9 GB</td><td class="n">3.51 / 3.60 px</td></tr>
-        <tr><th>玉夫座，532 帧</th><td class="n">128 s / 159 s</td><td class="n">144 s</td><td class="n">9.1 / 11.2 GB</td><td class="n">2.66 / 3.01 px</td></tr>
+        <tr><th>欧米茄，114 帧</th><td class="n">53 s / 52 s</td><td class="n">114 s</td><td class="n">6.0 / 8.1 GB</td><td class="n">4.46 / 4.56 px</td></tr>
+        <tr><th>向日葵，158 帧</th><td class="n">65 s / 67 s</td><td class="n">102 s</td><td class="n">7.1 / 7.9 GB</td><td class="n">3.51 / 3.60 px</td></tr>
+        <tr><th>玉夫座，532 帧</th><td class="n">137 s / 140 s</td><td class="n">261 s</td><td class="n">8.3 / 11.2 GB</td><td class="n">2.68 / 3.00 px</td></tr>
       </tbody>
     </table>
 
@@ -355,31 +399,31 @@ cd OriginStack-*-linux-x64
       <div class="chart">
         <h3>同一批恒星的星点宽度（越小越锐利）</h3>
         <h3 class="sub">欧米茄</h3>
-        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:68.0%"></i><b>4.42 px</b></div></div>
+        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:68.6%"></i><b>4.46 px</b></div></div>
         <div class="row"><span>Siril</span><div class="track"><i style="width:70.2%"></i><b>4.56 px</b></div></div>
         <div class="row"><span>DeepSkyStacker</span><div class="track"><i style="width:74.3%"></i><b>4.83 px</b></div></div>
         <h3 class="sub">向日葵</h3>
         <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:54.0%"></i><b>3.51 px</b></div></div>
         <div class="row"><span>Siril</span><div class="track"><i style="width:55.4%"></i><b>3.60 px</b></div></div>
         <h3 class="sub">玉夫座</h3>
-        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:40.9%"></i><b>2.66 px</b></div></div>
-        <div class="row"><span>Siril</span><div class="track"><i style="width:46.3%"></i><b>3.01 px</b></div></div>
+        <div class="row"><span>OriginStack</span><div class="track"><i class="us" style="width:41.2%"></i><b>2.68 px</b></div></div>
+        <div class="row"><span>Siril</span><div class="track"><i style="width:46.2%"></i><b>3.00 px</b></div></div>
         <small>对最多 400 颗明亮、未饱和、孤立的恒星分别做高斯拟合，两个叠加结果中取相同位置，各自在自己的像素网格上测量。</small>
       </div>
 
       <div class="verdict">
         <h3>数据说明了什么</h3>
-        <p><strong>锐度：三个会话都比 Siril 更锐利。</strong>在同一批恒星上，OriginStack 在欧米茄上窄 3%（4.42 对 4.56 px），在向日葵上窄 2%，在玉夫座上窄 10%。这得益于两项改动：<em>理想图像叠加</em>（默认开启），按每帧的锐度、透明度和噪声对每个细节尺度加权（Zackay &amp; Ofek，2017）；以及修复了一个热像素步骤，它此前会在每一帧中压平大多数亮星的峰值 &mdash; 对于欠采样的星点，在只比较像素与其邻居的检验看来，星点中心与热像素完全一样。它使用的帧也更多：114、158 和 532 帧，而 Siril 使用了 111、157 和 525 帧。</p>
-        <p><strong>噪声：锐度匹配后比 Siril 更低。</strong>更锐利的叠加结果单像素噪声更高，因此公平的比较是把 OriginStack 的每个通道模糊到星点宽度与 Siril 完全相同。此时其红/绿/蓝噪声在欧米茄上为 Siril 的 0.80、0.86、0.88 倍，在向日葵上为 0.84、0.66、0.93（其红色星点本来就与 Siril 一样宽），在玉夫座上为 0.82、0.72、0.89。不做匹配、按单像素比较，则分别为 0.92、1.02、1.05；0.84、0.73、0.97；以及 0.98、0.85、1.28 &mdash; 星点越锐利，这个数字越高。</p>
-        <p><strong>速度：三个会话都比 Siril 更快。</strong>在同一台机器上先后运行，到得出叠加结果为止：欧米茄 44 s 对 Siril 的 54 s，向日葵 54 对 67 s，玉夫座 128 对 159 s。OriginStack 仍然做了 Siril 不做的逐帧工作 &mdash; 对每一帧进行质量评分、白平衡和星点检测 &mdash; 并在配准和叠加中把时间赢了回来。一天之中，两个工具在相同运行之间的耗时变化可达三分之一（仅 Siril 在欧米茄上就耗时 55 到 86 s），因此请在同一行内比较。成品图像还需另外 16 到 27 s。</p>
-        <p><strong>内存与磁盘。</strong>内存足够时，OriginStack 会将对齐后的帧保存在内存中，两个较短的会话就是如此：12.0 和 14.3 GB，Siril 为 6.5 和 8.9 GB。在玉夫座上它们被写入临时文件，占用 9.1 GB，Siril 为 11.2 GB。临时磁盘占用在两个较短的会话上更低（11 和 15 GB，对 19 和 23 GB），在玉夫座上更高（63 对 57 GB）。</p>
-        <p><strong>Astro Pixel Processor</strong>（2.0.0-beta48，默认设置，仅 Omega 帧）：在相同的星点上，OriginStack 的星像窄 2%，但红色通道并不更窄。在锐度相同的情况下，其噪声是 APP 的 0.92、0.71 和 0.69 倍（红、绿、蓝）。APP 在其窗口中手动计时用了 3 分 47 秒，而同一次运行中 OriginStack 到叠加完成用了 57 秒。一个会话，一次运行。</p>
-        <p><strong>StackingWizard</strong>（测试版，默认设置，仅 Omega 帧）：OriginStack 的星像窄 5%（4.39 对 4.61 px），在锐度相同的情况下，其噪声是 StackingWizard 的 0.74、0.62 和 0.54 倍（红、绿、蓝）。StackingWizard 在 114 帧中只保留了 80 帧，这解释了部分噪声差距。它手动计时用了 3 分 2 秒，而 OriginStack 到叠加完成用了 55 秒。一个会话，一次运行。</p>
+        <p><strong>锐度：三个会话都比 Siril 更锐利。</strong>在同一批恒星上，OriginStack 在欧米茄上窄 3%（4.46 对 4.56 px），在向日葵上窄 2%，在玉夫座上窄 10%。这得益于两项改动：<em>理想图像叠加</em>（默认开启），按每帧的锐度、透明度和噪声对每个细节尺度加权（Zackay &amp; Ofek，2017）；以及修复了一个热像素步骤，它此前会在每一帧中压平大多数亮星的峰值 &mdash; 对于欠采样的星点，在只比较像素与其邻居的检验看来，星点中心与热像素完全一样。它使用的帧也更多：114、158 和 532 帧，而 Siril 使用了 111、157 和 525 帧。</p>
+        <p><strong>噪声：锐度匹配后与 Siril 相当，或略低。</strong>更锐利的叠加结果单像素噪声更高，因此公平的比较是把 OriginStack 的每个通道模糊到星点宽度与 Siril 完全相同。此时其红/绿/蓝噪声在欧米茄上为 Siril 的 0.88、0.92、0.92 倍，在向日葵上为 0.98、0.93、0.97，在玉夫座上为 0.98、0.97、0.93。每个数字都以两个叠加结果的亮度匹配为前提，请按正负 5% 到 10% 来理解。不匹配锐度、按单像素比较，则分别为 0.98、1.09、1.07；0.99、1.04、1.02；以及 1.14、1.12、1.29 &mdash; 星点越锐利，这个数字越高。</p>
+        <p><strong>速度：相同步骤下与 Siril 一样快。</strong>在同一台机器上先后运行，OriginStack 在欧米茄上用了 53 s，Siril 为 52 s；向日葵 65 对 67 s；玉夫座 137 对 140 s。完全相同的两次运行之间的差别都比这更大。默认情况下 OriginStack 做得更多，耗时是其 1.6 到 2.2 倍：它把图像扩展到所有帧共有区域之外（玉夫座 60 s，视场因此扩大一倍以上；另外两个 2 到 4 s），根据 Gaia 恒星确定颜色（1 到 30 s，几乎全是等待数据库），把结果与望远镜自身的叠加结果比较（9 s），并完成成品图像（21 到 26 s）。</p>
+        <p><strong>内存与磁盘。</strong>在三个会话上，OriginStack 所需内存都比 Siril 少：最多 6.0、7.1 和 8.3 GB，Siril 为 8.1、7.9 和 11.2 GB。内存足够时，它会将对齐后的帧保存在内存中，两个较短的会话就是如此；在玉夫座上它们被写入临时文件。这里统计的是每个程序为自己保留的内存。Windows 还会把 OriginStack 的临时文件放在原本空闲的内存中，因此任务管理器显示的数值可能更大。临时磁盘占用在两个较短的会话上更低（11 和 15 GB，对 17 和 23 GB），在玉夫座上大致相同（56 对 57 GB）。</p>
+        <p><strong>Astro Pixel Processor</strong>（2.0.0-beta48，默认设置，仅 Omega 帧）：在相同的星点上，OriginStack 的星像窄 2%，但红色通道并不更窄。APP 在其窗口中手动计时用了 3 分 47 秒，而同一次运行中 OriginStack 到叠加完成用了 57 秒。一个会话，一次运行。</p>
+        <p><strong>StackingWizard</strong>（测试版，默认设置，仅 Omega 帧）：OriginStack 的星像窄 5%（4.39 对 4.61 px）。StackingWizard 在 114 帧中只保留了 80 帧。它手动计时用了 3 分 2 秒，而 OriginStack 到叠加完成用了 55 秒。一个会话，一次运行。</p>
         <p><strong>DeepSkyStacker</strong> 在欧米茄上耗时 14 分 8 秒，星点比另外两者都更柔和，并且在默认设置下留下了热像素条纹和几张配准错误的帧。</p>
       </div>
     </div>
 
-    <p class="caveat measure">OriginStack 的优势在于叠加之后：它在同一次运行中无需设置即可完成成品图像，用<a href="../advanced.html#diagnostics">诊断</a>解释这一晚的情况，在你自己的电脑上解算天区位置，如有需要可<a href="../advanced.html#workflow">完全离线</a>运行，并完成其他工具留给你做的<a href="../advanced.html">其余工作</a>。就单纯的叠加而言，它现在在三个会话上都比 Siril 更锐利，锐度匹配后噪声更低，并且三个会话都更快。三个会话都已于 2026-10-02 用此版本重新测量；DeepSkyStacker 的数据来自较早的一次运行，未重复测量。这些数字以前曾被更正过：本页的一个早期版本由于测量时选星的方式而夸大了锐度，另一个版本把一项实为平滑的噪声改善归功于宇宙线检测。来自同一台相机的三个会话样本量很小，两个工具也都使用接近默认的设置。<a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> 可以在你自己的帧上重复这一切。</p>
+    <p class="caveat measure">OriginStack 的优势在于叠加之后：它在同一次运行中无需设置即可完成成品图像，用<a href="../advanced.html#diagnostics">诊断</a>解释这一晚的情况，在你自己的电脑上解算天区位置，如有需要可<a href="../advanced.html#workflow">完全离线</a>运行，并完成其他工具留给你做的<a href="../advanced.html">其余工作</a>。就单纯的叠加而言，它在三个会话上都比 Siril 更锐利，速度相同，所需内存更少，锐度匹配后噪声大致相同。三个会话都已于 2026-12-23 用 2.33.0 之后的开发版本重新测量；DeepSkyStacker、Astro Pixel Processor 和 StackingWizard 的数据来自较早的运行，未重复测量。这些数字以前曾被更正过：本页的一个早期版本由于测量时选星的方式而夸大了锐度，另一个版本把一项实为平滑的噪声改善归功于宇宙线检测，而在 2026 年 12 月之前，两个叠加结果的亮度是按各自最亮的像素匹配的，这使 OriginStack 的噪声看起来比实际低至多 30%。相对于 Astro Pixel Processor 和 StackingWizard 的噪声数据就是这样测得的，现已删除：它们的叠加结果没有保留下来。来自同一台相机的三个会话样本量很小，两个工具也都使用接近默认的设置。<a href="https://github.com/hd152/originstack/blob/main/tools/bench_vs_siril.py">tools/bench_vs_siril.py</a> 可以在你自己的帧上重复这一切。</p>
 
     <h2 id="vs-origin" class="again">以及与望远镜自带叠加的对比</h2>
     <p class="intro measure">每个 Celestron Origin 会话文件夹中还保存着望远镜自己的结果 <code>FinalStackedMaster.tiff</code>。四个会话，三者使用相同的亮场：黑眼星系（81 &times; 20 s）、向日葵星系（158 &times; 20 s）、蟹状星云（133 帧）和武仙座球状星团（56 帧）。OriginStack 使用默认设置，Siril 使用上述设置。</p>
@@ -419,7 +463,7 @@ cd OriginStack-*-linux-x64
 
       <div class="verdict">
         <h3>数据说明了什么</h3>
-        <p><strong>锐度：每个会话的排序都相同。</strong>OriginStack 第一，Siril 第二，Origin 第三。望远镜自带的叠加是三者中最柔和的：其星点在黑眼星系上比 OriginStack 宽 4%，向日葵上宽 17%，蟹状星云上宽 27%，武仙座球状星团上宽 5%，其中大部分差距在蓝色通道。Siril 与 OriginStack 接近，宽 1% 到 8%。</p>
+        <p><strong>锐度：每个会话的排序都相同。</strong>OriginStack 第一，Siril 第二，Origin 第三。望远镜自带的叠加是三者中最柔和的：其星点在黑眼星系上比 OriginStack 宽 4%，向日葵上宽 20%，蟹状星云上宽 36%，武仙座球状星团上宽 5%，其中大部分差距在蓝色通道。Siril 与 OriginStack 接近，宽 1% 到 8%。</p>
         <p><strong>噪声：不相上下。</strong>在星点尺度上测量 &mdash; 也就是决定你能看到多暗的恒星的噪声 &mdash; 三者在每个通道上相差都在几个百分点以内。OriginStack 额外的锐度没有以噪声为代价。</p>
         <p><strong>Origin 开箱即用做得更好的地方：</strong>它保存的图像已经去除了天空梯度。OriginStack 在成品处理步骤中去除梯度；这里 Siril 的叠加结果则没有去除。</p>
         <p><strong>它发现了 OriginStack 的两个缺陷。</strong>将成品图像并排比较时发现，小而暗的目标上天空有斑点，饱和恒星上有蓝色圆盘。两者都已修复，上面的数字是修复后重新测量的。</p>
@@ -450,7 +494,8 @@ python desktop_app.py</pre>
       </div>
       <div>
         <h3>它还能做什么</h3>
-        <p>使用偏置场、暗场和平场进行校准，去除热像素和卫星轨迹，σ 裁剪及其他剔除离群值的叠加方法，可选的 Drizzle，背景和梯度去除，降噪和去卷积，星图解算，颜色校准，测光，以及彗星模式。如果你正在为 Celestron Origin 及其他单次曝光彩色（OSC）天文摄影数据寻找 DeepSkyStacker 或 Siril 的免费替代品，它正是为此而生。</p>
+        <p>支持偏置场、暗场和平场校准，去除热像素与卫星轨迹，使用 sigma clipping 等剔除异常值的叠加方法，可选 Drizzle，去除背景和渐变，降噪与反卷积，板解、色彩校准、测光和彗星模式。如果你正在寻找 DeepSkyStacker 或 Siril 的免费替代软件，用于处理大多数天文摄影相机的数据，包括智能望远镜、专业天文相机、单反和无反相机，OriginStack 正是为此设计的。</p>
+        <p>对于在望远镜前加装光栅拍摄的原始帧,还可以测量恒星光谱并标注谱线(2.33 之后的版本,实验性)。<a href="../advanced.html#spectra">恒星光谱</a>。</p>
         <p>同一目标的多个夜晚可以累加：涡状星系的五个夜晚合并后，天空噪声比其中最好的单夜少 30%，星点窄 12%。用 <code>--merge</code> 继续加入新的夜晚，无需保留旧的帧。<a href="stack-celestron-origin.html#nights">工作原理</a>。</p>
       </div>
       </div>
@@ -463,6 +508,7 @@ python desktop_app.py</pre>
   <div class="wrap">
     <span>OriginStack 是采用 GNU GPL v3 许可证的自由软件。<a data-goatcounter-click="support-footer" href="https://ko-fi.com/originstack">在 Ko-fi 上支持</a>。</span>
     <span><a href="stack-celestron-origin.html">如何叠加 Origin 图像</a> &nbsp; <a href="../compare.html">与其他软件对比</a> &nbsp; <a href="../advanced.html">高级功能</a> &nbsp; <a href="../how-it-works.html">工作原理</a> &nbsp; <a href="../docs.html">文档</a> &nbsp; <a data-goatcounter-click="source-github-index" href="https://github.com/hd152/originstack">源代码</a> &nbsp; <a href="https://github.com/hd152/originstack/issues">报告问题</a> &nbsp; <a href="https://github.com/hd152/originstack/blob/main/CHANGELOG.md">更新日志</a> &nbsp; <a href="privacy.html">隐私</a></span>
+    <span><a href="../project-status.html">项目状态</a></span>
     <!-- i18n:langs --><span class="langs"><a href="../" hreflang="en" lang="en">English</a> <a href="../de/" hreflang="de" lang="de">Deutsch</a> <a href="../es/" hreflang="es" lang="es">Español</a> <a href="../fr/" hreflang="fr" lang="fr">Français</a> <a href="../it/" hreflang="it" lang="it">Italiano</a> <a href="../nl/" hreflang="nl" lang="nl">Nederlands</a> <a href="../pt-br/" hreflang="pt-BR" lang="pt-BR">Português</a> <a href="../ja/" hreflang="ja" lang="ja">日本語</a> <a href="../zh-cn/" hreflang="zh-CN" lang="zh-CN" aria-current="true">简体中文</a></span><!-- /i18n:langs -->
   </div>
 </footer>
@@ -517,6 +563,7 @@ python desktop_app.py</pre>
   dl.setAttribute('data-goatcounter-click', 'download-hero-' + plat);
   if (plat !== 'win') {
     document.getElementById('store-btn').hidden = true;
+    dl.className = 'btn primary';
     document.getElementById('fine-win').hidden = true;
     document.getElementById(plat === 'linux' ? 'fine-linux' : 'fine-mac').hidden = false;
   }
@@ -547,7 +594,7 @@ python desktop_app.py</pre>
   const update = () => {
     const messages = {
       windows: {
-        beginner: 'The Windows installer is the easiest way to begin.',
+        beginner: 'The Microsoft Store version is the easiest way to begin: it installs without a warning.',
         cli: 'Download the Windows zip or install from source, then use originstack.py from a terminal.'
       },
       mac: {
