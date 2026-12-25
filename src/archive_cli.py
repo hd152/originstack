@@ -2,6 +2,7 @@
 
     originstack.py archive add E:/astro            measure every stack under a folder
     originstack.py archive changes                 stars whose brightness changed between nights
+    originstack.py archive new                     sources that were not there on other nights
     originstack.py archive asteroids               known asteroids the stacks caught by chance
     originstack.py archive star 338.6962,33.5438   one star, night by night
     originstack.py archive list                    what is in it, and what was left out and why
@@ -29,15 +30,15 @@ def build_archive_parser() -> argparse.ArgumentParser:
         prog="originstack.py archive",
         description="Keeps every star of your finished stacks in one local database and finds what changed "
                     "between nights. Takes linear stacks from any program. Experimental.")
-    p.add_argument("action", choices=("add", "changes", "asteroids", "star", "list"),
-                   help="add: measure stacks. changes: stars that changed brightness. "
-                        "asteroids: known asteroids your stacks caught. star: one star night by night. list: what the archive holds")
+    p.add_argument("action", choices=("add", "changes", "new", "asteroids", "star", "list"),
+                   help="add: measure stacks. changes: stars that changed brightness. new: sources missing on "
+                        "other nights. asteroids: known asteroids your stacks caught. star: one star night by night. list: what the archive holds")
     p.add_argument("what", nargs="*", metavar="FILE|FOLDER|RA,DEC",
                    help="For add: stacks (FITS, TIFF, XISF) or folders to search. For star: its position in degrees")
     p.add_argument("--archive", metavar="FILE", help="The database (default: one per user on this computer)")
     p.add_argument("--position", metavar="RA,DEC",
                    help="For add: where the stacks point, in degrees, when the files do not say")
-    p.add_argument("--csv", metavar="FILE.csv", help="For changes, asteroids and star: also write the result as a table")
+    p.add_argument("--csv", metavar="FILE.csv", help="For changes, new, asteroids and star: also write the result as a table")
     p.add_argument("--all", action="store_true",
                    help="For changes: also show single-night changes and stars that only follow the star width")
     p.add_argument("--offline", action="store_true", help="Ask no online catalogue")
@@ -121,6 +122,35 @@ def _changes(db: sqlite3.Connection, args) -> int:
     return 0
 
 
+def _new(db: sqlite3.Connection, args) -> int:
+    found = search.new_sources(db)
+    asked, unchecked = True, 0
+    if found:
+        def tell(done, total):
+            if done % 10 == 0 or done == total:
+                safe_print(f"  {done} of {total} pictures checked")
+        safe_print(f"  {len(found)} candidate(s); checking their pictures...")
+        found, unchecked = search.check_pictures(db, found, tell)
+    if found and not args.offline:
+        safe_print(f"  {len(found)} left; looking them up...")
+        found, asked = search.label_new(found)
+    safe_print(f"  {len(found)} source(s) that other nights of the same place do not show")
+    for s in found:
+        safe_print(f"\n  {s.image['object'] or 'field'} {_night(s.image['start_jd'])} UT: RA {s.ra:.5f} Dec {s.dec:+.5f}, "
+                   f"about mag {s.mag:.1f}, SNR {s.snr:.0f}; missing on {len(s.absent)}, seen on {s.present} other night(s)")
+        if s.label:
+            safe_print(f"    {s.label}")
+    if unchecked:
+        safe_print(f"\n  {unchecked} candidate(s) not shown: their pictures are not there to check (drive not connected?) "
+                   "or have too few good stars to compare.")
+    if not asked:
+        safe_print("\n  Not every online catalogue answered; run it again before believing a source is new.")
+    _write_csv(args.csv, ['object', 'start_utc', 'ra', 'dec', 'mag', 'snr', 'missing_on', 'seen_on', 'label', 'file'],
+               [[s.image['object'], _night(s.image['start_jd']), round(s.ra, 6), round(s.dec, 6), round(s.mag, 2),
+                 round(s.snr, 1), len(s.absent), s.present, s.label, s.image['path']] for s in found])
+    return 0
+
+
 def _asteroids(db: sqlite3.Connection, args) -> int:
     def tell(done, total):
         if done % 10 == 0 or done == total:
@@ -191,7 +221,7 @@ def run_archive_cli(argv=None) -> int:
     if args.offline:
         from src.net_query import set_offline
         set_offline(True)
-    act = {'add': _add, 'changes': _changes, 'asteroids': _asteroids, 'star': _star, 'list': _list}[args.action]
+    act = {'add': _add, 'changes': _changes, 'new': _new, 'asteroids': _asteroids, 'star': _star, 'list': _list}[args.action]
     try:
         with closing(sa.open_archive(args.archive or sa.default_path())) as db:
             return act(db, args)

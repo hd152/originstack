@@ -524,6 +524,7 @@ on your computer; the searches then take seconds.
 ```bash
 python originstack.py archive add E:/astro          # every linear stack under a folder, or single files
 python originstack.py archive changes               # stars that changed brightness
+python originstack.py archive new                   # points of light that other nights do not show
 python originstack.py archive asteroids             # known asteroids your stacks caught by chance
 python originstack.py archive star 57.15295,24.21997 --csv yz_tau.csv
 python originstack.py archive list                  # what it holds, and what was left out and why
@@ -537,6 +538,9 @@ python originstack.py archive list                  # what it holds, and what wa
 - `changes` needs four or more nights of a field at the same image scale. A star has to be off on two nights, in red,
   green and blue alike. Stars that only follow the night's star width (blends, small galaxies) are left out; `--all`
   shows them.
+- `new` opens the pictures of its candidates again, so the drive with the stacks has to be connected; it takes a minute
+  or two. It needs two other nights of the same spot that reach deeper than the source. It finds bright newcomers
+  best: something close to the faint limit of the stack is often missed.
 - One stack gives one brightness per star and night. For changes within a night use `--photometry-timeseries`.
 - Treat a star that is in no catalogue as a question, not a discovery: look at the pictures first.
 - The database is `sky_archive.sqlite` in your user data folder (`--archive FILE` or `ORIGINSTACK_ARCHIVE` for another
@@ -953,7 +957,7 @@ OriginStack works entirely on your machine. It goes online in these cases only, 
 | Gaia DR4 galaxies and variable stars | Colour calibration, `--photometry`, `--photometry-timeseries` (known large-amplitude variables are not used as reference stars) and `--remove-stars-method nn` (catalogued galaxies are left in the starless image) | Sky coordinates of the field, two queries to Gaia's archive. Cached next to the star index (`gaia_dr4/`), also answered under `--offline` once cached; `ORIGINSTACK_NO_GAIA_DR4=1` turns them off |
 | H-alpha survey map (NASA LAMBDA) | `--config dbe_halpha_reference=true`, the first time only | Nothing — a plain download of one 12.6 MB all-sky file, kept next to the star index (`halpha/`); `ORIGINSTACK_HALPHA_MAP` points at a copy instead |
 | Dust survey map (NASA LAMBDA) | `--config dbe_dust_reference=true`, the first time only | Nothing — a plain download of one 50 MB all-sky file, kept next to the star index (`dust/`); `ORIGINSTACK_DUST_MAP` points at a copy instead |
-| Sky archive | `archive add`; `archive changes` and `asteroids` (not with `--offline`) | Sky coordinates only: each field's centre to Gaia, or to VizieR's mirror at Harvard when Gaia does not answer (kept on your computer afterwards); the places of changed stars to the same mirror (AAVSO index); field centres with the mid-time of the stack to IMCCE SkyBoT |
+| Sky archive | `archive add`; `archive changes`, `new` and `asteroids` (not with `--offline`) | Sky coordinates only: each field's centre to Gaia, or to VizieR's mirror at Harvard when Gaia does not answer (kept on your computer afterwards); the places of changed stars and new sources to the same mirror (AAVSO index, Pan-STARRS); field centres with the mid-time of the stack to IMCCE SkyBoT |
 | Field check catalogues and images | `--field-check` | Sky coordinates only: the field centre to Gaia, VSX (VizieR) and IMCCE SkyBoT (with the session's mid-time, for known asteroids); the stack's sky footprint (its WCS) to CDS hips2fits for one Pan-STARRS g image of the whole field (~6 MB); for each of at most 12 candidate sources, its position to SIMBAD and CDS hips2fits (a small survey cutout), and south of Dec -30 to Pan-STARRS (VizieR) |
 | Pan-STARRS DR1 images (STScI) | `--deconvolve survey` | The stack's sky footprint: a few skycell lookups by position and block-averaged g, r, i cutouts of the field, about 100-170 MB the first time; kept next to the star index (`ps1_cutouts/`), so a rerun of the same field is answered locally, also under `--offline`; an uncached field under `--offline` falls back to `--deconvolve nn` |
 | Transient catalogue check | `--transient-detect`, when the stack has a WCS | Sky coordinates only: the field centre to Gaia (cached locally) and VSX (VizieR), and to IMCCE SkyBoT once with each epoch's mid-time, to label each candidate as a known asteroid, a known variable, a star or none of these |

@@ -710,8 +710,8 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
     <p class="intro measure">Keeps the stars of your finished stacks, from any program, in one local database and finds what changed between nights: <code>python originstack.py archive add FOLDER</code>, then <code>python originstack.py archive changes</code>. Experimental.</p>
     <dl class="opts">
       <div id="archive-action"><dt></dt>
-        <dd><p>add: measure stacks. changes: stars that changed brightness. asteroids: known asteroids your stacks caught. star: one star night by night. list: what the archive holds</p>
-          <p class="meta">Choices: <code>add</code>, <code>changes</code>, <code>asteroids</code>, <code>star</code>, <code>list</code> &middot; Required</p></dd></div>
+        <dd><p>add: measure stacks. changes: stars that changed brightness. new: sources missing on other nights. asteroids: known asteroids your stacks caught. star: one star night by night. list: what the archive holds</p>
+          <p class="meta">Choices: <code>add</code>, <code>changes</code>, <code>new</code>, <code>asteroids</code>, <code>star</code>, <code>list</code> &middot; Required</p></dd></div>
       <div id="archive-what"><dt> <var>FILE|FOLDER|RA,DEC ...</var></dt>
         <dd><p>For add: stacks (FITS, TIFF, XISF) or folders to search. For star: its position in degrees</p></dd></div>
       <div id="archive-archive"><dt><code>--archive</code> <var>FILE</var></dt>
@@ -719,7 +719,7 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
       <div id="archive-position"><dt><code>--position</code> <var>RA,DEC</var></dt>
         <dd><p>For add: where the stacks point, in degrees, when the files do not say</p></dd></div>
       <div id="archive-csv"><dt><code>--csv</code> <var>FILE.csv</var></dt>
-        <dd><p>For changes, asteroids and star: also write the result as a table</p></dd></div>
+        <dd><p>For changes, new, asteroids and star: also write the result as a table</p></dd></div>
       <div id="archive-all"><dt><code>--all</code></dt>
         <dd><p>For changes: also show single-night changes and stars that only follow the star width</p></dd></div>
       <div id="archive-offline"><dt><code>--offline</code></dt>
