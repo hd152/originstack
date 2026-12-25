@@ -93,6 +93,12 @@ window's process and pauses while the window is not in front; the engine's proce
   additional permission (GPL section 7). GPL code from anyone else in the app would need the same from its author.
 - `play-services-ads` 25.6 needs Kotlin 2.3: move both together.
 
+## Version codes
+
+Google Play takes each version code once, even from a deleted draft. The code is `VERSION` as MMmmpp, times 10,
+plus `androidBuild` (`android/gradle.properties`): 2.34.0 with build 1 is 234001. Raise `androidBuild` to upload
+the same `VERSION` again; set it to 0 when `VERSION` changes.
+
 ## Python 3.14 and our own SciPy
 
 NumPy publishes Android wheels from 2.6.0rc1 on, for Python 3.14; SciPy and Pillow publish none,
