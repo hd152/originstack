@@ -45,7 +45,7 @@ import numpy as np
 from src.debayer import luminance
 from src.models import Config
 from src.utils import diff_mad_sigma, get_logger, safe_print
-from src.utils import embed_to_shape as _embed_to_shape
+from src.utils import embed_on_canvas as _embed_on_canvas
 
 _log = get_logger()
 
@@ -75,13 +75,16 @@ def _register_stack(new_lum: np.ndarray, prev_lum: np.ndarray,
     Returns (transform, shift) — exactly one is non-None on success,
     both None on failure.
 
+    ``prev`` may cover more sky than ``new`` (``embed_on_canvas``): it is matched whole,
+    and the result maps it onto ``new``'s grid.
+
     ``prev_shape``: the (h, w) of ``prev``'s own pixels when it was zero-padded
-    (``embed_to_shape``, top-left) to the current stack's shape. Stars are
+    (top-left) to at least the current stack's shape. Stars are
     detected inside it only: the drop from sky to the zero padding read as a
     row of bright "stars" along the edge, which outnumbered the real ones among
     the brightest 40 the blind match uses (a 48-minute Whirlpool session,
     1840x2902 padded to 1992x2949, was refused for it)."""
-    from src.registration import _blind_match_transform, calculate_shift, match_stars_affine
+    from src.registration import blind_match_in, calculate_shift, match_stars_affine
 
     if prev_shape is not None:
         prev_stars = _detect_stars(prev_lum[:prev_shape[0], :prev_shape[1]])
@@ -94,17 +97,28 @@ def _register_stack(new_lum: np.ndarray, prev_lum: np.ndarray,
     # translation (an in-session tool) and can return a confidently wrong
     # model on rotated fields.
     if new_stars is not None and prev_stars is not None:
-        tf = _blind_match_transform(new_stars, prev_stars)
+        tf = blind_match_in(new_stars, prev_stars, new_lum.shape, prev_shape or prev_lum.shape)
         if tf is not None:
             return tf, None
 
+    top = left = 0
+    if prev_lum.shape != new_lum.shape:
+        # The correlation needs one shape: the new stack goes in the middle of a canvas of its
+        # own sky (no edge to lock on). In a corner, a field at the far end of a much larger
+        # stack was more than half the canvas away, which calculate_shift takes for a failure.
+        H, W = new_lum.shape
+        Hc, Wc = max(H, prev_lum.shape[0]), max(W, prev_lum.shape[1])
+        top, left = (Hc - H) // 2, (Wc - W) // 2
+        canvas = np.full((Hc, Wc), np.median(new_lum), dtype=new_lum.dtype)
+        canvas[top:top + H, left:left + W] = new_lum
+        new_lum, prev_lum = canvas, _embed_on_canvas(prev_lum, Hc, Wc)
     shift = None
     try:
         sy, sx = calculate_shift(new_lum, prev_lum, skip_phase_cc=True,
                                  use_pyramid=True, masked_correlation=False,
                                  corr_downsample=2)
         if np.isfinite(sy) and np.isfinite(sx):
-            shift = (float(sy), float(sx))
+            shift = (float(sy) - top, float(sx) - left)
     except Exception as exc:
         _log.debug("merge: translation estimate failed: %s", exc)
 
@@ -629,7 +643,7 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
     with ``consistency``: that selection is per wavelet coefficient and has no
     proper-coadd form yet, so ``consistency`` wins.
     """
-    from src.registration import apply_transform
+    from src.registration import warp_onto
 
     H, W = stacked.shape[:2]
     new_w = float(max(new_frame_count, 1))
@@ -681,9 +695,9 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
                            f"header — merging with weight 1.0")
 
             prev_h, prev_w = prev.shape[:2]
-            prev = _embed_to_shape(prev, H, W)
+            prev = _embed_on_canvas(prev, H, W)
             prev_lum = _lum(prev)
-            embed_mask = _embed_to_shape(
+            embed_mask = _embed_on_canvas(
                 np.ones((prev_h, prev_w), dtype=np.float32), H, W)
 
             tf, shift = _register_stack(new_lum, prev_lum, new_stars,
@@ -714,11 +728,11 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
                 negligible = _rot_px < 0.05 and _t < 0.05
 
             if negligible:
-                aligned = prev
-                footprint = embed_mask
+                aligned = np.ascontiguousarray(prev[:H, :W])
+                footprint = embed_mask[:H, :W]
             else:
-                aligned = apply_transform(prev, shift=shift, transform=tf)
-                footprint = apply_transform(embed_mask, shift=shift, transform=tf)
+                aligned = warp_onto(prev, H, W, shift=shift, transform=tf)
+                footprint = warp_onto(embed_mask, H, W, shift=shift, transform=tf)
             valid = footprint > 0.5
             # Trim the footprint's rim. A warped stack's outermost pixels are a
             # blend of image and the zero fill outside it (and Lanczos rings against
