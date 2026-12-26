@@ -1,9 +1,9 @@
 {
   "name": "originstack-web",
-  "version": "2.34.0",
-  "native": "0.74.0",
+  "version": "2.35.0",
+  "native": "0.74.1",
   "file": "originstack-web.zip",
-  "size": 6237911,
-  "sha256": "8fd2c47d5b43674e2db2ac5f67a3a55e6ca04f3068b86788f7db3266d0a61f75",
-  "python_sha256": "0a5dcc673f189554dacf9bf76818750fa6852fa509f9e2fd8eaec03da3c083ae"
+  "size": 6348659,
+  "sha256": "d660599362bf70bddfbb3f0b0fabc65a1e92122cb80bcc7a39fec76821d93fbe",
+  "python_sha256": "81fa00cbfe9f53d74598572fbc7be1754f7a070e19370c445264170b1de7b710"
 }

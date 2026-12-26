@@ -3,9 +3,9 @@
   "@type": "SoftwareSourceCode",
   "name": "OriginStack",
   "description": "OriginStack turns the raw sub-exposures of smart telescopes, chiefly the Celestron Origin, into a calibrated linear stack and a finished colour image without user intervention. It also handles ZWO Seestar S50/S50 Pro and DWARF mini sessions, and any one-shot colour camera (FITS, camera RAW, TIFF, XISF and SER). The pipeline corrects instrument-specific problems that general stackers leave to the user, such as an incorrect header gain, a single pre-averaged library flat and firmware-scaled darks. It runs in four phases: calibration and demosaicing (Ratio Corrected Demosaicing), registration with field-rotation handling, Zackay-Ofek proper coaddition by default, and automatic post-processing (gradient removal, Gaia-based colour calibration, wavelet or learned denoising, and stretching). The linear stack is kept as the scientific product: photometry, light curves, AAVSO reports, ZOGY difference imaging, transient and moving-object detection, and MPC ADES astrometry reports all run on the linear data. Performance-critical kernels are written in Rust, each with a NumPy fallback. OriginStack runs from the command line or as a desktop application on Windows, macOS and Linux.",
-  "version": "2.34.0",
-  "softwareVersion": "2.34.0",
-  "dateModified": "2026-12-24",
+  "version": "2.35.0",
+  "softwareVersion": "2.35.0",
+  "dateModified": "2026-12-25",
   "datePublished": "2026-08-21",
   "license": "https://spdx.org/licenses/GPL-3.0-or-later",
   "author": [

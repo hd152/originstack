@@ -158,10 +158,39 @@
 </header>
 
 <main id="main-content">
+<section id="v2-35">
+  <div class="wrap">
+    <h2>2.35 <small class="when">25 December 2026</small></h2>
+    <p class="intro measure">New in this release. Each card opens a guide.</p>
+    <div class="hub">
+      <a href="science.html#comet-measure"><img class="art" src="img/art/comet.svg" width="480" height="240" loading="lazy" alt=""><h3>Measure a comet</h3><p>Its brightness, colour and position, and how the coma fades outwards.</p></a>
+      <a href="science.html#double-all"><img class="art" src="img/art/double-star.svg" width="480" height="240" loading="lazy" alt=""><h3>Every double star in the field</h3><p>All the catalogued pairs your picture can split, measured in one go.</p></a>
+      <a href="science.html#archive"><img class="art" src="img/art/light-curve.svg" width="480" height="240" loading="lazy" alt=""><h3>Sky archive</h3><p>What changed between your nights, across all your finished stacks. Experimental.</p></a>
+      <a href="finish-a-picture.html#detail"><img class="art" src="img/art/finish.svg" width="480" height="240" loading="lazy" alt=""><h3>Sharpen planets live</h3><p>A Sharpening slider for planets, the Moon and the Sun after stacking a video.</p></a>
+    </div>
+    <div class="releases">
+      <article id="v2-35-0"><h3>2.35.0 <span>25 Dec</span></h3>
+        <ul>
+          <li><strong>Nights added up correctly.</strong> An earlier stack added with <code>--merge</code> is counted once; it could be counted once per night before. If you added a stack to several nights with an older version, it is worth stacking them again. Nights at different field rotations also keep more of the frame.</li>
+          <li><strong>Better mosaics.</strong> Tiles are matched in brightness on the stars they share, which went wrong by up to two times on a sparse star field, and the coloured smears along the outline are gone.</li>
+          <li><strong>Measure a comet.</strong> Its brightness against Gaia stars, its colour, how the coma fades outwards and its position, for the session and in steps through it.</li>
+          <li><strong>Every double star in the field.</strong> Type <code>all</code> in the <em>Double star</em> field to measure each pair of the Washington Double Star Catalog that the picture can split.</li>
+          <li><strong>Phone and camera video.</strong> MP4 and MOV clips of planets, the Moon and the Sun can be stacked, as well as compressed AVI. Tested on simulated clips so far, so please tell us how yours turn out.</li>
+          <li><strong>Sharpen planets live.</strong> After stacking a planetary video the <em>Finish</em> tab opens with a <em>Sharpening</em> slider. Weak and hot pixels no longer leave specks across the planet.</li>
+          <li><strong>Sky archive.</strong> Keeps the stars of all your finished stacks, from any program, and lists stars that changed, new points of light and asteroids caught by chance. Experimental.</li>
+          <li><strong>Asteroids found by the field check.</strong> It follows known asteroids down to magnitude 18 along their predicted paths: four of seven measured in a test on six real sessions.</li>
+          <li><strong>Cleaner star removal.</strong> Galaxy nuclei stay, dark holes at bright stars are refilled, and both stars of a close pair are removed.</li>
+          <li><strong>Fixed.</strong> Amplifier glow in a dark is no longer taken for hot pixels, changed darks and flats make a run with <code>--keep-checkpoint</code> stack again, folders named S2 or L are no longer taken for filters, and Gaia's stars come from a mirror when its archive does not answer.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
 <section id="v2-34">
   <div class="wrap">
     <h2>2.34 <small class="when">24 December 2026</small></h2>
-    <p class="intro measure">New in this release. Each card opens a guide.</p>
+    <p class="intro measure">Each card opens a guide.</p>
     <div class="hub">
       <a href="finish-a-picture.html"><img class="art" src="img/art/finish.svg" width="480" height="240" loading="lazy" alt=""><h3>Finish a picture in the app</h3><p>Detail at three sizes, curves, saturation and single colours, and looks you can save.</p></a>
       <a href="picture-check-up.html"><img class="art" src="img/art/check.svg" width="480" height="240" loading="lazy" alt=""><h3>Check a picture</h3><p>Names the three things most worth fixing in a picture from any program, in the app or in your browser.</p></a>
