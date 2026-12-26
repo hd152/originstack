@@ -2511,6 +2511,7 @@ def run_stacking_phase(
         # frames are still on disk (see src/moving_objects.py).
         if (getattr(args, 'moving_objects', False)
                 or getattr(args, 'moving_objects_stack', False)
+                or getattr(args, 'synthetic_tracking', False)
                 or getattr(args, '_want_movers', False)) and n_final >= 8:
             _t_moving_objects = time.perf_counter()
             try:
@@ -2524,6 +2525,22 @@ def run_stacking_phase(
                     fwhm=float(np.median(_fw)) if _fw else 4.0,
                     threshold=float(getattr(args, 'moving_objects_threshold', 5.0)))
                 safe_print(_mo.format_summary(_res))
+                if getattr(args, 'synthetic_tracking', False):
+                    # movers too faint for single frames: shift-and-add along trial velocities
+                    from src import synthetic_tracking as _st
+                    _fwhm_st = float(np.median(_fw)) if _fw else 4.0
+                    _sres = _st.search(
+                        mem_aligned, _times, stacked, fwhm=_fwhm_st,
+                        threshold=float(getattr(args, 'synthetic_tracking_snr', 7.0)),
+                        max_speed=float(getattr(args, 'synthetic_tracking_max_speed', 1.5)),
+                        sources=_res.get('sources'), verbose=True)
+                    _new = _st.merge_new(_res['tracks'], _sres['tracks'], _fwhm_st)
+                    _res['tracks'] = list(_res['tracks']) + _new
+                    _res['synthetic'] = _sres
+                    safe_print(_st.format_summary(_sres))
+                    if len(_new) < len(_sres['tracks']):
+                        safe_print(f"    {len(_sres['tracks']) - len(_new)} of them already "
+                                   "found by the per-frame search")
                 # the field check reports the tracks with sky positions and times
                 _exps = _mo.frame_exptimes_s(final)
                 args._moving_result = {'result': _res, 'times_min': _times,

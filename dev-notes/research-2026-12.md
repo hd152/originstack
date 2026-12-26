@@ -933,3 +933,41 @@ master's hot pixels against the sky far from them, less the same number with no 
 The dark rings that drift into streaks belong to the old blur and are gone. A real 1.5x exposure
 mismatch does over-subtract the dark's pattern, but the pattern is 0.5 ADU, so about 0.2 ADU is left. One
 camera with little dark current, and nothing beyond 1.5x was measured.
+
+# 2026-12-25
+
+## 19. Synthetic tracking for the blind asteroid search -- prototype, opt-in (`--synthetic-tracking`)
+
+**Why.** The per-frame search (`moving_objects.py`) needs 5 sigma in single frames: on real Origin sessions it
+linked none of seven V 15-16 asteroids, while stacking along their known paths recovered four (module-notes,
+2026-12-24). Synthetic tracking adds the star-subtracted frames along every trial velocity and detects in each
+sum (Zhai et al., PASP 136, 034401, 2024; Zhai & Zhai, arXiv 2610.37594, 2026; Stetzler et al., arXiv
+2509.26279, 2025 for the catalogue version), so a mover of s sigma per frame reaches ~s sqrt(N).
+
+**Implementation** (`src/synthetic_tracking.py`, numpy only). Binned so the PSF is ~2.5 px; frames close in
+time summed into groups (fastest trial mover drifts <= 0.35 binned px in a group); integer shifts, Gaussian
+matched filter, one robust noise level for the grid; velocity step 0.6 binned px of drift at the session's ends;
+candidates merged by position, refined on a 3x finer local grid, and kept only if each half shows them (>= 0.45
+of the full SNR and >= 3), the v = 0 sum stays below 0.7 of their SNR, and they are not sharper than the stars
+(`sharper_than_stars`, needs scipy). Tracks the linker already has are dropped (`merge_new`); new ones go into
+the CSV (method column), the tracked stacks and the field check's SkyBoT match and MPC report.
+
+**Reference.** Each frame's reference is the median of the frames at least a quarter of the span away (8 time
+blocks), not the session stack: a 1-2 sigma mover is not rejected by the stack, so subtracting the stack took
+~40% of its light at 2.4 FWHM of motion (simulated: SNR 6.9 against 11.8 with the true sky). The leave-out
+reference gives 7.6, the rest of the loss is its own noise. Sessions too big to hold binned in memory (2.5 GB)
+fall back to the stack.
+
+**Simulated test** (scratch scripts, not kept): 80 frames over 30 min, 600 x 800 px, FWHM 5 px, 200 stars with
+6% seeing wobble, stars masked as in the pipeline, mover at (0.35, 0.2) px/min. Found: 0 of 6 at 0.8 sigma
+per frame, 2 of 6 at 1.0, 4 of 6 at 1.2, 1 of 1 at 1.5 (SNR 7-9 in the sum); 4 of 4 at (1.0, -0.6) px/min;
+0 of 4 at (0.15, 0.1) px/min (1.1 FWHM of motion, below the 1.5 FWHM floor). Empty sky: 0 false tracks in 12
+sessions. 8 s per session (1414 velocities x 40 groups at 300 x 400 binned px). The per-frame search cannot
+reach these: at 1.5 sigma a 5 sigma frame is a 3.5 sigma fluctuation.
+
+**Not done.** Not run on real frames (the sample sessions are on Zenodo, not reachable from where this was
+written): first check on Eyes Galaxies 2026-03-19 (1658 Innes, V 15.3), the two Pleiades nights and Sombrero
+2026-03-14 (5481 Kiuchi, V 16.4, which the known-path stack called too faint). Cost grows as span^3 (grid ~
+span^2, groups ~ span): a 300-frame, 100-minute session would bin coarsely; the hierarchical partial sums of
+Zhai & Zhai 2026 are the fix. No Rust kernel. Velocity is good to ~0.1 px/min; positions for the MPC report
+still come from `segment_stacks`.
