@@ -231,7 +231,7 @@
       <div id="double"><dt>Double stars<code>--double-star auto</code></dt>
         <dd><p>Fits both stars of a pair together on every frame. You get the separation in arcseconds, the position angle, the brightness difference and the date in the form double-star observers use, each measurement with its error.</p>
         <p class="fact">Looks for a companion up to 30 arcseconds away unless you allow more. Do not rely on the numbers for a pair so close that its stars run together.</p></dd></div>
-      <div id="double-all"><dt>Every double star in the field<code>--double-star all</code><code>after 2.34</code><code>needs internet</code></dt>
+      <div id="double-all"><dt>Every double star in the field<code>--double-star all</code><code>new in 2.35</code><code>needs internet</code></dt>
         <dd><p>Looks up which pairs of the Washington Double Star Catalog are on your picture and measures each one it can split. The table also shows Gaia's own values, the year each pair was last measured, and why any pair was left out. In the app, type <code>all</code> in the <em>Double star</em> field.</p>
         <p>Useful for: finding pairs nobody has measured for years. A star cluster can hold dozens.</p>
         <p class="fact">Bright stars burn out quickly, and a burnt-out pair is skipped: take short exposures. The two stars must be at least twice as far apart as a star is wide on your picture.</p></dd></div>
@@ -269,7 +269,7 @@
       <div id="compare"><dt>Compare with an earlier stack<code>--transient-detect EARLIER.fits</code></dt>
         <dd><p>Subtracts an earlier night from tonight, allowing for the two nights having different seeing, and lists what appeared, faded or moved. Each candidate comes with its significance and what probably explains it: a known asteroid, a variable star, an ordinary star, a bright star's halo, or nothing known.</p>
         <p><code style="white-space: nowrap">--transient-triage</code> adds a small neural network's opinion on whether each one is real. It only advises; nothing is dropped.</p></dd></div>
-      <div id="archive"><dt>Sky archive<code>originstack.py archive</code><code>after 2.34</code><code>experimental</code></dt>
+      <div id="archive"><dt>Sky archive<code>originstack.py archive</code><code>new in 2.35</code><code>experimental</code></dt>
         <dd><p>Measures all your finished stacks once, from OriginStack or another program, and keeps their stars in one database on your computer. You can then ask which stars changed between nights, what shows on one night only, which known asteroids you caught by chance, and how one star did night by night.</p>
         <p class="fact">On 354 real stacks it found the flare star V866 Tauri in the Pleiades about three magnitudes brighter than its catalogue value, on 18 October 2025. Finding changed stars takes at least four nights of the same field.</p></dd></div>
     </dl>
@@ -283,13 +283,13 @@
       <div id="asteroids"><dt>Moving objects<code>--moving-objects</code></dt>
         <dd><p>Looks for anything that crosses the field in a straight line and lists its speed and direction. <code style="white-space: nowrap">--moving-objects-stack</code> also makes a small picture that follows each of the first three tracks, so something too faint for a single frame can show up.</p>
         <p class="fact">A satellite or a chance line-up can look like a track too.</p></dd></div>
-      <div><dt>Known asteroids<code>--field-check</code><code>after 2.34</code></dt>
+      <div><dt>Known asteroids<code>--field-check</code><code>new in 2.35</code></dt>
         <dd><p>Takes each known asteroid down to magnitude 18, adds the frames up along its predicted path and measures it there. That reaches asteroids too faint to see on a single frame. In 2.34 the field check marks where they should be, but in our tests it measured none of them by itself.</p></dd></div>
       <div><dt>Report to the Minor Planet Center<code>--mpc-observer "J. Smith"</code></dt>
         <dd><p>Writes the measured positions in the Minor Planet Center's format. A guide in the app also helps you collect what they ask for before giving you an observatory code. Nothing is sent for you. <a href="report-asteroids.html">Step-by-step guide</a>.</p></dd></div>
       <div id="comets"><dt>Comets<code>--comet-mode</code></dt>
         <dd><p>Follows the comet and makes a second stack aligned on it, so its head and tail stay sharp while the stars trail. Two filters bring out jets and shells in the coma: <code style="white-space: nowrap">--comet-larson-sekanina</code> and <code style="white-space: nowrap">--comet-radial-renorm</code>. In the app, choose <em>Comet</em> as the target in Stacking.</p></dd></div>
-      <div id="comet-measure"><dt>Measure a comet<code>--comet-measure</code><code>after 2.34</code><code>needs internet</code></dt>
+      <div id="comet-measure"><dt>Measure a comet<code>--comet-measure</code><code>new in 2.35</code><code>needs internet</code></dt>
         <dd><p>How bright the comet is within circles of 10 to 60 arcseconds, its colour compared with sunlight, how its light fades outwards and where it was, for the whole session and step by step through it. With the comet's name you also get its brightness as it would be at a fixed distance from Earth, so that nights can be compared, and an estimate of its dust. In the app, choose the <em>Comet</em> card in Science.</p>
         <p>Useful for: seeing an outburst, or following a comet from night to night.</p>
         <p class="fact">A comet has no edge, so a brightness only means something together with the size of its circle. These values are fainter than the total brightness that visual observers report. Take short exposures of a bright comet: if its middle is burnt out, it cannot be measured, and OriginStack says so.</p></dd></div>
@@ -364,9 +364,9 @@
         <tr><th>Star brightness</th><td>71 stars agreed with Gaia to 0.046 magnitudes</td><td>Real: 25 frames of the Black Eye Galaxy</td></tr>
         <tr><th>Variable-star magnitudes</th><td>AAVSO comparison stars of magnitude 10 to 13.6 came out 0.004 magnitudes from their listed values on average, with a scatter of 0.035</td><td>Real: 130 frames of the Orion Nebula</td></tr>
         <tr><th>Star brightness, night to night</th><td>Steady stars of magnitude 12 to 14 repeated to 0.013 to 0.04 magnitudes</td><td>Real: the Origin's own stacks of three galaxy fields</td></tr>
-        <tr><th>Every double star in the field <small>(after 2.34)</small></th><td>10 pairs 17 to 28 arcseconds apart: separation within 0.15 arcseconds of Gaia, typically 0.08. The other 79 catalogued pairs were too close, overexposed, too faint or mixed with a third star</td><td>Real: 25 frames of the star cluster M37</td></tr>
-        <tr><th>Comet brightness <small>(after 2.34)</small></th><td>Within 0.04 magnitudes of a separate measurement on the raw frames</td><td>Real: five sessions of Comet SWAN (C/2025 R2)</td></tr>
-        <tr><th>Known asteroids <small>(after 2.34)</small></th><td>4 of 7 asteroids of magnitude 15 to 16 measured, 0.3 to 0.8 arcseconds from the predicted place</td><td>Real: six sessions, checked against NASA JPL</td></tr>
+        <tr><th>Every double star in the field <small>(from 2.35)</small></th><td>10 pairs 17 to 28 arcseconds apart: separation within 0.15 arcseconds of Gaia, typically 0.08. The other 79 catalogued pairs were too close, overexposed, too faint or mixed with a third star</td><td>Real: 25 frames of the star cluster M37</td></tr>
+        <tr><th>Comet brightness <small>(from 2.35)</small></th><td>Within 0.04 magnitudes of a separate measurement on the raw frames</td><td>Real: five sessions of Comet SWAN (C/2025 R2)</td></tr>
+        <tr><th>Known asteroids <small>(from 2.35)</small></th><td>4 of 7 asteroids of magnitude 15 to 16 measured, 0.3 to 0.8 arcseconds from the predicted place</td><td>Real: six sessions, checked against NASA JPL</td></tr>
         <tr><th>Moving objects</th><td>1,497 candidate detections gave no false track</td><td>Real: one session with nothing moving</td></tr>
         <tr><th>New sources</th><td>Found down to magnitude 16.5 on the Sunflower Galaxy and 14.5 in the Triangulum Galaxy</td><td>Made-up supernovae added to real stacks</td></tr>
         <tr><th>Hydrogen and oxygen maps</th><td>Match with a professional survey, where 1 is perfect: 0.97 and 0.95 on the Rosette, 0.89 and 0.94 on the Veil</td><td>Real: a DWARF mini, and an Origin with an SV240 filter</td></tr>
@@ -409,7 +409,7 @@
         <tr><th>Periods and dips</th><td>Science: Variable star</td><td><code>--lightcurve-analysis</code></td><td><code>NAME_lightcurve_analysis.csv</code></td></tr>
         <tr><th>AAVSO report</th><td>Science: Variable star</td><td><code>--aavso-report</code></td><td><code>NAME_aavso.txt</code></td></tr>
         <tr><th>Double star</th><td>Science: Double star</td><td><code>--double-star</code></td><td><code>NAME_double_star.csv</code></td></tr>
-        <tr><th>Every double star <small>(after 2.34)</small></th><td>Science: Double star, type <code>all</code></td><td><code>--double-star all</code></td><td><code>NAME_double_stars.csv</code></td></tr>
+        <tr><th>Every double star <small>(from 2.35)</small></th><td>Science: Double star, type <code>all</code></td><td><code>--double-star all</code></td><td><code>NAME_double_stars.csv</code></td></tr>
         <tr><th>Star spectrum</th><td>File menu</td><td><code>spectrum</code></td><td><code>NAME.png</code>, <code>.csv</code>, <code>.fits</code></td></tr>
         <tr><th>Field check</th><td>Science: What changed?</td><td><code>--field-check</code></td><td><code>NAME_field_check.html</code></td></tr>
         <tr><th>Asteroid report</th><td>Science: What changed?</td><td><code>--mpc-observer</code></td><td><code>NAME_mpc_ades.psv</code></td></tr>
@@ -417,7 +417,7 @@
         <tr><th>Sky archive</th><td>Not yet</td><td><code>archive</code></td><td>One database for all stacks</td></tr>
         <tr><th>Moving objects</th><td>Science: Asteroids</td><td><code>--moving-objects</code></td><td><code>NAME_moving_objects.csv</code></td></tr>
         <tr><th>Comet stack</th><td>Stacking: Comet</td><td><code>--comet-mode</code></td><td><code>NAME_comet.fits</code></td></tr>
-        <tr><th>Comet brightness <small>(after 2.34)</small></th><td>Science: Comet</td><td><code>--comet-measure</code></td><td><code>NAME_comet_photometry.csv</code></td></tr>
+        <tr><th>Comet brightness <small>(from 2.35)</small></th><td>Science: Comet</td><td><code>--comet-measure</code></td><td><code>NAME_comet_photometry.csv</code></td></tr>
         <tr><th>Animation</th><td>Additional options</td><td><code>--animate</code></td><td><code>NAME_animation.webp</code></td></tr>
         <tr><th>Solar corona</th><td>File menu</td><td><code>eclipse</code></td><td><code>NAME.fits</code></td></tr>
         <tr><th>Hydrogen and oxygen maps</th><td>Stacking: box under the folder</td><td><code>--gas-layers</code></td><td><code>NAME_hydrogen.fits</code>, <code>NAME_oxygen.fits</code></td></tr>

@@ -6,6 +6,8 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.35.0] - 2026-12-25
+
 ### Added
 - **Measure a comet** (`--comet-measure`; a *Comet* card in Science mode): its brightness within 10 to 60 arcseconds
   against Gaia stars, its colour compared with sunlight, how the coma fades outwards and its position, for the
@@ -34,15 +36,22 @@ match the `VERSION` file and `v*` git tags.
   `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then it lists stars that changed brightness between nights, points of light that other nights do not show (checked in
   the pictures themselves) and known asteroids the stacks caught by chance, and draws one star's brightness night
   by night. Changed stars need four or more nights of the same field.
-- **Sky archive** (experimental, command line only): `python originstack.py archive add FOLDER` measures every finished
-  stack under a folder once and keeps its stars in a database on your computer. It takes linear stacks from any
-  program: OriginStack, Siril, PixInsight, the Origin's own `FinalStackedMaster.tiff` (FITS, TIFF, XISF). Then
-  `archive changes` lists stars that changed brightness between nights,
-  `archive new` points of light that other nights do not show (checked in the pictures themselves),
-  `archive asteroids` known asteroids the stacks caught by chance, and `archive star RA,DEC` one star night
-  by night. Four or more nights of the same field are needed for `changes`.
+- **Search for asteroids too faint for a single frame** (`--synthetic-tracking`; experimental, off by default):
+  adds the frames up along every possible motion instead of only along known paths. Tested on simulated frames only:
+  it found every asteroid at 1.5 times the noise of a frame, 4 of 6 at 1.2 times, and none that was not there.
 - Website: [Science with your telescope](https://originstack.site/science.html), one page with everything OriginStack
   can measure, how to start each measurement, how well it did in tests, and its limits.
+
+### Changed
+- **The field check finds known asteroids by itself** (`--field-check`). It now stacks the frames along the path
+  each known asteroid down to magnitude 18 is predicted to take and measures it there, so one too faint for a
+  single frame counts too. On six Origin sessions it measured four of seven asteroids of magnitude 15-16, each
+  position 0.3-0.8" from JPL's prediction; two others passed too close to a star and one was too faint. For an
+  asteroid it could not measure, the *Findings* mark says why. The site the session records is used on your
+  computer only and is not sent.
+- Every page of the website links to the list of open-source software OriginStack uses
+  ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The list now also names Python itself, PyInstaller, Inno Setup,
+  Pyodide, Chaquopy, AndroidX and Kotlin, and the desktop apps carry it together with the licence.
 
 ### Fixed
 - When Gaia's archive does not answer, its stars now come from VizieR's mirror at Harvard. An outage used to skip the
@@ -92,18 +101,6 @@ match the `VERSION` file and `v*` git tags.
   is no longer kept for a camera's other files, and a folder of unreadable files is scanned several times faster.
 - Aligning a frame by a tiny negative offset could stop with an internal error or leave a row or column of empty
   pixels (native module 0.74.1).
-### Changed
-- **The field check finds known asteroids by itself** (`--field-check`). It now stacks the frames along the path
-  each known asteroid down to magnitude 18 is predicted to take and measures it there, so one too faint for a
-  single frame counts too. On six Origin sessions it measured four of seven asteroids of magnitude 15-16, each
-  position 0.3-0.8" from JPL's prediction; two others passed too close to a star and one was too faint. For an
-  asteroid it could not measure, the *Findings* mark says why. The site the session records is used on your
-  computer only and is not sent.
-- Every page of the website links to the list of open-source software OriginStack uses
-  ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The list now also names Python itself, PyInstaller, Inno Setup,
-  Pyodide, Chaquopy, AndroidX and Kotlin, and the desktop apps carry it together with the licence.
-
-### Fixed
 - Field check: a known asteroid is no longer listed as a "possible new source".
 - Field check and `--moving-objects`: a hot pixel that drifts through the aligned frames, and leftovers at the
   frame's edge, are no longer reported as moving objects.
