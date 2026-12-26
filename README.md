@@ -488,13 +488,14 @@ python originstack.py -d ha_lights/ -o ha_stack.fits \
 ### Planetary / lunar
 
 ```bash
-python originstack.py -d frames/ -o jupiter.fits \
-  --preset planetary \
-  --deconvolve rl \
-  --no-background-extraction \
-  --no-star-reduce \
-  -v
+# A folder holding only the video (SER, AVI, MP4 or MOV): the sharpest frames are aligned and stacked
+python originstack.py -d moon_video/ -o moon.fits
+
+# A close-up of the Moon or the Sun saved as SER has to be named as one
+python originstack.py -d moon_video/ -o moon.fits --planetary-align multipoint
 ```
+
+In the desktop app: choose the folder with the video and press *Start*.
 
 ### Star spectra (a grating or prism in front of the telescope)
 

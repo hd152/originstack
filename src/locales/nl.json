@@ -1297,5 +1297,9 @@
  "Simple mode": "Eenvoudige modus",
  "Show every setting and tool.": "Alle instellingen en hulpmiddelen tonen.",
  "Show only what most runs need. Your settings stay as they are.": "Alleen tonen wat de meeste runs nodig hebben. Je instellingen blijven zoals ze zijn.",
- "Advanced settings in use: {n}  ·  Show": "Geavanceerde instellingen in gebruik: {n}  ·  Tonen"
+ "Advanced settings in use: {n}  ·  Show": "Geavanceerde instellingen in gebruik: {n}  ·  Tonen",
+ "{n} video": "{n} video",
+ "{n} videos": "{n} video's",
+ "Moon, Sun or planet video": "Video van de maan, de zon of een planeet",
+ "The sharpest frames of each video are aligned and stacked": "De scherpste beelden van elke video worden uitgelijnd en gestackt"
 }

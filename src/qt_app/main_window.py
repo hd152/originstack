@@ -1421,10 +1421,13 @@ class MainWindow(QMainWindow):
         lights = counts.get('light', 0)
         has_cal = any(counts.get(k, 0) for k in ('dark', 'flat', 'bias', 'darkflat'))
         free = self._temp_free()
-        estimated = max(1, lights) * 170 * 1024 * 1024
+        video = self.model.video            # no calibration frames, and only unpacking takes disk
+        estimated = (self.model.video_temp_bytes if video
+                     else max(1, lights) * 170 * 1024 * 1024)
         self.form.set_space_low(free < estimated)
-        lab['frames'].setText(self._check_icon(lights > 0, t['frames'], _('No light frames found')))
-        lab['calibration'].setText(self._check_icon(has_cal, t['calibration'],
+        lab['frames'].setText(self._check_icon(lights > 0 or video, t['frames'],
+                                               _('No light frames found')))
+        lab['calibration'].setText(self._check_icon(None if video else has_cal, t['calibration'],
                                                     _('No calibration frames found')))
         # an unrecognised target is no problem: the form shows its cards, and Auto looks at the frames
         known = bool(self.model.inferred[1]) or self.model.selected_target() != 'auto'

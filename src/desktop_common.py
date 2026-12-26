@@ -212,7 +212,8 @@ _FRAME_KINDS = {'light': (N_('{n} light'), N_('{n} lights')),
                 'dark': (N_('{n} dark'), N_('{n} darks')),
                 'flat': (N_('{n} flat'), N_('{n} flats')),
                 'bias': (N_('{n} bias'), N_('{n} bias frames')),
-                'darkflat': (N_('{n} dark flat'), N_('{n} dark flats'))}
+                'darkflat': (N_('{n} dark flat'), N_('{n} dark flats')),
+                'video': (N_('{n} video'), N_('{n} videos'))}
 
 
 def with_export_checkboxes(form: Dict[str, Any], typed: str, ticked: Dict[str, bool]) -> Dict[str, Any]:

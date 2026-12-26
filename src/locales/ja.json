@@ -1297,5 +1297,9 @@
  "Simple mode": "シンプルモード",
  "Show every setting and tool.": "すべての設定とツールを表示します。",
  "Show only what most runs need. Your settings stay as they are.": "ほとんどの処理に必要なものだけを表示します。設定はそのまま残ります。",
- "Advanced settings in use: {n}  ·  Show": "使用中の詳細設定: {n}  ·  表示"
+ "Advanced settings in use: {n}  ·  Show": "使用中の詳細設定: {n}  ·  表示",
+ "{n} video": "動画 {n} 本",
+ "{n} videos": "動画 {n} 本",
+ "Moon, Sun or planet video": "月・太陽・惑星の動画",
+ "The sharpest frames of each video are aligned and stacked": "各動画の最も鮮明なフレームを位置合わせしてスタックします"
 }

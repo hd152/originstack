@@ -1297,5 +1297,9 @@
  "Simple mode": "Einfacher Modus",
  "Show every setting and tool.": "Alle Einstellungen und Werkzeuge anzeigen.",
  "Show only what most runs need. Your settings stay as they are.": "Nur anzeigen, was die meisten Durchläufe brauchen. Ihre Einstellungen bleiben, wie sie sind.",
- "Advanced settings in use: {n}  ·  Show": "Erweiterte Einstellungen aktiv: {n}  ·  Anzeigen"
+ "Advanced settings in use: {n}  ·  Show": "Erweiterte Einstellungen aktiv: {n}  ·  Anzeigen",
+ "{n} video": "{n} Video",
+ "{n} videos": "{n} Videos",
+ "Moon, Sun or planet video": "Video von Mond, Sonne oder Planet",
+ "The sharpest frames of each video are aligned and stacked": "Die schärfsten Bilder jedes Videos werden ausgerichtet und gestackt"
 }

@@ -84,6 +84,8 @@ class FormModel(QObject):
         self.camera_note = ''
         self.several_sessions = False         # or one through several filters: gas layers are offered
         self.previous_stacks: List[Dict[str, Any]] = []   # earlier stacks of this target
+        self.video = False            # the folder holds video of the Moon, the Sun or a planet
+        self.video_temp_bytes = 0     # temporary disk the largest of them needs
         self.count_text = ''          # shown under the folder field
         self.suggested: Optional[str] = None       # the target card the folder suggests
 
@@ -253,6 +255,7 @@ class FormModel(QObject):
         self.camera_note = ''
         self.several_sessions = False
         self.previous_stacks = []
+        self.video, self.video_temp_bytes = False, 0
         self.count_text = ''
         self.suggested = None
         if directory and os.path.isdir(directory):
@@ -309,6 +312,13 @@ class FormModel(QObject):
                 # way (its info.json, its folder name)
                 lights = list(session_lights[0])
                 lookup_dir = sessions[0]
+        videos = self._planetary_videos(directory, counts, lights)
+        if videos:
+            from src.io_video import unpacked_bytes
+            self.video = True
+            self.video_temp_bytes = max(map(unpacked_bytes, videos))
+            counts, lights = {'video': len(videos)}, []
+            self.several_sessions = False
         parts = ', '.join(_frame_count(k, v) for k, v in counts.items() if v)
         self.data_summary = parts
         self.frame_counts = counts
@@ -336,6 +346,23 @@ class FormModel(QObject):
             if name:
                 text += f'  ·  {name}' + (f', {_from_source(src)}' if _from_source(src) else '')
         self.count_text = text
+
+    @staticmethod
+    def _planetary_videos(directory: str, counts: Dict[str, int], lights: list) -> List[str]:
+        """The folder's videos when the run will give them to the planetary stacker (as
+        ``cli._route_root_video`` does), else none. SER of anything but a planet is lights."""
+        from src.io_ser import is_ser_virtual_path
+        from src.live_stack import folder_videos, live_folder_state
+        from src.planetary import looks_planetary
+        if sum(counts.values()) != sum(is_ser_virtual_path(f.path) for f in lights):
+            return []                                   # pictures too: an ordinary session
+        kind, folder, _age, _n = live_folder_state(directory)
+        if kind != 'video' or folder != directory:
+            return []
+        videos = folder_videos(directory)
+        if videos and videos[0].lower().endswith('.ser') and not looks_planetary(videos[0]):
+            return []
+        return videos
 
     def _find_previous(self, directory: str, name: Optional[str]) -> List[Dict[str, Any]]:
         """Earlier stacks of this target next to the folder, in the output folder and in the
@@ -373,6 +400,8 @@ class FormModel(QObject):
         if key != 'auto':
             return _('{label} (your choice)',
                      label=next(_(c[1]) for c in _TARGET_CARDS if c[0] == key))
+        if self.video:
+            return _('Moon, Sun or planet video')
         name, ttype = self.inferred[0], self.inferred[1]
         if ttype:
             label = _target_label(ttype)
@@ -392,6 +421,8 @@ class FormModel(QObject):
 
     def auto_card_text(self) -> str:
         """The Auto-detect card's description: what it will start from, once known."""
+        if self.video:
+            return _('Moon, Sun or planet video')
         _name, ttype = self.inferred[0], self.inferred[1]
         if self.suggested and ttype:
             label = _target_label(ttype)
@@ -514,6 +545,9 @@ class FormModel(QObject):
     def _picture_rows(self, auto: bool) -> List[Tuple[str, str]]:
         """The target and run mode of a Stacking run."""
         v = self.values
+        if self.video:
+            return [(_('Target'), _('Moon, Sun or planet video')),
+                    (_('Mode'), _('The sharpest frames of each video are aligned and stacked'))]
         rows = []
         name, inf_type, src = self.inferred
         if v.get('comet_mode'):
