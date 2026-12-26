@@ -232,7 +232,7 @@ caption { text-align: left; font-family: var(--text); color: var(--slate); font-
 /* gallery */
 .gallery { display: grid; gap: clamp(14px, 2vw, 26px); margin-top: 44px; grid-template-columns: repeat(3, 1fr); align-items: start; }
 .gallery figure { margin: 0; }
-.gallery .hero { grid-column: 1 / -1; }
+.gallery .hero { grid-column: 1 / -1; background: none; color: inherit; padding: 0; }
 .gallery img { width: 100%; height: auto; display: block; background: #000; }
 .gallery figcaption { margin-top: 9px; font-size: 1rem; color: #33435c; }
 .gallery figcaption b { display: block; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--slate); }

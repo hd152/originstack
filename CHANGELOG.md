@@ -6,6 +6,10 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Changed
+- **Website gallery**: every picture stacked again from its raw frames with version 2.40. The Horsehead Nebula is from a
+  longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
+
 ## [2.40.0] - 2026-12-25
 
 ### Added
