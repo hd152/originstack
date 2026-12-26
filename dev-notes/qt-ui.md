@@ -242,6 +242,24 @@ points above on the run options and on *This run* before a run.
   box, where it takes no extra row.
 - ***This run*** shows from a run's start until *Start another run*.
 
+### Simple and Advanced (2026-12-25)
+
+`FormModel.simple` (`set_simple`, `detail_changed`), saved as `simple` in the window state; the first start
+(no saved window) is Simple, a window saved without the key stays Advanced. It is separate from Stacking /
+Science, and unlike that switch it never touches `in_use` or `read_form`: it hides, nothing else.
+
+- **A hidden setting that is changed must be announced.** `changed_out_of_sight` counts them for the form's note
+  (*Advanced settings in use*); a changed option with a widget of its own (*Quick look*, *Review frames*,
+  *Without stars*, *Pixel*) stays on show while it is on, so there is a way to turn it off.
+- `SetupForm.refresh_detail` does the form, `MainWindow._apply_detail` / `_sync_tabs` / `_sync_log` the rest. A new
+  tool or row is on show in Simple unless one of these hides it: decide which.
+- The log shows in Simple after a failed run only. The review pause brings its *Frames* tab; a planet has only
+  *Finish*.
+- *Strength* has no effect while the nebula lift is on, and Simple has no *Auto-lift* box: the slider then
+  shows the lifted strength, and moving it turns the lift off (`StretchEditor._show_lifted`, `_on_param`).
+- A `QTabWidget` is as tall as its tallest page, hidden ones included: `_sync_tabs` sets those pages'
+  vertical size policy to Ignored in Simple, or the picture gets none of the room.
+
 ### Not done
 
 - Per-step parameters for Phase 4 (denoise strength, star-reduction amount) with live feedback:

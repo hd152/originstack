@@ -69,6 +69,9 @@ _PARAM_TEXT = {
                        'the picture changes: the sky stays neutral and the linear stack is kept.')),
 }
 
+# The sliders of the Simple window.
+_SIMPLE_KEYS = ('ghs_b', 'black_sigma', 'white_pct', 'temperature')
+
 
 class _Results(QObject):
     live = Signal(int, str, object, bool)        # request number, status, value, show the picture
@@ -115,10 +118,13 @@ class StretchEditor(QWidget):
         self._hist_i = -1
         self.available = False
         self.planet = False                        # the picture is a planetary stack
+        self.simple = False                        # only the four main sliders on show
 
         self._lay = lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        top = QHBoxLayout()
+        self.top_bar = QWidget()
+        top = QHBoxLayout(self.top_bar)
+        top.setContentsMargins(0, 0, 0, 0)
         top.addWidget(QLabel(_('Stretch')))
         self.stretch_combo = NoWheelComboBox()
         self.stretch_combo.addItems(stretch_choices)
@@ -140,7 +146,7 @@ class StretchEditor(QWidget):
         self.log_box.setChecked(True)
         self.log_box.setToolTip(_('Counts on a logarithmic scale, so the faint tail shows.'))
         top.addWidget(self.log_box)
-        lay.addLayout(top)
+        lay.addWidget(self.top_bar)
 
         self.looks_bar = QWidget()
         presets = QHBoxLayout(self.looks_bar)
@@ -161,7 +167,7 @@ class StretchEditor(QWidget):
         self.levels = LevelsView()
         lay.addWidget(self.levels)
 
-        grid = QGridLayout()
+        self._grid = grid = QGridLayout()
         self.rows: Dict[str, ParamRow] = {}
         for i, key in enumerate(se.PARAM_KEYS):
             row = ParamRow(key, se.PARAM_RANGES[key], _PARAM_TEXT[key])
@@ -233,6 +239,32 @@ class StretchEditor(QWidget):
             self.finish.lay.insertWidget(0, self.looks_bar)
         else:
             self._lay.insertWidget(1, self.looks_bar)
+
+    def set_simple(self, on: bool) -> None:
+        """Only strength, black, white and temperature, or everything. The rest keeps its values."""
+        self.simple = bool(on)
+        for w in (self.top_bar, self.looks_bar, self.levels):
+            w.setVisible(not on)
+        shown = _SIMPLE_KEYS if on else se.PARAM_KEYS
+        for key, row in self.rows.items():
+            self._grid.removeWidget(row)
+            row.setVisible(key in shown)
+        for i, key in enumerate(shown):              # two columns without gaps
+            self._grid.addWidget(self.rows[key], i // 2, i % 2)
+        self._show_lifted()
+
+    def _show_lifted(self) -> None:
+        """Simple has no *Auto-lift* box. While the lift sets the strength, its slider shows the
+        lifted one (the same picture: the lift never goes below what is given), so moving it can
+        take over from there (``_on_param``)."""
+        eff = (self._last or {}).get('effective') or {}
+        if not (self.simple and self.auto_box.isChecked() and eff.get('lifted') and 'ghs_b' in eff):
+            return
+        if self._dragging or self._commit_timer.isActive() or self._hist_i < 0:
+            return
+        self._show_param('ghs_b', eff['ghs_b'])
+        self._update_labels()
+        self._history[self._hist_i] = self.state_now()       # not a step of its own
 
     def params(self) -> dict:
         if self.planet:
@@ -356,9 +388,13 @@ class StretchEditor(QWidget):
         self._schedule()
         self._commit_timer.start(COMMIT_MS)
 
-    def _on_param(self, key: str, _value: float) -> None:
+    def _on_param(self, key: str, value: float) -> None:
         if key == 'white_pct':
             self._white_auto = False
+        eff = (self._last or {}).get('effective') or {}
+        if key == 'ghs_b' and self.simple and self.auto_box.isChecked() and eff.get('lifted'):
+            self.auto_box.setChecked(False)          # hands over the lift's strength and symmetry point
+            self._show_param('ghs_b', value)         # and the strength just asked for
         self._update_labels()
         self._on_edit()
 
@@ -568,6 +604,7 @@ class StretchEditor(QWidget):
             self.levels.set_data(value['hist'], value['curve'], m['black'], m['white'], sym)
             self.levels.set_lum(value.get('lum'), value.get('med', 0.0), value.get('sigma', 1.0))
             self.finish.curve.set_hist(value.get('curve_hist'))
+            self._show_lifted()
             lifted = self.auto_box.isChecked() and eff.get('lifted')
             used = se.controls_for(self.stretch_combo.currentText())
             self.levels.set_enabled_markers('black_sigma' in used, 'white_pct' in used,

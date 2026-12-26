@@ -125,8 +125,11 @@ class GoalPicker(QWidget):
             grid.setColumnStretch(col, 1)
         lay.addWidget(self.cards_box)
         self.cards_open = True
-        lay.addSpacing(8)
-        lay.addWidget(set_role(QLabel(_('HOW SHOULD IT RUN?')), 'section'))
+        self.modes_box = QWidget()
+        mlay = QVBoxLayout(self.modes_box)
+        mlay.setContentsMargins(0, 8, 0, 0)
+        mlay.setSpacing(6)
+        mlay.addWidget(set_role(QLabel(_('HOW SHOULD IT RUN?')), 'section'))
         modes = QHBoxLayout()
         modes.setSpacing(8)
         self.modes: Dict[str, Card] = {}
@@ -135,7 +138,9 @@ class GoalPicker(QWidget):
             m.clicked.connect(lambda k=key: model.pick_mode(k))
             modes.addWidget(m, 1)
             self.modes[key] = m
-        lay.addLayout(modes)
+        mlay.addLayout(modes)
+        lay.addWidget(self.modes_box)
+        model.detail_changed.connect(self.refresh)
         model.value_changed.connect(self._on_value)
         model.scanned.connect(self.refresh)
         self.set_cards_open(True)
@@ -160,10 +165,12 @@ class GoalPicker(QWidget):
             card.set_badge(_('SUGGESTED') if key == self.model.suggested and key != target else '')
         for key, m in self.modes.items():
             m.set_state(key == mode)
+        self.modes_box.setVisible(not self.model.simple or mode != 'full')    # Simple: only a choice made
 
 
 class ModeSwitch(QWidget):
-    """Stacking | Science at the top of the form, with one line on what the chosen one does."""
+    """Stacking | Science at the top of the form, with one line on what the chosen one does, and
+    the link between the Simple and the Advanced window."""
 
     def __init__(self, model: FormModel, parent=None):
         super().__init__(parent)
@@ -184,12 +191,19 @@ class ModeSwitch(QWidget):
         self.text = set_role(QLabel(''), 'dim')
         self.text.setWordWrap(True)
         lay.addWidget(self.text, 1)
+        self.detail = set_role(ClickableLabel(''), 'link')
+        self.detail.clicked.connect(lambda: model.set_simple(not model.simple))
+        lay.addWidget(self.detail)
         model.mode_changed.connect(self.refresh)
+        model.detail_changed.connect(self.refresh)
         self.refresh()
 
     def refresh(self) -> None:
         self.buttons[self.model.app_mode].setChecked(True)
         self.text.setText(next(_(m[2]) for m in APP_MODES if m[0] == self.model.app_mode))
+        self.detail.setText(_('Advanced mode') if self.model.simple else _('Simple mode'))
+        self.detail.setToolTip(_('Show every setting and tool.') if self.model.simple else
+                               _('Show only what most runs need. Your settings stay as they are.'))
 
 
 class SciencePicker(QWidget):
@@ -398,6 +412,7 @@ class SetupForm(QWidget):
         self.model = model or FormModel()
         self.fields: Dict[str, FieldView] = {}
         self._advanced_shown = False
+        self._run_widgets: List[QCheckBox] = []
         self._current_group: Optional[str] = None
         schema = self.model.schema
         all_fields = self.model.fields
@@ -473,7 +488,8 @@ class SetupForm(QWidget):
         self.set_live_offered(False)
 
         # ── saved settings ──
-        prow = QHBoxLayout()
+        self.settings_row = QWidget()
+        prow = QHBoxLayout(self.settings_row)
         prow.setContentsMargins(0, 16, 0, 0)
         prow.setSpacing(8)
         prow.addWidget(set_role(QLabel(_('My settings')), 'dim'))
@@ -488,8 +504,14 @@ class SetupForm(QWidget):
         delete.clicked.connect(self._delete_preset)
         prow.addWidget(delete)
         prow.addStretch(1)
-        root.addLayout(prow)
+        root.addWidget(self.settings_row)
         self.refresh_presets()
+
+        # ── Simple: says when settings it does not show will apply ──
+        self.simple_note = set_role(ClickableLabel(''), 'link', alert='true')
+        self.simple_note.clicked.connect(self._show_changed)
+        self.simple_note.hide()
+        root.addWidget(self.simple_note)
 
         # ── additional options: toggle, search, only-changed ──
         bar = QHBoxLayout()
@@ -571,6 +593,7 @@ class SetupForm(QWidget):
         self.model.value_changed.connect(self._on_value)
         self.model.scanned.connect(self._on_scanned)
         self.model.mode_changed.connect(self.refresh_mode)
+        self.model.detail_changed.connect(self.refresh_detail)
         self.refresh_mode()
         self.refresh_camera_label()
 
@@ -600,9 +623,11 @@ class SetupForm(QWidget):
 
     # ── the window's own options, the output section, live stacking ─────
 
-    def add_run_option(self, widget: QWidget) -> None:
+    def add_run_option(self, widget: QCheckBox) -> None:
         """An option that is not a command-line flag, under the run mode."""
         self.run_options.addWidget(widget)
+        self._run_widgets.append(widget)
+        self.refresh_detail()
 
     def add_output_option(self, widget: QWidget) -> None:
         """The same in the *Output* section."""
@@ -679,6 +704,27 @@ class SetupForm(QWidget):
         self.refresh_visibility()
         self.refresh_toggle_text()
 
+    def refresh_detail(self) -> None:
+        """Simple or Advanced: Simple leaves out saved settings, Additional options and the run
+        options, except a run option that is on, and counts the changed settings out of sight."""
+        simple = self.model.simple
+        for w in self._run_widgets:
+            w.setVisible(not simple or w.isChecked())
+        self.settings_row.setVisible(not simple)
+        self.bar.setVisible(not simple)
+        self.advanced.setVisible(self._advanced_shown and not simple)
+        n = self.model.changed_out_of_sight() if simple else 0
+        self.simple_note.setText(_('Advanced settings in use: {n}  ·  Show', n=n))
+        self.simple_note.setVisible(n > 0)
+
+    def _show_changed(self) -> None:
+        """The Simple form's note: Advanced mode, listing just the changed settings."""
+        self.model.set_simple(False)
+        self.search.clear()
+        self.changed_only.setChecked(True)
+        if not self._advanced_shown:
+            self.toggle_advanced()
+
     def _refresh_science_fields(self) -> None:
         shown = self.model.science_fields()
         for dest in _SCIENCE_FIELDS:
@@ -733,6 +779,7 @@ class SetupForm(QWidget):
     def _on_scanned(self) -> None:
         self._refresh_merge_box()
         self._refresh_gas_box()
+        self.refresh_detail()                # an offer that came or went changes the count
         self.refresh_camera_label()
         fv = self.fields.get('directory')
         if fv is not None and fv.hint is not None:
@@ -823,7 +870,6 @@ class SetupForm(QWidget):
 
     def toggle_advanced(self) -> None:
         self._advanced_shown = not self._advanced_shown
-        self.advanced.setVisible(self._advanced_shown)
         self.refresh_toggle_text()
         if self._advanced_shown:
             self.expanded.emit(self.bar)
@@ -835,6 +881,7 @@ class SetupForm(QWidget):
         arrow = '▾' if self._advanced_shown else '▸'
         suffix = '  ·  ' + _('{n} changed', n=n) if n else ''
         self.toggle_btn.setText(f"{arrow} {_('Additional options')}{suffix}")
+        self.refresh_detail()
 
     # ── saved settings ──────────────────────────────────────────────────
 

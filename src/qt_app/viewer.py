@@ -668,6 +668,9 @@ class PreviewPane(QWidget):
         tools.addWidget(self.detail_all_box)
         tools.addWidget(self.inspect_box)
         tools.addWidget(self.hist_box)
+        self._simple = False
+        for box in (self.inspect_box, self.hist_box):
+            box.toggled.connect(lambda _on: self.set_simple(self._simple))
         lay.addWidget(self.toolbar)
         self.view = ImageView()
         self.view.setMinimumHeight(220)
@@ -720,6 +723,12 @@ class PreviewPane(QWidget):
 
     def source_bytes(self) -> bytes:
         return self._source_bytes or b''
+
+    def set_simple(self, on: bool) -> None:
+        """Simple window: no *Pixel* and *Histogram* boxes, except one that is on (to turn it off)."""
+        self._simple = bool(on)
+        for box in (self.inspect_box, self.hist_box):
+            box.setVisible(not on or box.isChecked())
 
     def set_empty_hint(self, text: str) -> None:
         self.view.empty_hint = text

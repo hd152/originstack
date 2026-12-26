@@ -1292,5 +1292,10 @@
  "asteroid {name}, predicted V {mag}": "小行星 {name}，预测 V 星等 {mag}",
  "asteroid {name}": "小行星 {name}",
  "known: Pan-STARRS source of mag {mag}": "已知：Pan-STARRS 光源，{mag} 等",
- "a star or galaxy of mag {mag} is at this place: perhaps an outburst": "此位置有一颗 {mag} 等的恒星或星系：可能是爆发"
+ "a star or galaxy of mag {mag} is at this place: perhaps an outburst": "此位置有一颗 {mag} 等的恒星或星系：可能是爆发",
+ "Advanced mode": "高级模式",
+ "Simple mode": "简单模式",
+ "Show every setting and tool.": "显示所有设置和工具。",
+ "Show only what most runs need. Your settings stay as they are.": "只显示大多数处理所需的内容。您的设置保持不变。",
+ "Advanced settings in use: {n}  ·  Show": "正在使用的高级设置：{n}  ·  显示"
 }

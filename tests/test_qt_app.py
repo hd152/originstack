@@ -920,6 +920,7 @@ def win(qapp):
     with ui._lock:
         ui._state['run_status'] = 'idle'
     w = MainWindow()
+    w.model.set_simple(False)           # the first start is Simple (TestSimpleMode); these tests look at all of it
     w.resize(1300, 850)
     w.show()
     yield w
@@ -1227,6 +1228,145 @@ def test_stale_live_result_after_a_new_run_is_dropped(qapp):
 
 
 # ── theme ─────────────────────────────────────────────────────────────
+
+
+# ── Simple and Advanced ───────────────────────────────────────────────
+
+
+class TestSimpleMode:
+    """Simple hides; it never changes a value or what a run is given."""
+
+    @pytest.fixture
+    def simple(self, win):
+        win.model.set_simple(True)
+        yield win
+        win.model.set_simple(False)
+
+    def test_the_first_start_is_simple_and_an_older_window_stays_whole(self, win):
+        from src.qt_app import window_state as ws
+        win._restore_state()                             # no saved window: the first start
+        assert win.model.simple and win.act_simple.isChecked()
+        win._save_state()
+        saved = ws.load()
+        assert saved['simple'] is True
+        saved.pop('simple')                              # saved by a version without the choice
+        ws.save(saved)
+        win._restore_state()
+        assert not win.model.simple and not win.act_simple.isChecked()
+
+    def test_the_form_shows_the_essentials(self, simple):
+        f = simple.form
+        for w in (f.settings_row, f.bar, f.advanced, f.goal.modes_box, simple.review_box,
+                  simple.eclipse_btn, simple.log_group, simple.cli_btn, f.simple_note):
+            assert w.isHidden()
+        assert not f.goal.cards_box.isHidden() and not f.output_btn.isHidden()
+        assert f.fields['directory'].edit.isVisibleTo(f)
+        f.mode_switch.detail.clicked.emit()              # the link goes back
+        assert not simple.model.simple
+        for w in (f.settings_row, f.bar, f.goal.modes_box, simple.review_box, simple.log_group):
+            assert not w.isHidden()
+
+    def test_settings_out_of_sight_still_apply_and_are_counted(self, simple):
+        m, f = simple.model, simple.form
+        before = m.read_form()
+        m.set('stack_method', 'median')
+        assert m.read_form() == {**before, 'stack_method': 'median'}
+        assert not f.simple_note.isHidden() and '1' in f.simple_note.text()
+        f.simple_note.clicked.emit()                     # to Advanced, listing what changed
+        assert not m.simple and f.changed_only.isChecked() and not f.advanced.isHidden()
+        assert f.fields['stack_method'].edit.isVisibleTo(f)
+        m.reset('stack_method')
+        f.changed_only.setChecked(False)
+        f.expert.setChecked(False)
+        f.toggle_advanced()
+
+    def test_what_the_form_already_says_is_not_counted(self, simple, tmp_path):
+        m = simple.model
+        m.set('from_stack', str(tmp_path / 'a.fits'))    # named over Start
+        assert m.changed_out_of_sight() == 0 and simple.form.simple_note.isHidden()
+        m.set('from_stack', '')
+
+    def test_a_choice_that_is_on_stays_in_sight(self, simple):
+        simple.model.pick_mode('quick')
+        assert not simple.form.goal.modes_box.isHidden()
+        simple.model.pick_mode('full')
+        assert simple.form.goal.modes_box.isHidden()
+        simple.model.set_simple(False)
+        simple.review_box.setChecked(True)
+        simple.model.set_simple(True)
+        assert not simple.review_box.isHidden()
+        simple.review_box.setChecked(False)
+
+    def test_additional_options_keep_their_state(self, win):
+        win.form.toggle_advanced()
+        win.model.set_simple(True)
+        assert win.form.advanced.isHidden()
+        win.model.set_simple(False)
+        assert not win.form.advanced.isHidden()
+        win.form.toggle_advanced()
+
+    def test_the_tabs(self, simple, monkeypatch):
+        def shown():
+            simple._sync_tabs()
+            return {k for k, i in simple._tab_index.items() if simple.tools.isTabVisible(i)}
+        monkeypatch.setattr(simple.editor, 'available', True)
+        monkeypatch.setattr(simple, '_frames_visible', True)
+        simple.post.pp_group.show()
+        assert {'stretch'} <= shown() and not {'finish', 'steps', 'frames'} & shown()
+        monkeypatch.setattr(simple.editor, 'planet', True)       # a planet has only Finish
+        assert 'finish' in shown() and 'stretch' not in shown()
+        monkeypatch.setattr(simple.editor, 'planet', False)
+        monkeypatch.setattr(simple, '_reviewing', True)          # the run waits for an answer there
+        assert 'frames' in shown()
+        monkeypatch.setattr(simple, '_reviewing', False)
+        simple.model.set_simple(False)
+        assert {'stretch', 'finish', 'steps', 'frames'} <= shown()
+        simple.post.pp_group.hide()
+
+    def test_the_log_comes_back_for_a_failed_run(self, simple, monkeypatch):
+        monkeypatch.setattr(simple, '_last_snap', {'run_status': 'error'})
+        simple._sync_log()
+        assert not simple.log_group.isHidden()
+        monkeypatch.setattr(simple, '_last_snap', {'run_status': 'ok'})
+        simple._sync_log()
+        assert simple.log_group.isHidden()
+
+    def test_compare_is_left(self, win):
+        win.compare_box.setChecked(True)
+        win.model.set_simple(True)
+        assert not win.compare_box.isChecked()
+        win.model.set_simple(False)
+
+    def test_the_editor_keeps_four_sliders_and_every_value(self, simple):
+        e = simple.editor
+        assert {k for k, r in e.rows.items() if not r.isHidden()} == {
+            'ghs_b', 'black_sigma', 'white_pct', 'temperature'}
+        assert e.top_bar.isHidden() and e.levels.isHidden() and e.looks_bar.isHidden()
+        state = e.state_now()
+        simple.model.set_simple(False)
+        assert e.state_now() == state and not any(r.isHidden() for r in e.rows.values())
+
+    def test_strength_takes_over_from_the_nebula_lift(self, simple, monkeypatch):
+        """Without the Auto-lift box a slider the lift overrides would seem dead."""
+        e = simple.editor
+        monkeypatch.setattr(e, '_schedule', lambda: None)
+        before = e.state_now()
+        e.auto_box.blockSignals(True)
+        e.auto_box.setChecked(True)
+        e.auto_box.blockSignals(False)
+        e._commit_timer.stop()
+        e._last = {'effective': {'lifted': True, 'ghs_b': 11.0, 'ghs_sp': 0.0}}
+        e._history, e._hist_i = [e.state_now()], 0
+        e._show_lifted()
+        assert e.rows['ghs_b'].value() == pytest.approx(11.0)
+        assert e.auto_box.isChecked() and len(e._history) == 1 and e._history[0] == e.state_now()
+        e.rows['ghs_b'].set_value(9.0)
+        e._on_param('ghs_b', 9.0)
+        assert not e.auto_box.isChecked()
+        assert e.rows['ghs_b'].value() == pytest.approx(9.0) and e.rows['ghs_sp'].value() == 0.0
+        e._commit_timer.stop()
+        e._last, e._history, e._hist_i = None, [], -1
+        e.load_state(before)
 
 
 class TestTheme:
