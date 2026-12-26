@@ -921,6 +921,8 @@ def win(qapp):
         ui._state['run_status'] = 'idle'
     w = MainWindow()
     w.model.set_simple(False)           # the first start is Simple (TestSimpleMode); these tests look at all of it
+    if w.form._advanced_shown:          # built before the per-test settings: it read the user's own
+        w.form.toggle_advanced()
     w.resize(1300, 850)
     w.show()
     yield w
@@ -1477,6 +1479,21 @@ class TestMenusAndLayout:
         win.form.goal.set_cards_open(True)
         win.set_tools_collapsed(False)
         win.form.set_output_open(False)
+
+    def test_restoring_open_options_does_not_scroll_to_them(self, win):
+        from src.qt_app import window_state as ws
+        assert not win.form._advanced_shown
+        win._save_state()
+        ws.save({**ws.load(), 'advanced_open': True})
+        scrolled = []
+        win.form.expanded.connect(scrolled.append)
+        win._restore_state()
+        assert win.form._advanced_shown and not scrolled
+        win.form.toggle_advanced()
+        win.form.toggle_advanced()               # opened by hand: brought into view
+        assert len(scrolled) == 1
+        win.form.expanded.disconnect(scrolled.append)
+        win.form.toggle_advanced()
 
     def test_a_collapsed_pane_and_an_off_screen_window_are_repaired(self, win):
         from PySide6.QtGui import QGuiApplication
