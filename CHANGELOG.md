@@ -6,6 +6,10 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- Desktop app: a *Moon, Sun, planets* target card. A folder with such a video needs no choice; the card is for a
+  close-up saved as SER, which looks like any other bright picture.
+
 ### Fixed
 - Desktop app: a folder with a video of the Moon, the Sun or a planet is now simply stacked when you press *Start*.
   With *Live stacking* on, which is the default, the app waited for frames that never came (MP4, MOV, AVI) or stacked a

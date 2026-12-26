@@ -1301,5 +1301,8 @@
  "{n} video": "{n} vídeo",
  "{n} videos": "{n} vídeos",
  "Moon, Sun or planet video": "Vídeo da Lua, do Sol ou de um planeta",
- "The sharpest frames of each video are aligned and stacked": "Os quadros mais nítidos de cada vídeo são alinhados e empilhados"
+ "The sharpest frames of each video are aligned and stacked": "Os quadros mais nítidos de cada vídeo são alinhados e empilhados",
+ "Moon, Sun, planets": "Lua, Sol, planetas",
+ "For video: the sharpest frames are aligned and stacked.": "Para vídeo: os quadros mais nítidos são alinhados e empilhados.",
+ "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "Nenhum vídeo nessa pasta. A Lua, o Sol e os planetas são empilhados a partir de vídeo: SER, AVI, MP4 ou MOV."
 }

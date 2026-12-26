@@ -144,6 +144,25 @@ class TestFormModel:
         m.set('directory', str(tmp_path / 'empty'))
         assert not m.video
 
+    def test_the_planet_card_is_a_view_over_planetary_align(self, qapp, tmp_path):
+        from src.qt_app.form_model import FormModel
+        m = FormModel()
+        m.pick_target('planet')
+        assert m.selected_target() == 'planet' and m.read_form()['planetary_align'] == 'multipoint'
+        assert not m.stacks_video()                             # no folder, so no video
+        (tmp_path / 'closeup.ser').write_bytes(b'x')
+        m.set('directory', str(tmp_path))
+        assert not m.video and m.stacks_video()                 # not recognised, but chosen
+        assert dict(m.describe_run())['Target'] == 'Moon, Sun or planet video'
+        m.set_app_mode('science')
+        assert 'planetary_align' not in m.read_form() and not m.stacks_video()
+        m.set_app_mode('stacking')
+        m.set('planetary_align', 'frame')
+        m.pick_target('planet')
+        assert m.get('planetary_align') == 'frame'              # set by hand: kept
+        m.pick_target('galaxy')
+        assert m.selected_target() == 'galaxy' and 'planetary_align' not in m.read_form()
+
     @pytest.mark.parametrize('planet', [True, False])
     def test_a_ser_is_a_video_only_when_it_shows_a_planet(self, qapp, tmp_path, planet):
         import numpy as np
@@ -1630,6 +1649,18 @@ class TestMenusAndLayout:
             assert not any(lb.text().startswith('⚠') for lb in win.preflight_labels.values())
             assert not win.form.fields['live'].edit.isVisibleTo(win.form)
         finally:
+            win.model.set('directory', '')
+
+    def test_the_planet_card_asks_for_a_video(self, win, tmp_path):
+        (tmp_path / 'notes.txt').write_bytes(b'x')
+        win.model.set('directory', str(tmp_path))
+        win.model.pick_target('planet')
+        try:
+            win._form_changed()
+            assert 'No video in that folder' in win.readiness.text()
+            assert not win.form.fields['live'].edit.isVisibleTo(win.form)
+        finally:
+            win.model.pick_target('auto')
             win.model.set('directory', '')
 
     def test_the_form_fits_a_small_window(self, win, monkeypatch):

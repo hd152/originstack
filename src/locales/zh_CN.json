@@ -1301,5 +1301,8 @@
  "{n} video": "{n} 个视频",
  "{n} videos": "{n} 个视频",
  "Moon, Sun or planet video": "月球、太阳或行星视频",
- "The sharpest frames of each video are aligned and stacked": "对齐并叠加每个视频中最清晰的帧"
+ "The sharpest frames of each video are aligned and stacked": "对齐并叠加每个视频中最清晰的帧",
+ "Moon, Sun, planets": "月球、太阳、行星",
+ "For video: the sharpest frames are aligned and stacked.": "用于视频：对齐并叠加最清晰的帧。",
+ "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "该文件夹中没有视频。月球、太阳和行星由视频叠加而成：SER、AVI、MP4 或 MOV。"
 }

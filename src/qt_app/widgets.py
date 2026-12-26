@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Optional
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QComboBox, QFrame, QLabel, QSlider, QSpinBox, QWidget
 
 
@@ -189,7 +189,24 @@ def card_pixmap(example_path, key: str, size=(132, 84)) -> QPixmap:
         v = rnd.randrange(60, 190)
         p.setPen(QColor(v, v, v))
         p.drawPoint(rnd.randrange(w), rnd.randrange(h))
-    if key == 'cluster':
+    if key == 'planet':                          # a Moon a little past half
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        r = h * 0.36
+        disk = QPainterPath()
+        disk.addEllipse(QRectF(w / 2 - r, h / 2 - r, 2 * r, 2 * r))
+        p.fillPath(disk, QColor(205, 203, 196))
+        p.setClipPath(disk)
+        for x, y, s in ((-.35, -.3, .5), (.05, -.45, .4), (-.45, .15, .55), (.1, .1, .3)):
+            p.setBrush(QColor(140, 139, 136, 150))
+            p.drawEllipse(QRectF(w / 2 + (x - s / 2) * r, h / 2 + (y - s / 2) * r, s * r, s * r))
+        shade = QPainterPath()
+        shade.addRect(QRectF(0, 0, w, h))
+        lit = QPainterPath()
+        lit.addEllipse(QRectF(w / 2 - 1.45 * r, h / 2 - 1.15 * r, 2.1 * r, 2.3 * r))
+        p.fillPath(shade.subtracted(lit), QColor(12, 13, 17, 235))
+        p.setClipping(False)
+    elif key == 'cluster':
         p.setPen(Qt.PenStyle.NoPen)
         for r, a in ((16, 20), (9, 40), (4, 70)):
             p.setBrush(QColor(255, 240, 210, a))
