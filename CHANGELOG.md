@@ -6,9 +6,19 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+### Added
+- Desktop app: a *Moon, Sun, planets* target card. A folder with such a video needs no choice; the card is for a
+  close-up saved as SER, which looks like any other bright picture.
+
 ### Changed
 - **Website gallery**: every picture stacked again from its raw frames with version 2.40. The Horsehead Nebula is from a
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
+
+### Fixed
+- Desktop app: a folder with a video of the Moon, the Sun or a planet is now simply stacked when you press *Start*.
+  With *Live stacking* on, which is the default, the app waited for frames that never came (MP4, MOV, AVI) or stacked a
+  new SER recording as deep-sky frames, and the form said "no frames found". The form now says it found a video and
+  what it will do with it, and no longer asks for calibration frames.
 
 ## [2.40.0] - 2026-12-25
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import threading
 
 import numpy as np
 import pytest
@@ -289,6 +290,27 @@ def test_live_folder_state_kinds_and_age(tmp_path):
     kind, folder, age, n = live_folder_state(str(d), now=now + LIVE_RECENT_S + 100)
     assert (kind, folder, n) == ('finished', str(d), 2) and age == LIVE_RECENT_S + 100
     assert live_folder_state(str(tmp_path / 'gone'))[0] == 'missing'
+
+
+@pytest.mark.parametrize('name', ['moon.mp4', 'moon.MOV', 'moon.avi', 'moon.ser'])
+def test_a_folder_of_video_is_never_watched(tmp_path, name):
+    from src.live_stack import live_folder_state, live_watch_folder
+    (tmp_path / name).write_bytes(b'x')                       # just recorded
+    assert live_folder_state(str(tmp_path))[0] == 'video'
+    folder, why = live_watch_folder(str(tmp_path))
+    assert folder is None and 'video' in why
+    (tmp_path / 'L1.fits').write_bytes(b'x')                  # frames too: a session
+    assert live_watch_folder(str(tmp_path))[0] == str(tmp_path)
+
+
+def test_planetary_align_is_never_live(tmp_path, monkeypatch):
+    import src.live_stack as ls
+    (tmp_path / 'L1.fits').write_bytes(b'x')
+    args = argparse.Namespace(directory=str(tmp_path), output='o.fits',
+                              planetary_align='multipoint', _cancel_event=threading.Event())
+    runs = _fake_full_run(monkeypatch, args)
+    ls.run_live_desktop(args, lambda: pytest.fail('watched the folder'))
+    assert runs == [(str(tmp_path), 'o.fits', False)]
 
 
 def test_finished_folder_is_stacked_as_usual(tmp_path, monkeypatch):
