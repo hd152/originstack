@@ -6,6 +6,8 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.40.0] - 2026-12-25
+
 ### Added
 - **Simple and Advanced mode** in the desktop app. Simple shows the folder, the target, where the result goes and
   Start; after a run the picture with four sliders (strength, black point, white point, temperature) and *Apply and
