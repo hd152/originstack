@@ -3119,6 +3119,23 @@ def build_parser() -> argparse.ArgumentParser:
                         'median stack of a small window following each of the first '
                         'three tracks, so a mover too faint for any one frame comes up '
                         'out of the noise.')
+    g_science.add_argument('--synthetic-tracking', dest='synthetic_tracking', action='store_true',
+                   help='Implies --moving-objects; also searches for movers too faint for any '
+                        'single frame: the star-subtracted frames are shifted and added along '
+                        'every trial velocity up to --synthetic-tracking-max-speed and each '
+                        'sum is searched (synthetic tracking, Zhai et al. 2024). A mover must '
+                        'reach --synthetic-tracking-snr in the sum, show in each half of the '
+                        'session and be brighter moving than standing still. Tracks the '
+                        'per-frame search did not find are added, marked "synthetic". Takes '
+                        'about a minute on an 80-frame session. Experimental.')
+    g_science.add_argument('--synthetic-tracking-snr', dest='synthetic_tracking_snr', type=float,
+                   default=7.0, metavar='SNR',
+                   help='Detection threshold in the shifted sum, in sigma (default 7).')
+    g_science.add_argument('--synthetic-tracking-max-speed', dest='synthetic_tracking_max_speed',
+                   type=float, default=1.5, metavar='PX_PER_MIN',
+                   help='Fastest trial motion, in aligned pixels per minute (default 1.5, '
+                        'about 2.2"/min at the Origin\'s scale: the main belt and slow '
+                        'near-Earth asteroids). The time grows with its square.')
     g_stack.add_argument('--distortion-model', dest='distortion_model', action='store_true',
                          default=True, help=argparse.SUPPRESS)
     g_stack.add_argument('--no-distortion-model', dest='distortion_model', action='store_false',

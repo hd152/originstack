@@ -427,11 +427,11 @@ def find_moving_objects(frames: np.ndarray, times_min: np.ndarray, reference: np
         pool = pool[[tuple(d) not in gone for d in pool]]
         tracks = [t for t in tracks if not any(t is s for s in sharp)]
     return {'tracks': tracks, 'detections': det, 'n_sharp': n_sharp, 'n_frames': int(frames.shape[0]),
-            'span_min': span, 'masked_fraction': float(mask.mean())}
+            'span_min': span, 'masked_fraction': float(mask.mean()), 'sources': sources}
 
 
 _TRACK_FIELDS = ['track', 'n_frames', 'x_mid', 'y_mid', 'vx_px_per_min', 'vy_px_per_min',
-                 'speed_px_per_min', 'direction_deg', 'rms_px', 'mean_snr']
+                 'speed_px_per_min', 'direction_deg', 'rms_px', 'mean_snr', 'method']
 
 
 def write_tracks_csv(result: Dict[str, Any], path: str) -> None:
@@ -442,7 +442,7 @@ def write_tracks_csv(result: Dict[str, Any], path: str) -> None:
             w.writerow([k, t['n_frames'], round(t['x0'], 2), round(t['y0'], 2),
                         round(t['vx'], 4), round(t['vy'], 4), round(t['speed_px_per_min'], 4),
                         round(t['direction_deg'], 1), round(t['rms_px'], 3),
-                        round(t['mean_snr'], 2)])
+                        round(t['mean_snr'], 2), t.get('method', 'linked')])
 
 
 def format_summary(result: Dict[str, Any]) -> str:
