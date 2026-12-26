@@ -458,11 +458,18 @@ def _frame_files(folder: str) -> list:
     return out
 
 
+def folder_videos(folder: str) -> list:
+    from src.frame_discovery import is_os_metadata
+    from src.planetary import video_files_in
+    return [p for p in video_files_in(folder) if not is_os_metadata(os.path.basename(p))]
+
+
 def live_folder_state(directory: str, now: Optional[float] = None) -> Tuple[str, Optional[str], float, int]:
     """``(kind, folder, age_s, n_files)`` for a desktop live run on *directory*. *kind*:
     ``'watch'`` (frames arriving: the newest image file landed within ``LIVE_RECENT_S``),
     ``'empty'`` (no images yet: a capture about to start; also watched), ``'finished'``
-    (nothing new for *age_s*), ``'sessions'`` (sessions in subfolders) or ``'missing'``.
+    (nothing new for *age_s*), ``'sessions'`` (sessions in subfolders), ``'video'`` (nothing
+    but video, SER included: a recording is stacked, never watched, however new) or ``'missing'``.
     *folder* is the one watched: *directory*, or its ``lights/`` subfolder in a Siril-style
     project. Reads no headers."""
     from src.frame_discovery import LIGHT_DIR_NAMES, is_os_metadata
@@ -479,21 +486,28 @@ def live_folder_state(directory: str, now: Optional[float] = None) -> Tuple[str,
                 if os.path.isdir(os.path.join(folder, d)) and not is_os_metadata(d)]
         if any(_frame_files(d) for d in subs):
             return 'sessions', folder, 0.0, 0
+    now = time.time() if now is None else now
+    if all(e.name.lower().endswith('.ser') for e in files):
+        videos = folder_videos(folder)
+        if videos:
+            return 'video', folder, max(0.0, now - max(map(os.path.getmtime, videos))), len(videos)
         return 'empty', folder, 0.0, 0
     newest = max(e.stat().st_mtime for e in files)
-    age = max(0.0, (time.time() if now is None else now) - newest)
+    age = max(0.0, now - newest)
     return ('finished' if age > LIVE_RECENT_S else 'watch'), folder, age, len(files)
 
 
 def live_watch_folder(directory: str, now: Optional[float] = None) -> Tuple[Optional[str], str]:
     """``(folder, reason)``: the folder a desktop live run watches, or None and why it stacks
-    as usual (``live_folder_state``). A folder of several sessions, or a finished one, is
+    as usual (``live_folder_state``). A folder of several sessions, a finished one, or video is
     stacked as usual. Reads no headers: the window asks when Start is pressed."""
     kind, folder, age, n = live_folder_state(directory, now)
     if kind == 'missing':
         return None, f'not a folder: {directory}'
     if kind == 'sessions':
         return None, 'the folder holds sessions in subfolders'
+    if kind == 'video':
+        return None, 'the folder holds video'
     if kind == 'finished':
         return None, f'no new frame for {format_time(age)}: the session looks finished'
     return folder, ('no frames yet' if kind == 'empty' else f'{n} files so far')
@@ -517,6 +531,8 @@ def run_live_desktop(args, renew_cancel) -> None:
     directory = args.directory
     output = args.output
     folder, reason = live_watch_folder(directory)
+    if (getattr(args, 'planetary_align', None) or 'off') != 'off':
+        folder, reason = None, '--planetary-align stacks video'
     if folder is None:
         safe_print(f"  Live stacking off for this run: {reason}; stacking it as usual")
         process_directory(directory, output, args)

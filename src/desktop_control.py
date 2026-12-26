@@ -489,7 +489,8 @@ class RunManager:
             except Exception as e:
                 return {'ok': False, 'error': f'invalid form: {e}'}
             self.status = 'running'
-            self.live = bool(form.get('live')) and not form.get('from_stack')
+            self.live = (bool(form.get('live')) and not form.get('from_stack')
+                         and (form.get('planetary_align') or 'off') == 'off')
             if self.live:
                 # Live is the app's default; a finished session (or a folder of sessions) is
                 # stacked as usual, and the window's button then cancels as for any run.

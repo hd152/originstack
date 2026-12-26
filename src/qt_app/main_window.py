@@ -1421,10 +1421,13 @@ class MainWindow(QMainWindow):
         lights = counts.get('light', 0)
         has_cal = any(counts.get(k, 0) for k in ('dark', 'flat', 'bias', 'darkflat'))
         free = self._temp_free()
-        estimated = max(1, lights) * 170 * 1024 * 1024
+        video = self.model.stacks_video()   # no calibration frames, and only unpacking takes disk
+        estimated = (self.model.video_temp_bytes if video
+                     else max(1, lights) * 170 * 1024 * 1024)
         self.form.set_space_low(free < estimated)
-        lab['frames'].setText(self._check_icon(lights > 0, t['frames'], _('No light frames found')))
-        lab['calibration'].setText(self._check_icon(has_cal, t['calibration'],
+        lab['frames'].setText(self._check_icon(lights > 0 or video, t['frames'],
+                                               _('No light frames found')))
+        lab['calibration'].setText(self._check_icon(None if video else has_cal, t['calibration'],
                                                     _('No calibration frames found')))
         # an unrecognised target is no problem: the form shows its cards, and Auto looks at the frames
         known = bool(self.model.inferred[1]) or self.model.selected_target() != 'auto'
@@ -1480,6 +1483,9 @@ class MainWindow(QMainWindow):
                  if self.model.in_use('from_stack') else '')
         kind, age = (_live_state(folder) if folder and not stack and os.path.isdir(folder)
                      else ('missing', 0.0))
+        planet = self.model.in_use('planetary_align') and self.model.planet_picked()
+        if planet:
+            kind = 'video'                       # stacked from the recording, never watched
         self.form.set_live_offered(_live_offered(kind, age))
         live_msg = _live_readiness(kind, age) if self.model.get('live') else ''
         if stack:
@@ -1492,6 +1498,9 @@ class MainWindow(QMainWindow):
             msg = _('Folder not found — choose an existing light-frame folder.')
         elif self.model.app_mode == 'science' and not self.model.measurements():
             msg = _('Nothing yet: choose what to measure')
+        elif planet and not self.model.has_video:
+            msg = _('No video in that folder. The Moon, the Sun and planets are stacked from '
+                    'video: SER, AVI, MP4 or MOV.')
         elif live_msg:
             msg = live_msg
         elif not self.model.data_summary:

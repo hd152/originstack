@@ -131,6 +131,55 @@ class TestFormModel:
         m.set('directory', str(tmp_path / 'missing'))
         assert m.count_text == ''
 
+    @pytest.mark.parametrize('name', ['moon.mp4', 'moon.avi'])
+    def test_a_video_is_found_and_described(self, qapp, tmp_path, name):
+        from src.qt_app.form_model import FormModel
+        (tmp_path / name).write_bytes(b'x')
+        m = FormModel()
+        m.set('directory', str(tmp_path))
+        assert m.video and m.data_summary == '1 video' and m.frame_counts == {'video': 1}
+        rows = dict(m.describe_run())
+        assert rows['Target'] == 'Moon, Sun or planet video' and 'sharpest' in rows['Mode']
+        (tmp_path / 'empty').mkdir()
+        m.set('directory', str(tmp_path / 'empty'))
+        assert not m.video
+
+    def test_the_planet_card_is_a_view_over_planetary_align(self, qapp, tmp_path):
+        from src.qt_app.form_model import FormModel
+        m = FormModel()
+        m.pick_target('planet')
+        assert m.selected_target() == 'planet' and m.read_form()['planetary_align'] == 'multipoint'
+        assert not m.stacks_video()                             # no folder, so no video
+        (tmp_path / 'closeup.ser').write_bytes(b'x')
+        m.set('directory', str(tmp_path))
+        assert not m.video and m.stacks_video()                 # not recognised, but chosen
+        assert dict(m.describe_run())['Target'] == 'Moon, Sun or planet video'
+        m.set_app_mode('science')
+        assert 'planetary_align' not in m.read_form() and not m.stacks_video()
+        m.set_app_mode('stacking')
+        m.set('planetary_align', 'frame')
+        m.pick_target('planet')
+        assert m.get('planetary_align') == 'frame'              # set by hand: kept
+        m.pick_target('galaxy')
+        assert m.selected_target() == 'galaxy' and 'planetary_align' not in m.read_form()
+
+    @pytest.mark.parametrize('planet', [True, False])
+    def test_a_ser_is_a_video_only_when_it_shows_a_planet(self, qapp, tmp_path, planet):
+        import numpy as np
+
+        from src.qt_app.form_model import FormModel
+        from tools.simulate_planetary_ser import write_ser
+        rng = np.random.default_rng(1)
+        frames = rng.normal(20, 2, (6, 120, 160))
+        if planet:
+            yy, xx = np.mgrid[:120, :160]
+            frames[:, (yy - 60) ** 2 + (xx - 80) ** 2 < 25 ** 2] += 150
+        write_ser(str(tmp_path / 'a.ser'), frames.clip(0, 255).astype(np.uint8), 160, 120)
+        m = FormModel()
+        m.set('directory', str(tmp_path))
+        assert m.video is planet
+        assert m.data_summary == ('1 video' if planet else '6 lights')
+
     def test_remember_and_restore_folders(self, qapp, tmp_path):
         from src.qt_app.form_model import FormModel
         m = FormModel()
@@ -1590,6 +1639,29 @@ class TestMenusAndLayout:
         monkeypatch.setitem(win.model.values, 'temp_dir', str(tmp_path / 'not' / 'made'))
         win._temp_free()
         assert asked[-1] == str(tmp_path)
+
+    def test_a_video_folder_is_ready_to_start(self, win, tmp_path):
+        """No calibration frames asked for, nothing about live stacking, no 'no frames found'."""
+        (tmp_path / 'moon.mp4').write_bytes(b'x')
+        win.model.set('directory', str(tmp_path))
+        try:
+            assert win.model.video and win.readiness.isHidden()
+            assert not any(lb.text().startswith('⚠') for lb in win.preflight_labels.values())
+            assert not win.form.fields['live'].edit.isVisibleTo(win.form)
+        finally:
+            win.model.set('directory', '')
+
+    def test_the_planet_card_asks_for_a_video(self, win, tmp_path):
+        (tmp_path / 'notes.txt').write_bytes(b'x')
+        win.model.set('directory', str(tmp_path))
+        win.model.pick_target('planet')
+        try:
+            win._form_changed()
+            assert 'No video in that folder' in win.readiness.text()
+            assert not win.form.fields['live'].edit.isVisibleTo(win.form)
+        finally:
+            win.model.pick_target('auto')
+            win.model.set('directory', '')
 
     def test_the_form_fits_a_small_window(self, win, monkeypatch):
         """Every setting on the main form costs all users room: a new one goes in its group."""

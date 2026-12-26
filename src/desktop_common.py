@@ -102,7 +102,7 @@ def _field_label_ui(field: Dict[str, Any]) -> str:
 _EXAMPLES_DIR = Path(__file__).resolve().parent / 'data' / 'examples'
 
 # key, title, description, target_type value, comet_mode value, example file,
-# example caption. A card is only a view over the target_type/comet_mode
+# example caption. A card is only a view over the target_type/comet_mode/planetary_align
 # fields (the same Variables the Additional options widgets use), so a pick
 # reaches the run through read_form() like any other change. Descriptions
 # say only what auto_settings._TARGET_SETTINGS does for that type.
@@ -126,6 +126,10 @@ _TARGET_CARDS = (
     ('comet', N_('Comet'),
      N_('Also stacks on the moving nucleus (saved as a second _comet image).'),
      '', True, 'comet.jpg', N_('Example comet: C/2025 A6 (Lemmon), Celestron Origin')),
+    # a view over planetary_align, not target_type (FormModel.pick_target)
+    ('planet', N_('Moon, Sun, planets'),
+     N_('For video: the sharpest frames are aligned and stacked.'),
+     '', False, None, None),
 )
 # target_inference's source codes, as the phrase shown after a target name.
 _SOURCE_PHRASES = {'session': N_('from the session file'), 'header': N_('from the FITS header'),
@@ -198,13 +202,14 @@ _SCIENCE_FIELDS = ['photometry_target', 'aavso_report', 'aavso_star', 'aavso_obs
 
 # Not used in Science mode: the picture questions its form does not ask, and a stacked image
 # opened for post-processing alone.
-_STACKING_ONLY_DESTS = {'target_type', 'comet_mode', 'preset', 'from_stack', 'gas_layers', 'gas_with'}
+_STACKING_ONLY_DESTS = {'target_type', 'comet_mode', 'preset', 'from_stack', 'gas_layers', 'gas_with',
+                        'planetary_align'}
 # Read only for the finished picture: used in Science mode when that is asked for too.
 _PICTURE_DESTS = {'denoiser', 'deconvolve_mode', 'imagemm', 'imagemm_scale', 'detail_check', 'checkup',
                   'uncertainty_propagate', 'hdr_combine', 'remove_stars', 'nn_uncertainty'}
 
 # Fields the cards and run mode set; not counted as "changed" settings.
-_PICKER_DESTS = {'target_type', 'comet_mode', 'preset'}
+_PICKER_DESTS = {'target_type', 'comet_mode', 'preset', 'planetary_align'}
 
 
 # discover_frames() kinds, singular and plural.
@@ -212,7 +217,8 @@ _FRAME_KINDS = {'light': (N_('{n} light'), N_('{n} lights')),
                 'dark': (N_('{n} dark'), N_('{n} darks')),
                 'flat': (N_('{n} flat'), N_('{n} flats')),
                 'bias': (N_('{n} bias'), N_('{n} bias frames')),
-                'darkflat': (N_('{n} dark flat'), N_('{n} dark flats'))}
+                'darkflat': (N_('{n} dark flat'), N_('{n} dark flats')),
+                'video': (N_('{n} video'), N_('{n} videos'))}
 
 
 def with_export_checkboxes(form: Dict[str, Any], typed: str, ticked: Dict[str, bool]) -> Dict[str, Any]:

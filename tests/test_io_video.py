@@ -242,3 +242,17 @@ class TestStacking(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_unpacked_size_is_known_beforehand(tmp_path):
+    p = str(tmp_path / 'v.mp4')
+    write_video(p, _blobs(n=12, h=120, w=160))
+    raw, _notes = io_video.unpack(p)
+    try:
+        need = io_video.unpacked_bytes(p)
+        assert need == 12 * 120 * 160 * 3 // 2
+        assert need <= os.path.getsize(raw) < need + 4096
+    finally:
+        io_video.discard(raw)
+    (tmp_path / 'bad.mp4').write_bytes(b'x')
+    assert io_video.unpacked_bytes(str(tmp_path / 'bad.mp4')) == 0
