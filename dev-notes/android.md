@@ -73,6 +73,24 @@ gh secret set ANDROID_KEYSTORE_PASSWORD --env android-signing      # asks for it
 and `OriginStack-android.apk` for the website) only while the repository variable `ANDROID_PUBLISH` is `true`:
 `gh variable set ANDROID_PUBLISH --body true`. Until then it is the workflow artifact `android-signed`.
 
+**By hand** (since 2.40.0: the key is not on GitHub). When the tag's *Android app* run is done, take its
+`android-unsigned` artifact, sign it on the computer that holds the key and attach the three files:
+
+```bash
+gh run download RUN_ID -n android-unsigned -D in
+java -jar "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" sign --ks KEY.p12 --ks-type PKCS12 \
+  --ks-pass file:PASSWORD.txt --v4-signing-enabled false --out OriginStack-X.Y.Z-android.apk in/*-unsigned.apk
+java -jar .../apksigner.jar verify --print-certs OriginStack-X.Y.Z-android.apk
+sha256sum OriginStack-X.Y.Z-android.apk > OriginStack-X.Y.Z-android.apk.sha256
+cp OriginStack-X.Y.Z-android.apk OriginStack-android.apk
+gh release upload vX.Y.Z OriginStack-X.Y.Z-android.apk OriginStack-X.Y.Z-android.apk.sha256 OriginStack-android.apk
+```
+
+The certificate's SHA-256 must be `6e98aea7b3ff3d2ab77f7e05bdd0f199aa866c9b398d4fb348cdaffbe33263f9`, or nobody can
+update. The website links to `releases/latest/download/OriginStack-android.apk`: a release without that file
+breaks the link. Someone with this APK cannot switch to a Google Play version signed by Google without
+uninstalling first.
+
 ## Ads
 
 One AdMob banner at the bottom of every screen (`Ads.kt`, placed in `Frame`), 50-90 dp high. It lives in the
