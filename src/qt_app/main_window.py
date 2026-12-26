@@ -1101,7 +1101,9 @@ class MainWindow(QMainWindow):
             if st.get('tools_collapsed'):
                 self.set_tools_collapsed(True)
             if st.get('advanced_open') and not self.form._advanced_shown:
+                self.form.blockSignals(True)         # not `expanded`: the form starts at its top
                 self.form.toggle_advanced()
+                self.form.blockSignals(False)
             self.form.goal.set_cards_open(st.get('goals_open', True))
             self.form.set_output_open(bool(st.get('output_open')))
             self.model.set_app_mode(st.get('app_mode', 'stack'), bool(st.get('science_picture')))

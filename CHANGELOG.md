@@ -6,12 +6,17 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.40.0] - 2026-12-25
+
 ### Added
 - **Simple and Advanced mode** in the desktop app. Simple shows the folder, the target, where the result goes and
   Start; after a run the picture with four sliders (strength, black point, white point, temperature) and *Apply and
   save*. Advanced is the whole window as before. Switch with the link at the top right of the form or *View > Simple
   mode*. Only what is shown changes: settings made in Advanced still apply, and Simple says how many there are. A new
   installation starts in Simple; an existing one stays as it was until you switch.
+
+### Fixed
+- The Setup form starts at its top. With *Additional options* left open it started scrolled down to them.
 
 ## [2.35.0] - 2026-12-25
 
