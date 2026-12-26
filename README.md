@@ -79,7 +79,7 @@ The window has two columns:
   - Pick the light-frames folder; the app counts the frames and suggests the target from the session's `info.json`, FITS header or folder name.
   - **Stacking / Science**, at the top. Stacking makes a finished picture. Science measures: tick one or more of star brightnesses, variable star, asteroids, what changed, double star, or give an earlier stack to compare with. It stops at the linear stack unless you tick **Finish the picture too**, and what you set in one mode does not run in the other.
   - **Simple / Advanced mode**: the link at the top right of the form (or *View > Simple mode*). Simple shows the folder, the target, where the result goes and Start, and after a run the picture with four sliders; a new installation starts there. Advanced shows everything described below. Settings made in Advanced still apply in Simple, which says how many there are.
-  - **Target** (Stacking) names what was recognised, above the picture cards (Auto-detect, Galaxy, Nebula, Star cluster, Star field, Comet). **Close** folds the cards away and **Change** brings them back. **How should it run?** offers Full quality, or Quick look for a faster check.
+  - **Target** (Stacking) names what was recognised, above the picture cards (Auto-detect, Galaxy, Nebula, Star cluster, Star field, Comet, and Moon, Sun, planets for video). **Close** folds the cards away and **Change** brings them back. **How should it run?** offers Full quality, or Quick look for a faster check.
   - **Output** folds away the output and temp folders and the extra PNG files; the temp folder also shows when its drive is short of space. **Live stacking** shows for a folder that may still be filling.
   - **Additional options** holds every other CLI flag, grouped and searchable, with a **?** that explains a setting; the form is generated from the same argument parser the CLI uses, so it never drifts out of sync. A dot and a **reset** link mark anything changed from its default. Diagnostics and experimental options stay hidden until you tick **Expert options**.
   - Below, in a pane you can resize: Start, the pipeline phase bar and the live log — the same output you'd see on the command line.
@@ -488,13 +488,15 @@ python originstack.py -d ha_lights/ -o ha_stack.fits \
 ### Planetary / lunar
 
 ```bash
-python originstack.py -d frames/ -o jupiter.fits \
-  --preset planetary \
-  --deconvolve rl \
-  --no-background-extraction \
-  --no-star-reduce \
-  -v
+# A folder holding only the video (SER, AVI, MP4 or MOV): the sharpest frames are aligned and stacked
+python originstack.py -d moon_video/ -o moon.fits
+
+# A close-up of the Moon or the Sun saved as SER has to be named as one
+python originstack.py -d moon_video/ -o moon.fits --planetary-align multipoint
 ```
+
+In the desktop app: choose the folder with the video and press *Start*; for a close-up SER, pick the
+*Moon, Sun, planets* card first.
 
 ### Star spectra (a grating or prism in front of the telescope)
 

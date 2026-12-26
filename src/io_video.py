@@ -347,6 +347,22 @@ def probe(path: str, n_probe: int = 5) -> _Probe:
     return _Probe(planes, meta)
 
 
+def unpacked_bytes(path: str) -> int:
+    """About how much temporary disk ``unpack`` will need, from the file's header alone; 0 for
+    a video that is not compressed or cannot be read."""
+    if not available() or not is_compressed(path):
+        return 0
+    try:
+        c, stream = _open(path)
+        with c:
+            ctx = stream.codec_context
+            _fmt, base, bits, _full = _layout(ctx.pix_fmt or 'yuv420p')
+            return _frame_bytes(base, bits, ctx.height, ctx.width) * _expected_frames(c, stream)
+    except Exception:
+        _log.debug("unpacked_bytes: %s", path, exc_info=True)
+        return 0
+
+
 def _check_space(folder: str, need: float, name: str) -> None:
     free = shutil.disk_usage(folder).free
     if need + _KEEP_FREE > free:

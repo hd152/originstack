@@ -1297,5 +1297,12 @@
  "Simple mode": "Mode simple",
  "Show every setting and tool.": "Afficher tous les réglages et outils.",
  "Show only what most runs need. Your settings stay as they are.": "N’afficher que ce dont la plupart des traitements ont besoin. Vos réglages restent tels quels.",
- "Advanced settings in use: {n}  ·  Show": "Réglages avancés utilisés : {n}  ·  Afficher"
+ "Advanced settings in use: {n}  ·  Show": "Réglages avancés utilisés : {n}  ·  Afficher",
+ "{n} video": "{n} vidéo",
+ "{n} videos": "{n} vidéos",
+ "Moon, Sun or planet video": "Vidéo de la Lune, du Soleil ou d'une planète",
+ "The sharpest frames of each video are aligned and stacked": "Les images les plus nettes de chaque vidéo sont alignées et empilées",
+ "Moon, Sun, planets": "Lune, Soleil, planètes",
+ "For video: the sharpest frames are aligned and stacked.": "Pour la vidéo : les images les plus nettes sont alignées et empilées.",
+ "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "Pas de vidéo dans ce dossier. La Lune, le Soleil et les planètes sont empilés à partir de vidéos : SER, AVI, MP4 ou MOV."
 }

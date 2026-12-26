@@ -119,9 +119,9 @@ class GoalPicker(QWidget):
             example = _EXAMPLES_DIR / card[5] if card[5] else None
             c = Card(_(card[1]), _(card[2]), card_pixmap(example, card[0]))
             c.clicked.connect(lambda k=card[0]: model.pick_target(k))
-            grid.addWidget(c, i // 3, i % 3)
+            grid.addWidget(c, i // 4, i % 4)
             self.cards[card[0]] = c
-        for col in range(3):
+        for col in range(4):
             grid.setColumnStretch(col, 1)
         lay.addWidget(self.cards_box)
         self.cards_open = True
