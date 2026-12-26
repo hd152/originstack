@@ -1292,5 +1292,10 @@
  "asteroid {name}, predicted V {mag}": "Asteroid {name}, vorhergesagt V {mag}",
  "asteroid {name}": "Asteroid {name}",
  "known: Pan-STARRS source of mag {mag}": "bekannt: Pan-STARRS-Quelle mit mag {mag}",
- "a star or galaxy of mag {mag} is at this place: perhaps an outburst": "an dieser Stelle steht ein Stern oder eine Galaxie mit mag {mag}: vielleicht ein Ausbruch"
+ "a star or galaxy of mag {mag} is at this place: perhaps an outburst": "an dieser Stelle steht ein Stern oder eine Galaxie mit mag {mag}: vielleicht ein Ausbruch",
+ "Advanced mode": "Erweiterter Modus",
+ "Simple mode": "Einfacher Modus",
+ "Show every setting and tool.": "Alle Einstellungen und Werkzeuge anzeigen.",
+ "Show only what most runs need. Your settings stay as they are.": "Nur anzeigen, was die meisten Durchläufe brauchen. Ihre Einstellungen bleiben, wie sie sind.",
+ "Advanced settings in use: {n}  ·  Show": "Erweiterte Einstellungen aktiv: {n}  ·  Anzeigen"
 }

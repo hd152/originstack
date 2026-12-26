@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QSystemTrayIcon,
     QTableWidget,
@@ -230,12 +231,14 @@ class MainWindow(QMainWindow):
         self.model.value_changed.connect(lambda _d: self._form_changed())
         self.model.scanned.connect(self._form_changed)
         self.model.mode_changed.connect(self._form_changed)
+        self.model.detail_changed.connect(self._apply_detail)
         self.model.restore_folders()
         from src.desktop_control import load_app_setting
         if not self.model.get('temp_dir'):
             self.model.set('temp_dir', load_app_setting('temp_dir', '') or '')
         self._picture_max = False
         self._tools_collapsed = False
+        self._tools_sizes: Optional[List[int]] = None    # Advanced's split, while in Simple
         self._shortcuts()
         self._build_menus()
         if sys.platform != 'darwin':
@@ -390,7 +393,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.diagnostics_group)
         self.diagnostics_group.hide()
 
-        log_group = QGroupBox(_('LOG'))
+        log_group = self.log_group = QGroupBox(_('LOG'))
         ll = QVBoxLayout(log_group)
         self.log = QPlainTextEdit()
         self.log.setObjectName('log')
@@ -402,6 +405,7 @@ class MainWindow(QMainWindow):
         diag_btn.clicked.connect(self._toggle_diagnostics)
         ll.addWidget(diag_btn, 0, Qt.AlignmentFlag.AlignLeft)
         lay.addWidget(log_group, 1)
+        lay.addStretch(0)                    # takes the height when the log is hidden (Simple)
         self.vsplit.addWidget(self.activity)
         self.activity.hide()                 # until a run starts: the form has the column
         self.vsplit.setStretchFactor(0, 1)
@@ -503,6 +507,8 @@ class MainWindow(QMainWindow):
             b = QPushButton(text)
             b.clicked.connect(fn)
             ra.addWidget(b)
+            if fn == self._copy_cli_command:
+                self.cli_btn = b
         ra.addStretch(1)
         rv.addLayout(ra)
         links = QHBoxLayout()
@@ -545,7 +551,9 @@ class MainWindow(QMainWindow):
         vb = QVBoxLayout(self.view_bar)
         vb.setContentsMargins(0, 0, 0, 0)
         vb.setSpacing(6)
-        vt = QHBoxLayout()
+        self.milestone_row = QWidget()
+        vt = QHBoxLayout(self.milestone_row)
+        vt.setContentsMargins(0, 0, 0, 0)
         vt.addWidget(set_role(QLabel(_('Milestone')), 'dim'))
         self.view_combo = NoWheelComboBox()
         self.view_combo.setSizeAdjustPolicy(NoWheelComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -554,8 +562,10 @@ class MainWindow(QMainWindow):
         full = QPushButton(_('Full screen'))
         full.clicked.connect(self._preview_fullscreen)
         vt.addWidget(full)
-        vb.addLayout(vt)
-        ct = QHBoxLayout()
+        vb.addWidget(self.milestone_row)
+        self.compare_row = QWidget()
+        ct = QHBoxLayout(self.compare_row)
+        ct.setContentsMargins(0, 0, 0, 0)
         self.compare_box = QCheckBox(_('Compare'))
         self.compare_box.toggled.connect(self._on_compare_toggled)
         ct.addWidget(self.compare_box)
@@ -567,7 +577,7 @@ class MainWindow(QMainWindow):
         self.stars_box.setToolTip(_('Show the picture without its stars (also saves a _starless JPEG)'))
         self.stars_box.setEnabled(False)
         ct.addWidget(self.stars_box)
-        vb.addLayout(ct)
+        vb.addWidget(self.compare_row)
         self.share = ShareBar(self.ui, self.rm)
         self.share.check_wanted.connect(self.open_checkup)
         vb.addWidget(self.share)
@@ -671,6 +681,7 @@ class MainWindow(QMainWindow):
                                    ('summary', summary_scroll, _('This run'))):
             widget.setContentsMargins(12, 10, 12, 10)
             self._tab_index[key] = self.tools.addTab(widget, title)
+        self._tab_policy = {k: self.tools.widget(i).sizePolicy() for k, i in self._tab_index.items()}
         self._frames_visible = False
         self.collapse_btn = QToolButton()
         self.collapse_btn.setText('▾')
@@ -730,7 +741,7 @@ class MainWindow(QMainWindow):
         row.addWidget(stack)
         row.addStretch(1)
         lay.addLayout(row)
-        eclipse = QPushButton(_('Merge solar eclipse photos…'))
+        eclipse = self.eclipse_btn = QPushButton(_('Merge solar eclipse photos…'))
         eclipse.setToolTip(_('Bracketed photos of totality (RAW, TIFF or JPEG) become one '
                              'picture of the corona.'))
         eclipse.clicked.connect(self._choose_eclipse)
@@ -764,6 +775,10 @@ class MainWindow(QMainWindow):
         file_menu.addAction(_('Quit'), self.close)
 
         view = bar.addMenu(_('&View'))
+        self.act_simple = QAction(_('Simple mode'), self, checkable=True, checked=self.model.simple)
+        self.act_simple.toggled.connect(self.model.set_simple)
+        view.addAction(self.act_simple)
+        view.addSeparator()
         self.act_tools = QAction(_('Show tools'), self, checkable=True, checked=True)
         self.act_tools.setShortcut(QKeySequence('Ctrl+T'))
         self.act_tools.toggled.connect(lambda on: self.set_tools_collapsed(not on))
@@ -941,6 +956,51 @@ class MainWindow(QMainWindow):
                                        if not self.rm.is_running() else None)
         self.recent_menu.setEnabled(bool(folders))
 
+    def _apply_detail(self) -> None:
+        """Simple or Advanced (``FormModel.simple``): what the window shows, never what a run does.
+        The form does its own part (``SetupForm.refresh_detail``)."""
+        simple = self.model.simple
+        self.act_simple.setChecked(simple)
+        self.eclipse_btn.setVisible(not simple)           # still in the File menu
+        self.cli_btn.setVisible(not simple)
+        self.editor.set_simple(simple)
+        self.preview.set_simple(simple)
+        if simple:
+            self.compare_box.setChecked(False)
+            if not self._reviewing:
+                self._back_to_latest()
+        self._sync_log()
+        self._sync_tabs()
+        if simple:
+            self._tools_sizes = self.tools_split.sizes() if self.tools.isVisible() else None
+            self._fit_tools()
+        elif self.tools.isVisible():
+            self.tools_split.setSizes(self._tools_sizes or [560, 300])
+        if not self.activity.isHidden():
+            self._split_left(self._left_running)
+
+    def _back_to_latest(self) -> None:
+        """Leave a picked frame or an older milestone: Simple has no way back from one."""
+        slugs = [n['slug'] for n in self._named_cache]
+        if slugs and self.preview.current_slug not in (slugs[-1], 'live'):
+            self.view_combo.setCurrentIndex(len(slugs) - 1)
+            self._on_view_selected()
+
+    def _sync_log(self) -> None:
+        """The log is Advanced's, except after a failed run: it says why."""
+        failed = self._last_snap is not None and self._last_snap['run_status'] == 'error'
+        self.log_group.setVisible(not self.model.simple or failed)
+
+    def _fit_tools(self) -> None:
+        """Simple's tools need little height: the picture gets the rest."""
+        if (not self.model.simple or self.editor.planet or self._tools_collapsed
+                or not self.tools.isVisible()):
+            return
+        page = self.editor if self.editor.available else self.summary_group
+        need = page.sizeHint().height() + self.tools.tabBar().sizeHint().height() + 24
+        total = sum(self.tools_split.sizes())
+        self.tools_split.setSizes([max(total - need, need), need])
+
     def set_tools_collapsed(self, collapsed: bool) -> None:
         """Collapse the tools under the picture to their tab bar (or expand them)."""
         self._tools_collapsed = collapsed
@@ -1016,6 +1076,7 @@ class MainWindow(QMainWindow):
                 'tab': self.tools.tabText(self.tools.currentIndex()) if self.tools.count() else '',
                 'tools_collapsed': self._tools_collapsed,
                 'advanced_open': self.form._advanced_shown,
+                'simple': self.model.simple,
                 'app_mode': self.model.app_mode,
                 'science_picture': self.model.science_picture,
                 'goals_open': self.form.goal.cards_open,
@@ -1028,6 +1089,7 @@ class MainWindow(QMainWindow):
     def _restore_state(self) -> None:
         st = window_state.load()
         if not st:
+            self.model.set_simple(True)          # the first start
             return
         try:
             if st.get('geometry'):
@@ -1044,6 +1106,8 @@ class MainWindow(QMainWindow):
             self.form.set_output_open(bool(st.get('output_open')))
             self.model.set_app_mode(st.get('app_mode', 'stack'), bool(st.get('science_picture')))
             self._wanted_tab = st.get('tab', '')
+            # A window saved before there was a choice keeps everything it showed.
+            self.model.set_simple(bool(st.get('simple')))
         except Exception as exc:
             import logging
             logging.getLogger('originstack').debug('could not restore window state: %s', exc)
@@ -1085,7 +1149,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence('F'), self.preview, activated=self.preview.fit, context=pctx)
         QShortcut(QKeySequence('1'), self.preview, activated=self.preview.one_to_one, context=pctx)
         QShortcut(QKeySequence('C'), self.preview,
-                  activated=lambda: self.compare_box.setChecked(not self.compare_box.isChecked()),
+                  activated=lambda: self.compare_box.setChecked(
+                      not self.compare_box.isChecked() and not self.model.simple),
                   context=pctx)
 
     # ── header actions: update, report, support ─────────────────────────
@@ -1583,20 +1648,35 @@ class MainWindow(QMainWindow):
     def _on_editor_availability(self, available: bool) -> None:
         if available:
             self.tools.setCurrentIndex(self._tab_index['finish' if self.editor.planet else 'stretch'])
+            QTimer.singleShot(0, self._fit_tools)       # once the tabs are on show
 
     def _sync_tabs(self) -> None:
         """Show the tool tabs that have something to show; none at all hides the tool area."""
-        shown = {'stretch': self.editor.available and not self.editor.planet, 'finish': self.editor.available,
-                 'steps': not self.post.pp_group.isHidden() and self.editor.available,
-                 'frames': self._frames_visible or self._reviewing,
+        full = not self.model.simple
+        steps = not self.post.pp_group.isHidden() and self.editor.available
+        shown = {'stretch': self.editor.available and not self.editor.planet,
+                 'finish': self.editor.available and (full or self.editor.planet),    # a planet's only one
+                 'steps': steps and full,
+                 'frames': (self._frames_visible and full) or self._reviewing,
                  'results': self.results.available,
                  # before a run the form says it all, and the picture gets the room
                  'summary': not self._show_plan or not self.activity.isHidden()}
         for key, idx in self._tab_index.items():
             self.tools.setTabVisible(idx, shown[key])
+            # The tab area is as tall as its tallest page, hidden ones too: Simple leaves those out.
+            policy = QSizePolicy(self._tab_policy[key])
+            if not full and not shown[key]:
+                policy.setVerticalPolicy(QSizePolicy.Policy.Ignored)
+            if self.tools.widget(idx).sizePolicy() != policy:
+                self.tools.widget(idx).setSizePolicy(policy)
         any_tab = any(shown.values())
-        self.stars_box.setEnabled(shown['steps'])
-        self.view_bar.setVisible(self.view_combo.count() > 0)
+        self.stars_box.setEnabled(steps)
+        self.milestone_row.setVisible(full)
+        self.compare_row.setVisible(full or self.stars_box.isChecked())      # Simple: the way back
+        for w in (self.compare_box, self.compare_combo):
+            w.setVisible(full)
+        self.view_bar.setVisible(self.view_combo.count() > 0 and (
+            full or self.stars_box.isChecked() or not self.share.isHidden()))
         self.tools.setVisible(any_tab and not self._picture_max)
         want = getattr(self, '_wanted_tab', '')
         if want:
@@ -1979,6 +2059,7 @@ class MainWindow(QMainWindow):
         self.post.sync(snap)
         self.editor.sync(snap)
         self.share.sync(snap)
+        self._sync_log()
         self._sync_tabs()
         self._refresh_run_button(snap)
 
@@ -2020,9 +2101,15 @@ class MainWindow(QMainWindow):
         self.progress.setVisible(running)    # an empty bar says nothing once the run is over
         if running:
             self.activity.show()             # stays after the run, until Start another run
+            QTimer.singleShot(0, self._fit_tools)       # This run is on show now
+        self._split_left(running)
+
+    def _split_left(self, running: bool) -> None:
         h = self.vsplit.height()
         if h > 1:
             top = int(h * 0.28) if running else max(h // 2, h - 300)
+            if self.log_group.isHidden():        # Simple: only the progress to make room for
+                top = max(h - self.activity.sizeHint().height(), h // 2)
             self.vsplit.setSizes([top, h - top])
 
     def _refresh_run_button(self, snap: Optional[Dict[str, Any]] = None) -> None:

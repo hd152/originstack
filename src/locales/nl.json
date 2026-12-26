@@ -1292,5 +1292,10 @@
  "asteroid {name}, predicted V {mag}": "planetoïde {name}, voorspelde V {mag}",
  "asteroid {name}": "planetoïde {name}",
  "known: Pan-STARRS source of mag {mag}": "bekend: Pan-STARRS-bron van mag {mag}",
- "a star or galaxy of mag {mag} is at this place: perhaps an outburst": "op deze plek staat een ster of sterrenstelsel van mag {mag}: misschien een uitbarsting"
+ "a star or galaxy of mag {mag} is at this place: perhaps an outburst": "op deze plek staat een ster of sterrenstelsel van mag {mag}: misschien een uitbarsting",
+ "Advanced mode": "Geavanceerde modus",
+ "Simple mode": "Eenvoudige modus",
+ "Show every setting and tool.": "Alle instellingen en hulpmiddelen tonen.",
+ "Show only what most runs need. Your settings stay as they are.": "Alleen tonen wat de meeste runs nodig hebben. Je instellingen blijven zoals ze zijn.",
+ "Advanced settings in use: {n}  ·  Show": "Geavanceerde instellingen in gebruik: {n}  ·  Tonen"
 }

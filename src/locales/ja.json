@@ -1292,5 +1292,10 @@
  "asteroid {name}, predicted V {mag}": "小惑星 {name}、予測V等級 {mag}",
  "asteroid {name}": "小惑星 {name}",
  "known: Pan-STARRS source of mag {mag}": "既知：Pan-STARRSの {mag} 等の光源",
- "a star or galaxy of mag {mag} is at this place: perhaps an outburst": "この位置に {mag} 等の星または銀河があります：増光の可能性"
+ "a star or galaxy of mag {mag} is at this place: perhaps an outburst": "この位置に {mag} 等の星または銀河があります：増光の可能性",
+ "Advanced mode": "詳細モード",
+ "Simple mode": "シンプルモード",
+ "Show every setting and tool.": "すべての設定とツールを表示します。",
+ "Show only what most runs need. Your settings stay as they are.": "ほとんどの処理に必要なものだけを表示します。設定はそのまま残ります。",
+ "Advanced settings in use: {n}  ·  Show": "使用中の詳細設定: {n}  ·  表示"
 }

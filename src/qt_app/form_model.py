@@ -45,6 +45,8 @@ class FormModel(QObject):
     scanned = Signal()
     #: Stacking / Science switched, or Science's "finish the picture" box
     mode_changed = Signal()
+    #: Simple / Advanced switched
+    detail_changed = Signal()
 
     def __init__(self, schema: Optional[Dict[str, List[Dict[str, Any]]]] = None, parent=None):
         super().__init__(parent)
@@ -66,6 +68,7 @@ class FormModel(QObject):
         self.initial: Dict[str, Any] = {}
         self.app_mode = 'stack'
         self.science_picture = False       # Science: run the post-processing (Phase 4) too
+        self.simple = False                # the window shows only what most runs need
         self.path_dests: set = set()
         for dest, f in self.fields.items():
             v = _DESKTOP_DEFAULTS.get(dest, self._default(f))
@@ -185,6 +188,22 @@ class FormModel(QObject):
         return sum(1 for d in self.fields
                    if d not in _COMMON_DESTS and d not in _PICKER_DESTS and d not in shown
                    and self.in_use(d) and self.is_changed(d))
+
+    # ── Simple / Advanced ───────────────────────────────────────────────
+
+    def set_simple(self, on: bool) -> None:
+        """Show the short window or the whole one. Only what is shown changes: a setting made in
+        Advanced still applies in Simple, which counts them (``changed_out_of_sight``)."""
+        if bool(on) != self.simple:
+            self.simple = bool(on)
+            self.detail_changed.emit()
+
+    def changed_out_of_sight(self) -> int:
+        """How many changed settings the Simple form has nothing on show for."""
+        on_show = [str(self.get('from_stack') or '').strip() and self.in_use('from_stack'),  # the line over Start
+                   self.merge_previous(),                                             # the two offers
+                   self.get('gas_layers') and self.several_sessions and self.in_use('gas_layers')]
+        return self.changed_in_groups() - sum(map(bool, on_show))
 
     # ── target cards and run mode (views over target_type / comet_mode / preset) ─────
 
