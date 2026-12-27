@@ -686,11 +686,14 @@ _DETAIL_CLIP_PERCENTILE = 99.0
 # Noise coring of each detail layer: |detail| below LO x its own sky sigma gets
 # no boost, above HI gets the full boost, linear in between.
 _LC_CORE_LO, _LC_CORE_HI = 1.0, 3.0
-# A core above _LC_TOWER x the above-sky 99th percentile towers over everything the mid-tone mask
-# is meant to enhance; its wings pollute the detail layers' blur out to a few sigma. The mask is
-# faded where the smoothed excess flux is more than _LC_POLLUTION_LO of the local signal, fully
-# off at _LC_POLLUTION_HI (the ratio is what makes a collar: detail ~ -pollution).
+# A core above _LC_TOWER x the above-sky 99th percentile, or a star that rises more than
+# _LC_TOWER x the signal around it above that signal, pollutes the detail layers' blur out to a few
+# sigma. The mask is faded where the smoothed excess flux is more than _LC_POLLUTION_LO of the local
+# signal, fully off at _LC_POLLUTION_HI (the ratio is what makes a collar: detail ~ -pollution).
 _LC_TOWER = 4.0
+# "The signal around it": the luminance with every peak shorter than this many FWHM in all
+# directions taken off (finish._openings; filaments and arms stay).
+_LC_STAR_LENGTH_FWHM = 4.0
 _LC_POLLUTION_LO, _LC_POLLUTION_HI = 0.05, 0.20
 _LC_NOISE_TILE = 128
 _LC_NOISE_MIN_SAMPLES = 32
@@ -756,6 +759,25 @@ def _scale_local_contrast_scales(
     return tuple(max(1.0, float(scale) * factor) for scale in scales)
 
 
+def _tower_level(lum_m: np.ndarray, med: float, s_m: float, cap: float,
+                 scale_fwhm: Optional[float]) -> np.ndarray:
+    """Level above which a pixel's flux counts as a towering core (``_LC_TOWER``).
+
+    The frame-wide cap alone is not enough: a bright nebula core or galaxy disk puts the
+    above-sky 99th percentile at tens of thousands of ADU, no star reaches 4x that, and every
+    bright star on fainter signal gets a black ring. So the level is also held to the signal
+    around each place, measured on the luminance with its stars opened away.
+    """
+    from src.finish import _openings
+    fwhm = _scale_local_contrast_scales((_LC_REFERENCE_FWHM,), scale_fwhm)[0]
+    around = _openings(lum_m.astype(np.float32), _LC_STAR_LENGTH_FWHM * fwhm)
+    tower = around - med
+    np.maximum(tower, 3.0 * s_m, out=tower)
+    tower *= _LC_TOWER
+    tower += around
+    return np.minimum(tower, _LC_TOWER * cap, out=tower)
+
+
 def multiscale_local_contrast(
         img: np.ndarray,
         strength: float = 0.7,
@@ -794,6 +816,10 @@ def multiscale_local_contrast(
         1 sigma gets no boost, full boost from 3). Bright stellar cores tighten
         the detail-only percentile cap to prevent overlapping saturated wings
         from carving a collar.
+
+    Around a star that towers over the signal it sits on, the enhancement is
+    faded out (``_tower_level``), or the star's own light in the blur would
+    turn into a dark ring.
 
     Result: display sky noise 1.02-1.06x of no enhancement on the galaxies,
     structure (2-12 px band on the object) +29-30%; on Crab structure per
@@ -858,10 +884,11 @@ def multiscale_local_contrast(
     # cap, which is still far above the star's wings (cap 265 vs wings of 50 on S50 IC 1396A), so
     # the blur under the wings is dominated by the plateau and ``detail`` goes strongly negative
     # over a radius of several sigma -- a dark moat. Fade the enhancement where the smoothed
-    # flux the cores hold above ``_LC_TOWER x cap`` is a notable fraction of the local signal;
-    # a frame without such a core is untouched. (The star mask does not help: it can miss the
-    # saturated star altogether.)
-    excess = np.maximum(lum_m - _LC_TOWER * cap, 0.0)
+    # flux the cores hold above ``_tower_level`` is a notable fraction of the local signal;
+    # a frame without such a core is untouched. (The star mask does not help: it covers only
+    # the core, and can miss a saturated star altogether.)
+    excess = lum_m - _tower_level(lum_m, med, s_m, cap, scale_fwhm)
+    np.maximum(excess, 0.0, out=excess)
     if excess.any():
         pollution = gaussian_filter_ds(excess, float(active_scales[min(1, len(active_scales) - 1)]))
         pollution /= np.maximum(lum_m - med, s_m)

@@ -26,6 +26,10 @@ match the `VERSION` file and `v*` git tags.
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
 
 ### Fixed
+- **No black holes around bright stars when the target has a bright core.** The local contrast step took the light
+  around a bright star for a dark place and darkened it further when a bright nebula core or galaxy filled part of the
+  frame, as on Andromeda or the Trifid. The linear stacks were never affected: run `--from-stack` on an older
+  one for a better picture.
 - **Bright centres keep their detail in the finished picture.** The core of a galaxy, a globular cluster or a
   planetary nebula often came out burnt white or as one flat grey disc: the brightness range was set by the
   brightest stars, not by the target. The white point now goes up to the core, and the outer light keeps its
