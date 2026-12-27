@@ -533,7 +533,8 @@ def _warn_dark_iso_mismatch(frames: dict) -> None:
     three and is not a reliable gain: edge glow fell in R/G but overshot in B, and on one
     (Pinwheel 2026-01-18, whose dark sits 1600 ADU above its bias) R residual structure
     rose 60%: the ratio multiplies the dark/bias offset error too. Leaving the dark out
-    was worse still on two of three. So the dark is used as before, with this note."""
+    was worse still on two of three. So the ratio is applied only where the session's own
+    lights confirm it (``dark_scale.decide_iso_dark_scale``); elsewhere the dark is used as before."""
     from collections import Counter
 
     from src.frame_discovery import _frame_iso
@@ -556,9 +557,9 @@ def _warn_dark_iso_mismatch(frames: dict) -> None:
         return
     li, di = l_iso.most_common(1)[0][0], d_iso.most_common(1)[0][0]
     if li != di:
-        safe_print(f"  NOTE: the dark was taken at ISO {di} but the lights at ISO {li}; it is "
-                   f"scaled by exposure only, so its thermal pattern is only partly removed "
-                   f"(a dark at ISO {li} matches better)")
+        safe_print(f"  NOTE: the dark was taken at ISO {di} but the lights at ISO {li}; scaled "
+                   f"by exposure only, it leaves part of its thermal pattern, unless the lights "
+                   f"allow a glow scale to be measured (a dark at ISO {li} matches better)")
 
 
 def _postprocess_combined(combined, eff_args, output_path):
@@ -1116,7 +1117,8 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
 
     _drop_mismatched_masters(masters, frames)
     masters['dark_from_temp_model'] = _dark_from_model
-    from src.dark_scale import apply_session_dark_scale
+    from src.dark_scale import apply_session_dark_scale, dark_gain_ratio
+    masters['dark_gain_ratio'] = dark_gain_ratio(lights, frames.get('dark') or [])
     apply_session_dark_scale(masters, lights, args)
     return masters
 

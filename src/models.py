@@ -211,6 +211,7 @@ class Config:
     DARK_SCALE_BLOCK = 64            # px: block medians (stars and noise fall out)
     DARK_SCALE_MAX_DELTA = 0.8       # a correction above +0.8 is not glow, it is a bad fit
     DARK_SCALE_MIN_DELTA = -1.15     # below -1 the dark would be added back: refuse (a scale of 0 is -1)
+    DARK_SCALE_ISO_MIN_DELTA = -0.5  # dark at another ISO: at least half the scale the two gains predict
     DARK_SCALE_MAX_SE = 0.1          # median standard error of the fit
     DARK_SCALE_MAX_SPREAD = 0.1      # std of the per-probe fits
     DARK_SCALE_PRIOR_SD = 1.0        # shrinkage prior: delta * tau^2 / (tau^2 + se^2); weak, since a cold

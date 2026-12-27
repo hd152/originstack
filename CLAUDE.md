@@ -182,7 +182,7 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 - `--merge` stacks go in once: `stack_target` skips them under `args._defer_phase4`, and the final combine takes them
   (`cli._merge_stacks(earlier=...)`, never as the reference), by FILTER in a filter-split run
   (`_earlier_stacks_by_filter`), as a panel in a mosaic, by kind in gas layers (`tests/test_merge_once.py`).
-- `--merge`: gain from pixels bright in both, sky offset as a robust quadratic surface (`_sky_offset_surface`; a constant left seams), clipped cores neutralised (`_clipped_weight`), inverse-variance mean per footprint, `embed_on_canvas` before registration and `warp_onto` after (never cut a larger stack first), headers summed, no `--drizzle-scale > 1`. Hierarchical combine uses the same code, reference = most `INTGTIME`, Phase 4 once on the result (`args._defer_phase4`).
+- `--merge`: gain from pixels bright in both, sky offset as a robust quadratic surface (`_sky_offset_surface`; a constant left seams), clipped samples left out where another night did not clip (`_leave_out_clipped`; the night with the highest ceiling stays, made neutral, where all did), inverse-variance mean per footprint, `embed_on_canvas` before registration and `warp_onto` after (never cut a larger stack first), headers summed, no `--drizzle-scale > 1`. Hierarchical combine uses the same code, reference = most `INTGTIME`, Phase 4 once on the result (`args._defer_phase4`).
 - Pooling vs splitting sessions follows predicted field rotation (`_predict_rotation_spread`, 3 deg); lights come from `discover_frames`, never a glob.
 
 - `stack_target` saves the linear stack to `<stem>_checkpoint/linear_stack.fits` before Phase 4 and makes it the output

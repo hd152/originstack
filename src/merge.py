@@ -297,6 +297,8 @@ def sky_level_mismatch(ref: np.ndarray, img: np.ndarray, valid: np.ndarray,
 # wing clipped in some sessions and not others, scaled by their per-channel
 # gains, left a blue ring (B/R 1.4-1.7 at 5-9 px) around neutral Lagoon cores.
 _CLIP_GROW_PX = 8.0
+_CLIP_RIM_FRAC = 0.35         # share of a night's top (above its sky) from which a burnt-out core's rim is doubted
+_CLIP_CEILING_RAMP = (0.7, 0.9)   # where every night clips: share of the highest ceiling, from no to full weight
 _OFFSET_BLOCK_PX = 48         # block-median cell for the sky offset surface
 _OFFSET_MIN_BLOCKS = 30
 
@@ -352,6 +354,179 @@ def _sky_offset_surface(ref: np.ndarray, img: np.ndarray, valid: np.ndarray,
         out[:, :, c] = (coef[0] + coef[1] * gx + coef[2] * gy + coef[3] * gx * gx
                         + coef[4] * gx * gy + coef[5] * gy * gy)
     return out
+
+
+def _plateau_level(ch: np.ndarray) -> Optional[float]:
+    """The level of a large flat plateau in one channel of a night's stack, or None.
+
+    Many pixels at one level are a spike in the histogram: 60 to 200 times its surroundings (over
+    0.5% of the level) on the Orion nights; real light, a galaxy's core too, has none. It
+    does not look at the brightest pixel: the plateau of one Orion night sat at 95% of it, one
+    star being brighter, and that night passed for one that had not clipped."""
+    v = ch[::4, ::4]
+    sky, top = float(np.median(v)), float(ch.max())
+    lo = sky + 0.15 * (top - sky)
+    if not (np.isfinite(top) and 0 < lo < top):
+        return None
+    edges = np.arange(np.log(lo), np.log(top) + 0.065, 0.005)
+    h = np.histogram(np.log(ch[ch > lo]), edges)[0].astype(np.float64)
+    best, level = 0.0, None
+    for k in range(12, len(h) - 12):
+        around = float(np.median(np.concatenate([h[k - 12:k - 3], h[k + 4:k + 13]])))
+        excess = h[k] - around
+        if h[k] > 5.0 * around and excess > max(10.0 * np.sqrt(around + 1.0), 100.0) and excess > best:
+            best, level = excess, float(np.exp(edges[k]))
+    return level
+
+
+def _grey_cores(img: np.ndarray) -> Optional[np.ndarray]:
+    """1 on the cores of one night's stack that were made grey because they clipped, or None.
+
+    They are grey in one of two ways: R, G and B are equal (no colour scales, or a stack from
+    before #656), or the light above each channel's own sky is
+    (``color_calibrate.apply_scales_inplace``). The channels' skies of an Orion night are up to
+    6,000 ADU apart, so the second kind fails a test for equal values: there every channel is
+    first moved to the brightest channel's sky."""
+    from src.color_calibrate import _neutral_core_weight, _SkySurface
+    sky = _SkySurface(img)
+    grey = _neutral_core_weight(img, sky)
+    top_ch = img.max(axis=2)
+    low = float(np.median(top_ch[::4, ::4]))
+    ys, xs = np.nonzero(top_ch > low + 0.04 * (float(top_ch.max()) - low))     # the cores and more
+    if not len(ys):
+        return grey
+    base = sky.at(ys, xs)
+    level = img.copy()
+    level[ys, xs] += base.max(axis=1, keepdims=True) - base
+    lifted = _neutral_core_weight(level, sky)
+    if grey is None or lifted is None:
+        return lifted if grey is None else grey
+    return np.maximum(grey, lifted)
+
+
+def _near_clipped(img: np.ndarray) -> Tuple[np.ndarray, np.ndarray, bool]:
+    """``(near, white, sure)``: two (H, W) weights, 0..1, of how close each pixel of one night is to a clipped plateau:
+    ``white``, where the core is burnt out to neutral, and ``near``, which also counts the
+    bright rim around such a core.
+
+    ``white`` counts every core Phase 1 made grey (``grey_cores``), not only those near the
+    stack's top: a night whose frames clip in part leaves grey levels from half its top up.
+    White balance gives each channel its own ceiling, so around a core green has stopped at its
+    own (0.36-0.40 of the top on the Orion nights) while red still rises, and in frames with a
+    bright sky Phase 1 leaves that alone (``debayer.raw_clip_mask``): the pixel is neither
+    grey nor near the top, but its colour is wrong. ``near`` takes all that is brighter than
+    ``_CLIP_RIM_FRAC`` and connected with a burnt-out core; stars that did not clip stay out.
+
+    ``sure`` is False when too few cores show a plateau (``Config.CLIP_PLATEAU_MIN_STARS``, and
+    no large one, ``_plateau_level``): grey pixels near the night's top are then only taken for clipped where another night surely
+    clipped. Without them such a night passed for the one that had not clipped, and its flat
+    core replaced the others' (the brightest star of three Whirlpool nights)."""
+    from scipy import ndimage as ndi
+
+    from src.color_calibrate import _clipped_weight
+
+    def within(mask, px):
+        """1 on ``mask``, falling to 0 over ``px``."""
+        return np.clip(1.0 - ndi.distance_transform_edt(~mask) / px, 0.0, 1.0)
+
+    # neutral reaches _CLIP_GROW_PX past a plateau at the top, but only 3 px past a grey patch
+    # below it (its rim is half grey): with 8, three such pixels in a star's wing took the
+    # whole star's colour, and with none the gains left the patch a blue edge
+    top_w, grey = _clipped_weight(img), _grey_cores(img)
+    top_ch = img.max(axis=2)
+    flat = np.zeros(img.shape[:2], bool)
+    for c in range(3):
+        level = _plateau_level(img[:, :, c])
+        if level is not None:
+            flat |= img[:, :, c] >= 0.98 * level
+    sure = top_w is not None or grey is not None or bool(flat.any())
+    if sure:
+        core = np.zeros(img.shape[:2], bool)
+        white = np.zeros(img.shape[:2], np.float32)
+        if grey is not None:
+            core |= grey > 0
+            white = np.clip(4.0 / 3.0 * within(core, 4.0), 0.0, 1.0)
+        if top_w is not None:
+            flat |= top_w >= 0.75
+            white = np.maximum(white, top_w)
+        if flat.any():
+            core |= flat
+            white = np.maximum(white, within(flat, _CLIP_GROW_PX))
+    else:
+        core = (top_ch >= 0.8 * top_ch.max()) & (top_ch - img.min(axis=2) <= 0.03 * top_ch)
+        if not core.any():
+            white = np.zeros(img.shape[:2], np.float32)
+            return white, white, False
+        white = within(core, _CLIP_GROW_PX)
+    sky = float(np.median(top_ch[::4, ::4]))
+    bright = top_ch > sky + _CLIP_RIM_FRAC * (float(top_ch.max()) - sky)
+    labels, n = ndi.label(bright, structure=np.ones((3, 3), int))
+    burnt = np.zeros(n + 1, bool)
+    burnt[labels[core]] = True
+    burnt[0] = False
+    rim = burnt[labels] | core
+    return np.maximum(white, within(rim, _CLIP_GROW_PX)), white, sure
+
+
+def _clipped_samples(img: np.ndarray, scaled: np.ndarray, valid: np.ndarray, gains: np.ndarray,
+                     near: np.ndarray, white: np.ndarray, sure: bool):
+    """One night's pixels with ``near`` (``_near_clipped``) above 0, for ``_leave_out_clipped``:
+    ``(flat indices, scaled values (N, 3), near (N,), white (N,), ceiling, sure)``, or None. The
+    ceiling is the plateau above the night's own sky, on the reference's flux scale."""
+    idx = np.flatnonzero((near > 0) & valid)
+    if not idx.size:
+        return None
+    core = idx[near.ravel()[idx] >= 0.99 * float(near.ravel()[idx].max())]
+    top = np.percentile(img.reshape(-1, 3)[core], 95.0, axis=0)     # not the maximum: one star's peak
+    sky = np.array([float(np.median(img[::4, ::4, c][valid[::4, ::4]])) for c in range(3)])
+    return (idx, scaled.reshape(-1, 3)[idx].astype(np.float64),
+            near.ravel()[idx].astype(np.float64), white.ravel()[idx].astype(np.float64),
+            float(np.mean((top - sky) * gains)), sure)
+
+
+def _leave_out_clipped(clips: List[Tuple], weights: List[np.ndarray], n_valid: np.ndarray,
+                       num: np.ndarray, den: np.ndarray):
+    """Take each night's clipped samples out of the weighted mean, where another night did not clip.
+
+    A clipped sample says only that the light was at least so bright, and Phase 1 made it grey
+    at the pixel's brightest channel, so in the other channels it is far too bright. Nights of
+    different exposure or gain clip at different levels on the common flux scale: on seven Orion
+    Nebula nights one clipped where the reference still had colour, and the mean of both, made
+    neutral, was a flat grey patch with a hard edge around the white core.
+
+    A night counts in full where its ``near`` is 0 and not at all from 0.5 up (4 px before
+    the plateau), so it is gone before its samples go wrong, and level and weight change
+    smoothly. Where every night is clipped, the ones with the highest ceiling stay
+    (``_CLIP_CEILING_RAMP``): theirs is the closest lower limit. Nights with the same settings
+    share a ceiling and are averaged there as before.
+
+    ``clips``: ``_clipped_samples`` per clipped night, ``weights`` their weights (scalar or per
+    channel). ``n_valid``: how many nights cover each pixel. ``num``, ``den``: the sums of
+    weight x value and of weight, changed in place. Returns the (H, W) weight with which the
+    result is still made of burnt-out samples."""
+    size = n_valid.size
+    n_clip = np.zeros(size, np.int32)
+    best = np.zeros(size)            # the largest share any clipped night keeps by itself
+    ceiling = np.zeros(size)
+    for idx, _v, near, _white, top, _sure in clips:
+        n_clip[idx] += 1
+        best[idx] = np.maximum(best[idx], 1.0 - np.minimum(2.0 * near, 1.0))
+        ceiling[idx] = np.maximum(ceiling[idx], top)
+    best[n_clip < n_valid.ravel()] = 1.0        # a night that did not clip there at all
+    num, den = num.reshape(-1, 3), den.reshape(size, -1)
+    lo, hi = _CLIP_CEILING_RAMP
+    neutral = np.zeros(size)
+    for (idx, val, near, white, top, _sure), w in zip(clips, weights):
+        w = np.atleast_1d(np.asarray(w, np.float64))
+        high = np.clip((top / np.maximum(ceiling[idx], 1e-30) - lo) / (hi - lo), 0.0, 1.0)
+        good = 1.0 - np.minimum(2.0 * near, 1.0)
+        stopgap = (1.0 - good) * high * (1.0 - best[idx])
+        out = (1.0 - good - stopgap)[:, None] * w
+        num[idx] -= out * val
+        den[idx] -= out
+        neutral[idx] += stopgap * white * float(np.mean(w))
+    neutral /= np.maximum(den.mean(axis=1), 1e-30)
+    return np.clip(neutral, 0.0, 1.0).reshape(n_valid.shape)
 
 
 class _UnusableStack(ValueError):
@@ -540,7 +715,8 @@ _PROPER_FEATHER_PX = 48      # proper coadd -> weighted mean ramp inside the com
 
 
 def proper_merge(members: List[Tuple[np.ndarray, np.ndarray, np.ndarray]],
-                 fallback: np.ndarray, clip_w: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+                 fallback: np.ndarray, clip_w: Optional[np.ndarray] = None,
+                 star_lum: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
     """Proper coadd (Zackay & Ofek 2017) of flux-matched stacks of different nights,
     ``--merge-proper``.
 
@@ -560,7 +736,8 @@ def proper_merge(members: List[Tuple[np.ndarray, np.ndarray, np.ndarray]],
     It runs where every night covers the field, ramping into ``fallback`` (the plain mean)
     over ``_PROPER_FEATHER_PX`` towards the footprint edge and on clipped star cores
     (``clip_w``: a clipped plateau has no PSF). ``members``: (stack HWC, valid HW bool,
-    weight per channel). None when a night's PSF cannot be measured."""
+    weight per channel). ``star_lum``: the luminance to pick the PSF stars on (default:
+    ``fallback``'s). None when a night's PSF cannot be measured."""
     from scipy import fft as _fft
     from scipy import ndimage as _ndi
 
@@ -574,7 +751,9 @@ def proper_merge(members: List[Tuple[np.ndarray, np.ndarray, np.ndarray]],
         return None
     # stars from the mean itself, then kept inside the common footprint: zeroing the rest
     # first made its edge the brightest "source" and left 4 of 12 isolated stars
-    stars = select_psf_stars(_lum(np.ascontiguousarray(fallback, dtype=np.float32)), 4.0)
+    if star_lum is None:
+        star_lum = _lum(np.ascontiguousarray(fallback, dtype=np.float32))
+    stars = select_psf_stars(star_lum, 4.0)
     inner = _ndi.binary_erosion(inter, iterations=_STAMP_R + 2)
     if len(stars):
         stars = stars[inner[np.round(stars[:, 0]).astype(int), np.round(stars[:, 1]).astype(int)]]
@@ -671,9 +850,14 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
     # inverse-variance weights below scale it per channel -- on a five-session
     # Lagoon combine (gains up to B x2.24) every bright star came out a blue or
     # cyan disc. They are made neutral again after the merge, as
-    # color_calibrate.apply_scales_inplace does for one stack.
-    from src.color_calibrate import _clipped_weight
-    clip_w = _clipped_weight(stacked, grow_px=_CLIP_GROW_PX)
+    # color_calibrate.apply_scales_inplace does for one stack. And they go in only where no
+    # night has the real light (``_leave_out_clipped``).
+    n_valid = np.ones((H, W), dtype=np.int32)
+    ref_near, ref_white, sure = _near_clipped(stacked)
+    clips = [(_clipped_samples(stacked, stacked, n_valid > 0, np.ones(3), ref_near, ref_white,
+                               sure), w_new, new_w)]
+    if not sure:
+        ref_near = np.zeros_like(ref_near)      # below: what the flux fit leaves out
 
     new_lum = _lum(stacked)
     new_stars = _detect_stars(new_lum)
@@ -773,11 +957,14 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
                         f"(< {Config.MERGE_MIN_CORRELATION}) — wrong target or "
                         f"failed registration; refusing to merge")
 
-            cw = _clipped_weight(aligned, grow_px=_CLIP_GROW_PX)
-            if cw is not None:
-                cw = np.where(valid, cw, 0.0)
-                clip_w = cw if clip_w is None else np.maximum(clip_w, cw)
-            gains, offsets, n_fit = _match_flux_scale(stacked, aligned, valid)
+            near, white, sure = _near_clipped(aligned)
+            # a clipped sample says nothing about how the two nights' fluxes compare: with them
+            # one Orion night's blue gain came out 1.09 or 0.73, depending on the crop
+            fit = valid & (ref_near <= 0)
+            gains, offsets, n_fit = _match_flux_scale(stacked, aligned,
+                                                      fit & (near <= 0) if sure else fit)
+            if n_fit < _SCALE_MIN_PIXELS:       # a sparse field: hardly any light but the bright stars
+                gains, offsets, n_fit = _match_flux_scale(stacked, aligned, valid)
             surface = _sky_offset_surface(stacked, aligned, valid, gains)
             scaled = aligned.astype(np.float64) * gains + (surface if surface is not None else offsets)
             _why = sky_level_mismatch(stacked, aligned, valid, gains)
@@ -791,6 +978,8 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
             w_map = np.where(valid, w_prev, 0.0)
             acc += scaled * w_map[:, :, np.newaxis]
             wsum += w_map
+            n_valid += valid
+            w_c = None
 
             if noise_ok:
                 prev_sigma = np.array([_pixel_noise(aligned[:, :, c], valid)
@@ -806,6 +995,8 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
                         (os.path.basename(path), float(np.mean(w_c / w_new))))
                 else:
                     noise_ok = False
+            clips.append((_clipped_samples(aligned, scaled, valid, gains, near, white, sure),
+                          w_c, w_prev))
 
             if tf is not None:
                 t_xy = tf.params[:2, 2]
@@ -833,8 +1024,29 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
             safe_print(f"  WARNING: leaving out {exc}")
             info['skipped'].append(os.path.basename(path))
 
+    clips = [c for c in clips if c[0] is not None]
+    clip_w = neutral_w = star_lum = None
+    if any(c[0][5] for c in clips):
+        clip_w = np.zeros(H * W, np.float32)       # near any night's clipped plateau
+        for (idx, _v, near, _white, _top, sure), _wc, _wn in clips:
+            if sure:
+                clip_w[idx] = np.maximum(clip_w[idx], near)
+        for (idx, _v, near, white, _top, sure), _wc, _wn in clips:
+            if not sure:        # clipped only where another night surely is
+                near *= np.minimum(2.0 * clip_w[idx], 1.0)
+                white *= np.minimum(2.0 * clip_w[idx], 1.0)
+        clip_w = clip_w.reshape(H, W)
+        if noise_ok and proper:     # the plain mean's top is the level PSF stars must stay below:
+            # with the clipped nights out it rises, and stars some nights clipped would pass
+            star_lum = _lum((acc_n / np.maximum(wsum_n, 1e-30)).astype(np.float32))
+        neutral_w = _leave_out_clipped(
+            [c[0] for c in clips], [c[1] if noise_ok else c[2] for c in clips], n_valid,
+            *((acc_n, wsum_n) if noise_ok else (acc, wsum)))
     if noise_ok and consistency and members is not None and len(members) >= 2:
         merged, flagged = consistency_combine(members)
+        if clip_w is not None:      # it takes the plain mean there, clipped nights included
+            sel = clip_w > 0
+            merged[sel] = (acc_n[sel] / np.maximum(wsum_n[sel], 1e-30)).astype(np.float32)
         info['weighting'] = 'inverse-variance, cross-night consistency'
         info['consistency_flagged'] = flagged
         safe_print(f"  Cross-night consistency: a night left out of {flagged * 100:.3f}% of "
@@ -843,7 +1055,7 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
         merged = (acc_n / np.maximum(wsum_n, 1e-30)).astype(np.float32)
         info['weighting'] = 'inverse-variance'
         if proper and members is not None and len(members) >= 2:
-            pm = proper_merge(members, merged, clip_w)
+            pm = proper_merge(members, merged, clip_w, star_lum)
             if pm is not None:
                 merged = pm
                 info['weighting'] = 'proper coadd (per-frequency PSF weights)'
@@ -853,12 +1065,12 @@ def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
     else:
         merged = (acc / np.maximum(wsum[:, :, np.newaxis], 1e-12)).astype(np.float32)
         info['weighting'] = 'frame-count'
-    if clip_w is not None:
-        sel = clip_w > 0
-        w = clip_w[sel][:, None].astype(np.float32)
+    if neutral_w is not None:
+        sel = neutral_w > 0
+        w = neutral_w[sel][:, None].astype(np.float32)
         px = merged[sel]
         merged[sel] = px * (1 - w) + px.max(axis=1, keepdims=True) * w
-        info['neutral_clipped_px'] = int((clip_w >= 1).sum())
+        info['neutral_clipped_px'] = int((neutral_w >= 0.99).sum())
     safe_print(f"  Merge weighting: {info['weighting']}")
     if noise_ok:
         info['coverage'] = (coverage / max(float(coverage.max()), 1e-30)).astype(np.float32)
