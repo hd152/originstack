@@ -11,7 +11,10 @@ TOOLS = ('aavso_report', 'bench_phase4', 'bench_vs_origin', 'bench_vs_siril', 'b
 
 
 def _imports(path: Path):
-    for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+    text = path.read_text(encoding='utf-8')
+    if 'astropy' not in text:                       # most files: nothing to parse for
+        return
+    for node in ast.walk(ast.parse(text)):
         if isinstance(node, ast.Import):
             yield from (alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and not node.level:

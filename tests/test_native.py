@@ -25,6 +25,7 @@ import src.star_removal as _star_removal_mod
 import src.star_repair as _star_repair_mod
 import src.trail_reject as _trail_reject_mod
 import src.wavelet as _wavelet_mod
+from tests._helpers import near
 
 native = pytest.importorskip("astro_native")
 
@@ -1207,7 +1208,8 @@ def _synthetic_starfield(h=300, w=400, n_stars=25, seed=0):
         cx = rng.uniform(20, w - 20)
         amp = rng.uniform(200, 5000)
         sigma = rng.uniform(1.5, 3.0)
-        img += amp * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * sigma ** 2))
+        s = near((h, w), cy, cx, sigma)
+        img[s] += amp * np.exp(-((yy[s] - cy) ** 2 + (xx[s] - cx) ** 2) / (2 * sigma ** 2))
     return img.astype(np.float32)
 
 

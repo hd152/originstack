@@ -1456,8 +1456,8 @@ class TestTheme:
         from src.qt_app.main_window import MainWindow
         theme.apply_mode('light')
         try:
-            qapp.setStyleSheet(theme.stylesheet())
             w = MainWindow()
+            w.setStyleSheet(theme.stylesheet())       # not the app: that restyles every earlier test's window
             w._timer.stop()
             w.resize(1200, 800)
             w.show()
@@ -1465,7 +1465,6 @@ class TestTheme:
             assert img.pixelColor(img.width() - 5, img.height() // 2).lightness() > 128
         finally:
             theme.apply_mode('dark')
-            qapp.setStyleSheet(theme.stylesheet())
 
 
 # ── remembered state and menus ────────────────────────────────────────

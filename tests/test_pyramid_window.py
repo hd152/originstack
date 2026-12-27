@@ -4,6 +4,7 @@ import pytest
 import scipy.fft as sfft
 
 from src import registration as rg
+from tests._helpers import near
 
 
 def _field(seed=0, shape=(200, 260)):
@@ -13,7 +14,8 @@ def _field(seed=0, shape=(200, 260)):
     m = min(10, min(shape) // 4)
     for _ in range(40):
         cy, cx = rng.uniform(m, shape[0] - m), rng.uniform(m, shape[1] - m)
-        img += (50 * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / 6.0)).astype(np.float32)
+        s = near(shape, cy, cx, 1.74)
+        img[s] += (50 * np.exp(-((yy[s] - cy) ** 2 + (xx[s] - cx) ** 2) / 6.0)).astype(np.float32)
     return img
 
 

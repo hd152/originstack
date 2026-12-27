@@ -5,6 +5,7 @@ import numpy as np
 
 from src.banding import remove_banding_2d, remove_banding_bayer, remove_banding_rgb
 from src.frame_processor import _banding_cfg
+from tests._helpers import near
 
 
 def _mosaic(H=512, W=640, seed=0, row_sigma=0.0, col_sigma=0.0, stars=True):
@@ -19,7 +20,8 @@ def _mosaic(H=512, W=640, seed=0, row_sigma=0.0, col_sigma=0.0, stars=True):
     if stars:
         for _ in range(60):
             cy, cx = rng.uniform(10, H - 10), rng.uniform(10, W - 10)
-            clean += rng.uniform(800, 5000) * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / 4.0)
+            s = near((H, W), cy, cx, 1.42)
+            clean[s] += rng.uniform(800, 5000) * np.exp(-((yy[s] - cy) ** 2 + (xx[s] - cx) ** 2) / 4.0)
     rows = rng.normal(0, row_sigma, H) if row_sigma else np.zeros(H)
     cols = rng.normal(0, col_sigma, W) if col_sigma else np.zeros(W)
     return clean.astype(np.float32), (clean + rows[:, None] + cols[None, :]).astype(np.float32), rows, cols

@@ -58,16 +58,50 @@ def _no_network():
     (~21 s) per run, two-thirds of the whole suite's time. A request now fails at
     once with the error a dead network gives, which every caller already handles.
     Tests of the HTTP layer patch ``urllib.request.urlopen`` themselves, over this.
-    Session-scoped: unittest classes stack in ``setUpClass``, before any
-    function-scoped fixture."""
+    Session-scoped, as is everything below that a run could reach the network or the
+    user's own files through: unittest classes and module fixtures stack before any
+    function-scoped fixture.
+
+    A request is refused only after its TLS context was made (0.1-0.3 s each on Windows,
+    a tenth of the suite's time): one context serves the whole session. The TCP handshake
+    net_query tries before a server's first request is skipped too; tests of that check
+    restore it from ``__wrapped__``."""
+    import functools
     import urllib.error
     import urllib.request
+
+    from src import net_query
 
     def _refuse(req, *a, **k):
         url = getattr(req, 'full_url', req)
         raise urllib.error.URLError(f'network disabled in tests (would have contacted {url})')
     mp = pytest.MonkeyPatch()
     mp.setattr(urllib.request, 'urlopen', _refuse)
+    mp.setattr(net_query, '_ssl_context', functools.lru_cache(maxsize=1)(net_query._ssl_context))
+
+    def _skip(url):
+        return None
+    _skip.__wrapped__ = net_query._require_reachable
+    mp.setattr(net_query, '_require_reachable', _skip)
+    yield
+    mp.undo()
+
+
+@pytest.fixture(autouse=True, scope='session')
+def _not_the_users_files(tmp_path_factory):
+    """The app's settings, the star index, the learned vignettes and the temp-folder sweep for
+    fixtures that outlive one test: a module's shared window restored the user's real last
+    folder and scanned it. The function-scoped fixtures below give each test its own."""
+    import tempfile
+
+    import src.i18n as i18n
+    from src import cli
+    root = tmp_path_factory.mktemp('user')
+    mp = pytest.MonkeyPatch()
+    mp.setattr(i18n, '_settings_path', lambda: root / '_app_settings.json')
+    mp.setenv('ORIGINSTACK_STAR_INDEX', str(root / 'star_index'))
+    mp.setenv('ORIGINSTACK_VIGNETTE_DIR', str(root / 'learned_vignette'))
+    mp.setattr(cli, '_SWEPT', set(cli._SWEPT) | {tempfile.gettempdir()})
     yield
     mp.undo()
 
@@ -81,20 +115,6 @@ def _back_online():
     yield
     from src import net_query
     net_query.set_offline(False)
-
-
-@pytest.fixture(autouse=True)
-def _no_reachability_probe(monkeypatch):
-    """net_query checks a server answers a TCP handshake before the first request;
-    tests mock the HTTP layer and must not open real sockets. Tests of the check
-    restore it from ``__wrapped__``."""
-    from src import net_query
-    real = getattr(net_query._require_reachable, '__wrapped__', net_query._require_reachable)
-
-    def _skip(url):
-        return None
-    _skip.__wrapped__ = real
-    monkeypatch.setattr(net_query, '_require_reachable', _skip)
 
 
 @pytest.fixture(autouse=True)

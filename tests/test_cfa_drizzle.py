@@ -8,6 +8,7 @@ from scipy import ndimage as ndi
 from src.cfa_drizzle import apply_cfa_drizzle, cfa_drizzle_combine, cfa_lattice
 from src.debayer import debayer
 from src.registration import apply_transform
+from tests._helpers import near
 
 
 def test_lattice_covers_each_site_once():
@@ -40,11 +41,12 @@ def _sim(n_frames, seed=1, H=96, SS=4, pat='RGGB', noise=40.0):
     hi = np.zeros((H * SS, H * SS, 3))
     for _ in range(40):
         cy, cx = rng.uniform(10, H - 10, 2)
+        s = near(yy.shape, cy * SS, cx * SS, 2.0 * SS)
         g = rng.uniform(1500, 9000) * np.exp(
-            -((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * rng.uniform(1.3, 2.0) ** 2))
+            -((yy[s] - cy) ** 2 + (xx[s] - cx) ** 2) / (2 * rng.uniform(1.3, 2.0) ** 2))
         col = (1, .8, .6) if rng.random() < .5 else (.7, .85, 1)
         for c in range(3):
-            hi[:, :, c] += g * col[c]
+            hi[s + (c,)] += g * col[c]
     hi += 1000
     native = lambda a: a.reshape(H, SS, H, SS, 3).mean((1, 3))
     truth = native(hi)

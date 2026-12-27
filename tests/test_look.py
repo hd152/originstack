@@ -14,6 +14,7 @@ from src import stretch_editor as se
 from src.cli import parse_args
 from src.io_fits import preview_stretch_kw, render_preview_rgb_float, save_preview_rgb, to_uint8
 from src.ui_events import UIEvents
+from tests._helpers import near
 
 KW = {'stretch': 'ghs', 'ghs_b': 8.0, 'ghs_sp': 0.15, 'ghs_hp': 0.95, 'black_sigma': 0.0,
       'color': 'preserve', 'noise_scale': 1.0, 'anchor': None}
@@ -27,7 +28,8 @@ def _picture(h=420, w=600, seed=3):
     light = 900 * np.exp(-(((yy - h / 2) / 90) ** 2 + ((xx - w / 2) / 130) ** 2))
     light = light * (1 + 0.6 * np.clip(gaussian_filter(rng.normal(size=(h, w)), 4) * 14, -1, 1))
     for y, x in rng.integers(20, min(h, w) - 20, (40, 2)):
-        light += rng.uniform(300, 6000) * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / 4.0)
+        s = near((h, w), y, x, 1.42)
+        light[s] += rng.uniform(300, 6000) * np.exp(-((yy[s] - y) ** 2 + (xx[s] - x) ** 2) / 4.0)
     img = 500 + light[..., None] * np.array([1.0, 0.7, 0.5]) + rng.normal(0, 12, (h, w, 3))
     return img.astype(np.float32)
 

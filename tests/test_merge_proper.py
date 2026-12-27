@@ -4,6 +4,7 @@ from scipy import ndimage as ndi
 
 from src.merge import proper_merge
 from src.proper_coadd import fit_psf, psf_fwhm, select_psf_stars
+from tests._helpers import near
 
 H, W = 512, 640
 SKY = 100.0
@@ -22,7 +23,8 @@ def _night(truth, sigma_psf, noise, seed):
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float64)
     img = np.full((H, W), SKY)
     for y, x, f in zip(ys, xs, fl):
-        img += f / (2 * np.pi * sigma_psf ** 2) * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * sigma_psf ** 2))
+        s = near((H, W), y, x, sigma_psf)
+        img[s] += f / (2 * np.pi * sigma_psf ** 2) * np.exp(-((yy[s] - y) ** 2 + (xx[s] - x) ** 2) / (2 * sigma_psf ** 2))
     rng = np.random.default_rng(seed)
     rgb = np.stack([img] * 3, -1) + rng.normal(0, noise, (H, W, 3))
     return rgb.astype(np.float32)

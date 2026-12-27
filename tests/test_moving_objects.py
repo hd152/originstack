@@ -15,6 +15,7 @@ from src.moving_objects import (
     tracked_stack,
     write_outputs,
 )
+from tests._helpers import near
 
 _H, _W, _N, _SPAN = 220, 320, 40, 30.0
 
@@ -36,7 +37,8 @@ def _scene(mover=True, v=(0.55, -0.30), amp=200.0, sigma=8.0, seed=0, n=_N, hot_
         img = np.full((_H, _W), 500.0, np.float32)
         fw = 1.8 * (1.0 + 0.05 * rng.normal())                     # seeing wobble
         for (cy, cx, a) in stars:
-            img += a * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * fw ** 2))
+            s = near((_H, _W), cy, cx, fw)
+            img[s] += a * np.exp(-((yy[s] - cy) ** 2 + (xx[s] - cx) ** 2) / (2 * fw ** 2))
         if mover:
             mx, my = x0 + v[0] * t[j], y0 + v[1] * t[j]
             img += amp * np.exp(-((yy - my) ** 2 + (xx - mx) ** 2) / (2 * 1.8 ** 2))

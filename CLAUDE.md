@@ -10,7 +10,7 @@ pip install -r requirements.txt -r requirements-dev.txt     # + pytest, ruff
 pip install cupy-cuda12x                                     # optional GPU (requirements-gpu.txt)
 pip install maturin && (cd ext/astro_native && maturin develop --release)   # optional native module
 
-pytest -q                       # -n auto: ~1.5 min locally; CI runs two halves (--shard 1/2, 2/2); never reaches the network
+pytest -q                       # -n auto: ~4 min locally; CI runs two halves (--shard 1/2, 2/2); never reaches the network
 pytest tests/test_core.py::test_calculate_shift_recovery -v
 python -m ruff check [--fix] .
 python tools/lint_conventions.py [--git origin/main]
@@ -26,6 +26,9 @@ python tools/perf_budget.py [--record] [-d lights/ --label X --log perf.jsonl]
 python tools/check_samples.py SAMPLES_DIR [--only 01,11] [--update]   # Zenodo sample sessions
 ```
 - `-n auto` is not the default: xdist breaks `--pdb`/`breakpoint()` and interleaves `-s`. CI uses it.
+- Tests draw synthetic stars inside `tests/_helpers.near(shape, y, x, sigma)`, never over the whole frame (that was
+  most of some files' time). `conftest.py` blocks the network in the test process only: a run in a child process needs
+  `offline`.
 - Lint is gated in CI and by `tests/test_lint_conventions.py`. Ruff config in [pyproject.toml](pyproject.toml), kept narrow.
   Convention linter: **OS001** `logging.getLogger("originstack")`; **OS002** optional imports in `src/` (`Pillow`, `psutil`, `cupy`, `rawpy`, `tifffile`, `av`, `astro_native`) `try/except`-guarded so they degrade gracefully;
   **OS003** (warn) no bare `print()` in library code, use `safe_print`; **OS004** (warn) every native `#[pyfunction]`

@@ -213,7 +213,7 @@ def test_simulated_hoo_session_stacks_per_filter_and_combines(tmp_path):
     import src.cli as cli
     out = str(tmp_path / 'out' / 'stack.fits')
     os.makedirs(os.path.dirname(out))
-    args = cli.build_parser().parse_args(['-d', sess, '-o', out])
+    args = cli.build_parser().parse_args(['-d', sess, '-o', out, '-j', '1'])
     cli.process_directory(sess, out, args)
     folder = os.path.dirname(out)
     files = os.listdir(folder)

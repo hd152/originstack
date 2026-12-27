@@ -32,6 +32,15 @@ def add_gaussian_stars(img: np.ndarray, stars, sigma: float) -> np.ndarray:
     return img
 
 
+def near(shape, y, x, sigma):
+    """The slices of a picture within 10 ``sigma`` of (y, x), for drawing one star:
+    ``img[s] += amp * np.exp(-((yy[s] - y) ** 2 + (xx[s] - x) ** 2) / (2 * sigma ** 2))``.
+    Beyond them the star is below 2e-22 of its peak, so on any sky the picture is the same, bit
+    for bit, as with the star drawn over the whole frame, which took most of some tests' time."""
+    r = int(10 * sigma) + 2
+    return np.s_[max(int(y) - r, 0):max(int(y) + r + 1, 0), max(int(x) - r, 0):max(int(x) + r + 1, 0)]
+
+
 def star_field(shape, stars, sigma: float, bg: float = 0.0, noise: float = 0.0,
                rng: np.random.Generator | None = None, dtype=np.float32) -> np.ndarray:
     """A 2-D frame: constant ``bg`` + Gaussian ``stars`` [(y, x, amp), ...] +

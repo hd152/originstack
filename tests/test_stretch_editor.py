@@ -6,6 +6,7 @@ import pytest
 from src import stretch_editor as se
 from src.io_fits import luminance, render_preview_rgb_float, temperature_gains, to_uint8
 from src.ui_events import UIEvents
+from tests._helpers import near
 
 
 def _scene(h=480, w=640, seed=3):
@@ -20,7 +21,8 @@ def _scene(h=480, w=640, seed=3):
     for _ in range(60):
         y, x = rng.integers(10, h - 10), rng.integers(10, w - 10)
         amp = rng.uniform(0.2, 1.0)
-        img += (amp * np.exp(-(((yy - y) ** 2 + (xx - x) ** 2) / 3.0)))[..., None].astype(np.float32)
+        s = near((h, w), y, x, 1.23)
+        img[s] += (amp * np.exp(-(((yy[s] - y) ** 2 + (xx[s] - x) ** 2) / 3.0)))[..., None].astype(np.float32)
     return img
 
 
@@ -289,7 +291,8 @@ def _compact_nebula(h=1200, w=1600, seed=5):
     img += 3.0 * ring[..., None] * np.array([0.3, 1.0, 0.5], dtype=np.float32)
     for _ in range(25):
         y, x = rng.integers(20, h - 20), rng.integers(20, w - 20)
-        img += (0.4 * np.exp(-(((yy - y) ** 2 + (xx - x) ** 2) / 3.0)))[..., None].astype(np.float32)
+        s = near((h, w), y, x, 1.23)
+        img[s] += (0.4 * np.exp(-(((yy[s] - y) ** 2 + (xx[s] - x) ** 2) / 3.0)))[..., None].astype(np.float32)
     return img
 
 
