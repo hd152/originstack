@@ -14,7 +14,7 @@ visitor's disk. First built 2026-12-23.
 | `src/browser_run.py` | `install_shims`, `summarize`, `build_argv`, `make_sink`, `Scratch`, `run`. |
 | `tools/build_web_engine.py` | `docs/browser/engine/originstack-web.zip` + `engine.json`: the Siril engine's file list minus `src/locales/`, plus the `astro_native` package from a WebAssembly wheel (`--wheel`, or `--keep-native` to reuse the committed one). Reproducible (fixed zip times). |
 | `tools/build_wasm_native.sh` | pyodide-build 0.39.4's cross-build environment and Emscripten, Rust 1.93.0 + `wasm32-unknown-emscripten`, `maturin build --no-default-features`, `RUSTFLAGS=-C link-arg=-sSIDE_MODULE=2 -C target-feature=+simd128`. `XBUILDENV_URL` for a mirror. |
-| `tools/browser_smoke.mjs` | Serves `docs/`, drives the page in headless Chromium (puppeteer), reports times and memory, saves the downloads (`--out`). `--pyodide-dir` serves a local Pyodide where the CDN is unreachable. |
+| `tools/browser_smoke.mjs` | Serves `docs/`, drives the page in headless Chromium (puppeteer), reports times and memory, saves the downloads (`--out`). `--pyodide-dir` serves a local Pyodide where the CDN is unreachable; `--firefox PATH` drives an installed Firefox. |
 | `.github/workflows/web-engine.yml` | On PRs touching the above: builds the wheel and the engine, stacks `tools/create_synthetic.py`'s session through the page with Pyodide from the CDN. Artifacts only; nothing is committed. |
 
 The committed engine follows releases, like the desktop downloads: rebuild it on the release branch
@@ -35,8 +35,27 @@ values in the page's language (the `lang` of `<html>`) and the saveable report.
 - First visit: about 26 MB, summed 2026-12-24 over the files it asks jsDelivr for (compressed) plus the engine.
 - Chrome 2026-12-24 on a Windows desktop, Pyodide from the CDN, a 3025x1713 picture: 13-28 s for the first
   picture with everything to load, 4-13 s for the next. JPEG, 16-bit and compressed TIFF, XISF and
-  FITS with and without a sky position gave a report; a damaged file gives a sentence. Not tried: Firefox, Safari,
-  phones.
+  FITS with and without a sky position gave a report; a damaged file gives a sentence. Not tried: Safari, phones.
+
+## Which browsers
+
+The pages name only the browsers that were run: Chrome, Edge and Firefox. Nothing is blocked by name; `app.js` and
+`checkup.js` only ask for WebAssembly and workers. Change the pages when another browser has been run.
+
+`tools/browser_smoke.mjs` with Pyodide from the CDN, 2026-12-27, on a Windows 11 PC that was busy with other work, so
+the times say little:
+
+| | Firefox 162.0.2, headless | Edge 159, headless |
+|---|---|---|
+| Synthetic session (6 frames of 256 x 256) | FITS, JPEG and share card, 10 s, frames on OPFS | the same, 23 s; the FITS data are bit-identical |
+| Whirlpool sample session (41 Origin lights, 1 dark, flat and bias) | FITS, JPEG and share card, 18 min 39 s (the neural network over 5 min of it), tab memory 2.5 GB, 5.6 GB on OPFS | not run |
+| Check-up of `docs/img/vs-m101-origin-full.jpg` | 23 s with everything to load, 3 pictures | 34 s, the same findings |
+
+The page had estimated 1.4 GB for the Whirlpool session (`estimate_memory_mb`, fitted to Seestar frames): too low for
+this one, so its limit of about 150 Origin frames is not confirmed.
+
+Chrome: the stacker headless on Linux (below, and in `web-engine.yml` on every PR that touches it), the check-up on
+Windows (above). Not run in a window by hand: Firefox and Edge's folder picker and drag and drop.
 
 ## What a tab lacks, and what stands in
 
@@ -83,9 +102,9 @@ small rotations), Rust kernels 0.74.0 with SIMD:
 
 ## Not done yet
 
-- Real browsers on real hardware (only headless Chromium on Linux was run), Firefox and Safari
-  (both have OPFS sync access handles: Firefox 111+, Safari 16.4+), phones.
-- Real Seestar/DWARF/Origin sessions (Zenodo is blocked from the machine that built this).
+- Safari (16.4 or later has the OPFS sync access handles) and phones, for both pages. Firefox and Edge only ran
+  headless ([Which browsers](#which-browsers)); a session chosen by hand in a window is still to do.
+- Real Seestar and DWARF sessions, and Origin sessions of more than 41 frames; `estimate_memory_mb` for Origin frames.
 - Gaia colour and SIMBAD: Python's `urllib` has no sockets in Pyodide; a fetch shim (synchronous
   XHR in the worker) would need the catalogue services to send CORS headers.
 - Saving straight into the chosen folder (File System Access API) instead of downloads.
