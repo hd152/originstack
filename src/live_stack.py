@@ -199,8 +199,7 @@ class LiveStacker:
     def _stars(self, lum: np.ndarray, metrics: dict):
         from src.registration import registration_stars
         try:
-            return registration_stars(lum, float(metrics.get('noise', 1.0) or 1.0),
-                                      metrics.get('_star_sources'))
+            return registration_stars(lum, metrics.get('_star_sources'))
         except Exception:
             return None
 

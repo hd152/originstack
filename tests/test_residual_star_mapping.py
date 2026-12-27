@@ -59,11 +59,11 @@ def test_correct_transform_matches_and_a_wrong_one_does_not():
     frame_yx = (M @ (ref_yx - np.array(shift)).T).T
     lum = np.zeros(shape, np.float32)
     ref_tree = cKDTree(ref_yx[:, ::-1])
-    good = reg._match_frame_stars(lum, shift, tf, ref_tree, ref_yx[:, ::-1], 1.0, _catalog(frame_yx))
+    good = reg._match_frame_stars(lum, shift, tf, ref_tree, ref_yx[:, ::-1], _catalog(frame_yx))
     assert good is not None
     rms = np.sqrt(np.mean(np.sum((good[0] - good[1]) ** 2, axis=1)))
     assert len(good[0]) >= 30 and rms < 1e-6
-    bad = reg._match_frame_stars(lum, (shift[0] + 3.0, shift[1]), tf, ref_tree, ref_yx[:, ::-1], 1.0,
+    bad = reg._match_frame_stars(lum, (shift[0] + 3.0, shift[1]), tf, ref_tree, ref_yx[:, ::-1],
                                  _catalog(frame_yx))
     rms_bad = np.sqrt(np.mean(np.sum((bad[0] - bad[1]) ** 2, axis=1)))
     assert rms_bad > 2.5                                     # a 3 px error shows as ~3 px

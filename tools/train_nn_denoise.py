@@ -49,6 +49,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from src import nn_denoise as nd  # noqa: E402
+from src.star_n2n import sky_level_z  # noqa: E402
 
 PATCH = 128
 VAR_BLUR = 4.0
@@ -99,11 +100,6 @@ def target_variance(z: np.ndarray, sky_level: Optional[np.ndarray] = None) -> np
         bl = float(sky_level[ch]) if sky_level is not None else 0.0
         out[..., ch] = a * (1.0 + np.maximum(sm, 0.0) / bl) if bl > 0 else a
     return out
-
-
-def sky_level_z(bg: np.ndarray, sigma: np.ndarray) -> np.ndarray:
-    """The sky level B per channel in noise units (median background / sigma)."""
-    return np.median(bg.reshape(-1, bg.shape[-1]), axis=0) / sigma
 
 
 SKY_MATCH_SIGMA = 32.0     # px; far above a star's scale, so its sharpening survives

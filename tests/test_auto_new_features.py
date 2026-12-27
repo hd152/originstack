@@ -27,7 +27,7 @@ class TestCurveletForFilamentTargets:
     def test_nebula_anchor_prefers_curvelet(self, ttype):
         sig = neutral_signals(ttype)
         args = _args()
-        a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
+        a._apply_dynamic_settings(named_target_weights(sig['_type']), args)
         assert args.denoise_curvelet is True
 
     def test_galaxy_anchor_prefers_curvelet_over_acdnr(self):
@@ -37,11 +37,11 @@ class TestCurveletForFilamentTargets:
         sig = neutral_signals('galaxy')
         weights = named_target_weights(sig['_type'])
         args = _args()
-        a._apply_dynamic_settings(sig, weights, args)
+        a._apply_dynamic_settings(weights, args)
         full_sig = {**sig, 'n_frames': 10, 'snr': 10, 'fwhm': 2.0,
                    'star_count': 20, 'strehl': 0, 'dispersion': 0,
                    'median_ellipticity': 0}
-        a._apply_quality_settings(full_sig, args, weights=weights)
+        a._apply_quality_settings(full_sig, args)
         assert args.denoise_curvelet is True
         assert args.denoise_acdnr is False
 
@@ -49,7 +49,7 @@ class TestCurveletForFilamentTargets:
         sig = neutral_signals('galaxy')
         weights = named_target_weights(sig['_type'])
         args = _args(denoise_curvelet=True, _explicit_cli_dests={'denoise_curvelet'})
-        a._apply_dynamic_settings(sig, weights, args)
+        a._apply_dynamic_settings(weights, args)
         assert args.denoise_curvelet is True  # not overwritten to False
 
 
@@ -67,7 +67,7 @@ class TestGalaxySkipsSkyResidual:
     def test_extended_target_anchor_adds_sky_residual_to_skip_step(self, ttype):
         sig = neutral_signals(ttype)
         args = _args(skip_step=None)
-        a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
+        a._apply_dynamic_settings(named_target_weights(sig['_type']), args)
         assert args.skip_step == ['sky_residual']
 
     def test_non_galaxy_anchor_leaves_skip_step_untouched(self):
@@ -75,22 +75,22 @@ class TestGalaxySkipsSkyResidual:
         sig = neutral_signals('star_field', fwhm=2.0)
         weights = named_target_weights(sig['_type'])
         args = _args(skip_step=None)
-        a._apply_dynamic_settings(sig, weights, args)
+        a._apply_dynamic_settings(weights, args)
         assert args.skip_step is None
 
     def test_appends_without_clobbering_existing_skip_step(self):
         sig = neutral_signals('galaxy')
         weights = named_target_weights(sig['_type'])
         args = _args(skip_step=['background'])
-        a._apply_dynamic_settings(sig, weights, args)
+        a._apply_dynamic_settings(weights, args)
         assert args.skip_step == ['background', 'sky_residual']
 
     def test_no_duplicate_on_repeated_application(self):
         sig = neutral_signals('galaxy')
         weights = named_target_weights(sig['_type'])
         args = _args(skip_step=None)
-        a._apply_dynamic_settings(sig, weights, args)
-        a._apply_dynamic_settings(sig, weights, args)
+        a._apply_dynamic_settings(weights, args)
+        a._apply_dynamic_settings(weights, args)
         assert args.skip_step == ['sky_residual']
 
     def test_explicit_skip_step_flag_wins(self):
@@ -100,20 +100,20 @@ class TestGalaxySkipsSkyResidual:
         sig = neutral_signals('galaxy')
         weights = named_target_weights(sig['_type'])
         args = _args(skip_step=['background'], _explicit_cli_dests={'skip_step'})
-        a._apply_dynamic_settings(sig, weights, args)
+        a._apply_dynamic_settings(weights, args)
         assert args.skip_step == ['background']
 
     @pytest.mark.parametrize('ttype', ['galaxy', 'emission_nebula', 'reflection_nebula'])
     def test_extended_target_uses_more_sensitive_dbe_emission_mask(self, ttype):
         sig = neutral_signals(ttype)
         args = _args(dbe_diffuse_threshold_sigma=1.0)
-        a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
+        a._apply_dynamic_settings(named_target_weights(sig['_type']), args)
         assert args.dbe_diffuse_threshold_sigma == 0.25
 
     def test_non_extended_target_keeps_default_dbe_emission_mask(self):
         sig = neutral_signals('star_field', fwhm=2.0)
         args = _args(dbe_diffuse_threshold_sigma=1.0)
-        a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
+        a._apply_dynamic_settings(named_target_weights(sig['_type']), args)
         assert args.dbe_diffuse_threshold_sigma == 1.0
 
 
@@ -322,32 +322,30 @@ class TestOptionalFeatureSuggestions:
     def test_no_physical_sky_model_suggestion(self):
         """The physical sky model was removed; nothing may still suggest it."""
         args = _args(bg_method='dbe', merge=None, uncertainty_map=False)
-        session = SimpleNamespace(has_gps=True, has_wcs=True, fov_x_rad=0.2, fov_y_rad=0.2)
-        out = a.suggest_optional_features(args, {'emission_nebula': 0.8},
-                                          session_info=session)
+        out = a.suggest_optional_features(args, {'emission_nebula': 0.8})
         assert not any('physical' in s for s in out)
         assert args.bg_method == 'dbe', "suggestions must not mutate args"
 
     def test_merge_suggests_transient_detection_against_that_epoch(self):
         args = _args(bg_method='dbe', merge=['prev.fits'],
                      transient_detect=None, uncertainty_map=False)
-        out = a.suggest_optional_features(args, {}, session_info=None)
+        out = a.suggest_optional_features(args, {})
         assert any('--transient-detect prev.fits' in s for s in out)
 
     def test_no_transient_suggestion_when_already_requested(self):
         args = _args(bg_method='dbe', merge=['prev.fits'],
                      transient_detect='prev.fits', uncertainty_map=False)
-        out = a.suggest_optional_features(args, {}, session_info=None)
+        out = a.suggest_optional_features(args, {})
         assert not any('--transient-detect' in s for s in out)
 
     def test_uncertainty_map_suggests_propagation_and_names_the_cost(self):
         args = _args(bg_method='dbe', merge=None, uncertainty_map=True,
                      uncertainty_propagate=False)
-        out = a.suggest_optional_features(args, {}, session_info=None)
+        out = a.suggest_optional_features(args, {})
         propagate = [s for s in out if '--uncertainty-propagate' in s]
         assert propagate
         assert 'Phase 4' in propagate[0], "the runtime cost must be stated"
 
     def test_returns_nothing_for_a_plain_run(self):
         args = _args(bg_method='dbe', merge=None, uncertainty_map=False)
-        assert a.suggest_optional_features(args, {}, session_info=None) == []
+        assert a.suggest_optional_features(args, {}) == []

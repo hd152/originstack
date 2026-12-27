@@ -1063,8 +1063,6 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
     # Photon-transfer gain / read-noise from raw bias+flat pairs, for the
     # Poisson term in --photometry. Only when photometry is requested and no
     # gain was given explicitly.
-    masters['ptc_gain_e_per_adu'] = None
-    masters['ptc_read_noise_e'] = None
     _want_phot = args is not None and (getattr(args, 'photometry', False)
                                        or getattr(args, 'photometry_timeseries', False))
     _bias_list = frames.get('bias') or []
@@ -1077,10 +1075,7 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
             _fp = [f.path for f in _flat_list[:2]]
             _g, _rn = estimate_gain_ptc(_bp, _fp)
             if _g:
-                masters['ptc_gain_e_per_adu'] = _g
-                masters['ptc_read_noise_e'] = _rn
                 args._ptc_gain_e_per_adu = _g
-                args._ptc_read_noise_e = _rn
                 safe_print(f"  ✓ PTC gain: {_g:.3f} e-/ADU, "
                            f"read noise {_rn:.2f} e- (from bias+flat pairs)")
             else:
@@ -1319,7 +1314,7 @@ def _run_combined_sessions(subdirs: list, output: str, args: argparse.Namespace)
 
     if getattr(args, 'health_check', False):
         print_header("HEALTH CHECK", "=")
-        run_health_check(combined, masters, sorted(subdirs)[0])
+        run_health_check(combined, masters)
         return
 
     # Use the first subfolder that has an info.json so pipeline can populate
@@ -2040,7 +2035,7 @@ def _process_directory(directory: str, output: str, args: argparse.Namespace):
                 _log.debug("process_directory: ignored error", exc_info=True)
 
         if getattr(args, 'health_check', False):
-            run_health_check(frames, masters, d)
+            run_health_check(frames, masters)
             continue  # skip stacking
 
         if getattr(args, 'dry_run', False):
@@ -2631,7 +2626,7 @@ def _merge_stacks(paths: list, output: str, args, earlier: Sequence[str] = ()) -
         if others:
             combined, merge_info = merge_previous_stacks(
                 ref_stack, int(ref_meta.get('nframes') or 1), others,
-                verbose=getattr(args, 'verbose', False), skip_unusable=True, required=earlier,
+                skip_unusable=True, required=earlier,
                 consistency=getattr(args, 'merge_consistency', False),
                 proper=getattr(args, 'merge_proper', True))
         else:   # a filter group of one session: finish it on its own

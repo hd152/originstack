@@ -1984,7 +1984,7 @@ class TestViewerExtras:
         from src.qt_app.viewer import PreviewPane
         p = PreviewPane()
         p.resize(500, 300)
-        p.set_empty_hint('Drop a folder here')
+        p.view.empty_hint = 'Drop a folder here'
         p.show()
         assert p.view.empty_hint == 'Drop a folder here' and not p.grab().isNull()
 

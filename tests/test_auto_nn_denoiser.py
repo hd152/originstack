@@ -24,12 +24,12 @@ def model(monkeypatch):
 
 
 def _both_rules(args, weights):
-    return a._apply_nn_deconvolution(args, weights) + a._apply_nn_denoiser(args, weights)
+    return a._apply_nn_deconvolution(args, weights) + a._apply_nn_denoiser(args)
 
 
 def test_origin_nebula_gets_the_learned_denoiser_with_chroma_nr(model):
     args = _args()
-    changes = a._apply_nn_denoiser(args, NEBULA)
+    changes = a._apply_nn_denoiser(args)
     assert args.denoise_nn is True and args.denoise_curvelet is False
     assert args.nn_chroma_nr is True
     assert args.deconvolve_nn is False
@@ -58,7 +58,7 @@ def test_galaxy_keeps_the_learned_deconvolver(model):
 def test_not_where_no_wavelet_denoiser_would_run(model):
     args = _args()
     args.denoise_curvelet = False
-    assert a._apply_nn_denoiser(args, NEBULA) == []
+    assert a._apply_nn_denoiser(args) == []
     assert args.denoise_nn is False
 
 
@@ -66,7 +66,7 @@ def test_not_where_no_wavelet_denoiser_would_run(model):
                                     {'model': 'ASI294MC', 'unit': None}])
 def test_not_for_other_cameras(model, camera):
     args = _args(camera=camera)
-    assert a._apply_nn_denoiser(args, NEBULA) == []
+    assert a._apply_nn_denoiser(args) == []
     assert args.denoise_nn is False and args.denoise_curvelet is True
 
 
@@ -76,12 +76,12 @@ def test_an_explicit_choice_wins(model, flags):
     args = _args(*flags)
     args.denoise_curvelet = args.denoiser in ('wavelet', 'curvelet') or 'deconvolve' in flags[0]
     before = (args.denoise_nn, args.denoise_curvelet, args.nn_chroma_nr)
-    assert a._apply_nn_denoiser(args, NEBULA) == []
+    assert a._apply_nn_denoiser(args) == []
     assert (args.denoise_nn, args.denoise_curvelet, args.nn_chroma_nr) == before
 
 
 def test_not_without_the_model(monkeypatch):
     monkeypatch.setattr(nd, 'model_available', lambda path=None: False)
     args = _args()
-    assert a._apply_nn_denoiser(args, NEBULA) == []
+    assert a._apply_nn_denoiser(args) == []
     assert args.denoise_nn is False

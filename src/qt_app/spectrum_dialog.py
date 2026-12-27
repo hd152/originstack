@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.i18n import _
-from src.qt_app.widgets import set_role
+from src.qt_app.widgets import BackgroundJob, set_role
 
 _log = logging.getLogger("originstack")
 
@@ -89,7 +89,7 @@ def describe(result) -> List[str]:
     return out
 
 
-class SpectrumDialog(QDialog):
+class SpectrumDialog(QDialog, BackgroundJob):
     _progress = Signal(int, int)
     _finished = Signal(str, object)                     # 'ok' | 'error' | 'cancelled', value
 
@@ -269,31 +269,9 @@ class SpectrumDialog(QDialog):
         self._sync()
         self._thread.start()
 
-    @staticmethod
-    def _emit(signal, *values) -> None:
-        try:
-            signal.emit(*values)
-        except RuntimeError:                            # the window is gone
-            _log.debug("star spectrum: window closed before the result", exc_info=True)
-
-    def stop(self, wait: float = 0.0) -> None:
-        """Cancel a run; it ends after the frames being measured."""
-        thread = self._thread
-        if thread is None:
-            return
-        self._cancel.set()
-        self.message.setText(_('Cancelling…'))
-        self._sync()
-        if wait > 0:
-            thread.join(wait)
-
     def _on_progress(self, n: int, total: int) -> None:
-        if self._cancel.is_set():
-            return
-        self.bar.setRange(0, total)
-        self.bar.setValue(n)
-        self.message.setText(_('Measuring frame {n} of {total}…', n=min(n + 1, total), total=total) if n < total
-                             else _('Combining the frames…'))
+        self._show_step(n, total, _('Measuring frame {n} of {total}…', n=min(n + 1, total), total=total)
+                        if n < total else _('Combining the frames…'))
 
     def _on_finished(self, status: str, value) -> None:
         self._thread = None

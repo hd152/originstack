@@ -95,7 +95,7 @@ def extract(cap, method):
             # without --vignette-map, so any instrument curvature counts against it here.
             return bg.plane_background_extraction(cap["rgb"].copy(), verbose=False, **kw)
         if method == "wavelet":
-            for k in ("masked_frac_thresh", "outlier_sigma", "outlier_iters"):
+            for k in ("masked_frac_thresh", "outlier_sigma", "outlier_iters", "halpha_sigma"):
                 kw.pop(k, None)
             return bg.wavelet_background_extraction(cap["rgb"].copy(), verbose=False, **kw)
     raise ValueError(f"unknown method {method!r}")

@@ -939,10 +939,6 @@ class TestConfigConstants(unittest.TestCase):
     def test_crop_margin_nonneg(self):
         self.assertGreaterEqual(astro.Config.CROP_MARGIN, 0)
 
-    def test_quality_thresholds_nonneg(self):
-        self.assertGreaterEqual(astro.Config.QUALITY_LOW_BRIGHTNESS, 0)
-        self.assertGreaterEqual(astro.Config.QUALITY_LOW_CONTRAST, 0)
-
     def test_preview_quality_in_range(self):
         q = astro.Config.PREVIEW_JPEG_QUALITY
         self.assertGreaterEqual(q, 1)

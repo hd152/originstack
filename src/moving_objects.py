@@ -400,9 +400,7 @@ def find_moving_objects(frames: np.ndarray, times_min: np.ndarray, reference: np
     if sources is None:
         try:
             from src.quality import detect_stars_auto
-            med = float(np.median(ref_lum))
-            sd = 1.4826 * float(np.median(np.abs(ref_lum - med)))
-            sources = detect_stars_auto(ref_lum, max(sd, 1e-3), background=med)
+            sources = detect_stars_auto(ref_lum)
         except Exception:
             sources = None
     mask = star_mask(ref_lum, sources, fwhm)

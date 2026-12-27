@@ -536,7 +536,7 @@ def _harmonic_fill(grid: np.ndarray, holes: np.ndarray, iters: int = 500) -> np.
 
 
 def remove_sky_residual(img: np.ndarray, mesh_size: int = 128,
-                       filter_size: int = 3, clip_sigma: float = 3.0,
+                       filter_size: int = 3,
                        star_mask: Optional[np.ndarray] = None,
                        verbose: bool = False,
                        exclusion_mask: Optional[np.ndarray] = None) -> np.ndarray:
@@ -2139,8 +2139,7 @@ def wavelet_background_extraction(
         verbose: bool = False,
         use_entropy_weights: bool = False,
         exclusion_mask: Optional[np.ndarray] = None,
-        diffuse_threshold_sigma: float = 1.0,
-        halpha_sigma: float = 0.0) -> np.ndarray:
+        diffuse_threshold_sigma: float = 1.0) -> np.ndarray:
     """Background extraction via starlet (a-trous wavelet) low-pass fit.
 
     Reuses DBE's sky-patch sampling (star/nebula-safe emission mask, robust

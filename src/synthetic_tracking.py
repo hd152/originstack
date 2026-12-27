@@ -166,7 +166,6 @@ def _leave_out_refs(lum: np.ndarray, times: np.ndarray, span: float
     reference is the median of the frames at least ``REF_GAP`` of the span away in time,
     where the mover stood elsewhere. Frames are grouped in ``REF_BLOCKS`` time blocks so
     only that many medians are taken. Returns (references, block of each frame)."""
-    n = len(times)
     edges = np.linspace(times.min(), times.max(), REF_BLOCKS + 1)
     block = np.clip(np.searchsorted(edges, times, side='right') - 1, 0, REF_BLOCKS - 1)
     centre = 0.5 * (edges[:-1] + edges[1:])

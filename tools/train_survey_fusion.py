@@ -36,12 +36,12 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from gen_survey_pairs import crop_scale, gauss_fwhm, make_target, star_fluxes  # noqa: E402
 
 from src import nn_denoise as nd  # noqa: E402
+from src.survey_fusion import prior_quality  # noqa: E402
 
 M = np.array([[.33, .51, .16], [.56, .43, .01], [.91, .09, .00]])   # Origin RGB <- survey g, r, i
 TARGET_FWHM, KEEP_SIGMA = 2.0, 16.0
 PATCH = 128
 PER_CROP = 16
-QUALITY_SCALE = 16.0   # px: the window over which the prior's noise is measured
 
 
 def prior_target(A, S):
@@ -174,16 +174,6 @@ def augment(zA, zP, zT, s_stack, rng):
     return zA, zP, zT
 
 
-def prior_quality(zP):
-    """(H, W, 1): log of the prior's local noise in stack-noise units (fine-scale residual, clipped
-    so that stars do not count, averaged over ``QUALITY_SCALE``)."""
-    lum = zP.mean(-1)
-    hp = lum - ndi.gaussian_filter(lum, 1.5)
-    s0 = 1.4826 * float(np.median(np.abs(hp))) + 1e-4
-    v = ndi.gaussian_filter(np.minimum(hp * hp, (4 * s0) ** 2), QUALITY_SCALE)
-    return np.log(np.sqrt(v) + 1e-3)[..., None].astype(np.float32)
-
-
 def net_input(zA, zP):
     return np.concatenate([nd.to_input(zA), nd.to_input(zP), prior_quality(zP)], -1)
 
@@ -212,7 +202,7 @@ def train(bank_dir, out, steps=15000, batch=16, lr=3e-4, seed=0):
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps)
 
     def batch_of(idx, aug):
-        xs, ys, ws, ss = [], [], [], []
+        xs, ys, ws = [], [], []
         for i in idx:
             zA, zP = X[i][..., :3].astype(np.float32), X[i][..., 3:].astype(np.float32)
             zT = Y[i].astype(np.float32)

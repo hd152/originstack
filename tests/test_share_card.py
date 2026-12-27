@@ -23,19 +23,20 @@ class TestShareCard(unittest.TestCase):
         self.assertIsNone(share_card.format_exposure(0))
         self.assertIsNone(share_card.format_exposure('n/a'))
 
-    def test_lines_from_header(self):
+    def test_details_from_header(self):
         hdr = {'OBJECT': 'M 51', 'DATE-OBS': '2026-05-03T22:10:00', 'TOTEXP': 410.0,
                'NFRAMES': 41, 'TELESCOP': 'Celestron Origin'}
-        title, details = share_card.lines_from_header(hdr)
+        title, fields = share_card.details_from_header(hdr)
         self.assertEqual(title, 'M 51')
-        self.assertEqual(details, ['2026-05-03', '7 min (41 frames)', 'Celestron Origin',
-                                   share_card.CREDIT])
-        # nothing known: only the credit, and the run's inferred name as the title
+        self.assertEqual([text for _label, text in fields],
+                         ['2026-05-03', '7 min (41 frames)', 'Celestron Origin'])
+        # nothing known: no details, and the run's inferred name as the title
         args = argparse.Namespace(_inferred_target='Whirlpool Galaxy')
-        title, details = share_card.lines_from_header({'DATE-OBS': '0-00-00T00:00:00'}, args)
+        title, fields = share_card.details_from_header({'DATE-OBS': '0-00-00T00:00:00'}, args)
         self.assertEqual(title, 'Whirlpool Galaxy')
-        self.assertEqual(details, [share_card.CREDIT])
-        self.assertEqual(share_card.lines_from_header(None), (None, [share_card.CREDIT]))
+        self.assertEqual(list(fields), [])
+        title, fields = share_card.details_from_header(None)
+        self.assertEqual((title, list(fields)), (None, []))
 
     def test_details_of_an_origin_stack(self):
         hdr = {'OBJECT': 'Messier 101', 'DATE-OBS': '2026-04-27T20:50:55',

@@ -28,8 +28,6 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
-AVI_EXTENSIONS = ('.avi',)
-
 _MONO8 = {b'Y800', b'Y8  ', b'GREY'}
 _MONO16 = {b'Y16 '}
 _BI_RGB = (b'\x00\x00\x00\x00', b'DIB ', b'RGB ', b'raw ')

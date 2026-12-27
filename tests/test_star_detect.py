@@ -172,7 +172,7 @@ class TestDetectStarsAutoDispatcher:
     def test_matched_filter_dispatch_finds_synthetic_stars(self):
         from src.quality import detect_stars_auto
         img, stars = _synthetic_starfield_for_dispatch()
-        out = detect_stars_auto(img, noise=15.0)
+        out = detect_stars_auto(img)
         assert out is not None
         assert len(out) > 0
 
@@ -180,7 +180,7 @@ class TestDetectStarsAutoDispatcher:
         from src.quality import detect_stars_auto
         rng = np.random.default_rng(9)
         img = rng.normal(1000.0, 15.0, (200, 250))
-        out = detect_stars_auto(img, noise=15.0)
+        out = detect_stars_auto(img)
         assert out is None
 
 

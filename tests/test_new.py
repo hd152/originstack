@@ -755,7 +755,7 @@ class TestRunHealthCheck:
 
     def _run(self, capsys, frames, masters):
         from src.health_check import run_health_check
-        run_health_check(frames, masters, 'dummy_dir')
+        run_health_check(frames, masters)
         return capsys.readouterr().out
 
     def _light(self, **kwargs) -> FrameInfo:
@@ -857,7 +857,7 @@ class TestPreviewBlackSigmaDepthScaling(unittest.TestCase):
                'median_ellipticity': 0.1, 'dynamic_range': 100,
                'concentration': 5, 'median_filling': 0.1,
                'diffuse_excess': 0.5, 'peak_excess': 5}
-        _apply_quality_settings(sig, args, 'galaxy')
+        _apply_quality_settings(sig, args)
         return args.preview_black_sigma
 
     def test_very_shallow_caps_to_one(self):
@@ -892,7 +892,7 @@ class TestSinglePrimaryLumaDenoiser(unittest.TestCase):
                'strehl': 0.3, 'dispersion': 0.5, 'median_ellipticity': 0.1,
                'dynamic_range': 100, 'concentration': 5, 'median_filling': 0.1,
                'diffuse_excess': 0.5, 'peak_excess': 5}
-        _apply_quality_settings(sig, args, 'galaxy')
+        _apply_quality_settings(sig, args)
         return args
 
     def test_curvelet_wins_over_acdnr(self):
@@ -915,6 +915,6 @@ class TestSinglePrimaryLumaDenoiser(unittest.TestCase):
                'strehl': 0.3, 'dispersion': 0.5, 'median_ellipticity': 0.1,
                'dynamic_range': 100, 'concentration': 5, 'median_filling': 0.1,
                'diffuse_excess': 0.5, 'peak_excess': 5}
-        _apply_quality_settings(sig, args, 'galaxy')
+        _apply_quality_settings(sig, args)
         self.assertTrue(args.denoise_curvelet)
         self.assertFalse(args.denoise_acdnr)

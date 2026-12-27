@@ -56,6 +56,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+from src.origin_compare import lag4_noise  # noqa: E402
+
 # leaves out the default steps that Siril's script does not have
 SAME_WORK = ("--linear-only", "--no-full-field", "--no-color-calibrate", "--no-origin-compare")
 
@@ -212,15 +214,8 @@ def fwhm_and_stars(cube):
     from src.quality import detect_stars_auto, measure_fwhm
     lum = cube.mean(0).astype(np.float32)
     lum -= np.median(lum)
-    d = lum[:, 4:] - lum[:, :-4]
-    noise = float(1.4826 * np.median(np.abs(d - np.median(d))) / np.sqrt(2))
-    stars = detect_stars_auto(lum, noise)
+    stars = detect_stars_auto(lum)
     return float(measure_fwhm(lum, stars)), 0 if stars is None else len(stars)
-
-
-def lag4_noise(x):
-    d = x[:, 4:] - x[:, :-4]
-    return 1.4826 * np.nanmedian(np.abs(d - np.nanmedian(d))) / np.sqrt(2)
 
 
 def on_grid_of(other_cube, os_cube):

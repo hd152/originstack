@@ -2971,9 +2971,9 @@ def test_pre_gradient_removal_bit_identical_to_numpy(monkeypatch):
     rgb = np.ascontiguousarray(
         np.stack([base, base * 1.1, base * 0.9], 2) + rng.normal(0, 20, (h, w, 3)).astype(np.float32))
     a, b = rgb.copy(), rgb.copy()
-    lum_n = fp._pre_gradient_removal(a, None)
+    lum_n = fp._pre_gradient_removal(a)
     monkeypatch.setattr(_debayer_mod, "_HAS_NATIVE", False)
-    lum_p = fp._pre_gradient_removal(b, None)
+    lum_p = fp._pre_gradient_removal(b)
     np.testing.assert_array_equal(a, b)
     np.testing.assert_array_equal(lum_n, lum_p)
     assert a.min() >= 0.0

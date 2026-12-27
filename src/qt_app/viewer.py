@@ -730,10 +730,6 @@ class PreviewPane(QWidget):
         for box in (self.inspect_box, self.hist_box):
             box.setVisible(not on or box.isChecked())
 
-    def set_empty_hint(self, text: str) -> None:
-        self.view.empty_hint = text
-        self.view.viewport().update()
-
     def set_empty_widget(self, widget: QWidget) -> None:
         """Lay ``widget`` over the picture area while there is no picture (and it is enabled):
         the window's ways to begin, in place of the painted hint."""

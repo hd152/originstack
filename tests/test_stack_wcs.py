@@ -55,7 +55,7 @@ def test_stack_wcs_follows_rotation_translation_and_crop():
         return to_aligned_yx(yx, tr, None) - np.array([top, left], float)
 
     raw = _hdr(build_wcs_keywords(si))
-    stk = _hdr(stack_wcs_keywords(si, to_stack, (1900, 2970)))
+    stk = _hdr(stack_wcs_keywords(si, to_stack))
     rng = np.random.default_rng(0)
     yx = np.column_stack([rng.uniform(200, 1800, 50), rng.uniform(300, 2700, 50)])
     sky_raw = raw.all_pix2world(yx[:, ::-1], 0)
@@ -69,11 +69,11 @@ def test_stack_wcs_follows_rotation_translation_and_crop():
 def test_identity_mapping_only_moves_crpix():
     si = _sunflower()
     raw = build_wcs_keywords(si)
-    out = stack_wcs_keywords(si, lambda yx: np.asarray(yx) - [10.0, 20.0], (2000, 3000))
+    out = stack_wcs_keywords(si, lambda yx: np.asarray(yx) - [10.0, 20.0])
     assert out['CRPIX1'][0] == raw['CRPIX1'][0] - 20.0
     assert out['CRPIX2'][0] == raw['CRPIX2'][0] - 10.0
     np.testing.assert_allclose(_cd(out), _cd(raw), rtol=1e-12)
 
 
 def test_no_session_wcs_gives_nothing():
-    assert stack_wcs_keywords(SessionInfo(), lambda yx: yx, (10, 10)) == {}
+    assert stack_wcs_keywords(SessionInfo(), lambda yx: yx) == {}

@@ -179,11 +179,6 @@ def _through_curve(plane: np.ndarray, points) -> np.ndarray:
 # ── detail ────────────────────────────────────────────────────────────
 
 
-def _smooth(x):
-    x = np.clip(x, 0.0, 1.0)
-    return x * x * (3.0 - 2.0 * x)
-
-
 def _openings(lum: np.ndarray, length: float) -> np.ndarray:
     """``lum`` with every bright peak that is short in all directions taken off.
 
@@ -533,7 +528,8 @@ def _with_colour(rgb: np.ndarray, state: dict, per_px: float, protect: bool,
             gain *= np.interp(hue, np.arange(7) * 60.0, by_hue + by_hue[:1]).astype(np.float32)
         if unit > 1e-5:
             size = np.sqrt((sm ** 2).sum(axis=-1)) / np.float32(unit)
-            w = _smooth((size - _CHROMA_GATE[0]) / (_CHROMA_GATE[1] - _CHROMA_GATE[0]))
+            from src.io_fits import _smoothstep
+            w = _smoothstep((size - _CHROMA_GATE[0]) / (_CHROMA_GATE[1] - _CHROMA_GATE[0]))
             gain = np.where(gain > 1.0, 1.0 + (gain - 1.0) * w, gain)
         top, low = c.max(axis=-1), c.min(axis=-1)
         room = np.minimum((1.0 - y) / np.maximum(top, 1e-6), y / np.maximum(-low, 1e-6))

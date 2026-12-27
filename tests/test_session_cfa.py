@@ -166,7 +166,7 @@ def test_prepare_reuses_the_measured_value_for_the_reload_pass(probe_returns):
     probe_returns(_samples(8))
     args = _Args()
     first = FP._prepare_session_cfa(_frames(40), {}, args)
-    assert first is not None and D.get_session_cfa() is first
+    assert first is not None and D._session_cfa is first
     # reload_accepted_frames must apply the same numbers, not re-measure
     probe_returns([None] * 8)
     assert FP._prepare_session_cfa(_frames(40), {}, args) is first
@@ -180,4 +180,4 @@ def test_decorator_clears_the_global_even_when_the_phase_raises():
         raise RuntimeError('boom')
     with pytest.raises(RuntimeError):
         phase()
-    assert D.get_session_cfa() is None
+    assert D._session_cfa is None

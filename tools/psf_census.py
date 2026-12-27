@@ -136,8 +136,7 @@ def run(session_dir: str, n_frames: int, grid: int) -> Dict[str, float]:
         if res.get('error'):
             continue
         lum = luminance(res['rgb']).astype(np.float32)
-        noise = 1.4826 * float(np.median(np.abs(lum - np.median(lum))))
-        src = detect_stars_auto(lum, noise, background=float(np.median(lum)))
+        src = detect_stars_auto(lum)
         if src is None or len(src) < grid * grid * MIN_STARS_PER_CELL:
             continue
         fw, nd = cell_fwhms(lum, src, grid)

@@ -337,7 +337,7 @@ def _fwhm_lum(img: np.ndarray) -> np.ndarray:
     return lum - np.float32(np.median(lum))
 
 
-def _fwhm_candidates(lum: np.ndarray, max_stars: int):
+def _fwhm_candidates(lum: np.ndarray):
     """Stars to fit, brightest first, as ``(cuts, amp0, bg0, min_amp)``: isolated (no neighbour
     within 12 px), clear of the border, unsaturated, with positive peak above their edge
     median; at most 600 detections are considered. ``None`` when fewer than 12 are detected."""
@@ -385,7 +385,7 @@ def measure_star_fwhm(img: np.ndarray, max_stars: int = 60) -> Optional[float]:
     are accepted, so the same stars are used as by the one-at-a-time scipy fit it replaces
     (``_measure_star_fwhm_scipy``); on five real stacks every accept/reject decision agreed
     and the median FWHM matched to 4 decimals."""
-    cand = _fwhm_candidates(_fwhm_lum(img), max_stars)
+    cand = _fwhm_candidates(_fwhm_lum(img))
     if cand is None:
         return None
     cuts, amp0, bg0, min_amp = cand

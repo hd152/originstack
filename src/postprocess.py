@@ -452,8 +452,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
     _check_cancel()
     try:
         _pp_lum = luminance(stacked)
-        _bg_med, _bg_std = clipped_median_std(_pp_lum, sigma=3.0, maxiters=5)
-        _pp_sources = detect_stars_auto(_pp_lum, float(_bg_std), background=float(_bg_med))
+        _pp_sources = detect_stars_auto(_pp_lum)
         if _pp_sources is not None and len(_pp_sources) > 0:
             pp_star_mask = generate_star_mask(_pp_lum.shape, _pp_sources, fwhm=4.0)
             if args.verbose:
@@ -475,8 +474,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             from src.aberration import analyze_field_aberration
             _ab_out = getattr(args, 'output', None)
             _ab_png = (os.path.splitext(_ab_out)[0] + '_aberration.png') if _ab_out else None
-            _ab = analyze_field_aberration(_pp_lum, _pp_sources, output_png=_ab_png,
-                                           verbose=args.verbose)
+            _ab = analyze_field_aberration(_pp_lum, _pp_sources, output_png=_ab_png)
             if _ab is not None:
                 args._aberration = _ab  # picked up by the FITS header writer
         except Exception as _abe:
@@ -691,9 +689,7 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
                 n_scales=wavelet_scales, verbose=args.verbose, star_mask=_bg_star_mask,
                 use_entropy_weights=_entropy_bg,
                 exclusion_mask=_bg_excl_mask,
-                diffuse_threshold_sigma=_diffuse_threshold,
-                halpha_sigma=(Config.DBE_HALPHA_SIGMA
-                              if getattr(args, 'dbe_halpha_mask', False) else 0.0))
+                diffuse_threshold_sigma=_diffuse_threshold)
             safe_print(f"  ✓ Wavelet-band background extraction ({format_time(time.time() - bg_start)})")
         else:
             print(f"\n  Applying background extraction "
@@ -806,12 +802,11 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
             # reference had kept on NGC 2244 went here
             stacked = stacked - _ha_model
         stacked = remove_sky_residual(stacked, mesh_size=_sr_broad_mesh, filter_size=1,
-                                      clip_sigma=args.bg_clip_sigma,
                                       star_mask=pp_star_mask, verbose=args.verbose,
                                       exclusion_mask=_bg_excl_mask)
         for _sr_pass in range(2):
             stacked = remove_sky_residual(stacked, mesh_size=_sr_mesh, filter_size=1,
-                                          clip_sigma=args.bg_clip_sigma, star_mask=pp_star_mask,
+                                          star_mask=pp_star_mask,
                                           verbose=(args.verbose and _sr_pass == 0),
                                           exclusion_mask=_bg_excl_mask)
         safe_print(f"  ✓ Sky residual correction ({format_time(time.time() - _sr_start)})")
@@ -1209,8 +1204,9 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
                                        else 'nn_restore_sigma', 4.0))
             # nn_deconv_blend < 1 mixes in the nn denoiser's output: the deconvolver leaves
             # more sky noise than the denoiser, which costs faint contrast on galaxies.
+            from src.auto_settings import NN_DECONV_DEFAULT_BLEND
             _blend_arg = getattr(args, 'nn_deconv_blend', None)
-            _blend = float(np.clip(_blend_arg if _blend_arg is not None else 0.75, 0.0, 1.0)) if _nn_deconv else 1.0
+            _blend = float(np.clip(_blend_arg if _blend_arg is not None else NN_DECONV_DEFAULT_BLEND, 0.0, 1.0)) if _nn_deconv else 1.0
             # (the survey fusion is not blended; the blend applies only if it falls back)
             _blend_msg = (f", blend={_blend:.2f}{' if the survey fusion falls back' if _survey else ''}"
                           if _blend < 1.0 else "")

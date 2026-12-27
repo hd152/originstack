@@ -10,8 +10,6 @@ That alone gives, with no ground truth and no model of the noise:
   white noise would give.
 * ``ssnr_from_frc`` -- the per-ring signal-to-noise ratio of a half and of the full stack
   (for halves of equal noise, ``SNR_half = FRC / (1 - FRC)``; the full stack has twice it).
-* ``wiener_from_halves`` -- the per-ring Wiener filter of the full stack that SNR implies:
-  a parameter-free denoising baseline, and a frequency cut-off for any other denoiser.
 * ``scale_risk`` -- Noise2Inverse-style risk of a denoiser, per spatial scale: how far
   ``D(A)`` is from the independent ``B`` beyond B's own noise, against the risk of doing
   nothing. A ratio above 1 at a scale means the denoiser destroys structure there.
@@ -106,27 +104,6 @@ def ssnr_from_frc(frc: np.ndarray) -> Dict[str, np.ndarray]:
     c = np.clip(np.asarray(frc, dtype=np.float64), 0.0, 0.999)
     half = c / (1.0 - c)
     return {'half': half, 'full': 2.0 * half}
-
-
-def wiener_from_halves(a: np.ndarray, b: np.ndarray, n_bins: Optional[int] = None) -> np.ndarray:
-    """Wiener-filtered mean of two halves, the gain of each frequency ring set by the halves'
-    own agreement: ``gain = SNR_full / (1 + SNR_full)``.
-
-    No tuning parameter. It filters isotropically, so it trades the noise in the rings the
-    data cannot support for nothing else (no edge or star awareness): a baseline to beat
-    and a place to read a sensible frequency cut-off, not a replacement for the denoisers."""
-    if n_bins is None:
-        n_bins = min(a.shape) // 2
-    freq, frc = fourier_ring_correlation(a, b, n_bins)
-    snr = ssnr_from_frc(frc)['full']
-    gain_ring = snr / (1.0 + snr)
-    mean = 0.5 * (np.asarray(a, np.float64) + np.asarray(b, np.float64))
-    m0 = float(np.mean(mean))
-    idx, _centres = _ring_index(a.shape, n_bins)
-    g = np.where(idx >= 0, gain_ring[np.clip(idx, 0, n_bins - 1)], 0.0)
-    g.flat[0] = 1.0                                   # keep the mean level
-    out = _fft.ifft2(_fft.fft2(mean - m0, workers=-1) * g, workers=-1).real + m0
-    return out.astype(np.float32)
 
 
 def _band(x: np.ndarray, s_lo: float, s_hi: float) -> np.ndarray:

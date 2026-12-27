@@ -100,7 +100,7 @@ def stack_metrics(path: str) -> Dict[str, object]:
     out['colour_calibrated'] = bool(hdr.get('COLCAL', False))
     if out['colour_calibrated']:
         out['colour_scales'] = [round(float(hdr.get(f'COLCAL_{c}', 1.0)), 4) for c in 'RGB']
-    src = detect_stars_auto(lum, sigma, background=float(np.median(lum)))
+    src = detect_stars_auto(lum)
     if src is not None and len(src) >= 10:
         idx = bright_unsaturated(lum, src, 300, sigma)
         w = [star_fwhm(lum, float(src['ycentroid'][i]), float(src['xcentroid'][i])) for i in idx]

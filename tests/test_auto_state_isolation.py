@@ -50,7 +50,7 @@ def _advise(args, anchor):
     """Run the real advisor for one target type against ``args``."""
     signals = neutral_signals(anchor)
     weights = named_target_weights(signals['_type'])
-    a._apply_dynamic_settings(signals, weights, args)
+    a._apply_dynamic_settings(weights, args)
     return args
 
 

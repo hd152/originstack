@@ -31,9 +31,9 @@ def test_blend_runs_on_mismatched_crops():
     a = g[crop_a[0]:crop_a[1], crop_a[2]:crop_a[3]]
     b = g[crop_b[0]:crop_b[1], crop_b[2]:crop_b[3]]
     with pytest.raises(ValueError):
-        blend_comet_star_stacks(a, b, b.mean(axis=2))   # the bug: shapes differ
+        blend_comet_star_stacks(a, b)   # the bug: shapes differ
     ca, cb = _shared_crop(a, crop_a, b, crop_b)
-    out = blend_comet_star_stacks(ca, cb, cb.mean(axis=2))
+    out = blend_comet_star_stacks(ca, cb)
     assert out.shape == ca.shape
 
 

@@ -165,9 +165,7 @@ def starless_from_image(rgb: np.ndarray, fwhm: float = 4.0) -> Optional[np.ndarr
     try:
         from src.quality import detect_stars_auto
         lum = luminance(rgb).astype(np.float32)
-        med = float(np.median(lum))
-        sd = 1.4826 * float(np.median(np.abs(lum - med)))
-        sources = detect_stars_auto(lum, max(sd, 1e-3), background=med)
+        sources = detect_stars_auto(lum)
         if sources is None or len(sources) == 0:
             return None
         out, n = remove_stars(rgb, sources, fwhm)

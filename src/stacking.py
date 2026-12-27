@@ -2975,8 +2975,6 @@ def _track_kernel(track: np.ndarray) -> np.ndarray:
 
 def blend_comet_star_stacks(star_stack: np.ndarray,
                              comet_stack: np.ndarray,
-                             comet_lum: Optional[np.ndarray] = None,
-                             tail_pa_deg: Optional[float] = None,
                              track: Optional[np.ndarray] = None,
                              nucleus: Optional[Tuple[float, float]] = None) -> np.ndarray:
     """Comet + stars composite of a star-aligned and a comet-aligned stack.
@@ -2999,9 +2997,6 @@ def blend_comet_star_stacks(star_stack: np.ndarray,
     stack's outlier rejection removes part of a moving comet), and the brightest
     core comes straight from the comet stack. ``nucleus``
     (row, col): its position in these arrays, when known.
-
-    ``comet_lum`` and ``tail_pa_deg`` are accepted for callers of the old blend and
-    ignored.
     """
     from scipy.signal import fftconvolve
 
