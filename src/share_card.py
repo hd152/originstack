@@ -135,13 +135,6 @@ def details_from_header(header, args=None) -> Tuple[Optional[str], List[Tuple[st
     return title, out
 
 
-def lines_from_header(header, args=None) -> tuple:
-    """``(title, details)`` for the caption strip: the texts of ``details_from_header`` and
-    the credit."""
-    title, fields = details_from_header(header, args)
-    return title, [text for _label, text in fields] + [CREDIT]
-
-
 def post_text(title: Optional[str], fields: Sequence[Tuple[str, str]],
               text: Optional[str] = None) -> str:
     """The same details as plain text, one per line, to paste into a post."""

@@ -62,8 +62,6 @@ class TestMalvarProperties:
         h, w = 60, 60
         truth = np.zeros((h, w), dtype=np.float64)
         truth[:, w // 2:] = 1000.0
-        yy, xx = np.mgrid[0:h, 0:w]
-        raw = np.where((yy % 2 == 0) & (xx % 2 == 0), truth, truth)  # mosaic sampling below
         # Build an RGGB mosaic sampling of a per-channel-identical scene.
         mosaic = truth.copy().astype(np.float32)
         bilinear = db.debayer_bilinear(mosaic, 'RGGB')[:, :, 1]

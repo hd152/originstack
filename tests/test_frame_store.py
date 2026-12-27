@@ -103,11 +103,11 @@ def test_auto_respects_the_memory_reserve(mem, disk):
 def test_phase1_compression_only_when_temp_files_would_thrash(mem, monkeypatch):
     # Safe budget: 40 GB available - 12.8 GB reserve - 20 GB for workers = 7.2 GB.
     monkeypatch.setattr(fs.FrameStore, '_disk_ok', staticmethod(lambda nbytes: True))
-    assert fs.FrameStore.phase1_compression_needed(7_199_000_000, 20_000.0) is False   # RAM
+    assert fs.FrameStore.phase1_compression_decision(7_199_000_000, 20_000.0)[0] is False   # RAM
     # beyond the budget, temp files: compress only past 1.5 x the 40 GB available
-    assert fs.FrameStore.phase1_compression_needed(7_201_000_000, 20_000.0) is False
-    assert fs.FrameStore.phase1_compression_needed(59_000_000_000, 20_000.0) is False
-    assert fs.FrameStore.phase1_compression_needed(61_000_000_000, 20_000.0) is True
+    assert fs.FrameStore.phase1_compression_decision(7_201_000_000, 20_000.0)[0] is False
+    assert fs.FrameStore.phase1_compression_decision(59_000_000_000, 20_000.0)[0] is False
+    assert fs.FrameStore.phase1_compression_decision(61_000_000_000, 20_000.0)[0] is True
     ok, why = fs.FrameStore.phase1_compression_decision(61_000_000_000, 20_000.0)
     assert ok and 'thrash' in why
 
@@ -117,12 +117,12 @@ def test_phase1_compression_when_the_temp_disk_is_short(mem, monkeypatch):
     ok, why = fs.FrameStore.phase1_compression_decision(7_201_000_000, 20_000.0)
     assert ok and 'disk' in why
     # but arrays that fit in RAM never need it
-    assert fs.FrameStore.phase1_compression_needed(7_199_000_000, 20_000.0) is False
+    assert fs.FrameStore.phase1_compression_decision(7_199_000_000, 20_000.0)[0] is False
 
 
 def test_phase1_compression_auto_is_undecided_without_memory_telemetry(monkeypatch):
     monkeypatch.setattr(fs, '_available_mb', lambda: (None, None))
-    assert fs.FrameStore.phase1_compression_needed(1, 0.0) is None
+    assert fs.FrameStore.phase1_compression_decision(1, 0.0)[0] is None
 
 
 def test_auto_phase1_arrays_stay_on_disk_unless_the_disk_is_short(mem, disk):

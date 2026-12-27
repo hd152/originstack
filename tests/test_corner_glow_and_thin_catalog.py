@@ -36,7 +36,7 @@ def _corner_glow(H, W, amp=3000.0, scale=0.12):
 def test_registration_stars_rescues_thin_catalog():
     img, xs, ys = _star_field(40)
     thin = np.zeros(0, dtype=[('xcentroid', float), ('ycentroid', float), ('flux', float)])
-    out = registration_stars(img, 30.0, existing=thin)
+    out = registration_stars(img, existing=thin)
     assert out is not None and len(out) >= Config.REG_MIN_STARS
     # Rescued coordinates are in the original (unbinned) pixel grid.
     d = np.hypot(out['xcentroid'][:, None] - xs[None, :], out['ycentroid'][:, None] - ys[None, :])
@@ -46,7 +46,7 @@ def test_registration_stars_rescues_thin_catalog():
 def test_registration_stars_keeps_adequate_catalog():
     img, _, _ = _star_field(40)
     existing = np.zeros(Config.REG_MIN_STARS, dtype=[('xcentroid', float), ('ycentroid', float), ('flux', float)])
-    assert registration_stars(img, 30.0, existing=existing) is existing
+    assert registration_stars(img, existing=existing) is existing
 
 
 def test_extended_source_ignores_corner_glow():

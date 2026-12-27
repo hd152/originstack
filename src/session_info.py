@@ -184,7 +184,7 @@ def build_wcs_keywords(si: 'SessionInfo') -> dict:
     }
 
 
-def stack_wcs_keywords(si: 'SessionInfo', to_stack, shape_hw) -> dict:
+def stack_wcs_keywords(si: 'SessionInfo', to_stack) -> dict:
     """``build_wcs_keywords`` carried onto a registered, cropped stack.
 
     The info.json solve describes the session's *first* sub (measured: its

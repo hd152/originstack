@@ -29,7 +29,7 @@ def test_small_galaxy_is_found_and_owns_the_curve():
     rng = np.random.default_rng(0)
     rgb = _field(rng, blobs=[(300, 400, 18, 60.0)])
     lum = rgb.mean(-1)
-    reg = _object_region(lum, sky=100.0 * 0.95)
+    reg = _object_region(lum)
     assert reg is not None
     core, faint, frac = reg
     assert 0.0005 < frac < 0.3 and core > faint > 95.0
@@ -47,7 +47,7 @@ def test_small_galaxy_is_found_and_owns_the_curve():
 def test_no_separate_object_is_exactly_ghs(blobs):
     rng = np.random.default_rng(1)
     rgb = _field(rng, blobs=blobs)
-    assert _object_region(rgb.mean(-1), sky=float(np.median(rgb.mean(-1)))) is None
+    assert _object_region(rgb.mean(-1)) is None
     np.testing.assert_array_equal(render_preview_float(rgb, stretch='object'),
                                   render_preview_float(rgb, stretch='ghs'))
 
@@ -56,8 +56,8 @@ def test_anchor_picks_the_object_the_telescope_pointed_at():
     rng = np.random.default_rng(2)
     rgb = _field(rng, blobs=[(150, 200, 12, 80.0), (420, 620, 12, 20.0)])
     lum = rgb.mean(-1)
-    bright = _object_region(lum, sky=95.0, anchor=(150, 200))
-    faint = _object_region(lum, sky=95.0, anchor=(420, 620))
+    bright = _object_region(lum, anchor=(150, 200))
+    faint = _object_region(lum, anchor=(420, 620))
     assert bright is not None and faint is not None
     assert bright[0] > faint[0] + 20.0
 

@@ -155,7 +155,7 @@ def _get_frame_rotation(hdr: dict) -> Optional[float]:
     return None
 
 
-def _pre_gradient_removal(rgb: np.ndarray, lum: np.ndarray) -> np.ndarray:
+def _pre_gradient_removal(rgb: np.ndarray) -> np.ndarray:
     """Fit a degree-2 surface to the luminance (sampled every 32 px), subtract it from
     every channel in place (floored at 0) and return the new luminance.
 
@@ -705,20 +705,20 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
     # Per-frame polynomial gradient removal (degree-2 background subtraction)
     if pre_gradient_removal:
         try:
-            lum = _pre_gradient_removal(rgb, lum)
+            lum = _pre_gradient_removal(rgb)
         except Exception:
             _log.debug("_process_single_frame: ignored error", exc_info=True)
     timings['pre_gradient_removal'], _t = time.perf_counter() - _t, time.perf_counter()
 
     frame_stats = collect_frame_statistics(lum)
     if wb_validate is not None and lum is wb_lum:      # nothing has replaced it since
-        is_valid, validation_error = validate_image_data(lum, os.path.basename(path),
+        is_valid, validation_error = validate_image_data(lum,
                                                          native_stats=wb_validate[0],
                                                          sample=wb_validate[1],
                                                          frame_stats=frame_stats)
     else:
         is_valid, validation_error = validate_image_data(
-            lum, os.path.basename(path), frame_stats=frame_stats)
+            lum, frame_stats=frame_stats)
     if not is_valid:
         return {'error': f'validation failed: {validation_error}'}
     timings['validate'], _t = time.perf_counter() - _t, time.perf_counter()

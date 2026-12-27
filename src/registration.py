@@ -13,6 +13,7 @@ import scipy.fft as sfft
 from scipy import ndimage
 
 from src.background import _gaussian_blur, gaussian_filter_ds
+from src.debayer import _block_avg_2x
 from src.gpu_context import get_gpu
 from src.models import Config, FrameInfo, ProcessingStats, RunCancelled, check_cancel
 from src.utils import get_logger, progress_bar, progress_disabled, safe_print
@@ -100,7 +101,7 @@ def match_stars_affine(ref_positions: Optional[Any], img_positions: Optional[Any
     return None
 
 
-def registration_stars(lum: np.ndarray, noise: float,
+def registration_stars(lum: np.ndarray,
                        existing: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
     """Star catalog for registration, with a lower-threshold rescue for thin ones.
 
@@ -118,7 +119,7 @@ def registration_stars(lum: np.ndarray, noise: float,
     from src.quality import detect_stars_auto
     from src.star_detect import detect_stars_matched_filter
 
-    cat = existing if existing is not None else detect_stars_auto(lum, noise)
+    cat = existing if existing is not None else detect_stars_auto(lum)
     n_have = 0 if cat is None else len(cat)
     if n_have >= Config.REG_MIN_STARS or min(lum.shape) < 64:
         return cat
@@ -931,20 +932,14 @@ def calculate_shift_pyramid(ref: np.ndarray, img: np.ndarray,
                              levels: int = 4,
                              min_size: int = 32) -> Tuple[float, float]:
     """Coarse-to-fine multi-scale pyramid registration."""
-    def _downsample(arr: np.ndarray) -> np.ndarray:
-        h2 = (arr.shape[0] // 2) * 2
-        w2 = (arr.shape[1] // 2) * 2
-        a = arr[:h2, :w2]
-        return (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) * 0.25
-
     # Build pyramids (f32: the correlation peak is integer-precision anyway)
     ref_pyr = [np.asarray(ref, dtype=np.float32)]
     img_pyr = [np.asarray(img, dtype=np.float32)]
     for _ in range(levels - 1):
         if min(ref_pyr[-1].shape) // 2 < min_size:
             break
-        ref_pyr.append(_downsample(ref_pyr[-1]))
-        img_pyr.append(_downsample(img_pyr[-1]))
+        ref_pyr.append(_block_avg_2x(ref_pyr[-1]))
+        img_pyr.append(_block_avg_2x(img_pyr[-1]))
 
     actual_levels = len(ref_pyr)
     total_sy, total_sx = 0.0, 0.0
@@ -1166,8 +1161,6 @@ def select_reference_frame(
     final: List[FrameInfo],
     final_indices: List[int],
     mem_lum: np.ndarray,
-    H: int,
-    W: int,
     centrality_weight: float = None,
     n_workers: int = None,
     cached_lums: Optional[List[Optional[np.ndarray]]] = None,
@@ -1298,7 +1291,6 @@ def select_reference_frame(
 
 def _filter_shift_outliers(
     final: List[FrameInfo],
-    final_indices: List[int],
     pyramid_shifts: List[Tuple[float, float]],
     sigma: float = None,
 ) -> np.ndarray:
@@ -1380,7 +1372,6 @@ def _match_frame_stars(
     transform,
     ref_tree,
     ref_xy: np.ndarray,
-    noise_val: float,
     frame_stars=None,
 ) -> Optional[Tuple[np.ndarray, np.ndarray]]:
     """The frame's stars in aligned space, KDTree-matched to the reference catalog.
@@ -1399,13 +1390,13 @@ def _match_frame_stars(
     Returns (ref_xy_matched, frame_xy_matched) -- both (N, 2) arrays of matched
     star pairs in (x, y) order -- or None if fewer than 3 stars matched.
     """
-    stars = registration_stars(lum, noise_val, frame_stars)
+    stars = registration_stars(lum, frame_stars)
     if stars is None or len(stars) < 3:
         return None
     yx = np.array([(float(t['ycentroid']), float(t['xcentroid'])) for t in stars], dtype=np.float64)
     aligned = _stars_to_aligned(yx, shift, transform)
     if aligned is None:
-        stars = registration_stars(_residual_warp(lum, shift, transform), noise_val)
+        stars = registration_stars(_residual_warp(lum, shift, transform))
         if stars is None or len(stars) < 3:
             return None
         frame_xy = np.array([(float(t['xcentroid']), float(t['ycentroid'])) for t in stars],
@@ -1428,7 +1419,6 @@ def score_registration_residuals(
     final: List[FrameInfo],
     shifts: List[Tuple[float, float]],
     transforms,
-    ref_lum: np.ndarray,
     ref_stars,
     mem_lum: np.ndarray,
     final_indices: List[int],
@@ -1493,9 +1483,8 @@ def score_registration_residuals(
                 lum = np.asarray(cached_lums[orig_idx], dtype=np.float32)
             else:
                 lum = np.array(mem_lum[orig_idx], dtype=np.float32)
-            noise_val = float(f.metrics.get('noise', 1.0)) if f.metrics else 1.0
             match = _match_frame_stars(lum, shifts[j], transforms[j], ref_tree,
-                                       ref_xy, noise_val,
+                                       ref_xy,
                                        f.metrics.get('_star_sources') if f.metrics else None)
             if match is None:
                 return j, 0.0, True, None
@@ -1966,8 +1955,7 @@ def run_registration_phase(
     if not getattr(args, 'no_affine', False) and (
             ref_stars is None or len(ref_stars) < Config.REG_MIN_STARS):
         _n_before = 0 if ref_stars is None else len(ref_stars)
-        _rescued = registration_stars(
-            ref_lum, float(best.metrics.get('noise', 1.0)) if best.metrics else 1.0, ref_stars)
+        _rescued = registration_stars(ref_lum, ref_stars)
         if _rescued is not None and len(_rescued) > _n_before:
             safe_print(f"  Thin reference star catalog ({_n_before}); re-detected "
                        f"{len(_rescued)} stars at a lower threshold for registration")
@@ -1985,7 +1973,7 @@ def run_registration_phase(
         try:
             from src.quality import detect_stars_auto
             _redet_tried.append('detect_stars_auto')
-            ref_stars = detect_stars_auto(ref_lum, noise_val)
+            ref_stars = detect_stars_auto(ref_lum)
             if ref_stars is not None and len(ref_stars) > 0:
                 safe_print(f"  Re-detected {len(ref_stars)} stars")
             else:
@@ -2082,9 +2070,7 @@ def run_registration_phase(
                 # correctly-warped frame and compares them against the old
                 # reference's star positions -- adding the old-vs-new reference
                 # offset as a constant spurious residual on every single frame.
-                new_ref_stars = registration_stars(
-                    ref_lum, float(best.metrics.get('noise', 1.0)),
-                    best.metrics.get('_star_sources'))
+                new_ref_stars = registration_stars(ref_lum, best.metrics.get('_star_sources'))
                 if new_ref_stars is not None and len(new_ref_stars) > 0:
                     ref_stars = new_ref_stars
                 safe_print(f"  Consensus reference: {os.path.basename(best.path)} "
@@ -2098,7 +2084,7 @@ def run_registration_phase(
     if (pyramid_shifts is not None
             and not getattr(args, 'no_shift_outlier_filter', False)
             and len(pyramid_shifts) == len(final)):
-        outlier_mask = _filter_shift_outliers(final, final_indices, pyramid_shifts)
+        outlier_mask = _filter_shift_outliers(final, pyramid_shifts)
 
     shifts = [None] * len(final)
     transforms = [None] * len(final)
@@ -2130,7 +2116,7 @@ def run_registration_phase(
 
     _rescued: List[int] = []
 
-    def _rescue_outlier(j, f, orig_idx):
+    def _rescue_outlier(f, orig_idx):
         """Register a shift-outlier frame from its stars instead of giving up.
 
         The pyramid shift is translation-only, so on an alt-az mount the
@@ -2148,8 +2134,7 @@ def run_registration_phase(
         try:
             lum = (cached_lums[orig_idx] if cached_lums[orig_idx] is not None
                    else np.array(mem_lum[orig_idx]))
-            img_stars = registration_stars(
-                lum, float(f.metrics.get('noise', 1.0)), f.metrics.get('_star_sources'))
+            img_stars = registration_stars(lum, f.metrics.get('_star_sources'))
             tf = credible_fit(None, ref_stars, img_stars, H, W)
             if tf is None:
                 return None
@@ -2161,7 +2146,7 @@ def run_registration_phase(
     def _register_one(j, f, orig_idx):
         check_cancel(_cancel_event, "cancelled during registration")
         if outlier_mask[j]:
-            rescued = _rescue_outlier(j, f, orig_idx)
+            rescued = _rescue_outlier(f, orig_idx)
             if rescued is not None:
                 _rescued.append(j)
                 return j, rescued[0], rescued[1]
@@ -2179,8 +2164,7 @@ def run_registration_phase(
             _masked_corr = getattr(args, 'masked_correlation', False)
             use_affine = HAS_SKIMAGE_TRANSFORM and not getattr(args, 'no_affine', False)
             if use_affine:
-                img_stars = registration_stars(
-                    lum, float(f.metrics.get('noise', 1.0)), f.metrics.get('_star_sources'))
+                img_stars = registration_stars(lum, f.metrics.get('_star_sources'))
                 # Cheap catalog-only paths first: nearest-neighbor star
                 # matching seeded with the pyramid shift already computed
                 # during reference selection (seed_shifts[j] -- effectively
@@ -2342,7 +2326,7 @@ def run_registration_phase(
         safe_print(f"  Post-registration residual check ({len(final)} frames)...")
         _checked: set = set()
         residuals, res_passed, correspondences = score_registration_residuals(
-            final, shifts, transforms, ref_lum, ref_stars,
+            final, shifts, transforms, ref_stars,
             mem_lum, final_indices, best_idx,
             max_residual_px=max_residual_px,
             cached_lums=cached_lums,
@@ -2364,7 +2348,7 @@ def run_registration_phase(
                 if len(_checked) < len(final):
                     # the field needs every frame's star pairs, not the sample's
                     residuals, res_passed, correspondences = score_registration_residuals(
-                        final, shifts, transforms, ref_lum, ref_stars,
+                        final, shifts, transforms, ref_stars,
                         mem_lum, final_indices, best_idx,
                         max_residual_px=max_residual_px, cached_lums=cached_lums,
                         return_correspondences=True, force_full_check=True,
@@ -3285,10 +3269,7 @@ def run_comet_registration_phase(
     best_idx: int,
     ref_lum: np.ndarray,
     mem_lum: np.ndarray,
-    H: int,
-    W: int,
     args: argparse.Namespace,
-    stats: ProcessingStats,
     star_shifts: Optional[List[Any]] = None,
     star_transforms: Optional[List[Optional[Any]]] = None,
 ) -> Tuple[List[Tuple[float, float]], List[Optional[Any]], Dict[str, Any]]:
@@ -3442,7 +3423,7 @@ def run_comet_registration_phase(
         ref_stars = None
         try:
             from src.quality import detect_stars_auto
-            ref_stars = detect_stars_auto(ref_lum, float(np.std(ref_lum)))
+            ref_stars = detect_stars_auto(ref_lum)
         except Exception:
             _log.debug("run_comet_registration_phase: ignored error", exc_info=True)
 
@@ -3453,7 +3434,7 @@ def run_comet_registration_phase(
                 try:
                     lum = np.array(mem_lum[orig_idx]).astype(np.float32)
                     from src.quality import detect_stars_auto
-                    frame_stars = detect_stars_auto(lum, float(np.std(lum)))
+                    frame_stars = detect_stars_auto(lum)
                     if frame_stars is not None and len(frame_stars) >= 3:
                         sy, sx = shifts[j]
                         affine_tf = match_stars_affine(ref_stars, frame_stars,

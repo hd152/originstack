@@ -112,7 +112,7 @@ NUCLEUS_R_MAX = 80            # ...this x its centre (at most this many px), fea
 
 def sky_level_z(bg: np.ndarray, sigma: np.ndarray) -> np.ndarray:
     """Sky level B per channel in noise units (median background / sigma); the photon-noise
-    variance of a signal s in noise units is s / B. Same as train_nn_denoise.sky_level_z."""
+    variance of a signal s in noise units is s / B. The training tools import it."""
     return np.median(bg.reshape(-1, bg.shape[-1]), axis=0) / sigma
 
 

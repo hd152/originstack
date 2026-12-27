@@ -32,7 +32,7 @@ def test_preset_values_survive_the_blend():
     apply_preset(args)
     assert args.ghs_b == 12.0
     sig = neutral_signals('emission_nebula', fwhm=3.0)
-    a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
+    a._apply_dynamic_settings(named_target_weights(sig['_type']), args)
     assert args.ghs_b == 12.0 and args.ghs_sp == 0.10
     assert args.star_reduce is True                       # emission's own preset row says False
 
@@ -44,7 +44,7 @@ def test_config_file_values_survive_the_blend(tmp_path):
     load_config_file(str(cfg), args)
     assert {'ghs_b', 'preview_black_sigma'} <= a.user_set_dests(args)
     sig = neutral_signals('globular_cluster', fwhm=3.0)
-    a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
+    a._apply_dynamic_settings(named_target_weights(sig['_type']), args)
     assert args.ghs_b == 3.5 and args.preview_black_sigma == 0.4
     # a value the file does not give is still --auto's to set
     assert args.ghs_sp != 0.0
@@ -54,7 +54,7 @@ def test_values_from_neither_are_still_tuned():
     args = _args()
     sig = neutral_signals('globular_cluster', fwhm=3.0)
     before = args.ghs_b
-    a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
+    a._apply_dynamic_settings(named_target_weights(sig['_type']), args)
     assert args.ghs_b != before
 
 
@@ -64,7 +64,7 @@ def test_preset_denoiser_keeps_the_learned_rules_out(monkeypatch):
     apply_preset(args)
     args._camera = {'model': 'Origin178'}
     assert a._apply_nn_deconvolution(args, {'emission_nebula': 1.0}) == []
-    assert a._apply_nn_denoiser(args, {'emission_nebula': 1.0}) == []
+    assert a._apply_nn_denoiser(args) == []
     assert args.deconvolve_nn is False and args.denoise_curvelet is True
 
 
@@ -119,10 +119,9 @@ def test_long_subs_keep_the_preset_black_point():
 
 # --- no Richardson-Lucy on star fields ------------------------------------------------------------
 
-def test_poor_seeing_star_field_does_not_turn_on_richardson_lucy():
+def test_star_field_does_not_turn_on_richardson_lucy():
     args = _args('--denoiser', 'acdnr')
-    sig = neutral_signals('star_field', fwhm=6.0)
-    a._apply_dynamic_settings(sig, {'star_field': 1.0}, args)
+    a._apply_dynamic_settings({'star_field': 1.0}, args)
     assert args.deconvolve is False
 
 

@@ -31,9 +31,6 @@ class _Params(SimpleNamespace):
     def has_cd(self) -> bool:
         return self.cd is not None
 
-    def get_pc(self) -> np.ndarray:
-        return np.asarray(self.pc, float)
-
     def set(self) -> None:
         """Nothing to prepare; the transforms read the values as they are."""
 

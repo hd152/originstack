@@ -119,8 +119,8 @@ def test_no_comet_found_returns_the_star_registration():
     final = [SimpleNamespace(header={}, path=f'f{i}.fits') for i in range(n)]
     star_shifts = [(0.0, 0.0)] * n
     shifts, transforms, info = run_comet_registration_phase(
-        final, list(range(n)), 0, mem_lum[0], mem_lum, H, W,
-        SimpleNamespace(verbose=False), None,
+        final, list(range(n)), 0, mem_lum[0], mem_lum,
+        SimpleNamespace(verbose=False),
         star_shifts=star_shifts, star_transforms=[None] * n)
     assert info['found'] is False
     assert shifts == star_shifts and transforms == [None] * n

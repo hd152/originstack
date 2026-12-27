@@ -55,12 +55,10 @@ def _lum(rgb: np.ndarray) -> np.ndarray:
 
 
 def _detect_stars(lum: np.ndarray) -> Optional[Any]:
-    """Star catalog for affine matching; robust noise estimate from MAD."""
+    """Star catalog for affine matching."""
     from src.quality import detect_stars_auto
-    med = float(np.median(lum))
-    noise = 1.4826 * float(np.median(np.abs(lum - med)))
     try:
-        return detect_stars_auto(lum, max(noise, 1e-3), background=med)
+        return detect_stars_auto(lum)
     except Exception:
         return None
 
@@ -624,7 +622,6 @@ def proper_merge(members: List[Tuple[np.ndarray, np.ndarray, np.ndarray]],
 
 def merge_previous_stacks(stacked: np.ndarray, new_frame_count: int,
                           merge_paths: List[str],
-                          verbose: bool = False,
                           skip_unusable: bool = False,
                           consistency: bool = False,
                           proper: bool = False,

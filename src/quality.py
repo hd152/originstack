@@ -39,8 +39,7 @@ def estimate_bortle(background: float, exptime_s: float, gain: float = 100.0) ->
     return min(bortle, 9)
 
 
-def detect_stars_auto(lum: np.ndarray, noise: float,
-                      background: Optional[float] = None) -> Optional[np.ndarray]:
+def detect_stars_auto(lum: np.ndarray) -> Optional[np.ndarray]:
     """Unified star-detection dispatcher: every call site across
     quality.py/registration.py routes through here rather than calling a
     backend directly, so the same backend applies everywhere consistently --
@@ -291,7 +290,7 @@ def _validate_native(img):
         return None
 
 
-def validate_image_data(img: np.ndarray, name: str = "", native_stats=None,
+def validate_image_data(img: np.ndarray, native_stats=None,
                         sample=None, frame_stats: Optional[FrameStatistics] = None
                         ) -> Tuple[bool, Optional[str]]:
     """Validate image data for common issues. Returns (is_valid, error_message).
@@ -977,7 +976,7 @@ def compute_quality_metrics(img: np.ndarray, level: str = 'full',
         # matched-filter (the only detector) -- see detect_stars_auto's
         # docstring for why this must be the single dispatch point rather
         # than each call site picking its own backend.
-        sources_s = detect_stars_auto(img_s_stars, noise, background=background)
+        sources_s = detect_stars_auto(img_s_stars)
         if sources_s is not None and len(sources_s) > 0:
             star_count = len(sources_s)
             star_snr = float(np.median(sources_s['peak'])) / (noise + 1e-12)

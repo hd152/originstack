@@ -1,11 +1,16 @@
 """Small shared widgets and image helpers for the Qt window."""
 from __future__ import annotations
 
+import logging
 from typing import Optional
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QComboBox, QFrame, QLabel, QSlider, QSpinBox, QWidget
+from PySide6.QtWidgets import QComboBox, QFrame, QLabel, QSlider, QWidget
+
+from src.i18n import _
+
+_log = logging.getLogger("originstack")
 
 
 def set_role(widget: QWidget, role: str, **props: str) -> QWidget:
@@ -43,18 +48,6 @@ class NoWheelComboBox(QComboBox):
     """A combo box that ignores the wheel unless focused: inside a scrolling form the wheel is
     meant to scroll, not to change a setting under the pointer."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-
-    def wheelEvent(self, event):
-        if self.hasFocus():
-            super().wheelEvent(event)
-        else:
-            event.ignore()
-
-
-class NoWheelSpinBox(QSpinBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -316,3 +309,34 @@ def science_pixmap(key: str, size=(132, 60)) -> QPixmap:
         star(bx, by, 2.6)
     p.end()
     return pm
+
+
+class BackgroundJob:
+    """For a dialog that runs one job on a thread. The dialog sets ``_thread`` (None when idle),
+    ``_cancel`` (an Event), ``message`` and ``bar``, and has ``_sync`` to enable its buttons."""
+
+    @staticmethod
+    def _emit(signal, *values) -> None:
+        """Emit from the job's thread."""
+        try:
+            signal.emit(*values)
+        except RuntimeError:                            # the window is gone
+            _log.debug("window closed before the result", exc_info=True)
+
+    def stop(self, wait: float = 0.0) -> None:
+        """Cancel; what is being measured is finished first."""
+        thread = self._thread
+        if thread is None:
+            return
+        self._cancel.set()
+        self.message.setText(_('Cancelling…'))
+        self._sync()
+        if wait > 0:
+            thread.join(wait)
+
+    def _show_step(self, n: int, total: int, text: str) -> None:
+        if self._cancel.is_set():
+            return
+        self.bar.setRange(0, total)
+        self.bar.setValue(n)
+        self.message.setText(text)

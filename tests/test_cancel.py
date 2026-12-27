@@ -48,7 +48,7 @@ class TestPhaseCancellation(unittest.TestCase):
     def test_reference_selection_stops_before_work(self):
         from src.registration import select_reference_frame
         with self.assertRaises(RunCancelled):
-            select_reference_frame([], [], None, 0, 0, cancel_event=self.event)
+            select_reference_frame([], [], None, cancel_event=self.event)
 
     def test_registration_stops_before_work(self):
         from src.models import ProcessingStats

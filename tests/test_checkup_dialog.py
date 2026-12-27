@@ -21,6 +21,7 @@ from test_checkup import _save, field, stretched  # noqa: E402
 
 from src import checkup as ck  # noqa: E402
 from src.qt_app import checkup_dialog as cd  # noqa: E402
+from tests._helpers import finish_dialog  # noqa: E402
 
 
 @pytest.fixture(scope='module')
@@ -33,7 +34,7 @@ def dlg(qapp):
     d = cd.CheckupDialog(offline=lambda: True)
     d.show()
     yield d
-    finish(qapp, d)
+    finish_dialog(qapp, d)
     d.close()
     qapp.processEvents()
 
@@ -50,14 +51,6 @@ def jpeg(tmp_path_factory, tilted):
     return p
 
 
-def finish(qapp, d, seconds=60):
-    end = time.monotonic() + seconds
-    while d.running() and time.monotonic() < end:
-        qapp.processEvents()
-        time.sleep(0.01)
-    assert not d.running()
-
-
 def words(d):
     return '\n'.join(w.text() for w in d.scroll.widget().findChildren(QLabel))
 
@@ -67,7 +60,7 @@ def test_shows_the_findings_and_writes_nothing(qapp, dlg, jpeg):
     assert not dlg.again_btn.isEnabled() and not dlg.save_btn.isEnabled()
     dlg.check(str(jpeg))
     assert dlg.running() and not dlg.browse_btn.isEnabled()
-    finish(qapp, dlg)
+    finish_dialog(qapp, dlg)
     text = words(dlg)
     assert '1. Stars get wider toward the right' in text and 'Fix: Check for tilt' in text
     assert 'Already good' in text and 'Not checked' in text
@@ -82,7 +75,7 @@ def test_findings_in_the_apps_language(qapp, jpeg):
     try:
         d = cd.CheckupDialog(offline=lambda: True)
         d.check(str(jpeg))
-        finish(qapp, d)
+        finish_dialog(qapp, d)
         text = words(d)
         assert '1. Die Sterne werden nach rechts hin breiter' in text and 'Abhilfe: Prüfen Sie auf Verkippung' in text
         assert 'Stars' not in text and d.message.text() == '' and '<html lang="de">' in d.result_.page
@@ -96,7 +89,7 @@ def test_save_writes_the_page_and_opens_it(qapp, dlg, jpeg, tmp_path, monkeypatc
     monkeypatch.setattr(cd.QDesktopServices, 'openUrl', lambda u: opened.append(u.toLocalFile()))
     monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *a, **k: (str(tmp_path / 'r'), ''))
     dlg.check(str(jpeg))
-    finish(qapp, dlg)
+    finish_dialog(qapp, dlg)
     dlg.save_btn.click()
     assert 'Stars get wider' in (tmp_path / 'r.html').read_text(encoding='utf-8')
     assert (tmp_path / 'r.json').exists() and [Path(p) for p in opened] == [tmp_path / 'r.html']
@@ -104,10 +97,10 @@ def test_save_writes_the_page_and_opens_it(qapp, dlg, jpeg, tmp_path, monkeypatc
 
 def test_telescope_chosen_here_counts_until_another_picture(qapp, dlg, jpeg, tmp_path):
     dlg.check(str(jpeg))
-    finish(qapp, dlg)
+    finish_dialog(qapp, dlg)
     dlg.telescope.setCurrentIndex(dlg.telescope.findData('seestar'))
     dlg.again_btn.click()
-    finish(qapp, dlg)
+    finish_dialog(qapp, dlg)
     assert 'sealed' in words(dlg)
     other = tmp_path / 'other.png'
     other.write_bytes(jpeg.read_bytes())
@@ -119,7 +112,7 @@ def test_damaged_file_says_so(qapp, dlg, tmp_path):
     p = tmp_path / 'x.jpg'
     p.write_bytes(b'not a picture')
     dlg.check(str(p))
-    finish(qapp, dlg)
+    finish_dialog(qapp, dlg)
     assert 'could not be checked' in dlg.message.text() and dlg.result_ is None
     assert not dlg.save_btn.isEnabled() and dlg.again_btn.isEnabled()
 
@@ -136,7 +129,7 @@ def test_a_newer_picture_replaces_a_running_check(qapp, dlg, jpeg, monkeypatch):
     dlg.check(str(jpeg.parent / 'second.png'))
     assert seen == ['first.png'] or seen == []
     held.set()
-    finish(qapp, dlg)
+    finish_dialog(qapp, dlg)
     assert seen == ['first.png', 'second.png'] and dlg.path.text().endswith('second.png')
     assert dlg.result_ is not None
 

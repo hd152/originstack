@@ -5,30 +5,12 @@ from __future__ import annotations
 
 import os
 import sys
-import time
 
 import numpy as np
 import pytest
 
 from src.desktop_control import RunManager
-from src.ui_events import get_ui_events
-
-
-def _wait(cond, seconds=240.0):
-    end = time.time() + seconds
-    while time.time() < end and not cond():
-        time.sleep(0.05)
-    return cond()
-
-
-@pytest.fixture
-def ui():
-    u = get_ui_events()
-    u.attach()
-    u._state['run_status'] = 'idle'
-    yield u
-    u._remote = None
-    u.detach()
+from tests._helpers import wait_until
 
 
 @pytest.fixture
@@ -59,7 +41,7 @@ def test_a_run_in_its_own_process_reaches_the_windows_state(ui, dataset, tmp_pat
     try:
         form = {'directory': dataset, 'output': out, 'stack_method': 'median', 'parallel': 1}
         assert rm.start(form)['ok']
-        assert _wait(lambda: not rm.is_running())
+        assert wait_until(lambda: not rm.is_running())
         snap = ui.snapshot()
         assert rm.status == 'ok', snap['run_error']
         assert snap['run_status'] == 'ok'
@@ -89,9 +71,9 @@ def test_a_crashing_run_is_reported_and_the_window_stays(ui, dataset, tmp_path, 
         form = {'directory': dataset, 'output': str(tmp_path / 'c.fits'), 'stack_method': 'median',
                 'parallel': 1}
         assert rm.start(form)['ok']
-        assert _wait(lambda: rm._proc is not None and rm._proc.proc.pid is not None)
+        assert wait_until(lambda: rm._proc is not None and rm._proc.proc.pid is not None)
         rm._proc.proc.kill()
-        assert _wait(lambda: not rm.is_running(), 30)
+        assert wait_until(lambda: not rm.is_running(), 30)
         snap = ui.snapshot()
         assert rm.status == 'error'
         assert snap['run_status'] == 'error' and 'stopped unexpectedly' in snap['run_error']
@@ -105,9 +87,9 @@ def test_cancel_reaches_the_run_process(ui, dataset, tmp_path):
         form = {'directory': dataset, 'output': str(tmp_path / 'd.fits'), 'stack_method': 'median',
                 'parallel': 1}
         assert rm.start(form)['ok']
-        assert _wait(lambda: ui.snapshot()['phase'] >= 1)
+        assert wait_until(lambda: ui.snapshot()['phase'] >= 1)
         rm.cancel()
-        assert _wait(lambda: not rm.is_running())
+        assert wait_until(lambda: not rm.is_running())
         assert rm.status in ('cancelled', 'ok')      # a tiny run may finish first
     finally:
         rm.shutdown()

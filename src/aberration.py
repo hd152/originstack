@@ -96,7 +96,6 @@ def analyze_field_aberration(
     max_stars: int = 4000,
     cutout_radius: int = 9,
     output_png: Optional[str] = None,
-    verbose: bool = False,
 ) -> Optional[Dict]:
     """Grid-binned field aberration analysis.
 

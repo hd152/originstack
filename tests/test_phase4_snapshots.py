@@ -1,6 +1,5 @@
 """Step snapshots (postprocess.StepSnapshots): a Phase 4 re-run that resumes at a toggled
 step is bit-identical to a full run with the same skip list."""
-import copy
 
 import numpy as np
 import pytest

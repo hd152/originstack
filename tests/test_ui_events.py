@@ -12,11 +12,9 @@ import numpy as np
 from src.io_fits import (
     preview_jpeg_bytes,
     render_preview_rgb_float,
-    render_preview_rgb_uint8,
     render_preview_uint8,
     save_preview_rgb,
     write_final_images,
-    write_preview_jpeg,
 )
 from src.ui_events import UIEvents
 
@@ -133,7 +131,6 @@ class TestPreviewBytes(unittest.TestCase):
 
     def test_render_matches_file_path(self):
         """render_preview_uint8 is the same array save_preview_rgb encodes."""
-        import io
         import os
         import tempfile
 
@@ -174,7 +171,7 @@ class TestNamedSlotsAndSnapshot(unittest.TestCase):
         snap = self.ui.snapshot()
         self.assertEqual(len(snap['frames_img']), 1)
         fid = snap['frames_img'][0]['id']
-        data = self.ui.frame_jpeg(fid)
+        data = self.ui._frame_thumbs[fid]['jpeg']
         self.assertEqual(data[:2], b'\xff\xd8')
 
 

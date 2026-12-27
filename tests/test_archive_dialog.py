@@ -5,7 +5,6 @@ import os
 import sqlite3
 import sys
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -21,6 +20,7 @@ from src import archive_search as search  # noqa: E402
 from src import sky_archive as sa  # noqa: E402
 from src.i18n import T_  # noqa: E402
 from src.qt_app import archive_dialog as ad  # noqa: E402
+from tests._helpers import finish_dialog  # noqa: E402
 
 
 @pytest.fixture(scope='module')
@@ -56,14 +56,6 @@ def make(qapp):
     qapp.processEvents()
 
 
-def finish(qapp, d, seconds=60):
-    end = time.monotonic() + seconds
-    while d.running() and time.monotonic() < end:
-        qapp.processEvents()
-        time.sleep(0.01)
-    assert not d.running()
-
-
 def test_an_empty_archive_is_not_created_by_looking(make, tmp_path):
     p = tmp_path / 'sub' / 'none.sqlite'
     d = make(str(p))
@@ -85,7 +77,7 @@ def test_changed_star_with_its_curve_and_table(qapp, make, path, tmp_path, monke
     assert 'Stacks in the archive: 9. Fields: 1. Files left out: 1.' in d.message.text() and d.model.rowCount() == 1
     d.changes_btn.click()
     assert d.running() and not d.changes_btn.isEnabled() and d.cancel_btn.isVisible()
-    finish(qapp, d)
+    finish_dialog(qapp, d)
     assert asked == [1] and d.message.text().startswith('Stars that changed on two or more nights: 1 ')
     assert d.model.rowCount() == 1 and d.plot.isVisible() and len(d.plot.x) == 9 and d.plot.inverted
     assert d._thing().g == pytest.approx(d._found.rows[0][3]) and not d.show_btn.isEnabled()
@@ -118,7 +110,7 @@ def test_offline_asks_nobody(qapp, make, path, monkeypatch):
     d = make(path, offline=lambda: True)
     for button in (d.changes_btn, d.new_btn, d.asteroids_btn):
         button.click()
-        finish(qapp, d)
+        finish_dialog(qapp, d)
         assert 'did not work' not in d.message.text()
     assert 'without a prediction yet' in d.message.text()
     assert d._found.kind == 'asteroids'
@@ -144,10 +136,10 @@ def test_adding_reports_and_can_be_cancelled(qapp, make, path, tmp_path, monkeyp
     d.cancel_btn.click()
     assert not d.cancel_btn.isEnabled()
     held.set()
-    finish(qapp, d)
+    finish_dialog(qapp, d)
     assert d.message.text().startswith('Cancelled.') and len(measured) == 2 and d.changes_btn.isEnabled()
     d.add([str(tmp_path)])
-    finish(qapp, d)
+    finish_dialog(qapp, d)
     assert d.message.text().startswith('Added 4, left out 0, already there 0.')
 
 
@@ -157,7 +149,7 @@ def test_waits_for_a_stacking_run_and_says_what_went_wrong(qapp, make, path, tmp
     assert not d.running() and 'stacking run' in d.message.text()
     d._busy = lambda: False
     d.add([str(tmp_path / 'gone')])
-    finish(qapp, d)
+    finish_dialog(qapp, d)
     assert 'no such file or folder' in d.message.text()
     other = tmp_path / 'other.sqlite'
     with sqlite3.connect(other) as db:

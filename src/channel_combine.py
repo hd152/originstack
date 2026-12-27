@@ -557,10 +557,8 @@ def _star_mask_for(rgb: np.ndarray, fwhm: float = 3.5) -> Optional[np.ndarray]:
     except Exception:
         return None
     lum = luminance(rgb).astype(np.float32)
-    med = float(np.median(lum))
-    noise = 1.4826 * float(np.median(np.abs(lum - med))) or 1e-3
     try:
-        src = detect_stars_auto(lum, noise, background=med)
+        src = detect_stars_auto(lum)
     except Exception:
         src = None
     if src is None or len(src) == 0:

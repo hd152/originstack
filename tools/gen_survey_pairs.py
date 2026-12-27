@@ -46,6 +46,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from src import nn_denoise as nd  # noqa: E402
+from src.survey_fusion import crop_scale, gauss_fwhm, nan_gauss  # noqa: E402
 
 PATCH = 128
 LUMA = np.array([0.299, 0.587, 0.114])
@@ -113,33 +114,6 @@ def fit_colour(stars, iters: int = 8):
             M[c] = coef / max(coef.sum(), 1e-12)
         s = {k: crop_scale(stars[k][0], stars[k][1], M) for k in keys}
     return M, s
-
-
-def crop_scale(fo, fp, M) -> np.ndarray:
-    """A crop's per-channel scale given M: median log ratio of its stars' Origin and mapped
-    PS1 fluxes, channel by channel."""
-    return np.exp(np.median(np.log(np.maximum(fo, 1e-12) / np.maximum(fp @ M.T, 1e-12)), axis=0))
-
-
-def gauss_fwhm(img, pos):
-    """Median Gaussian FWHM (second moments) of the stars at ``pos`` in a single-channel image."""
-    out = []
-    for y, x in pos:
-        c = img[y - _R:y + _R + 1, x - _R:x + _R + 1]
-        e = np.clip(c - np.median(c[_ANN]), 0, None) * (_rad <= 5)
-        if e.sum() <= 0:
-            continue
-        cy, cx = (e * _yy).sum() / e.sum(), (e * _xx).sum() / e.sum()
-        v = (e * ((_yy - cy) ** 2 + (_xx - cx) ** 2)).sum() / e.sum() / 2
-        out.append(2.3548 * np.sqrt(max(v, 1e-6)))
-    return float(np.median(out)) if out else float("nan")
-
-
-def nan_gauss(x, sigma):
-    ok = np.isfinite(x)
-    num = ndi.gaussian_filter(np.where(ok, x, 0.0), sigma)
-    den = ndi.gaussian_filter(ok.astype(float), sigma)
-    return np.where(den > 1e-3, num / np.maximum(den, 1e-3), np.nan)
 
 
 def make_target(A, P, M, s, fwhm_target, keep_sigma, pos, return_bad: bool = False):

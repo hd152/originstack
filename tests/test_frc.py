@@ -8,7 +8,6 @@ from src.frc import (
     resolution_period,
     scale_risk,
     ssnr_from_frc,
-    wiener_from_halves,
 )
 from src.noise_validation import format_summary, validate_noise
 
@@ -56,16 +55,6 @@ def test_ssnr_from_frc():
     s = ssnr_from_frc(np.array([0.5, 0.0, 1.0]))
     assert np.allclose(s['half'][:2], [1.0, 0.0]) and np.allclose(s['full'][:2], [2.0, 0.0])
     assert np.isfinite(s['full']).all()
-
-
-def test_wiener_from_halves_beats_the_plain_mean():
-    rng = np.random.default_rng(3)
-    t = _truth(rng, 4.0)
-    a, b = _halves(rng, t, 1.0)
-    w = wiener_from_halves(a, b)
-    mean = 0.5 * (a + b)
-    assert np.sqrt(np.mean((w - t) ** 2)) < 0.85 * np.sqrt(np.mean((mean - t) ** 2))
-    assert abs(float(w.mean()) - float(mean.mean())) < 1e-3
 
 
 def test_scale_risk_flags_oversmoothing_and_credits_a_good_denoiser():

@@ -72,23 +72,6 @@ def bright_unsaturated(lum: np.ndarray, sources, n: int, sigma: float) -> List[i
     return keep
 
 
-def cell_map(lum: np.ndarray, sources, grid: int, sigma: float) -> np.ndarray:
-    """Median adaptive-moment FWHM per cell of a GxG grid (NaN: fewer than 6 good stars)."""
-    H, W = lum.shape
-    idx = bright_unsaturated(lum, sources, 1500, sigma)
-    ys = np.asarray(sources['ycentroid'], float)[idx]
-    xs = np.asarray(sources['xcentroid'], float)[idx]
-    f = np.array([star_fwhm(lum, y, x) or np.nan for y, x in zip(ys, xs)])
-    out = np.full((grid, grid), np.nan)
-    for gy in range(grid):
-        for gx in range(grid):
-            m = ((ys >= gy * H / grid) & (ys < (gy + 1) * H / grid)
-                 & (xs >= gx * W / grid) & (xs < (gx + 1) * W / grid) & np.isfinite(f))
-            if m.sum() >= MIN_STARS_PER_CELL:
-                out[gy, gx] = float(np.median(f[m]))
-    return out
-
-
 WIDTH_REF = 2.5            # px: the width-conditioned deconvolver's channel is log(FWHM / WIDTH_REF)
 MIN_PLANE_STARS = 30
 
@@ -106,7 +89,7 @@ def fwhm_plane(img: np.ndarray, sigma: Optional[float] = None
     lum = (luminance(img) if img.ndim == 3 else img).astype(np.float32)
     if sigma is None:
         sigma = float(_pixel_noise_sigma(lum))
-    src = detect_stars_auto(lum, float(sigma), background=float(np.median(lum)))
+    src = detect_stars_auto(lum)
     if src is None or len(src) < MIN_PLANE_STARS:
         return None
     idx = bright_unsaturated(lum, src, 1500, float(sigma))
@@ -178,7 +161,7 @@ def equalise_tilt(img: np.ndarray, deconvolve: Callable[[np.ndarray, float], np.
     from src.debayer import luminance
     from src.quality import detect_stars_auto
     lum = luminance(img).astype(np.float32)
-    src = detect_stars_auto(lum, float(sigma), background=float(np.median(lum)))
+    src = detect_stars_auto(lum)
     if src is None or len(src) < 64:
         return img, None
     idx = bright_unsaturated(lum, src, 1500, float(sigma))
@@ -195,7 +178,6 @@ def equalise_tilt(img: np.ndarray, deconvolve: Callable[[np.ndarray, float], np.
     if spread(w0) < min_ratio:
         return img, None
     work = img if axis == 1 else np.ascontiguousarray(img.transpose(1, 0, 2))
-    lum_w = lum if axis == 1 else np.ascontiguousarray(lum.T)
     pos, across = (xs, ys) if axis == 1 else (ys, xs)
     L = work.shape[1]
     edges = np.linspace(0, L, n_strips + 1).astype(int)

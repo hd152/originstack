@@ -73,14 +73,14 @@ def test_halpha_mask_off_and_on_only_for_emission_nebulae():
     for ttype, want in [('emission_nebula', True), ('galaxy', False), ('star_field', False)]:
         sig = neutral_signals(ttype, fwhm=3.0)
         args = _args()
-        a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
+        a._apply_dynamic_settings(named_target_weights(sig['_type']), args)
         assert bool(getattr(args, 'dbe_halpha_mask', False)) is want, ttype
 
 
 def test_halpha_mask_respects_an_explicit_setting():
     sig = neutral_signals('emission_nebula')
     args = _args(dbe_halpha_mask=False, _explicit_cli_dests={'dbe_halpha_mask'})
-    a._apply_dynamic_settings(sig, named_target_weights(sig['_type']), args)
+    a._apply_dynamic_settings(named_target_weights(sig['_type']), args)
     assert args.dbe_halpha_mask is False
 
 

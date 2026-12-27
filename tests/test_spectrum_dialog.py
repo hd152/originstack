@@ -2,7 +2,6 @@
 import os
 import sys
 import threading
-import time
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +17,7 @@ import simulate_spectrum as sim  # noqa: E402
 from src import spectrum_cli  # noqa: E402
 from src.models import RunCancelled  # noqa: E402
 from src.qt_app import spectrum_dialog as sd  # noqa: E402
+from tests._helpers import finish_dialog  # noqa: E402
 
 
 @pytest.fixture(scope='module')
@@ -42,21 +42,13 @@ def session(tmp_path_factory):
     return folder
 
 
-def finish(qapp, d, seconds=60):
-    end = time.monotonic() + seconds
-    while d.running() and time.monotonic() < end:
-        qapp.processEvents()
-        time.sleep(0.01)
-    assert not d.running()
-
-
 def test_measures_and_shows_the_chart(qapp, dlg, session):
     assert not dlg.start_btn.isEnabled()
     dlg.suggest_folder(str(session))
     assert dlg.output.text() == str(session) + '_spectrum.fits'      # beside the frames, not among them
     dlg.start_btn.click()
     assert dlg.running() and not dlg.start_btn.isEnabled() and dlg.cancel_btn.isEnabled()
-    finish(qapp, dlg)
+    finish_dialog(qapp, dlg)
     assert '3 of 3 frames' in dlg.message.text() and 'hydrogen lines' in dlg.message.text()
     assert not dlg.chart.pixmap.isNull() and dlg.show_btn.isEnabled() and dlg.start_btn.isEnabled()
     for ext in ('.fits', '.csv', '.png'):
@@ -78,7 +70,7 @@ def test_cancel_writes_nothing(qapp, dlg, session, tmp_path, monkeypatch):
     dlg.cancel_btn.click()
     assert not dlg.cancel_btn.isEnabled()
     held.set()
-    finish(qapp, dlg)
+    finish_dialog(qapp, dlg)
     assert 'Nothing was saved' in dlg.message.text()
     assert list(tmp_path.iterdir()) == [] and dlg.start_btn.isEnabled()
 
@@ -111,7 +103,7 @@ def test_says_why_it_failed(qapp, dlg, tmp_path):
     (tmp_path / 'empty').mkdir()
     dlg.folder.setText(str(tmp_path / 'empty'))
     dlg.start()
-    finish(qapp, dlg)
+    finish_dialog(qapp, dlg)
     assert 'no raw frames' in dlg.message.text() and not dlg.show_btn.isEnabled()
 
 

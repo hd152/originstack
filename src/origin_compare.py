@@ -48,7 +48,6 @@ except ImportError:
 
 ORIGIN_TIFF_NAMES = ('finalstackedmaster.tiff', 'finalstackedmaster.tif')
 CLIP = 65000                            # Origin TIFF values at or above this are clipped
-LINEAR_RANGE = (300.0, 15000.0)         # counts above sky where its response is linear
 MAX_WIDTH_STARS = 150                   # shared stars fitted for the width figure
 _EDGE = 200                             # border left out of the noise figures (px)
 STF_SHADOWS = -2.8                      # automatic screen stretch: shadows at median - 2.8 sigma

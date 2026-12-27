@@ -194,7 +194,7 @@ def _try_simbad_identification(header: fits.Header, verbose: bool = False) -> No
             print(f"  [Plate solving] Object identification failed: {e}")
 
 
-def solve_plate(image_data: np.ndarray, header: fits.Header, output_path: str,
+def solve_plate(image_data: np.ndarray, header: fits.Header,
                 verbose: bool = False,
                 solver: str = "auto",
                 astap_path: Optional[str] = None) -> bool:
@@ -204,7 +204,6 @@ def solve_plate(image_data: np.ndarray, header: fits.Header, output_path: str,
     Args:
         image_data: Stacked image data (H, W, 3) or (3, H, W)
         header: FITS header to update with WCS info
-        output_path: Path where FITS file is saved
         verbose: Print detailed progress
         solver: 'auto' (built-in local solver, then astrometry.net), 'local',
                 'astap' for the ASTAP binary, then the built-in solver,

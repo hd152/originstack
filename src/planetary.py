@@ -1094,15 +1094,16 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
     if surface not in ('auto', 'on', 'off'):
         raise ValueError(f"surface must be auto, on or off, not {surface!r}")
     from src import io_video
-    if io_video.is_compressed(path):
-        def _unpack_tick(label, done, total):
-            if cancel is not None:
-                cancel()
-            if progress is not None:
-                progress(label, done, total)
 
+    def _tick(label, done, total):
+        if cancel is not None:
+            cancel()
+        if progress is not None:
+            progress(label, done, total)
+
+    if io_video.is_compressed(path):
         t0 = time.time()
-        raw, unpack_notes = io_video.unpack(path, _unpack_tick)
+        raw, unpack_notes = io_video.unpack(path, _tick)
         try:
             res = stack_ser(raw, mode, keep, ap_size, debayer_method, workers, progress, cancel,
                             derotate, pole_angle, pole_tilt, bayer, surface, name=os.path.basename(path))
@@ -1125,12 +1126,6 @@ def stack_ser(path: str, mode: str = 'multipoint', keep: float = 0.25, ap_size: 
     workers = workers or min(8, os.cpu_count() or 1)
     if n < 40:
         workers = 1          # starting processes would cost more than the work
-
-    def _tick(label, done, total):
-        if cancel is not None:
-            cancel()
-        if progress is not None:
-            progress(label, done, total)
 
     run = _Runner(workers, _tick)
     state = {'path': path, 'pattern': pattern}

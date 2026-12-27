@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 
 from src.i18n import N_, _, shown
 from src.qt_app.results_panel import HEADINGS, CurvePlot, ResultTable
-from src.qt_app.widgets import set_role
+from src.qt_app.widgets import BackgroundJob, set_role
 
 _log = logging.getLogger("originstack")
 
@@ -179,7 +179,7 @@ def add_stacks(db, say, offline: bool, places: List[str]) -> Found:
     return Found('fields', text)
 
 
-class ArchiveDialog(QDialog):
+class ArchiveDialog(QDialog, BackgroundJob):
     _progress = Signal(str, int, int)
     _finished = Signal(str, object)                     # 'ok' | 'error' | 'cancelled', value
 
@@ -442,30 +442,8 @@ class ArchiveDialog(QDialog):
         self._sync()
         self._thread.start()
 
-    @staticmethod
-    def _emit(signal, *values) -> None:
-        try:
-            signal.emit(*values)
-        except RuntimeError:                            # the window is gone
-            _log.debug("sky archive: window closed before the result", exc_info=True)
-
-    def stop(self, wait: float = 0.0) -> None:
-        """Cancel; the stacks being measured are finished first."""
-        thread = self._thread
-        if thread is None:
-            return
-        self._cancel.set()
-        self.message.setText(_('Cancelling…'))
-        self._sync()
-        if wait > 0:
-            thread.join(wait)
-
     def _on_progress(self, text: str, n: int, total: int) -> None:
-        if self._cancel.is_set():
-            return
-        self.bar.setRange(0, total)
-        self.bar.setValue(n)
-        self.message.setText(text)
+        self._show_step(n, total, text)
 
     def _on_finished(self, status: str, value) -> None:
         self._thread = None

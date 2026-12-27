@@ -46,7 +46,7 @@ def _width_by_strip(img, n=4):
     from src.debayer import luminance
     from src.quality import detect_stars_auto
     lum = luminance(img).astype(np.float32)
-    src = detect_stars_auto(lum, SIGMA, background=float(np.median(lum)))
+    src = detect_stars_auto(lum)
     idx = pf.bright_unsaturated(lum, src, 1500, SIGMA)
     ys = np.asarray(src['ycentroid'], float)[idx]
     xs = np.asarray(src['xcentroid'], float)[idx]

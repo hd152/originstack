@@ -504,7 +504,7 @@ OBJECT_NEAR_FRAC = 0.15      # an object not under the anchor must lie within th
 OBJECT_MIN_CONTRAST = 15.0   # its core must stand this many smoothed-sky sigmas above the sky
 
 
-def _object_region(lum: np.ndarray, sky: float = 0.0, anchor: Optional[Tuple[float, float]] = None):
+def _object_region(lum: np.ndarray, anchor: Optional[Tuple[float, float]] = None):
     """The target's extended light, found on the image itself: ``(core, mid, area_frac)``
     in luminance units -- its bright end (99.5th percentile of the star-free, smoothed
     light inside it), its typical level (median) and its share of the frame
@@ -514,8 +514,8 @@ def _object_region(lum: np.ndarray, sky: float = 0.0, anchor: Optional[Tuple[flo
     region more than ``OBJECT_SIGMA`` smoothed-sky sigmas above the sky that contains
     ``anchor`` (row, col in full-resolution pixels: where the telescope pointed), or the
     nearest such region within ``OBJECT_NEAR_FRAC`` of the diagonal. Without an anchor the
-    frame centre stands in: the Origin centres its target. (``sky`` is unused: the sky
-    level is measured on the smoothed image itself.)"""
+    frame centre stands in: the Origin centres its target. The sky level is measured on
+    the smoothed image itself."""
     from scipy import ndimage as ndi
     h, w = lum.shape
     f = OBJECT_DOWNSAMPLE
@@ -576,7 +576,7 @@ def _object_stretch_points(lum: np.ndarray, sky: float, sigma: float, black: flo
     ``_extended_highlight_top``), and an SP at the object's faint edge, a few sigma above
     the sky, put the strongest contrast on the sky noise (sky noise +55% on the Black Eye,
     blotch +50%). No object, or the plain points already right: the plain 'ghs' ones."""
-    reg = _object_region(lum, sky, anchor)
+    reg = _object_region(lum, anchor)
     if reg is None:
         return white, sp
     core, mid, _ = reg
@@ -1500,11 +1500,6 @@ def render_preview_layered_float(rgb: np.ndarray, starless: np.ndarray,
     return np.clip(out, 0.0, 1.0).astype(np.float32)
 
 
-def render_preview_layered_uint8(rgb: np.ndarray, starless: np.ndarray, **kw) -> np.ndarray:
-    """``render_preview_layered_float`` as display uint8."""
-    return to_uint8(render_preview_layered_float(rgb, starless, **kw))
-
-
 def _preview_pil_image(out: np.ndarray, max_dim: int):
     """uint8 HWC -> size-capped PIL image (shared by file and bytes paths)."""
     h, w = out.shape[:2]
@@ -1543,22 +1538,6 @@ def save_preview_rgb(rgb: np.ndarray, path: str, stretch: str = 'linear',
     if out is None:
         return
     write_final_images(out, path, exports)
-
-
-def render_preview_rgb_uint8(rgb: np.ndarray, stretch: str = 'linear',
-                             ghs_b: float = 8.0, ghs_sp: float = 0.15,
-                             ghs_hp: float = 0.95, black_sigma: float = 0.0,
-                             starless: Optional[np.ndarray] = None,
-                             color: str = 'preserve',
-                             noise_scale: float = 1.0,
-                             sky_ref: Optional[Tuple[float, float]] = None,
-                             anchor: Optional[Tuple[float, float]] = None) -> Optional[np.ndarray]:
-    """The full-resolution uint8 image ``save_preview_rgb`` writes:
-    ``render_preview_rgb_float`` rounded to 8 bits."""
-    out = render_preview_rgb_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
-                                   ghs_hp=ghs_hp, black_sigma=black_sigma, starless=starless,
-                                   color=color, noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor)
-    return None if out is None else to_uint8(out)
 
 
 def render_preview_float(rgb: np.ndarray, *args, pixel_scale: float = 1.0, **kwargs):

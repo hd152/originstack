@@ -36,8 +36,6 @@ class Config:
     WHITE_PATCH_PERCENTILE = 99.5
     CROP_MARGIN = 2
     CENTROID_PERCENTILES = [95, 90, 85, 80]
-    QUALITY_LOW_BRIGHTNESS = 10
-    QUALITY_LOW_CONTRAST = 1
     LARGE_SHIFT_WARNING_FRAC = 0.1   # x the frame's shorter side
     MIN_RECOMMENDED_FRAMES = 10
     PREVIEW_JPEG_QUALITY = 95
@@ -393,7 +391,6 @@ class FrameInfo:
 class ProcessingStats:
     """Track timing and statistics during processing."""
     start_time: float = field(default_factory=time.time)
-    discovery_time: float = 0.0
     calibration_time: float = 0.0
     quality_time: float = 0.0
     registration_time: float = 0.0

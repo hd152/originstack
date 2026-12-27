@@ -247,10 +247,7 @@ def _equalize_bayer_grid(rgb: np.ndarray, inplace: bool = False) -> np.ndarray:
     return result
 
 
-def debayer_bilinear(raw: np.ndarray, pattern: str = 'RGGB', method: str = 'bilinear') -> np.ndarray:
-    # FIX #1: honour the `pattern` argument — previously hardcoded to RGGB.
-    # FIX #2: `method` param is accepted for API compatibility but not used
-    #          (bilinear is the only variant here); document this explicitly.
+def debayer_bilinear(raw: np.ndarray, pattern: str = 'RGGB') -> np.ndarray:
     gpu = get_gpu()
     xp = gpu.xp
     raw = gpu.to_device(raw)
@@ -427,10 +424,6 @@ _GRID_PARITY = ((0, 0), (0, 1), (1, 0), (1, 1))
 def set_session_cfa(cfg: Optional[dict]) -> None:
     global _session_cfa
     _session_cfa = cfg
-
-
-def get_session_cfa() -> Optional[dict]:
-    return _session_cfa
 
 
 def cfa_frame_stats(mosaic: np.ndarray, pattern: str, method: str = 'malvar') -> Optional[dict]:
@@ -926,7 +919,7 @@ def debayer(raw: np.ndarray, pattern: str = 'RGGB', method: str = 'bilinear',
     elif method == 'rcd':
         return debayer_rcd(raw, pattern, out=out)
     else:
-        return debayer_bilinear(raw, pattern, method)
+        return debayer_bilinear(raw, pattern)
 
 
 def _desaturate_near_clipped_highlights(xp, img: np.ndarray, scaled: np.ndarray) -> np.ndarray:

@@ -7,7 +7,7 @@ import types
 
 import pytest
 
-from src.observing_geometry import zenith_angle_deg
+from src.observing_geometry import altaz
 from src.photometry_timeseries import _frame_time_iso, _to_mjd
 from src.utils import obs_time_utc_iso
 
@@ -42,11 +42,11 @@ def test_frame_time_uses_timezone_and_session_fallback():
     assert _to_mjd(iso) == _to_mjd(iso)   # not NaN
 
 
-def test_zenith_angle_is_none_below_the_horizon():
+def test_altitude_changes_sign_when_the_target_sets():
     # Antares from 34N, 118W: up in the evening (local), down 7 h later.
     ra, dec, lat, lon = 247.35, -26.43, 34.0, -118.0
-    assert zenith_angle_deg(ra, dec, lat, lon, 0.0, '2026-06-15T05:30:00') is not None
-    assert zenith_angle_deg(ra, dec, lat, lon, 0.0, '2026-06-15T15:30:00') is None
+    assert altaz(ra, dec, lat, lon, 0.0, '2026-06-15T05:30:00')[0] > 0
+    assert altaz(ra, dec, lat, lon, 0.0, '2026-06-15T15:30:00')[0] < 0
 
 
 def test_stacked_header_keeps_timezone():

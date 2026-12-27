@@ -78,6 +78,16 @@ except Exception:  # pragma: no cover - the extension is optional
     _HALF_READ = None
 
 
+def _frame_index(index, n: int) -> int:
+    """``index`` as 0..n-1 (negative counts from the end), or ``IndexError``."""
+    index = int(index)
+    if index < 0:
+        index += n
+    if not 0 <= index < n:
+        raise IndexError("frame index out of range")
+    return index
+
+
 class _RamArray(np.ndarray):
     """ndarray that accepts the memmap API the pipeline uses (``flush``)."""
 
@@ -114,17 +124,9 @@ class _CompressedFrameArray:
     def _path(self, index: int) -> str:
         return f'{self.prefix}{index:08d}.lz4'
 
-    def _normalise_index(self, index: int) -> int:
-        index = int(index)
-        if index < 0:
-            index += self.shape[0]
-        if not 0 <= index < self.shape[0]:
-            raise IndexError("frame index out of range")
-        return index
-
     def _read_frame(self, index: int) -> np.ndarray:
         native = _require_native_compressor()
-        index = self._normalise_index(index)
+        index = _frame_index(index, self.shape[0])
         if hasattr(native, 'decompress_frame_file_into'):
             # >= 0.60: read into a pooled buffer, not a fresh frame-sized bytes object
             frame = np.empty(self._frame_shape, self.dtype)
@@ -150,7 +152,7 @@ class _CompressedFrameArray:
 
     def _write_frame(self, index: int, frame: np.ndarray) -> None:
         native = _require_native_compressor()
-        index = self._normalise_index(index)
+        index = _frame_index(index, self.shape[0])
         try:
             contiguous = np.ascontiguousarray(
                 np.broadcast_to(np.asarray(frame, dtype=self.dtype), self._frame_shape))
@@ -203,7 +205,7 @@ class _CompressedFrameArray:
         else:
             frame_key, subkey = key, ()
         if isinstance(frame_key, (int, np.integer)):
-            index = self._normalise_index(frame_key)
+            index = _frame_index(frame_key, self.shape[0])
             frame = self._read_frame(index) if subkey else None
             if subkey:
                 frame[subkey] = value
@@ -279,14 +281,6 @@ class _FrameFileArray:
             raise ValueError("a frame-file array views only a dtype of the same size")
         return _FrameFileArray(self.prefix, dt, self.shape, self._base, self._scratch)
 
-    def _index(self, index) -> int:
-        index = int(index)
-        if index < 0:
-            index += self.shape[0]
-        if not 0 <= index < self.shape[0]:
-            raise IndexError("frame index out of range")
-        return index
-
     def _read_rows(self, index: int, r0: int, r1: int) -> np.ndarray:
         """Rows ``r0:r1`` of frame ``index`` (zeros where the frame was never written)."""
         rows = max(0, r1 - r0)
@@ -344,7 +338,7 @@ class _FrameFileArray:
     def __getitem__(self, key):
         frame_key, subkey = (key[0], tuple(key[1:])) if isinstance(key, tuple) else (key, ())
         if isinstance(frame_key, (int, np.integer)):
-            return self._get_one(self._index(frame_key), subkey)
+            return self._get_one(_frame_index(frame_key, self.shape[0]), subkey)
         indices = np.arange(self.shape[0])[frame_key]
         if np.ndim(indices) == 0:
             return self._get_one(int(indices), subkey)
@@ -356,7 +350,7 @@ class _FrameFileArray:
     def __setitem__(self, key, value) -> None:
         frame_key, subkey = (key[0], tuple(key[1:])) if isinstance(key, tuple) else (key, ())
         if isinstance(frame_key, (int, np.integer)):
-            indices = [self._index(frame_key)]
+            indices = [_frame_index(frame_key, self.shape[0])]
             values = [value]
         else:
             idx = np.arange(self.shape[0])[frame_key]
@@ -738,12 +732,6 @@ class FrameStore:
         if avail is None:
             return False
         return nbytes / 1e6 <= avail - RESERVE_FRAC * total - reserve_mb
-
-    @staticmethod
-    def phase1_compression_needed(nbytes: int, reserve_mb: float) -> Optional[bool]:
-        """Whether automatic mode compresses Phase 1's frame arrays; see
-        ``phase1_compression_decision``."""
-        return FrameStore.phase1_compression_decision(nbytes, reserve_mb)[0]
 
     @staticmethod
     def phase1_compression_decision(nbytes: int, reserve_mb: float) -> Tuple[Optional[bool], str]:

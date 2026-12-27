@@ -169,7 +169,7 @@ def test_eval_metrics_on_identity_model(tmp_path):
 def test_guard_fills_holes_and_leaves_the_sky(field_and_z):
     field, z, _ = field_and_z
     x = np.zeros_like(z)
-    y0, x0, q = field.donor_y[0], field.donor_x[0], field.donor_r[0]
+    y0, x0 = field.donor_y[0], field.donor_x[0]
     x[y0 - 1:y0 + 2, x0 - 1:x0 + 2] = -500.0                 # an inverted core
     x[5, 5] = -3.0                                           # sky noise far from any star
     star = np.zeros(z.shape[:2], bool)

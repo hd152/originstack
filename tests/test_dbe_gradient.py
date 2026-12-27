@@ -1,6 +1,5 @@
 """DBE must sample patches along a strong smooth edge gradient, not reject them."""
 import numpy as np
-import pytest
 
 import src.background as bg
 

@@ -1305,11 +1305,6 @@ class UIEvents:
             slot = self._named.get(slug)
             return slot['jpeg'] if slot else None
 
-    def frame_jpeg(self, fid: int) -> Optional[bytes]:
-        with self._lock:
-            slot = self._frame_thumbs.get(fid)
-            return slot['jpeg'] if slot else None
-
     def frame_jpeg_for(self, name: str) -> Optional[bytes]:
         """The newest kept thumbnail of the frame called ``name`` (its row in the frames
         table), or None when none was published or it has left the ring."""

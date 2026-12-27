@@ -34,7 +34,7 @@ class TestBlendWeights:
         assert max(w, key=w.get) == 'galaxy'
 
     def test_no_prior_is_even(self):
-        w = a._blend_weights(neutral_signals())
+        w = a._blend_weights()
         assert all(v == pytest.approx(1 / len(TYPES)) for v in w.values())
 
     def test_zero_confidence_prior_has_no_effect(self):
@@ -42,15 +42,6 @@ class TestBlendWeights:
 
     def test_unknown_prior_type_has_no_effect(self):
         assert a._blend_weights(prior_type='comet', prior_confidence=1.0) == a._blend_weights()
-
-    def test_pixel_signals_do_not_move_the_weights(self):
-        # the sample sessions' signals (Sculptor's and M27's, measured 2026-12) give the same
-        # weights as no signals at all
-        sculptor = neutral_signals(median_filling=0.25, diffuse_excess=0.93, peak_excess=1.94,
-                                   star_count=47.4, dynamic_range=4.72)
-        m27 = neutral_signals(median_filling=0.07, diffuse_excess=0.76, peak_excess=1.91,
-                              star_count=168.7, dynamic_range=5.38)
-        assert a._blend_weights(sculptor) == a._blend_weights(m27) == a._blend_weights()
 
     def test_pixels_alone_classify_nothing(self):
         assert a._classify(neutral_signals(star_count=300)) == 'unknown'
@@ -70,7 +61,7 @@ class TestCalibrationForNamedTargets:
         args = _args()
         base = _args()
         w = named_target_weights(ttype)
-        a._apply_dynamic_settings(neutral_signals(ttype), w, args)
+        a._apply_dynamic_settings(w, args)
         for attr, expected in a._TARGET_SETTINGS.get(ttype, []):
             got = getattr(args, attr, None)
             assert got is not None, f"{ttype}.{attr} was never set"
@@ -86,28 +77,18 @@ class TestCalibrationForNamedTargets:
 
     def test_emission_nebula_local_contrast_is_conservative(self):
         args = _args()
-        a._apply_dynamic_settings(neutral_signals('emission_nebula'),
-                                  named_target_weights('emission_nebula'), args)
+        a._apply_dynamic_settings(named_target_weights('emission_nebula'), args)
         assert 0.25 < args.local_contrast_strength < 0.6
 
 
 class TestRealTrifidRegression:
-    """Replays a real Trifid Nebula run's Auto Advisor signals (header OBJECT='Trifid Nebula',
+    """Replays a real Trifid Nebula run's Auto Advisor type (header OBJECT='Trifid Nebula',
     conf=0.90) and checks it still lands close to the values hand-validated on its render."""
 
-    def _trifid_signals(self):
-        return {
-            'median_filling': 0.00, 'diffuse_excess': 0.69, 'peak_excess': 1.8,
-            'concentration': 1.8 / 0.69, 'star_count': 277, 'dynamic_range': 5.0,
-            'fwhm': 7.8, 'snr': 10.0, 'n_frames': 239, 'strehl': 0.0,
-            'dispersion': 0.0, 'median_ellipticity': 0.0,
-        }
-
     def _run(self):
-        sig = self._trifid_signals()
-        w = a._blend_weights(sig, prior_type='emission_nebula', prior_confidence=0.90)
+        w = a._blend_weights(prior_type='emission_nebula', prior_confidence=0.90)
         args = _args()
-        a._apply_dynamic_settings(sig, w, args)
+        a._apply_dynamic_settings(w, args)
         return w, args
 
     def test_deconvolve_stays_off(self):
@@ -142,7 +123,7 @@ class TestUnlistedAttrsKeepBaseline:
     def test_star_field_does_not_inherit_single_preset_settings(self):
         base = _parser_args()
         args = _parser_args()
-        a._apply_dynamic_settings(neutral_signals('star_field'), named_target_weights('star_field'),
+        a._apply_dynamic_settings(named_target_weights('star_field'),
                                   args)
         for attr in ('denoise_aniso', 'masked_correlation', 'pre_gradient_removal'):
             assert getattr(args, attr) == getattr(base, attr), attr
@@ -153,7 +134,7 @@ class TestUnlistedAttrsKeepBaseline:
     def test_no_prior_gives_the_presets_majority_and_average(self):
         base = _parser_args()
         args = _parser_args()
-        a._apply_dynamic_settings(neutral_signals(), a._blend_weights(), args)
+        a._apply_dynamic_settings(a._blend_weights(), args)
         assert args.galaxy_mode is False and args.deconvolve is False
         vals = [float(_vote(t, 'ghs_b', base.ghs_b)) for t in a._TARGET_SETTINGS]
         assert args.ghs_b == pytest.approx(sum(vals) / len(vals), abs=1e-3)
@@ -179,6 +160,6 @@ class TestNoPhase1Settings:
     def test_blend_leaves_phase1_attrs_alone(self, ttype):
         base = _parser_args()
         args = _parser_args()
-        a._apply_dynamic_settings(neutral_signals(ttype), named_target_weights(ttype), args)
+        a._apply_dynamic_settings(named_target_weights(ttype), args)
         for attr in self._phase1_attrs() - {'auto', 'preset'}:
             assert getattr(args, attr, None) == getattr(base, attr, None), attr

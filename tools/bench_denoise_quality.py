@@ -228,8 +228,7 @@ def pipeline_star_mask(img: np.ndarray) -> Optional[np.ndarray]:
     """Same star-mask construction as postprocess.py's Phase 4 setup."""
     lum = 0.299 * img[..., 0] + 0.587 * img[..., 1] + 0.114 * img[..., 2]
     try:
-        _, med, std = sigma_clipped_stats(lum, sigma=3.0, maxiters=5)
-        src = detect_stars_auto(lum, float(std), background=float(med))
+        src = detect_stars_auto(lum)
         if src is not None and len(src) > 0:
             return generate_star_mask(lum.shape, src, fwhm=4.0)
     except Exception:

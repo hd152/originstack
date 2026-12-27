@@ -59,7 +59,7 @@ RESCAN_DEBOUNCE_MS = 400
 class Card(ClickableFrame):
     """A clickable bordered card: optional picture, title, optional badge, description."""
 
-    def __init__(self, title: str, text: str, pixmap=None, wrap_px: int = 150, parent=None):
+    def __init__(self, title: str, text: str, pixmap=None, parent=None):
         super().__init__(parent)
         set_role(self, 'card', selected='false')
         lay = QVBoxLayout(self)
@@ -249,7 +249,7 @@ class FieldView:
     reset link, and the one-line description. That is beside a checkbox, beneath a field of the
     main form, and behind a "?" for the many fields of Additional options."""
 
-    def __init__(self, form: 'SetupForm', parent: QWidget, grid: QGridLayout, row: int,
+    def __init__(self, form: 'SetupForm', grid: QGridLayout, row: int,
                  field: Dict[str, Any], group: Optional[str]):
         self.form = form
         self.dest = dest = field['dest']
@@ -450,7 +450,7 @@ class SetupForm(QWidget):
         for dest in _COMMON_DESTS:
             field = all_fields.get(dest)
             if field is not None:
-                fv = FieldView(self, common, cgrid, row, field, None)
+                fv = FieldView(self, cgrid, row, field, None)
                 self.fields[dest] = fv
                 row += fv.rows_used
             if dest == 'live':
@@ -581,7 +581,7 @@ class SetupForm(QWidget):
             for f in fields:
                 dest = f['dest']
                 if dest not in self.fields and self.model.fields[dest] is f:
-                    fv = FieldView(self, self.pages[group], self._page_grids[group],
+                    fv = FieldView(self, self._page_grids[group],
                                    rows[group], f, group)
                     self.fields[dest] = fv
                     rows[group] += fv.rows_used
@@ -612,7 +612,7 @@ class SetupForm(QWidget):
         grid.setColumnStretch(2, 1)
         row = 0
         for dest in _SCIENCE_FIELDS:
-            fv = FieldView(self, fields, grid, row, all_fields[dest], None)
+            fv = FieldView(self, grid, row, all_fields[dest], None)
             self.fields[dest] = fv
             row += fv.rows_used
         lay.addWidget(fields)

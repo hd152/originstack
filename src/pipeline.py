@@ -372,8 +372,7 @@ def _run_auto_advisor(final: List[FrameInfo], args,
     # is on by default, so the user opts in rather than discovering them.
     try:
         from src.auto_settings import suggest_optional_features
-        _suggestions = suggest_optional_features(
-            args, weights, session_info=getattr(args, '_session_info', None))
+        _suggestions = suggest_optional_features(args, weights)
         if _suggestions:
             safe_print("  Suggested for this target (not enabled):")
             for s in _suggestions:
@@ -849,7 +848,7 @@ def _settle_stack_wcs(args, lights: List[FrameInfo], final: List[FrameInfo],
             return (a - np.array([top, left], dtype=np.float64)) * scale
 
         if has_si:
-            cards = stack_wcs_keywords(si, to_stack, stacked_linear.shape[:2])
+            cards = stack_wcs_keywords(si, to_stack)
             source = "session info.json solve"
         else:
             # No session solve (Seestar, Dwarf, other capture apps): solve that
@@ -1553,7 +1552,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                     best_idx = lights.index(best)
                 else:
                     best, best_idx, pyramid_shifts = select_reference_frame(
-                        final, final_indices, mem_lum, H, W,
+                        final, final_indices, mem_lum,
                         cached_lums=cached_lums,
                         cancel_event=getattr(args, '_cancel_event', None),
                     )
@@ -1829,7 +1828,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                 from src.registration import run_comet_registration_phase
                 comet_shifts, comet_transforms, comet_dither_info = run_comet_registration_phase(
                     final, final_indices, best_idx,
-                    ref_lum, mem_lum, H, W, args, stats,
+                    ref_lum, mem_lum, args,
                     star_shifts=shifts, star_transforms=transforms)
             if _measure_comet:
                 safe_print("\n  Comet measurement...")
@@ -1875,12 +1874,11 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
                 from src.stacking import blend_comet_star_stacks
                 _star_c, _comet_c = _shared_crop(stacked, (top, bottom, left, right),
                                                  comet_stacked, (ct, cb, cl, cr))
-                comet_lum = np.mean(_comet_c, axis=2)
                 tail_pa = comet_dither_info.get('tail_pa_deg', None)
                 _nuc = comet_dither_info.get('nucleus_aligned')
                 if _nuc is not None:
                     _nuc = (_nuc[0] - max(top, ct), _nuc[1] - max(left, cl))
-                blended = blend_comet_star_stacks(_star_c, _comet_c, comet_lum,
+                blended = blend_comet_star_stacks(_star_c, _comet_c,
                                                   track=comet_dither_info.get('track'),
                                                   nucleus=_nuc)
                 blended_out = os.path.splitext(output_path)[0] + '_comet_blended.fits'
@@ -1934,7 +1932,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
         safe_print(f"\n  Merging {len(args.merge)} previous stack(s)...")
         _t_merge = time.time()
         stacked, merge_info = merge_previous_stacks(
-            stacked, len(final), list(args.merge), verbose=args.verbose,
+            stacked, len(final), list(args.merge),
             consistency=getattr(args, 'merge_consistency', False),
             proper=getattr(args, 'merge_proper', True))
         from src.merge import crop_to_coverage, shift_crpix
@@ -2210,7 +2208,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
             print("\n  Attempting plate solving...")
         solver   = getattr(args, 'plate_solver', 'auto')
         astap_bin = getattr(args, 'astap_path', None)
-        if solve_plate(data_out, hdu.header, output_path,
+        if solve_plate(data_out, hdu.header,
                        verbose=args.verbose, solver=solver, astap_path=astap_bin):
             write_fits(hdu, output_path)
             _wcs_available = True

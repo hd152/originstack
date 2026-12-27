@@ -117,8 +117,7 @@ def measure_stars(lum: np.ndarray, sigma: float, finished: bool) -> Optional[Dic
     from src.quality import detect_stars_auto
     img, scale, best = lum, 1, None
     for _ in range(3):
-        cat = _shapes_at(img, detect_stars_auto(img, sigma, background=float(np.median(img))),
-                         finished)
+        cat = _shapes_at(img, detect_stars_auto(img), finished)
         settled = best is not None and np.median(best['fwhm']) <= _BIN_ABOVE
         if settled and (cat is None or _shared_stretch(cat) < _shared_stretch(best) + _MORE_STRETCHED):
             break
@@ -243,14 +242,6 @@ def field_shape(st: Dict[str, Any], shape: Tuple[int, int]) -> Dict[str, Any]:
                 ro[i, j] = axis_ratio(math.hypot(np.median(e1[k]), np.median(e2[k])))
     out['fwhm_grid'], out['ratio_grid'], out['count_grid'] = fw, ro, cnt
     return out
-
-
-def width_growth(st: Dict[str, Any]) -> float:
-    """Width of the brightest third of the measured stars over the faintest third. A linear image
-    gives every star one width (1.0); a stretch lifts the wings, so bright stars come out wider."""
-    o = np.argsort(st['peak'])
-    k = max(len(o) // 3, 8)
-    return float(np.median(st['fwhm'][o[-k:]]) / np.median(st['fwhm'][o[:k]]))
 
 
 # ---------------------------------------------------------------------------

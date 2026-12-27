@@ -118,7 +118,7 @@ def test_validate_with_precomputed_stats_same_verdict(case):
     assert out is not None
     lb, stats, sample = out
     assert (sample is None) == (min(h, w) < 64)
-    assert validate_image_data(lb, 'f', native_stats=stats, sample=sample) == validate_image_data(la, 'f')
+    assert validate_image_data(lb, native_stats=stats, sample=sample) == validate_image_data(la)
 
 
 @pytest.mark.skipif(not _INTO, reason='astro_native without white_balance_grayworld_lum_into')

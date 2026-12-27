@@ -21,13 +21,7 @@ from scipy import ndimage
 from scipy.signal import fftconvolve
 
 from src.stacking import _drizzle_matrix, iterative_back_projection
-
-
-def _gaussian_psf(size: int = 15, sigma: float = 1.0) -> np.ndarray:
-    half = size // 2
-    yy, xx = np.mgrid[-half:half + 1, -half:half + 1].astype(np.float64)
-    psf = np.exp(-(xx ** 2 + yy ** 2) / (2 * sigma ** 2))
-    return psf / psf.sum()
+from tests._helpers import gaussian_psf
 
 
 def _build_synthetic_scenario(seed=0, n_final=8, out_hw=64, raw_hw=32,
@@ -53,7 +47,7 @@ def _build_synthetic_scenario(seed=0, n_final=8, out_hw=64, raw_hw=32,
                                  / (2 * 3.0 ** 2))
     chan_scales = [1.0, 0.5, 1.8][:channels] if channels > 1 else [1.0]
     truth = np.stack([base * s for s in chan_scales], axis=-1)  # (out_h, out_w, channels)
-    psf = _gaussian_psf(sigma=psf_sigma)
+    psf = gaussian_psf(sigma=psf_sigma)
 
     shifts = []
     transforms = [None] * n_final

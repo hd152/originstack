@@ -457,11 +457,11 @@ _TARGET_SETTINGS: Dict[str, List[Tuple[str, object]]] = {
 PRIOR_BOOST = 20.0
 
 
-def _blend_weights(sig: Optional[dict] = None, prior_type: Optional[str] = None,
+def _blend_weights(prior_type: Optional[str] = None,
                    prior_confidence: float = 0.0) -> Dict[str, float]:
     """Weight per target type (sums to 1): an even share each, the metadata's
-    ``prior_type`` raised by ``prior_confidence`` (``PRIOR_BOOST``). ``sig`` is
-    accepted and ignored: the per-frame signals cannot tell types apart (see
+    ``prior_type`` raised by ``prior_confidence`` (``PRIOR_BOOST``). The
+    per-frame signals are not an input: they cannot tell types apart (see
     above). With no prior every type weighs 1/8, so each blended parameter is
     the presets' average and each on/off choice the presets' majority."""
     raw: Dict[str, float] = {t: 1.0 for t in TARGET_LABELS}
@@ -497,7 +497,7 @@ def _auto_setter(args, changes: List[str]):
 
 
 def _apply_dynamic_settings(
-    sig: dict, weights: Dict[str, float], args
+    weights: Dict[str, float], args
 ) -> List[str]:
     """Continuous replacement for _apply_target_settings(): every parameter
     is blended across all 8 presets weighted by _blend_weights, instead of
@@ -604,10 +604,7 @@ def _apply_dynamic_settings(
 # Quality-based adjustments (always applied, independent of target type)
 # ---------------------------------------------------------------------------
 
-def _apply_quality_settings(
-    sig: dict, args, target_type: str = 'unknown',
-    weights: Optional[Dict[str, float]] = None,
-) -> List[str]:
+def _apply_quality_settings(sig: dict, args) -> List[str]:
     """Apply frame-count, SNR, FWHM, Strehl, and dispersion adjustments."""
     changes: List[str] = []
     _set = _auto_setter(args, changes)
@@ -855,13 +852,13 @@ def apply_auto_settings(
 
     label = TARGET_LABELS[target_type]
 
-    weights = _blend_weights(sig, prior_type=prior_type, prior_confidence=prior_confidence)
+    weights = _blend_weights(prior_type=prior_type, prior_confidence=prior_confidence)
 
     changes: List[str] = []
-    changes.extend(_apply_dynamic_settings(sig, weights, args))
-    changes.extend(_apply_quality_settings(sig, args, target_type=target_type, weights=weights))
+    changes.extend(_apply_dynamic_settings(weights, args))
+    changes.extend(_apply_quality_settings(sig, args))
     changes.extend(_apply_nn_deconvolution(args, weights, agg.get('n_frames')))
-    changes.extend(_apply_nn_denoiser(args, weights))
+    changes.extend(_apply_nn_denoiser(args))
     _offer_plane_background(args, weights)
     changes.extend(_apply_free_diagnostics(args))
     changes.extend(_apply_comet_mode(args))
@@ -1042,7 +1039,7 @@ def _apply_nn_deconvolution(args, weights: Dict[str, float], n_frames: Optional[
 # contrast (Gaia star-colour agreement equal or better). The low-frequency restore and star
 # reduction played no part. Bright-star halos are smaller in absolute terms but stand out more
 # against the cleaner sky. Galaxies take --deconvolve nn instead (above).
-def _apply_nn_denoiser(args, weights: Dict[str, float]) -> List[str]:
+def _apply_nn_denoiser(args) -> List[str]:
     changes: List[str] = []
     if _user_chose_denoising(args) or getattr(args, 'deconvolve_nn', False):
         return changes                       # the user chose, or the galaxy rule took over
@@ -1144,8 +1141,7 @@ def _apply_free_diagnostics(args) -> List[str]:
     return changes
 
 
-def suggest_optional_features(args, weights: Optional[Dict[str, float]] = None,
-                              session_info=None) -> List[str]:
+def suggest_optional_features(args, weights: Optional[Dict[str, float]] = None) -> List[str]:
     """Opt-in features this run looks like it would benefit from.
 
     Advice only -- nothing here is switched on. These all carry a real cost

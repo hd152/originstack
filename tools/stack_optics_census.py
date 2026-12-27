@@ -34,6 +34,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from src.psf_field import star_fwhm  # noqa: E402
+
 MIN_STARS_PER_CELL = 6
 CENTROID_HALF = 4           # px: centroid window half-size (9x9)
 
@@ -54,42 +56,6 @@ def plane_fit(fwhm_grid: np.ndarray) -> Dict[str, float]:
     mean = float(np.mean(fwhm_grid[ok]))
     return {'tilt_px': float(np.hypot(coef[1], coef[2])), 'resid_rel': float(np.std(res) / mean),
             'tilt_direction_deg': float(np.degrees(np.arctan2(coef[2], coef[1])))}
-
-
-def star_fwhm(ch: np.ndarray, y: float, x: float, half: int = 10) -> Optional[float]:
-    """FWHM (px) of one star from adaptive Gaussian-weighted second moments (Bernstein & Jarvis 2002
-    style): the centroid and sigma are iterated with a Gaussian window of the current sigma, so the
-    estimate does not depend on a half-max pixel count (``quality.measure_fwhm`` returns values
-    quantised to 1.732 steps) and the background cannot drag it wide. The window is the true
-    sigma-weighted moment; for a Gaussian star it returns the FWHM exactly. None for a stamp that
-    leaves the frame or has no signal."""
-    H, W = ch.shape
-    iy, ix = int(round(y)), int(round(x))
-    if iy - half < 0 or ix - half < 0 or iy + half >= H or ix + half >= W:
-        return None
-    w = ch[iy - half:iy + half + 1, ix - half:ix + half + 1].astype(np.float64)
-    ring = np.concatenate([w[0], w[-1], w[1:-1, 0], w[1:-1, -1]])
-    w = w - np.median(ring)
-    yy, xx = np.mgrid[-half:half + 1, -half:half + 1].astype(np.float64)
-    cy, cx, sig = 0.0, 0.0, 1.8
-    for _ in range(6):
-        g = np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * sig ** 2))
-        wg = w * g
-        tot = wg.sum()
-        if tot <= 0:
-            return None
-        cy, cx = (wg * yy).sum() / tot, (wg * xx).sum() / tot
-        m2 = (wg * ((yy - cy) ** 2 + (xx - cx) ** 2)).sum() / tot / 2.0      # per-axis variance of the weighted star
-        # a Gaussian star of variance s^2 seen through a Gaussian window of variance v: m2 = s^2 v / (s^2 + v)
-        v = sig ** 2
-        denom = v - m2
-        if denom <= 1e-6:
-            return None
-        s2 = m2 * v / denom
-        if not np.isfinite(s2) or s2 <= 0.2:
-            return None
-        sig = float(np.sqrt(s2))
-    return 2.3548 * sig
 
 
 def _bright_unsaturated(stack: np.ndarray, sources, n: int, sigma: float) -> List[int]:
@@ -211,7 +177,7 @@ def census(path: str, grid: int) -> Dict[str, object]:
     stack, _meta = load_merge_stack(path)
     lum = luminance(stack).astype(np.float32)
     sig = _pixel_noise_sigma(lum)
-    src = detect_stars_auto(lum, float(sig), background=float(np.median(lum)))
+    src = detect_stars_auto(lum)
     res: Dict[str, object] = {'stack': os.path.basename(path), 'stars': 0 if src is None else len(src)}
     if src is None or len(src) < 60:
         return res

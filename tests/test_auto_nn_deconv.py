@@ -98,9 +98,9 @@ def test_runs_as_part_of_apply_auto_settings(model, monkeypatch):
     monkeypatch.setattr(a, '_aggregate', lambda final: {})
     monkeypatch.setattr(a, '_compute_signals', lambda agg: {})
     monkeypatch.setattr(a, '_classify', lambda sig: 'galaxy')
-    monkeypatch.setattr(a, '_blend_weights', lambda sig, **k: dict(GALAXY))
-    monkeypatch.setattr(a, '_apply_dynamic_settings', lambda sig, weights, args: [])
-    monkeypatch.setattr(a, '_apply_quality_settings', lambda sig, args, **k: [])
+    monkeypatch.setattr(a, '_blend_weights', lambda **k: dict(GALAXY))
+    monkeypatch.setattr(a, '_apply_dynamic_settings', lambda weights, args: [])
+    monkeypatch.setattr(a, '_apply_quality_settings', lambda sig, args: [])
     monkeypatch.setattr(a, '_apply_free_diagnostics', lambda args: [])
     a.apply_auto_settings([object()], _args())
     assert seen == [GALAXY]

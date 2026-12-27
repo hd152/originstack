@@ -4,7 +4,7 @@ import argparse
 
 import numpy as np
 
-from src.io_fits import render_preview_layered_uint8, render_preview_uint8, save_preview_rgb
+from src.io_fits import render_preview_layered_float, render_preview_uint8, save_preview_rgb, to_uint8
 from src.postprocess import _median_fwhm
 from src.star_removal import starless_from_image
 
@@ -42,7 +42,7 @@ def test_layered_stretch_gives_faint_structure_more_of_the_range():
     # diffuse-nebula wing lift (io_fits._diffuse_extent), which is not what this compares
     kw = dict(ghs_b=8.0, ghs_sp=0.15, ghs_hp=0.95, black_sigma=0.5)
     plain = render_preview_uint8(img, stretch='ghs', **kw)
-    layered = render_preview_layered_uint8(img, sl, **kw)
+    layered = to_uint8(render_preview_layered_float(img, sl, **kw))
     assert layered.shape == plain.shape and layered.dtype == np.uint8
     disk = (slice(60, 100), slice(60, 100))
     assert layered[disk].mean() > plain[disk].mean() + 10   # disk brighter, not lost

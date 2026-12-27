@@ -20,7 +20,6 @@ from src.models import FrameInfo
 def _write_ser(path: str, color_id: int, width: int, height: int,
               depth: int, frames: list, little_endian: int = 1) -> None:
     """frames: list of np.ndarray, each already shaped/dtyped for one frame."""
-    num_planes = 3 if color_id in (100, 101) else 1
     header = struct.pack(
         '<14s7i40s40s40sqq',
         b'LUCAM-RECORDER',

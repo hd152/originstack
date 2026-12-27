@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import time
 
 import numpy as np
 
@@ -42,6 +43,31 @@ def star_field(shape, stars, sigma: float, bg: float = 0.0, noise: float = 0.0,
         rng = np.random.default_rng(0) if rng is None else rng
         img += rng.normal(0.0, noise, shape)
     return img.astype(dtype)
+
+
+def gaussian_psf(size: int = 15, sigma: float = 2.0) -> np.ndarray:
+    """A (size, size) circular Gaussian that sums to 1."""
+    half = size // 2
+    yy, xx = np.mgrid[-half:half + 1, -half:half + 1].astype(np.float64)
+    psf = np.exp(-(xx ** 2 + yy ** 2) / (2 * sigma ** 2))
+    return psf / psf.sum()
+
+
+def wait_until(cond, seconds: float = 240.0):
+    """Wait for ``cond()`` to come true; returns its last value."""
+    end = time.time() + seconds
+    while time.time() < end and not cond():
+        time.sleep(0.05)
+    return cond()
+
+
+def finish_dialog(qapp, d, seconds: float = 60) -> None:
+    """Run the Qt event loop until dialog ``d``'s background job has ended."""
+    end = time.monotonic() + seconds
+    while d.running() and time.monotonic() < end:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert not d.running()
 
 
 def write_fits(path, data, header=None) -> None:

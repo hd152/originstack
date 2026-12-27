@@ -144,7 +144,7 @@ def test_failure_goes_to_the_local_solver_never_online(monkeypatch, no_network, 
     tried = []
     monkeypatch.setattr(ls, 'solve_header', lambda *a, **k: tried.append(1) or False)
     h = fits.Header()
-    assert not ps.solve_plate(LUM, h, 'o.fits', solver='astap')
+    assert not ps.solve_plate(LUM, h, solver='astap')
     assert tried and h['PLTSOLVD'] is False
 
 

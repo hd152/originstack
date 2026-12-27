@@ -33,6 +33,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from src.frc import _band
 from src.utils import safe_print, write_fits
 
 try:
@@ -73,11 +74,6 @@ def _lum(img: np.ndarray) -> np.ndarray:
         from src.debayer import luminance
         return np.asarray(luminance(a.astype(np.float32)), dtype=np.float64)
     return a
-
-
-def _band(x: np.ndarray, s_lo: float, s_hi: float) -> np.ndarray:
-    lo = ndimage.gaussian_filter(x, s_lo) if s_lo > 0 else x
-    return lo - ndimage.gaussian_filter(x, s_hi)
 
 
 def _box(x: np.ndarray, w: int) -> np.ndarray:

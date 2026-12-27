@@ -14,7 +14,6 @@ schema drift degrades gracefully rather than crashing the pipeline.
 """
 from __future__ import annotations
 
-import io
 import json
 import urllib.parse
 from unittest import mock

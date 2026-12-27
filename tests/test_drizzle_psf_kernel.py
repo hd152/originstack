@@ -25,19 +25,13 @@ from src.stacking import (
     build_magic_kernel_table,
     warp_affine_psf,
 )
+from tests._helpers import gaussian_psf
 
 native = pytest.importorskip("astro_native")
 
 
-def _gaussian_psf(size: int = 31, sigma: float = 2.0) -> np.ndarray:
-    half = size // 2
-    yy, xx = np.mgrid[-half:half + 1, -half:half + 1].astype(np.float64)
-    psf = np.exp(-(xx ** 2 + yy ** 2) / (2 * sigma ** 2))
-    return psf / psf.sum()
-
-
 def test_table_shape_and_normalization():
-    psf = _gaussian_psf()
+    psf = gaussian_psf(size=31)
     table, halo = build_drizzle_psf_table(psf, halo=4, phases=8)
     taps = 2 * halo + 1
     assert table.shape == (8 * 8 * taps * taps,)
@@ -51,7 +45,7 @@ def test_table_shape_and_normalization():
 def test_table_is_not_the_raw_psf():
     # The whole point of the fix: the table must NOT just be the raw
     # (cropped, renormalized) PSF, since that measurably broadens stars.
-    psf = _gaussian_psf()
+    psf = gaussian_psf(size=31)
     halo = 4
     table, _ = build_drizzle_psf_table(psf, halo=halo, phases=4)
     taps = 2 * halo + 1
@@ -66,7 +60,7 @@ def test_native_matches_numpy_mirror_identity():
     rng = np.random.default_rng(0)
     H, W, C = 40, 48, 3
     data = rng.uniform(0, 1000, (H, W, C)).astype(np.float32)
-    psf = _gaussian_psf()
+    psf = gaussian_psf(size=31)
     table, halo = build_drizzle_psf_table(psf, halo=4, phases=8)
 
     mat = [1.0, 0.0, 0.0, 1.0]
@@ -86,7 +80,7 @@ def test_native_matches_numpy_mirror_rotation_scale():
     rng = np.random.default_rng(1)
     H, W, C = 50, 50, 3
     data = rng.uniform(0, 500, (H, W, C)).astype(np.float32)
-    psf = _gaussian_psf(sigma=1.5)
+    psf = gaussian_psf(size=31, sigma=1.5)
     table, halo = build_drizzle_psf_table(psf, halo=4, phases=8)
 
     theta = np.deg2rad(3.0)
@@ -107,7 +101,7 @@ def test_warp_affine_psf_dispatcher_matches_native():
     rng = np.random.default_rng(2)
     H, W, C = 32, 32, 3
     data = rng.uniform(0, 200, (H, W, C)).astype(np.float32)
-    psf = _gaussian_psf()
+    psf = gaussian_psf(size=31)
     table, halo = build_drizzle_psf_table(psf, halo=4, phases=8)
     mat = [1.0, 0.0, 0.0, 1.0]
     off = [0.0, 0.0]
@@ -141,7 +135,7 @@ def test_gaussian_psf_kernel_sharpens_matched_star_not_broadens():
     star = 1000.0 * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * sigma_true ** 2))
     img = np.stack([star] * 3, axis=-1).astype(np.float32)
 
-    psf = _gaussian_psf(size=31, sigma=sigma_true)
+    psf = gaussian_psf(size=31, sigma=sigma_true)
     table, halo = build_drizzle_psf_table(psf, halo=4, phases=16)
 
     out = warp_affine_psf(img, [1.0, 0.0, 0.0, 1.0], [0.0, 0.0], H, W,
@@ -256,7 +250,7 @@ def test_flat_noise_is_not_amplified():
     noise = rng.normal(0.0, 1.0, (H, W))
     img = np.stack([noise] * 3, axis=-1).astype(np.float32)
 
-    psf = _gaussian_psf(size=31, sigma=2.0)
+    psf = gaussian_psf(size=31, sigma=2.0)
     table, halo = build_drizzle_psf_table(psf, halo=4, phases=8)
     out = warp_affine_psf(img, [1.0, 0.0, 0.0, 1.0], [0.0, 0.0], H, W,
                           table, halo, 8, 0.0)

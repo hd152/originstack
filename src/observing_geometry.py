@@ -114,17 +114,6 @@ def airmass(ra_deg: float, dec_deg: float, lat_deg: float, lon_deg: float,
     return airmass_kasten_young(aa[0])
 
 
-def zenith_angle_deg(ra_deg: float, dec_deg: float, lat_deg: float,
-                     lon_deg: float, height_m: float,
-                     when_iso: str) -> Optional[float]:
-    """Zenith angle (90 - altitude), or None -- also None when the target is
-    at or below the horizon, which only happens with a wrong time or site."""
-    aa = altaz(ra_deg, dec_deg, lat_deg, lon_deg, height_m, when_iso)
-    if aa is None or aa[0] <= 0.0:
-        return None
-    return 90.0 - aa[0]
-
-
 def parallactic_angle_deg(ra_deg: float, dec_deg: float, lat_deg: float,
                           lon_deg: float, when_iso: str) -> Optional[float]:
     """Astronomical parallactic angle q (degrees, measured from north

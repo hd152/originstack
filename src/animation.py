@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from src.origin_compare import _mtf
 from src.utils import safe_print
 
 _log = logging.getLogger("originstack")
@@ -164,10 +165,6 @@ def _background(x: np.ndarray, cell: Optional[int] = None) -> np.ndarray:
     if m.shape[0] >= 3 and m.shape[1] >= 3:
         m = _ndi.median_filter(m, 3)
     return _ndi.zoom(m, (h / hb, w / wb), order=1)[:h, :w]
-
-
-def _mtf(m: float, x):
-    return (m - 1) * x / ((2 * m - 1) * x - m)
 
 
 def render_frames(bins: np.ndarray, box: Tuple[int, int, int, int]) -> List[np.ndarray]:

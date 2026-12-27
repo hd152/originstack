@@ -9,7 +9,7 @@ from src.models import Config
 from src.utils import CAMERA_SETTING_KEYS, header_get_first, print_header, safe_print
 
 
-def run_health_check(frames: dict, masters: dict, directory: str) -> None:
+def run_health_check(frames: dict, masters: dict) -> None:
     """Print a health-check report for light-frame consistency and calibration compatibility."""
     lights = frames.get('light', [])
     darks  = frames.get('dark',  [])

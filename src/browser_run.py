@@ -47,7 +47,6 @@ OUTPUT_DIR = '/output'
 
 # What a tab can address (32-bit WebAssembly), and what the run may plan to use of it: the
 # rest is Python, numpy, scipy and the engine itself (about 300 MB measured) plus headroom.
-TAB_MEMORY_MB = 4096.0
 PLANNED_LIMIT_MB = 3600.0
 # Peak WebAssembly memory of a browser run, with the frame arrays on the private disk: a fixed
 # part, and so much per light-frame pixel. Measured in headless Chromium

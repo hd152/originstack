@@ -13,7 +13,6 @@ from src.observing_geometry import (
     gmst_deg,
     julian_date,
     parallactic_angle_deg,
-    zenith_angle_deg,
 )
 from src.utils import header_get_first
 
@@ -69,7 +68,6 @@ def test_altaz_and_airmass_at_transit():
     assert alt > 80.0                            # essentially overhead
     X = airmass(ra, dec, when_iso=when, **_SITE)
     assert X is not None and X == pytest.approx(1.0, abs=0.05)
-    assert zenith_angle_deg(ra, dec, when_iso=when, **_SITE) == pytest.approx(90.0 - alt)
 
 
 def test_parallactic_angle_zero_at_meridian():
@@ -163,11 +161,6 @@ def test_offset_is_converted_not_discarded():
 def test_parallactic_angle_accepts_an_offset_timestamp():
     assert parallactic_angle_deg(*_TZ_TARGET, *_TZ_SITE, _ORIGIN_LOCAL) == pytest.approx(
         parallactic_angle_deg(*_TZ_TARGET, *_TZ_SITE, _SAME_UTC), abs=1e-9)
-
-
-def test_zenith_angle_accepts_an_offset_timestamp():
-    assert zenith_angle_deg(*_TZ_TARGET, *_TZ_SITE, 0.0, _ORIGIN_LOCAL) == pytest.approx(
-        zenith_angle_deg(*_TZ_TARGET, *_TZ_SITE, 0.0, _SAME_UTC), abs=1e-9)
 
 
 # ---------------------------------------------------------------------------

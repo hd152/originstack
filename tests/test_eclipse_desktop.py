@@ -3,7 +3,6 @@ progress, cancel, errors) and the window's."""
 import os
 import sys
 import threading
-import time
 
 import pytest
 
@@ -13,14 +12,7 @@ import simulate_eclipse as sim  # noqa: E402
 from src import eclipse as ec  # noqa: E402
 from src.desktop_control import RunManager  # noqa: E402
 from src.models import RunCancelled  # noqa: E402
-from src.ui_events import get_ui_events  # noqa: E402
-
-
-def _wait(cond, seconds=180.0):
-    end = time.time() + seconds
-    while time.time() < end and not cond():
-        time.sleep(0.05)
-    return cond()
+from tests._helpers import wait_until  # noqa: E402
 
 
 @pytest.fixture(scope='module')
@@ -32,16 +24,6 @@ def photos(tmp_path_factory):
     return str(d)
 
 
-@pytest.fixture
-def ui():
-    u = get_ui_events()
-    u.attach()
-    u._state['run_status'] = 'idle'
-    yield u
-    u._remote = None
-    u.detach()
-
-
 def test_a_run_shows_the_corona_and_what_was_left_out(ui, photos):
     from PIL import Image
     bad = os.path.join(photos, 'test shot.jpg')
@@ -50,7 +32,7 @@ def test_a_run_shows_the_corona_and_what_was_left_out(ui, photos):
     try:
         assert rm.start_eclipse(photos)['ok']
         assert not rm.start_eclipse(photos)['ok']            # one run at a time
-        assert _wait(lambda: not rm.is_running())
+        assert wait_until(lambda: not rm.is_running())
         snap = ui.snapshot()
         assert rm.status == snap['run_status'] == 'ok', snap['run_error']
         # beside the photos' folder, never among the photos
@@ -74,7 +56,7 @@ def test_a_folder_without_totality_fails_with_the_reason(ui, tmp_path):
         Image.new('RGB', (300, 300)).save(tmp_path / f'{n}.jpg')
     rm = RunManager()
     assert rm.start_eclipse(str(tmp_path))['ok']
-    assert _wait(lambda: not rm.is_running())
+    assert wait_until(lambda: not rm.is_running())
     assert rm.status == 'error' and 'fewer than two usable photos' in rm.last_error
 
 
@@ -88,7 +70,7 @@ def test_cancel_stops_between_photos_and_writes_nothing(ui, photos, monkeypatch)
     monkeypatch.setattr(ec, 'load_frame', load_then_cancel)
     before = set(os.listdir(os.path.dirname(photos)))
     assert rm.start_eclipse(photos)['ok']
-    assert _wait(lambda: not rm.is_running())
+    assert wait_until(lambda: not rm.is_running())
     assert rm.status == 'cancelled'
     assert set(os.listdir(os.path.dirname(photos))) == before
 
