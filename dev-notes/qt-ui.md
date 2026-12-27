@@ -98,6 +98,11 @@ A 3033 x 2017 stack renders at 1400 px in 0.36 s. To make that preview equal wha
    percentile the last render reported (`effective['white_pct']`) until the user moves it; from then
    on their value is sent, 99.5 included. Stretches saved before this hold a number and look as saved.
 
+6. **A bright core sets white, strength and SP together** (`effective['core_white']`, `io_fits._raised_core_white`).
+   It is not `lifted`: Simple writes a lifted strength back into the slider, and here every redraw would start
+   from the raised one and raise it again. Moving the white point hands all three over
+   (`StretchEditor._take_over_core`), so the strength slider reaches 500 (`ParamRow(fine=...)`).
+
 Local stretches (`masked`, `multiscale`, `clahe`) work on pixel neighbourhoods, so the live
 preview approximates them; *Apply and save* is exact.
 

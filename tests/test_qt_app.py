@@ -1419,6 +1419,42 @@ class TestSimpleMode:
         e._last, e._history, e._hist_i = None, [], -1
         e.load_state(before)
 
+    @pytest.mark.parametrize('move', ['slider', 'marker'])
+    def test_moving_the_white_point_takes_over_from_a_bright_core(self, simple, monkeypatch, move):
+        """The automatic sets white, strength and symmetry together for a galaxy's core: white alone
+        by hand, with the run's weaker strength, would make the picture jump."""
+        e = simple.editor
+        monkeypatch.setattr(e, '_schedule', lambda: None)
+        before = e.state_now()
+        e.load_state({**before, 'white_pct': None, 'nebula_auto': True, 'ghs_b': 9.1})
+        e._last = {'effective': {'core_white': True, 'ghs_b': 101.0, 'ghs_sp': 0.027, 'white_pct': 99.97},
+                   'lum': np.linspace(0.0, 1.0, 1000), 'med': 0.0, 'sigma': 0.1}
+        e._show_lifted()
+        assert e.rows['ghs_b'].value() == pytest.approx(9.1)      # shown back, every redraw would raise it
+        if move == 'slider':
+            e.rows['white_pct'].set_value(99.9)
+            e._on_param('white_pct', 99.9)
+            assert e.rows['white_pct'].value() == pytest.approx(99.9)
+        else:
+            e._on_white_dragged(3.0)
+        assert not e.auto_box.isChecked() and e.params()['white_pct'] is not None
+        assert e.rows['ghs_b'].value() == pytest.approx(101.0)
+        assert e.rows['ghs_sp'].value() == pytest.approx(0.027)
+        e._commit_timer.stop()
+        e._last, e._history, e._hist_i = None, [], -1
+        e.load_state(before)
+
+    def test_the_strength_slider_is_fine_at_low_values_and_reaches_the_top(self, simple):
+        row = simple.editor.rows['ghs_b']
+        before = row.value()
+        for v in (0.0, 5.6, 9.1, 25.0, 101.0, 500.0):
+            row.set_value(v)
+            assert row.value() == pytest.approx(v)
+            pos = row.slider.value()
+            row.slider.setValue(pos + (1 if pos < row.slider.maximum() else -1))
+            assert abs(row.value() - v) < max(0.25, 0.02 * v)      # one step
+        row.set_value(before)
+
 
 class TestTheme:
     @pytest.mark.parametrize('mode', ['dark', 'light'])

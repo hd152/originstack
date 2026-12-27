@@ -117,6 +117,25 @@ class Config:
     # (very bright stars over a faint nebula need more than that at 99.97).
     PREVIEW_WHITE_PCT = 99.5
     PREVIEW_NEBULA_WHITE_PCT = (99.97, 99.95, 99.9, 99.8)
+    # The automatic white point of a galaxy, a globular cluster or a planetary nebula (black_sigma >
+    # 0) whose core is above it (io_fits._raised_core_white). The roll-off's top is the 99.99th
+    # percentile, which stars set (13-21x white on M64, M27, M31) where the cores reach 2-4x: each
+    # core got 0.85-0.90 of the display, M15's one flat grey. White goes up until the core's bright
+    # end (the 95th percentile of the region above white) shows at LEVEL, but no further than
+    # MAX_RAISE times that end, and the curve is made stronger so the outer parts keep their level.
+    # The region must cover MIN_AREA of the frame and MIN_PIXELS (M77 486 px, 0.008%; M51 889 px), and
+    # its bright end be at most MAX_PEAK times its median: 1.6-5.5 on thirteen cores, 6.6-39 on the
+    # largest bright star of galaxy and cluster fields (Mirach 9.7; measured 2026-12-27).
+    PREVIEW_CORE_WHITE_MIN_AREA = 0.000065
+    PREVIEW_CORE_WHITE_MIN_PIXELS = 400
+    PREVIEW_CORE_WHITE_MAX_PEAK = 6.0
+    PREVIEW_CORE_WHITE_LEVEL = 0.88
+    PREVIEW_CORE_WHITE_MAX_RAISE = 2.0
+    # A core of a strong colour (median (max - min) / max of the region above MAX_COLOR) needs white
+    # at least HEADROOM times its bright end, or it is left to the roll-off, which keeps the colour:
+    # the Ring Nebula (0.49, 1.06x) came out white. M27 0.40, 1.7x; M31 0.34, 1.4x; clusters 0.08-0.20.
+    PREVIEW_CORE_WHITE_MAX_COLOR = 0.3
+    PREVIEW_CORE_WHITE_HEADROOM = 1.2
     # Extended clipped core (io_fits._feather_clipped_core): the largest connected
     # region at >= LEVEL of the image's peak luminance, when it has at least
     # MIN_PIXELS (Orion's Trapezium plateau ~15k px; saturated star cores a few

@@ -586,6 +586,10 @@ def _postprocess_combined(combined, eff_args, output_path):
     eff._diagnostic_dir = None
     print_header("PHASE 4: POST-PROCESSING THE COMBINED STACK", "-")
     out = postprocess_stack(combined.copy(), eff, [], ProcessingStats())
+    # What Phase 4 found out for the preview: save_final_preview reads eff_args, not this copy.
+    # Without the noise scale a combined picture's white point came out several times too low.
+    for name in ('_preview_noise_scale', '_preview_sky_ref'):
+        setattr(eff_args, name, getattr(eff, name, None))
     # --remove-stars: the starless picture goes to the caller's preview (save_final_preview
     # reads eff_args), and the starless FITS takes the combined stack's header cards
     eff_args._starless_final = getattr(eff, '_starless_final', None)

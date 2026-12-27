@@ -45,8 +45,8 @@ class TestControls:
                 assert changed == (key in se.controls_for(stretch)), (stretch, key)
 
     def test_clamp_drops_unknown_and_limits(self):
-        out = se.clamp_params({'ghs_b': 99, 'white_pct': 10, 'bogus': 1})
-        assert out == {'ghs_b': 25.0, 'white_pct': 95.0}
+        out = se.clamp_params({'ghs_b': 999, 'white_pct': 10, 'bogus': 1})
+        assert out == {'ghs_b': 500.0, 'white_pct': 95.0}
 
 
 class TestTemperature:

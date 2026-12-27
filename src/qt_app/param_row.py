@@ -2,6 +2,7 @@
 a number box, and the undo / reset / save buttons under them."""
 from __future__ import annotations
 
+import math
 from typing import Optional, Tuple
 
 from PySide6.QtCore import QRectF, Qt, Signal
@@ -63,12 +64,16 @@ class _ResetLabel(ClickableLabel):
         event.accept()
 
 
+_FINE_STEPS = 500           # slider positions of a ``fine`` row
+
+
 class ParamRow(QWidget):
     """A label, a slider and a number box for one setting. ``edited`` fires only when the user
     changes it; ``reset_requested`` on a double-click (or the reset mark, shown while the value
     differs from the run's). ``spec``: (minimum, maximum, step, decimals); ``text``: (label,
     tooltip), translated here; ``swatch``: a colour to put before the label; ``compact``: a
-    narrower row, for two columns beside something else."""
+    narrower row, for two columns beside something else; ``fine``: a slider that is nearly even up
+    to about this value above the minimum and coarser beyond, for a wide range used mostly low."""
 
     edited = Signal(str, float)
     reset_requested = Signal(str)
@@ -76,11 +81,12 @@ class ParamRow(QWidget):
     drag_finished = Signal()
 
     def __init__(self, key: str, spec: Tuple[float, float, float, int], text: Tuple[str, str],
-                 swatch: str = '', compact: bool = False, parent=None):
+                 swatch: str = '', compact: bool = False, fine: float = 0.0, parent=None):
         super().__init__(parent)
         self.key = key
         lo, hi, step, decimals = spec
-        self._lo, self._step = lo, step
+        self._lo, self._step, self._fine = lo, step, fine
+        self._bend = math.asinh((hi - lo) / fine) / _FINE_STEPS if fine else 0.0
         self._base: Optional[float] = None
         label, tip = text
         lay = QHBoxLayout(self)
@@ -99,7 +105,7 @@ class ParamRow(QWidget):
         self.label.double_clicked.connect(lambda: self.reset_requested.emit(self.key))
         lay.addWidget(self.label)
         self.slider = _ResetSlider(two_way=lo == -hi)
-        self.slider.setRange(0, int(round((hi - lo) / step)))
+        self.slider.setRange(0, _FINE_STEPS if fine else int(round((hi - lo) / step)))
         self.slider.setToolTip(_(tip))
         self.slider.setAccessibleName(_(label))
         if compact:
@@ -149,16 +155,22 @@ class ParamRow(QWidget):
         self._silent = True
         try:
             self.spin.setValue(v)
-            self.slider.setValue(int(round((self.spin.value() - self._lo) / self._step)))
+            self.slider.setValue(self._position(self.spin.value()))
         finally:
             self._silent = False
         self._update_mark()
+
+    def _position(self, v: float) -> int:
+        """The slider position that shows ``v``."""
+        if self._fine:
+            return int(round(math.asinh((v - self._lo) / self._fine) / self._bend))
+        return int(round((v - self._lo) / self._step))
 
     def _from_slider(self, i: int) -> None:
         if self._silent:
             return
         self._silent = True
-        self.spin.setValue(self._lo + i * self._step)
+        self.spin.setValue(self._lo + (self._fine * math.sinh(i * self._bend) if self._fine else i * self._step))
         self._silent = False
         self._update_mark()
         self.edited.emit(self.key, self.value())
@@ -167,7 +179,7 @@ class ParamRow(QWidget):
         if self._silent:
             return
         self._silent = True
-        self.slider.setValue(int(round((v - self._lo) / self._step)))
+        self.slider.setValue(self._position(v))
         self._silent = False
         self._update_mark()
         self.edited.emit(self.key, self.value())
