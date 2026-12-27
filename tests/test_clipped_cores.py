@@ -4,6 +4,7 @@ level. On a real DWARF mini NGC 869 stack the saturated stars came out at R/G 1.
 B/G 1.25 against 1.05 / 0.98 for the unsaturated ones, and the stretch drew them as
 purple rings around white centres."""
 import numpy as np
+import pytest
 
 from src.color_calibrate import _clipped_weight, apply_scales_inplace
 from src.debayer import debayer, neutralise_clipped, raw_clip_mask
@@ -88,8 +89,77 @@ def test_colour_scales_leave_grey_cores_grey_at_any_level():
     w = _clipped_weight(img, grey_cores=True)
     assert w is not None and w[60, 60] == 1.0 and w[40, 40] == 0.0
     out = apply_scales_inplace(img.copy(), (0.8, 1.0, 1.2))
+    sky = 100.0 * np.array([0.8, 1.0, 1.2])
     for y, x in ((10, 10), (10, 60), (60, 10), (60, 60)):
-        assert np.allclose(out[y, x], out[y, x, 2])          # grey (at the brightest scaled)
+        light = out[y, x] - sky                             # grey light on the scaled sky
+        assert np.allclose(light, light[2], atol=2.0)       # (at the brightest scaled)
     assert np.allclose(out[40, 40], (1600, 2400, 3120))      # a real colour is still scaled
     # the merges keep the top-only rule
     assert _clipped_weight(img) is None or _clipped_weight(img)[60, 60] < 1.0
+
+
+SCALES = np.array([0.72, 1.0, 1.09], np.float32)
+
+
+def _bright_sky_stack(level=1.0, h=400, w=600):
+    """A comet stack under a very bright sky (issue #644): grey at 46,800 on the left, falling
+    to 27,300 / 37,200 / 36,000 on the right, with stars clipped at 65,535 and a green coma.
+    Returns the stack, its sky and the clipped pixels."""
+    rng = np.random.default_rng(4)
+    yy, xx = np.mgrid[:h, :w].astype(np.float32)
+    t = np.clip((xx / w - 0.45) / 0.55, 0, 1)
+    sky = level * np.stack([46800 - 19500 * t, 46800 - 9600 * t, 46800 - 10800 * t], -1)
+    img = sky + (9000 * np.exp(-np.hypot(yy - 200, xx - 180) / 30))[..., None] * np.array([0.55, 1, 0.8])
+    for _ in range(25):
+        y, x = rng.uniform(10, h - 10), rng.uniform(10, w - 10)
+        colour = np.array([rng.uniform(0.7, 1.3), 1.0, rng.uniform(0.7, 1.3)])
+        img += (80000 * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * 1.8 ** 2)))[..., None] * colour
+    clipped = (img >= 65535).any(-1)
+    img[clipped] = 65535
+    return (img + rng.normal(0, 60, img.shape)).astype(np.float32), sky, clipped
+
+
+def test_a_bright_grey_sky_is_not_a_clipped_core():
+    img, sky, clipped = _bright_sky_stack()
+    out = apply_scales_inplace(img.copy(), SCALES)
+    faint = np.abs(img - sky).max(-1) < 400
+    assert faint.mean() > 0.8
+    np.testing.assert_array_equal(out[faint], (img * SCALES)[faint])
+    np.testing.assert_array_equal(out[195:206, 175:186], (img * SCALES)[195:206, 175:186])     # the coma
+    w = _clipped_weight(img, grey_cores=True)
+    assert (w[clipped] > 0.9).all() and (w > 0).mean() < 2 * clipped.mean()
+
+
+def test_clipped_cores_are_grey_once_a_bright_sky_is_subtracted():
+    img, sky, clipped = _bright_sky_stack()
+    light = np.median((apply_scales_inplace(img, SCALES) - sky * SCALES)[clipped], axis=0)
+    np.testing.assert_allclose(light, light.mean(), rtol=0.03)
+
+
+def test_a_sky_close_to_the_top_is_scaled_too():
+    # the plateau rule's ramp starts at 80% of the top: here the sky itself is above that
+    img, sky, _ = _bright_sky_stack(level=1.25)
+    faint = np.abs(img - sky).max(-1) < 400
+    assert sky.max() > 0.88 * img.max()
+    out = apply_scales_inplace(img.copy(), SCALES)
+    np.testing.assert_array_equal(out[faint], (img * SCALES)[faint])
+
+
+@pytest.mark.parametrize('sky', (300.0, 30000.0))
+def test_a_large_clipped_nebula_core_and_flat_lowered_stars_are_found(sky):
+    h, w = 400, 600
+    rng = np.random.default_rng(5)
+    yy, xx = np.mgrid[:h, :w].astype(np.float32)
+    flat = 1 - 0.5 * np.hypot((yy - h / 2) / h, (xx - w / 2) / w)
+    d = np.hypot(yy - 180, xx - 300)
+    img = sky + (20000 * np.exp(-d / 100) + 160000 * np.exp(-(d / 40) ** 2))[..., None] * np.array([1.2, 1, 0.8])
+    stars = ((40, 40), (40, 550), (360, 60), (350, 560))
+    for y, x in stars:
+        img += (3e5 * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / 8))[..., None]
+    clipped = (img * flat[..., None] >= 65535).any(-1)
+    img[clipped] = (65535 / flat)[clipped][:, None]             # the flat raises them outwards
+    img = (img + rng.normal(0, 20, img.shape)).astype(np.float32)
+    weight = _clipped_weight(img, grey_cores=True)
+    assert clipped[180, 300] and clipped.sum() > 5000
+    assert (weight[clipped] > 0.9).mean() > 0.99
+    assert all(weight[y, x] > 0.9 for y, x in stars)
