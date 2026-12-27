@@ -175,10 +175,14 @@ def load_merge_stack(path: str) -> Tuple[np.ndarray, Dict[str, Any]]:
 
 
 _SCALE_SMOOTH_SIGMA = 4.0     # px; equalises seeing/PSF differences between sessions
+_SCALE_LOCAL_SIGMA = 24.0     # px; second try: the local background taken off both
 _SCALE_MIN_SNR = 8.0          # smoothed-pixel S/N (in both stacks) to enter the fit
 _SCALE_MIN_PIXELS = 500
 _SCALE_SNAP = 0.015           # gains within 1 +/- this are treated as exactly 1
-_SCALE_BOUNDS = (0.2, 5.0)
+# A gain outside this is a failed fit. Exposures and transparency differ by more than they
+# seem to: a 10 s Sculptor night against a 30 s one measured 6.0 / 4.1 / 6.3, and bounds of
+# 0.2-5 set its red and blue back to 1 while green kept 4.1.
+_SCALE_BOUNDS = (0.02, 50.0)
 _FOOTPRINT_TRIM_PX = 3        # px trimmed off each warped footprint edge
 COVERAGE_CROP_FRAC = 0.5      # the merged image keeps the pixels with >= this share of full weight
 _NOISE_LAG = 4                # px; differencing at a lag clears resampling correlation
@@ -202,60 +206,88 @@ def _pixel_noise(ch: np.ndarray, valid: np.ndarray) -> float:
     return diff_mad_sigma(d)
 
 
+def _fit_gain(vr: np.ndarray, vi: np.ndarray) -> Tuple[Optional[float], int]:
+    """(gain, pixels used) of ``vr ~= gain * vi``, both with their sky at 0: a Tukey-IRLS
+    regression through the origin on the pixels bright in both. Gain None when too few are,
+    or when it falls outside ``_SCALE_BOUNDS``."""
+    sd_r = 1.4826 * float(np.median(np.abs(vr)))
+    sd_i = 1.4826 * float(np.median(np.abs(vi)))
+    sel = (vi > _SCALE_MIN_SNR * sd_i) & (vr > _SCALE_MIN_SNR * sd_r)
+    n = int(sel.sum())
+    if n < _SCALE_MIN_PIXELS:
+        return None, n
+    x, y = vi[sel], vr[sel]
+    if n > 200_000:
+        k = np.random.default_rng(0).choice(n, 200_000, replace=False)
+        x, y = x[k], y[k]
+    g = float(np.sum(x * y) / np.sum(x * x))
+    for _ in range(8):
+        r = y - g * x
+        scale = 1.4826 * float(np.median(np.abs(r))) + 1e-12
+        u = r / (4.685 * scale)
+        w = np.where(np.abs(u) < 1.0, (1.0 - u * u) ** 2, 0.0)
+        if w.sum() <= 0:
+            break
+        g = float(np.sum(w * x * y) / np.sum(w * x * x))
+    if not np.isfinite(g) or not (_SCALE_BOUNDS[0] <= g <= _SCALE_BOUNDS[1]):
+        return None, n
+    return g, n
+
+
 def _match_flux_scale(ref: np.ndarray, img: np.ndarray, valid: np.ndarray
                       ) -> Tuple[np.ndarray, np.ndarray, int]:
     """Per-channel (gain, offset) mapping ``img`` onto ``ref``'s flux scale.
 
     ``ref ~= offset + gain * img``. Both are Gaussian-smoothed first so a
     seeing difference between sessions does not read as a flux difference,
-    each is reduced to its own sky (median over ``valid``), and the gain is a
-    Tukey-IRLS regression through the origin on pixels bright in *both*
-    (smoothed S/N >= ``_SCALE_MIN_SNR``). Unmeasurable channels (too few
-    shared bright pixels, or a gain outside ``_SCALE_BOUNDS``) get gain 1 and
-    offset 0; a gain within ``_SCALE_SNAP`` of 1 snaps to 1 so a same-settings
-    merge is not perturbed by estimator noise. Returns (gain[3], offset[3],
-    pixels used in the worst-measured channel).
+    each is reduced to its own sky (median over ``valid``), and the gain is fitted
+    (``_fit_gain``) on pixels bright in *both* (smoothed S/N >= ``_SCALE_MIN_SNR``).
+    A strong sky gradient passes for noise there and hides a small galaxy, so a channel
+    that cannot be measured is tried again with the local background of each
+    (``_SCALE_LOCAL_SIGMA``) taken off: the same linear filter on both, so the ratio stays.
+    One that still cannot takes the geometric mean of the measured channels' gains, not 1:
+    a stack's noise is judged after its gain, so a night 2.5 times fainter left at 1 in one
+    colour got six times its weight in that colour alone, and its sky's faults with it.
+    With no channel measured, all get gain 1 and offset 0. A gain within ``_SCALE_SNAP`` of 1
+    snaps to 1 so a same-settings merge is not perturbed by estimator noise. Returns
+    (gain[3], offset[3], pixels used in the worst-measured channel).
     """
     from src.background import _gaussian_blur
+
+    def local(a):
+        return _gaussian_blur(np.where(valid, a, 0.0).astype(np.float32), _SCALE_LOCAL_SIGMA)[valid]
+
     gains = np.ones(3)
     offsets = np.zeros(3)
     n_min = None
+    measured = np.zeros(3, dtype=bool)
+    sky = np.zeros((3, 2))
     for c in range(3):
-        sr = _gaussian_blur(ref[:, :, c].astype(np.float32), _SCALE_SMOOTH_SIGMA)
-        si = _gaussian_blur(img[:, :, c].astype(np.float32), _SCALE_SMOOTH_SIGMA)
-        vr, vi = sr[valid].astype(np.float64), si[valid].astype(np.float64)
+        vr, vi = (_gaussian_blur(a[:, :, c].astype(np.float32), _SCALE_SMOOTH_SIGMA)[valid]
+                  .astype(np.float64) for a in (ref, img))
         if vr.size < _SCALE_MIN_PIXELS:
             n_min = 0
             continue
         mr, mi = float(np.median(vr)), float(np.median(vi))
-        sd_r = 1.4826 * float(np.median(np.abs(vr - mr)))
-        sd_i = 1.4826 * float(np.median(np.abs(vi - mi)))
-        x = vi - mi
-        y = vr - mr
-        sel = (x > _SCALE_MIN_SNR * sd_i) & (y > _SCALE_MIN_SNR * sd_r)
-        n = int(sel.sum())
+        sky[c] = mr, mi
+        g, n = _fit_gain(vr - mr, vi - mi)
+        if g is None:
+            near = local(np.ones(valid.shape))
+            lr, li = [], []
+            for v, m, out in ((vr, mr, lr), (vi, mi, li)):
+                plane = np.zeros(valid.shape, np.float32)
+                plane[valid] = v - m
+                v = v - m - local(plane) / near
+                out.append(v - np.median(v))
+            g, n = _fit_gain(lr[0], li[0])
         n_min = n if n_min is None else min(n_min, n)
-        if n < _SCALE_MIN_PIXELS:
+        if g is None:
             continue
-        x, y = x[sel], y[sel]
-        if n > 200_000:
-            k = np.random.default_rng(0).choice(n, 200_000, replace=False)
-            x, y = x[k], y[k]
-        g = float(np.sum(x * y) / np.sum(x * x))
-        for _ in range(8):
-            r = y - g * x
-            scale = 1.4826 * float(np.median(np.abs(r))) + 1e-12
-            u = r / (4.685 * scale)
-            w = np.where(np.abs(u) < 1.0, (1.0 - u * u) ** 2, 0.0)
-            if w.sum() <= 0:
-                break
-            g = float(np.sum(w * x * y) / np.sum(w * x * x))
-        if not np.isfinite(g) or not (_SCALE_BOUNDS[0] <= g <= _SCALE_BOUNDS[1]):
-            continue
-        if abs(g - 1.0) < _SCALE_SNAP:
-            g = 1.0
-        gains[c] = g
-        offsets[c] = mr - g * mi
+        gains[c] = 1.0 if abs(g - 1.0) < _SCALE_SNAP else g
+        measured[c] = True
+    if measured.any():
+        gains[~measured] = np.exp(np.mean(np.log(gains[measured])))
+        offsets = sky[:, 0] - gains * sky[:, 1]
     return gains, offsets, int(n_min or 0)
 
 
