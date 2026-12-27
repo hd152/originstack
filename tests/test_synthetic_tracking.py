@@ -5,6 +5,7 @@ import numpy as np
 
 from src import synthetic_tracking as st
 from src.moving_objects import write_tracks_csv
+from tests._helpers import near
 
 _H, _W, _N, _SPAN, _FWHM = 200, 260, 48, 30.0, 4.0
 
@@ -28,7 +29,8 @@ def _scene(snr_frame=1.6, v=(0.45, -0.25), seed=0, mover=True, variable=False):
         img = np.full((_H, _W), 500.0, np.float32)
         sj = s * (1 + 0.05 * rng.normal())
         for cy, cx, a in stars:
-            img += a * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * sj * sj))
+            p = near((_H, _W), cy, cx, sj)
+            img[p] += a * np.exp(-((yy[p] - cy) ** 2 + (xx[p] - cx) ** 2) / (2 * sj * sj))
         if variable:
             img += (150.0 + 120.0 * np.sin(j / 3.0)) * np.exp(
                 -((yy - 150) ** 2 + (xx - 60) ** 2) / (2 * s * s))

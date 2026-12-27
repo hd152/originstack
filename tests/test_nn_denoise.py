@@ -11,6 +11,7 @@ from scipy import ndimage as ndi
 
 from src import nn_denoise as nd
 from src.cli import parse_args
+from tests._helpers import near
 
 
 def _random_weights(f=4, c=3, scale=0.15, seed=0):
@@ -310,7 +311,8 @@ def _star_field(fwhm, shape=(300, 300), n=60, seed=3):
     sig = fwhm / 2.3548
     pts = [(y, x) for y in range(25, shape[0] - 25, 45) for x in range(25, shape[1] - 25, 45)][:n]
     for k, (y, x) in enumerate(pts):
-        img += (400.0 + 150.0 * (k % 9)) * np.exp(-((yy - y - 0.3) ** 2 + (xx - x + 0.2) ** 2) / (2 * sig ** 2)).astype(np.float32)
+        s = near(shape, y, x, sig)
+        img[s] += (400.0 + 150.0 * (k % 9)) * np.exp(-((yy[s] - y - 0.3) ** 2 + (xx[s] - x + 0.2) ** 2) / (2 * sig ** 2)).astype(np.float32)
     return np.repeat(img[..., None], 3, axis=2)
 
 

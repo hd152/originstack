@@ -1,6 +1,7 @@
 """A desktop run in a process of its own (src/run_process.py): the window's UIEvents sees the
 same state, a crash of the run is reported instead of ending the window, and the Phase 4
-step switches work across the pipe."""
+step switches work across the pipe. The runs are ``offline``: conftest's network block does
+not reach into another process."""
 from __future__ import annotations
 
 import os
@@ -39,7 +40,7 @@ def test_a_run_in_its_own_process_reaches_the_windows_state(ui, dataset, tmp_pat
     out = str(tmp_path / 'out.fits')
     rm = RunManager(isolated=True)
     try:
-        form = {'directory': dataset, 'output': out, 'stack_method': 'median', 'parallel': 1}
+        form = {'directory': dataset, 'output': out, 'stack_method': 'median', 'offline': True, 'parallel': 1}
         assert rm.start(form)['ok']
         assert wait_until(lambda: not rm.is_running())
         snap = ui.snapshot()
@@ -68,7 +69,7 @@ def test_a_crashing_run_is_reported_and_the_window_stays(ui, dataset, tmp_path, 
     error naming it; nothing else in this process is touched."""
     rm = RunManager(isolated=True)
     try:
-        form = {'directory': dataset, 'output': str(tmp_path / 'c.fits'), 'stack_method': 'median',
+        form = {'directory': dataset, 'output': str(tmp_path / 'c.fits'), 'stack_method': 'median', 'offline': True,
                 'parallel': 1}
         assert rm.start(form)['ok']
         assert wait_until(lambda: rm._proc is not None and rm._proc.proc.pid is not None)
@@ -84,7 +85,7 @@ def test_a_crashing_run_is_reported_and_the_window_stays(ui, dataset, tmp_path, 
 def test_cancel_reaches_the_run_process(ui, dataset, tmp_path):
     rm = RunManager(isolated=True)
     try:
-        form = {'directory': dataset, 'output': str(tmp_path / 'd.fits'), 'stack_method': 'median',
+        form = {'directory': dataset, 'output': str(tmp_path / 'd.fits'), 'stack_method': 'median', 'offline': True,
                 'parallel': 1}
         assert rm.start(form)['ok']
         assert wait_until(lambda: ui.snapshot()['phase'] >= 1)

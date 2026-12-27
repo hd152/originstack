@@ -21,6 +21,7 @@ from astropy.wcs import WCS
 
 from src.photometry_timeseries import run_timeseries_photometry
 from src.session_info import SessionInfo
+from tests._helpers import near
 from tests._photometry_helpers import FakeTable as _FakeTable
 
 
@@ -77,16 +78,17 @@ def synthetic_run(tmp_path):
     base_flux = 10.0 ** (-0.4 * (g_mag - 20.0))
 
     yy, xx = np.mgrid[0:H, 0:W]
+    spots = [near((H, W), y, x, 1.8) for x, y in zip(xs, ys)]
     frames = np.empty((N, H, W, 3), np.float32)
     for j in range(N):
         img = np.full((H, W, 3), 20.0, np.float64)
         amp = 1.0 + 0.25 * math.sin(2 * math.pi * j / N)
-        for i in range(n_stars):
+        for i, s in enumerate(spots):
             f = base_flux[i] * (amp if i == var_idx else 1.0)
             for ci, m_off in enumerate((rp[i] - g_mag[i], 0.0, bp[i] - g_mag[i])):
                 fc = f * 10.0 ** (-0.4 * m_off)
-                img[..., ci] += fc * np.exp(
-                    -(((xx - xs[i]) ** 2 + (yy - ys[i]) ** 2) / (2 * 1.8 ** 2)))
+                img[s + (ci,)] += fc * np.exp(
+                    -(((xx[s] - xs[i]) ** 2 + (yy[s] - ys[i]) ** 2) / (2 * 1.8 ** 2)))
         img += rng.normal(0.0, 1.0, img.shape)
         frames[j] = np.clip(img, 0, None).astype(np.float32)
 

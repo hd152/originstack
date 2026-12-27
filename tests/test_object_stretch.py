@@ -6,6 +6,7 @@ import pytest
 
 from src import io_fits
 from src.io_fits import _object_region, object_anchor, render_preview_float
+from tests._helpers import near
 
 H, W = 600, 800
 
@@ -20,7 +21,8 @@ def _field(rng, blobs=(), sky=100.0, noise=2.0, n_stars=60):
         lum += pk * np.exp(-r)
     for _ in range(n_stars):
         y, x, f = rng.uniform(5, H - 5), rng.uniform(5, W - 5), rng.uniform(50, 3000)
-        lum += f * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * 1.3 ** 2))
+        s = near((H, W), y, x, 1.3)
+        lum[s] += f * np.exp(-((yy[s] - y) ** 2 + (xx[s] - x) ** 2) / (2 * 1.3 ** 2))
     rgb = lum[..., None] * np.array([1.0, 0.95, 0.9]) + rng.normal(0, noise, (H, W, 3))
     return rgb.astype(np.float32)
 

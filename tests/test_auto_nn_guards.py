@@ -6,6 +6,7 @@ import pytest
 from src import auto_settings as a
 from src import postprocess as pp
 from src.cli import parse_args
+from tests._helpers import near
 
 
 def _field(fwhm=3.0, n=60, ratio=1.0, shape=(420, 420), seed=1, theta=0.4):
@@ -21,9 +22,10 @@ def _field(fwhm=3.0, n=60, ratio=1.0, shape=(420, 420), seed=1, theta=0.4):
     rng.shuffle(pts)
     c, s = np.cos(theta), np.sin(theta)
     for k, (y, x) in enumerate(pts[:n]):
-        u = (xx - x) * c + (yy - y) * s
-        v = -(xx - x) * s + (yy - y) * c
-        img += (150.0 * 1.1 ** k) * np.exp(-0.5 * ((u / sx) ** 2 + (v / sy) ** 2)).astype(np.float32)
+        p = near(shape, y, x, max(sx, sy))
+        u = (xx[p] - x) * c + (yy[p] - y) * s
+        v = -(xx[p] - x) * s + (yy[p] - y) * c
+        img[p] += (150.0 * 1.1 ** k) * np.exp(-0.5 * ((u / sx) ** 2 + (v / sy) ** 2)).astype(np.float32)
     return np.repeat(img[..., None], 3, axis=2)
 
 

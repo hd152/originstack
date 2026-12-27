@@ -20,7 +20,10 @@ def test_context_is_spawn():
 def test_every_process_pool_in_src_passes_the_spawn_context():
     missing = []
     for path in sorted(SRC.glob('*.py')):
-        for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+        text = path.read_text(encoding='utf-8')
+        if 'ProcessPoolExecutor' not in text:       # most files: nothing to parse for
+            continue
+        for node in ast.walk(ast.parse(text)):
             if (isinstance(node, ast.Call) and getattr(node.func, 'id', getattr(node.func, 'attr', None))
                     == 'ProcessPoolExecutor'):
                 kw = {k.arg: k.value for k in node.keywords}

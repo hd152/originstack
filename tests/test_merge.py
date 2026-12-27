@@ -15,6 +15,7 @@ from src.merge import (
     read_merge_meta,
     seed_reference_header,
 )
+from tests._helpers import near
 
 
 def _star_field(shift=(0.0, 0.0), rot_deg=0.0, seed=0, H=256, W=320, noise=5.0):
@@ -31,7 +32,9 @@ def _star_field(shift=(0.0, 0.0), rot_deg=0.0, seed=0, H=256, W=320, noise=5.0):
     for _ in range(40):
         sy, sx = star_rng.uniform(20, H - 20), star_rng.uniform(20, W - 20)
         amp = star_rng.uniform(2000, 9000)
-        img += amp * np.exp(-((ry - sy) ** 2 + (rx - sx) ** 2) / (2 * 1.8 ** 2))
+        a, b = sy - cy + shift[0], sx - cx + shift[1]              # where the star lands in this picture
+        s = near((H, W), a * np.cos(th) + b * np.sin(th) + cy, b * np.cos(th) - a * np.sin(th) + cx, 1.8)
+        img[s] += amp * np.exp(-((ry[s] - sy) ** 2 + (rx[s] - sx) ** 2) / (2 * 1.8 ** 2))
     img = img + rng.normal(0, noise, (H, W))
     return np.stack([img, img, img], axis=2).astype(np.float32)
 

@@ -85,6 +85,13 @@ def _parse(path: Path):
         return e
 
 
+def _nodes(tree) -> list:
+    """Every node of *tree*, walked once for all the rules."""
+    if not hasattr(tree, "_all_nodes"):
+        tree._all_nodes = list(ast.walk(tree))
+    return tree._all_nodes
+
+
 def _module_level_imports(tree: ast.Module):
     """Yield (node, guarded) for imports at module scope, descending only through
     module-level `if` / `try` blocks (not into functions or classes)."""
@@ -105,7 +112,7 @@ def _module_level_imports(tree: ast.Module):
 
 
 def check_logger_name(path, tree, out):
-    for node in ast.walk(tree):
+    for node in _nodes(tree):
         if not isinstance(node, ast.Call):
             continue
         func = node.func
@@ -161,7 +168,7 @@ def check_bare_print(path, tree, out):
     if path.name in PRINT_OK:
         return
     skip = _main_guard_lines(tree)
-    for node in ast.walk(tree):
+    for node in _nodes(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                 and node.func.id == "print" and node.lineno not in skip):
             out.append(Finding(path, node.lineno, "OS003",
@@ -170,7 +177,7 @@ def check_bare_print(path, tree, out):
 
 
 def check_silent_except(path, tree, out):
-    for node in ast.walk(tree):
+    for node in _nodes(tree):
         if not isinstance(node, ast.ExceptHandler):
             continue
         broad = node.type is None or (isinstance(node.type, ast.Name)
@@ -185,7 +192,7 @@ _PICKLE_MODULES = {"pickle", "cPickle", "marshal", "shelve", "dill", "joblib", "
 
 
 def check_no_pickle(path, tree, out):
-    for node in ast.walk(tree):
+    for node in _nodes(tree):
         names = []
         if isinstance(node, ast.Import):
             names = [a.name.split(".")[0] for a in node.names]

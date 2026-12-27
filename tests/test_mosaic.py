@@ -10,6 +10,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from src import mosaic
+from tests._helpers import near
 
 FOV_X, FOV_Y = 0.02189, 0.01467          # radians, the Origin's field (info.json fovX/fovY)
 
@@ -89,8 +90,9 @@ def _sky(H, W, seed=0):
     for _ in range(400):
         cy, cx = rng.uniform(0, H), rng.uniform(0, W)
         f = rng.uniform(50, 2000)
-        r2 = (yy - cy) ** 2 + (xx - cx) ** 2
-        img += (f * np.exp(-r2 / (2 * 1.6 ** 2)))[..., None] * rng.uniform(0.7, 1.3, 3).astype(np.float32)
+        s = near((H, W), cy, cx, 1.6)
+        r2 = (yy[s] - cy) ** 2 + (xx[s] - cx) ** 2
+        img[s] += (f * np.exp(-r2 / (2 * 1.6 ** 2)))[..., None] * rng.uniform(0.7, 1.3, 3).astype(np.float32)
     return img
 
 
@@ -231,7 +233,8 @@ def test_sparse_star_field_gain_is_matched(tmp_path, capsys, monkeypatch):
         s = fwhm / 2.3548
         img = np.full((H, W, 3), 500.0, np.float32)
         for cy, cx, f in stars:
-            img += (f / (2 * math.pi * s * s) * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * s * s)))[..., None]
+            p = near((H, W), cy, cx, s)
+            img[p] += (f / (2 * math.pi * s * s) * np.exp(-((yy[p] - cy) ** 2 + (xx[p] - cx) ** 2) / (2 * s * s)))[..., None]
         return img
 
     gains = [1.0, 1.06]

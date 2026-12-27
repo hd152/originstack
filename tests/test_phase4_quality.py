@@ -8,6 +8,7 @@ import pytest
 
 from src.denoising import generalized_hyperbolic_stretch
 from src.io_fits import colour_preserving_stretch, render_preview_uint8
+from tests._helpers import near
 
 LUMA = np.array([0.299, 0.587, 0.114])
 
@@ -153,8 +154,9 @@ def _star_field_with_colour_law(n=60, H=600, seed=5, gain=(0.8, 1.0, 1.4)):
         # true flux ratios: B/R and G/R fall with redder BP-RP; 1 at solar 0.82
         br = 10 ** (-0.4 * 1.1 * (c - 0.82))
         gr = 10 ** (-0.4 * 0.5 * (c - 0.82))
-        prof = a * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * 1.5 ** 2))
-        img += prof[..., None] * (np.array([1.0, gr, br]) * np.array(gain))
+        s = near((H, H), y, x, 1.5)
+        prof = a * np.exp(-((yy[s] - y) ** 2 + (xx[s] - x) ** 2) / (2 * 1.5 ** 2))
+        img[s] += prof[..., None] * (np.array([1.0, gr, br]) * np.array(gain))
     img += rng.normal(0, 3, img.shape)
     gm = GaiaMatch(source_id=np.arange(n), ra=np.zeros(n), dec=np.zeros(n), x=xs, y=ys,
                    g=np.full(n, 12.0), bp=12.0 + bp_rp / 2, rp=12.0 - bp_rp / 2,

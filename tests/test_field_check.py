@@ -11,6 +11,7 @@ from astropy.table import Table
 
 from src import field_check as fc
 from src import net_query
+from tests._helpers import near
 
 # A real SkyBoT answer (-mime=text -output=all, 2026-12-01), trimmed to three objects.
 SKYBOT_TEXT = """# Flag: 1
@@ -290,7 +291,8 @@ def test_mpc_telescope_comes_from_the_camera_profile():
 
 def _star(img, x, y, flux, sigma=1.4):
     yy, xx = np.mgrid[0:img.shape[0], 0:img.shape[1]]
-    img += (flux / (2 * np.pi * sigma ** 2)) * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * sigma ** 2))
+    s = near(img.shape, y, x, sigma)
+    img[s] += (flux / (2 * np.pi * sigma ** 2)) * np.exp(-((xx[s] - x) ** 2 + (yy[s] - y) ** 2) / (2 * sigma ** 2))
 
 
 class _Frame:
