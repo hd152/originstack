@@ -37,6 +37,9 @@ match the `VERSION` file and `v*` git tags.
   it in the lower right. OriginStack now measures in your own frames how much glow there is, and removes it when that
   agrees with the two ISO values. A session whose frames do not show it clearly, for instance one filled with nebula,
   is processed as before. Stack an affected session again from its raw frames to get rid of the glow (#647).
+- **Combined nights have the right weight in every colour.** A night much fainter than the others, or one with a strong
+  sky gradient, could be combined without matching its brightness in one or two colours, which tinted the target and added
+  that night's noise.
 - **No black holes around bright stars when the target has a bright core.** The local contrast step took the light
   around a bright star for a dark place and darkened it further when a bright nebula core or galaxy filled part of the
   frame, as on Andromeda or the Trifid. The linear stacks were never affected: run `--from-stack` on an older
