@@ -15,6 +15,9 @@ match the `VERSION` file and `v*` git tags.
   With *Live stacking* on, which is the default, the app waited for frames that never came (MP4, MOV, AVI) or stacked a
   new SER recording as deep-sky frames, and the form said "no frames found". The form now says it found a video and
   what it will do with it, and no longer asks for calibration frames.
+- **A very bright sky no longer spoils the colour calibration.** Under strong moonlight or city light the sky itself was
+  taken for burnt-out star centres and kept grey, and the finished picture came out almost black with orange noise.
+  This was in the linear stack too: stack such a session again.
 
 ## [2.40.0] - 2026-12-25
 
