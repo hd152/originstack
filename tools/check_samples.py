@@ -5,6 +5,7 @@
     python tools/check_samples.py SAMPLES_DIR --only 01,11    # some sessions (name prefixes)
     python tools/check_samples.py SAMPLES_DIR --update        # stack all and write a new baseline
     python tools/check_samples.py --adopt OUT_DIR             # baseline from existing OUT_DIR/NAME.log + NAME.fits
+    python tools/check_samples.py SAMPLES_DIR --only c01,c15  # two nights combined (built from sessions 01 and 15)
 
 ``SAMPLES_DIR`` holds the unzipped sessions (the folders of the Zenodo records, named like
 ``01_face-on_spiral_galaxy_M51_Whirlpool``). Each is stacked with ``originstack.py -v`` (the comet
@@ -17,6 +18,13 @@ session with ``--comet-mode``) and the run is compared with ``tools/data/samples
     the noise only when the run's Gaia colour calibration agrees with the baseline's (its scales
     move the noise by ~15%: a run that could not reach Gaia gets a note, not a failure);
   * wall time is reported against the baseline and flagged only above 3x (machines differ).
+
+The combined cases (names starting with ``c``, ``tools/make_combined_session.py``) split one session
+into two nights with different settings, stack them with ``--hierarchical`` and are also checked for
+the faults that combining has caused (``tools/stack_faults.py``), in the linear stack and in the
+finished picture. Those limits do not come from the baseline, and ``--update`` leaves out a case that
+breaks one. A case is run when its session is in SAMPLES_DIR (or was fetched by
+``make_combined_session.py SAMPLES_DIR --fetch``).
 
 A difference is not necessarily a bug (an intended change moves these numbers): look, then run
 ``--update`` to accept the new values. The baseline of 2026-11-02 is OriginStack 2.21.0 on an 8-core
@@ -37,11 +45,18 @@ from typing import Dict, List, Optional
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+for _p in (os.path.join(ROOT, 'tools'), ROOT):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import make_combined_session as combined  # noqa: E402
+import stack_faults  # noqa: E402
+
 BASELINE = os.path.join(ROOT, 'tools', 'data', 'samples_baseline.json')
 
 TOL = {'accepted': 1, 'integration_min': 0.02, 'frame_fwhm': 0.15, 'stack_fwhm': 0.15, 'stack_noise': 0.15}
 TIME_FLAG = 3.0
+FLUX_SCALE_TOL = 1.25        # the merge's scale over the one a combined case was built with, either way
 
 
 def parse_log(text: str) -> Dict[str, object]:
@@ -59,6 +74,12 @@ def parse_log(text: str) -> Dict[str, object]:
     f = [float(x) for x in re.findall(r'FWHM=([\d.]+)', text)]
     if f:
         out['frame_fwhm'] = round(statistics.median(f), 2)
+    m = re.search(r'flux scale vs current stack: R x([\d.]+)\s+G x([\d.]+)\s+B x([\d.]+)', text)
+    if m:
+        out['flux_scale'] = [float(v) for v in m.groups()]
+    m = re.search(r'Reference grid: (\S+?)_stack\.fits', text)
+    if m:
+        out['reference_night'] = m.group(1)
     m = re.search(r'Total time:\s*(?:(\d+)m\s*)?([\d.]+)s', text)
     if m:
         out['seconds'] = round(int(m.group(1) or 0) * 60 + float(m.group(2)), 1)
@@ -68,6 +89,20 @@ def parse_log(text: str) -> Dict[str, object]:
                   r'|colour calibration failed: (.*)|(Offline mode)', text)
     if m:
         out['colour_note'] = (m.group(1) or (f"failed: {m.group(2).strip()}" if m.group(2) else 'offline')).strip()
+    return out
+
+
+def combined_log(text: str, nights: int = 2) -> Dict[str, object]:
+    """What ``parse_log`` reads once and a combined run prints per night: the frames of all nights,
+    and whether every night was calibrated against Gaia (the combined stack's header does not say)."""
+    acc = [(int(a), int(b)) for a, b in re.findall(r'Accepted:\s*(\d+)/(\d+)', text)]
+    done = len(re.findall(r'Colour calibration: R x[\d.]+', text))
+    out: Dict[str, object] = {'accepted': sum(a for a, _ in acc), 'total': sum(b for _, b in acc),
+                              'colour_calibrated': done >= nights}
+    if len(re.findall(r'^\s*Merged \S+_stack\.fits', text, re.M)) < nights - 1:
+        out['not_combined'] = 'a night was left out of the combined stack'
+    elif 'post-processing the combined stack failed' in text:
+        out['not_combined'] = 'the combined stack was not finished'
     return out
 
 
@@ -152,10 +187,13 @@ def compare(base: Dict[str, object], cur: Dict[str, object]) -> List[str]:
 
 
 def run_session(folder: str, out_dir: str, name: str) -> Dict[str, object]:
+    case = combined.CASES.get(name)
     out_fits = os.path.join(out_dir, name + '.fits')
     cmd = [sys.executable, os.path.join(ROOT, 'originstack.py'), '-d', folder, '-o', out_fits, '-v']
     if name.startswith('11') or 'comet' in name.lower():
         cmd.append('--comet-mode')
+    if case:
+        cmd.append('--hierarchical')
     t = time.time()
     r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
     log = r.stdout + r.stderr
@@ -166,7 +204,31 @@ def run_session(folder: str, out_dir: str, name: str) -> Dict[str, object]:
     res['returncode'] = r.returncode
     if os.path.exists(out_fits):
         res.update(stack_metrics(out_fits))
+        if case:
+            res.update(combined_metrics(log, out_fits))
     return res
+
+
+def combined_metrics(log: str, out_fits: str) -> Dict[str, object]:
+    """What a combined case adds to a session's values."""
+    return {**combined_log(log), 'faults': stack_faults.measure(out_fits, os.path.splitext(out_fits)[0] + '.jpg')}
+
+
+def fault_problems(name: str, res: Dict[str, object]) -> List[str]:
+    """What is wrong with a combined case whatever the baseline says (empty for a session)."""
+    case = combined.CASES.get(name)
+    if case is None or res.get('returncode', 0) != 0:
+        return []
+    if res.get('not_combined'):
+        return [str(res['not_combined'])]       # the measures would pass on one night
+    out = stack_faults.problems(res.get('faults') or {}, case.checks)
+    scale = res.get('flux_scale')
+    if scale and 'flux_scale' in case.checks:
+        # green: the colour calibration sets red and blue against it, so its scale is the exposures' ratio
+        want = case.exposure if res.get('reference_night') == 'night2' else 1.0 / case.exposure
+        if not 1 / FLUX_SCALE_TOL <= scale[1] / want <= FLUX_SCALE_TOL:
+            out.append(f'flux scale between the nights: green x{scale[1]:.2f}, the case was built with x{want:.2f}')
+    return out
 
 
 def adopt(out_dir: str) -> Dict[str, Dict[str, object]]:
@@ -177,10 +239,17 @@ def adopt(out_dir: str) -> Dict[str, Dict[str, object]]:
             continue
         name = fn[:-4]
         with open(os.path.join(out_dir, fn), encoding='utf-8', errors='replace') as fh:
-            entry = parse_log(fh.read())
+            log = fh.read()
+        entry = parse_log(log)
         fits_path = os.path.join(out_dir, name + '.fits')
         if os.path.exists(fits_path):
             entry.update(stack_metrics(fits_path))
+            if name in combined.CASES:
+                entry.update(combined_metrics(log, fits_path))
+        faults = fault_problems(name, entry)
+        if faults:
+            print(f'{name}: not written to the baseline' + ''.join('\n    ' + p for p in faults))
+            continue
         base[name] = entry
     return base
 
@@ -209,7 +278,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if not a.samples:
         ap.error('SAMPLES_DIR is required')
-    names = sorted(d for d in os.listdir(a.samples) if os.path.isdir(os.path.join(a.samples, d)))
+    names = sorted(d for d in os.listdir(a.samples)
+                   if os.path.isdir(os.path.join(a.samples, d)) and not d.startswith('_'))
+    names += [c for c, case in combined.CASES.items() if combined.source_folder(a.samples, case)]
     if a.only:
         pre = [p.strip() for p in a.only.split(',')]
         names = [n for n in names if any(n.startswith(p) for p in pre)]
@@ -226,9 +297,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     cur: Dict[str, Dict[str, object]] = {}
     failed = 0
     for n in names:
-        res = run_session(os.path.join(a.samples, n), a.out, n)
+        folder = (combined.build(n, a.samples, os.path.join(a.out, 'combined')) if n in combined.CASES
+                  else os.path.join(a.samples, n))
+        res = run_session(folder, a.out, n)
         cur[n] = res
-        problems = [] if a.update else compare(base.get(n, {}), res)
+        faults = fault_problems(n, res)
+        problems = faults + ([] if a.update else compare(base.get(n, {}), res))
         if res.get('returncode') != 0:
             problems.insert(0, f"run failed (exit {res.get('returncode')}); see {os.path.join(a.out, n + '.log')}")
         if n not in base and not a.update:
@@ -249,6 +323,9 @@ def main(argv: Optional[List[str]] = None) -> int:
               + ''.join('\n    ' + p for p in problems)
               + (f"\n    note: {cnote}" if cnote else ''))
         failed += bool(problems)
+        if a.update and (faults or (n in combined.CASES and res.get('returncode') != 0)):
+            print('    not written to the baseline')
+            del cur[n]
     if a.update:
         merged = {**base, **cur}
         if old_note and set(base) - set(cur):
@@ -257,7 +334,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     f"{note.split(';')[0]} ({time.strftime('%Y-%m-%d')}).")
         _write(a.baseline, merged, note)
         print(f'baseline updated ({len(cur)} sessions) -> {a.baseline}')
-        return 0
+        return 1 if len(cur) < len(names) else 0
     print(f'\n{len(names) - failed} of {len(names)} sessions match the baseline')
     return 1 if failed else 0
 
