@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- `--config dbe_narrowband_reference=true` (opt-in): shows nebulae that fill the frame. Background extraction took
+  much of such a nebula for light pollution; this setting looks up where the nebula is in the
+  [Northern Sky Narrowband Survey](https://www.simg.de/nebulae3/dr0_2/) by Stefan Ziegenbalg. The Rosette around
+  NGC 2244, the whole California Nebula and the glow between the Pleiades now show in the finished picture. The light
+  is your own: nothing of the survey is added, and only a tilt and a simple curve are taken off as sky, which the
+  survey helps to find. A gradient of a more complicated shape therefore stays in the picture, for instance a glow in
+  one corner. Works north of about Dec -17 and downloads 3 to 12 MB per field, once. The survey is free for
+  non-commercial use only.
 - Desktop app: a *Moon, Sun, planets* target card. A folder with such a video needs no choice; the card is for a
   close-up saved as SER, which looks like any other bright picture.
 
@@ -18,6 +26,14 @@ match the `VERSION` file and `v*` git tags.
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
 
 ### Fixed
+- The Christmas Tree Cluster (NGC 2264) and the Rosette's cluster (NGC 2244) are processed as the nebulae they sit in.
+  As star clusters they had the nebula's faint light taken out with the background. The same for NGC 281,
+  NGC 1893, NGC 6530 and NGC 6611. Bright stars in these pictures now get a smaller white centre and a wider coloured
+  rim, as in every nebula picture.
+- The opt-in settings `dbe_halpha_reference` and `dbe_dust_reference` now show only your own light. Part of the broad
+  glow they kept was the survey map's: where your picture and the map differed, the map won. The map now only helps to
+  tell sky from nebula, and only a tilt and a simple curve are taken off as sky, as with `dbe_narrowband_reference`. The
+  glow left of the Horsehead is a little fainter and less red than before. Nothing changes with these settings off.
 - Desktop app: a folder with a video of the Moon, the Sun or a planet is now simply stacked when you press *Start*.
   With *Live stacking* on, which is the default, the app waited for frames that never came (MP4, MOV, AVI) or stacked a
   new SER recording as deep-sky frames, and the form said "no frames found". The form now says it found a video and

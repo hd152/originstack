@@ -5,6 +5,7 @@ import argparse
 import logging
 import os
 import time
+from functools import partial
 from typing import List, Optional
 
 import numpy as np
@@ -68,17 +69,21 @@ except Exception:
     _HAS_NATIVE_MEDIAN = False
 
 
-def _halpha_reference_model(stacked: np.ndarray, args, step: str = "background fit"):
+def _halpha_reference_model(stacked: np.ndarray, args, step: str = "background fit") -> Optional[np.ndarray]:
     """The survey light the sky fits must not remove (``dbe_halpha_reference``,
-    ``dbe_dust_reference``, or both fitted together), or None with a note in the log; never fails
-    the run. ``step`` names the fit in the log."""
+    ``dbe_dust_reference``, ``dbe_narrowband_reference``, or several fitted together), or None with a
+    note in the log; never fails the run. ``step`` names the fit in the log."""
     halpha = getattr(args, 'dbe_halpha_reference', False)
+    dust = getattr(args, 'dbe_dust_reference', False)
     label = 'H-alpha'
     try:
-        from src.halpha_reference import dust_reference_model, reference_model
+        from src.halpha_reference import dust_reference_model, narrowband_reference_model, reference_model
         from src.pipeline import stack_header_for_phase4
         header = stack_header_for_phase4(args)
-        if getattr(args, 'dbe_dust_reference', False):
+        if getattr(args, 'dbe_narrowband_reference', False):
+            label = 'Narrowband survey'
+            model, note = narrowband_reference_model(stacked, header, halpha=halpha, dust=dust)
+        elif dust:
             label = 'H-alpha and dust' if halpha else 'Dust'
             model, note = dust_reference_model(stacked, header, halpha=halpha)
         else:
@@ -91,6 +96,16 @@ def _halpha_reference_model(stacked: np.ndarray, args, step: str = "background f
     else:
         safe_print(f"    {label} reference kept out of the {step}: {note}")
     return model
+
+
+def _diffuse_rule(reference: Optional[np.ndarray], threshold: float = 1.0) -> float:
+    """The threshold (sky sigmas) above which a sky fit leaves large faint light alone as possible
+    nebula. Off (inf) once a survey map's light (``reference``) is taken out: the map says where the
+    nebula is, so what is left is sky, and at ``--auto``'s 0.25 sigma the rule left the brighter
+    half of it out of the fit. Two nights then agreed better on three of three pairs with the
+    narrowband survey (Horsehead 0.39 -> 0.32 sky sigmas) and on two of three nebulae with the
+    coarser maps (dev-notes/research-2026-12.md #20)."""
+    return threshold if reference is None else float('inf')
 
 
 def _median_filter_per_channel(stacked: np.ndarray, size: int) -> np.ndarray:
@@ -632,51 +647,41 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
         else:
             _bg_excl_mask = _coma_excl_mask if _coma_excl_mask is not None else _galaxy_excl_mask
 
-        if bg_method == 'dbe':
+        if bg_method in ('dbe', 'plane'):
             dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
-            safe_print(f"\n  Applying Dynamic Background Extraction "
-                       f"(patch={dbe_patch}px, robust local regression, sigma={args.bg_clip_sigma})...")
-            _entropy_bg = getattr(args, 'entropy_bg', False)
-            _diffuse_threshold = getattr(args, 'dbe_diffuse_threshold_sigma', 1.0)
-            _ha_model = (_halpha_reference_model(stacked, args)
-                         if (getattr(args, 'dbe_halpha_reference', False)
-                             or getattr(args, 'dbe_dust_reference', False)) else None)
+            if bg_method == 'dbe':
+                _extract, _bg_name = dynamic_background_extraction, "Dynamic Background Extraction"
+                safe_print(f"\n  Applying Dynamic Background Extraction "
+                           f"(patch={dbe_patch}px, robust local regression, sigma={args.bg_clip_sigma})...")
+            else:
+                _extract, _bg_name = plane_background_extraction, "Plane background extraction"
+                safe_print(f"\n  Applying plane background extraction "
+                           f"(patch={dbe_patch}px, one robust plane per channel, sigma={args.bg_clip_sigma})...")
+            if (getattr(args, 'dbe_halpha_reference', False) or getattr(args, 'dbe_dust_reference', False)
+                    or getattr(args, 'dbe_narrowband_reference', False)):
+                _ha_model = _halpha_reference_model(stacked, args)
             if _ha_model is not None:
+                # Not DBE's surface: it would put the map's broad light in place of the picture's
+                # own (see plane_background_extraction).
+                _extract = partial(plane_background_extraction, curved=True)
                 stacked = stacked - _ha_model
-            stacked = dynamic_background_extraction(
-                stacked, patch_size=dbe_patch, clip_sigma=args.bg_clip_sigma,
-                verbose=args.verbose, star_mask=_bg_star_mask,
-                use_entropy_weights=_entropy_bg,
-                exclusion_mask=_bg_excl_mask,
-                diffuse_threshold_sigma=_diffuse_threshold,
-                halpha_sigma=(Config.DBE_HALPHA_SIGMA
-                              if getattr(args, 'dbe_halpha_mask', False) else 0.0))
-            if _ha_model is not None:
-                stacked += _ha_model
-            safe_print(f"  ✓ Dynamic Background Extraction ({format_time(time.time() - bg_start)})")
-        elif bg_method == 'plane':
-            dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
-            safe_print(f"\n  Applying plane background extraction "
-                       f"(patch={dbe_patch}px, one robust plane per channel, sigma={args.bg_clip_sigma})...")
-            if _no_vignette_map(args):
+                safe_print("    Only a tilt and a simple curve are taken for sky, so the glow that stays "
+                           "is the picture's own; the map only helps to find that curve")
+            elif bg_method == 'plane' and _no_vignette_map(args):
                 safe_print("    Note: no vignette map (--vignette-map or a learned one from --learned-vignette); "
                            "any curvature in the gradient stays in the image")
-            _ha_model = (_halpha_reference_model(stacked, args)
-                         if (getattr(args, 'dbe_halpha_reference', False)
-                             or getattr(args, 'dbe_dust_reference', False)) else None)
-            if _ha_model is not None:
-                stacked = stacked - _ha_model
-            stacked = plane_background_extraction(
+            stacked = _extract(
                 stacked, patch_size=dbe_patch, clip_sigma=args.bg_clip_sigma,
                 verbose=args.verbose, star_mask=_bg_star_mask,
                 use_entropy_weights=getattr(args, 'entropy_bg', False),
                 exclusion_mask=_bg_excl_mask,
-                diffuse_threshold_sigma=getattr(args, 'dbe_diffuse_threshold_sigma', 1.0),
+                diffuse_threshold_sigma=_diffuse_rule(
+                    _ha_model, getattr(args, 'dbe_diffuse_threshold_sigma', 1.0)),
                 halpha_sigma=(Config.DBE_HALPHA_SIGMA
                               if getattr(args, 'dbe_halpha_mask', False) else 0.0))
             if _ha_model is not None:
                 stacked += _ha_model
-            safe_print(f"  ✓ Plane background extraction ({format_time(time.time() - bg_start)})")
+            safe_print(f"  ✓ {_bg_name} ({format_time(time.time() - bg_start)})")
         elif bg_method == 'wavelet':
             dbe_patch = getattr(args, 'dbe_patch_size', Config.DBE_PATCH_SIZE)
             wavelet_scales = getattr(args, 'bg_wavelet_scales', 6)
@@ -795,24 +800,26 @@ def _postprocess_early(stacked: np.ndarray, args: argparse.Namespace,
         _sr_mesh = max(32, args.bg_mesh_size // 2)
         _H_pp, _W_pp = stacked.shape[:2]
         _sr_broad_mesh = max(args.bg_mesh_size, min(_H_pp, _W_pp) // 6)
-        print(f"\n  Correcting sky residuals (broad={_sr_broad_mesh}px, fine={_sr_mesh}px)...")
-        _sr_start = time.time()
-        if _ha_model is not None:
-            # these meshes take a frame-filling nebula for sky as DBE does: all of the light the
-            # reference had kept on NGC 2244 went here
-            stacked = stacked - _ha_model
-        stacked = remove_sky_residual(stacked, mesh_size=_sr_broad_mesh, filter_size=1,
-                                      star_mask=pp_star_mask, verbose=args.verbose,
-                                      exclusion_mask=_bg_excl_mask)
-        for _sr_pass in range(2):
-            stacked = remove_sky_residual(stacked, mesh_size=_sr_mesh, filter_size=1,
-                                          star_mask=pp_star_mask,
-                                          verbose=(args.verbose and _sr_pass == 0),
+        if _ha_model is None:
+            print(f"\n  Correcting sky residuals (broad={_sr_broad_mesh}px, fine={_sr_mesh}px)...")
+            _sr_start = time.time()
+            stacked = remove_sky_residual(stacked, mesh_size=_sr_broad_mesh, filter_size=1,
+                                          star_mask=pp_star_mask, verbose=args.verbose,
                                           exclusion_mask=_bg_excl_mask)
-        safe_print(f"  ✓ Sky residual correction ({format_time(time.time() - _sr_start)})")
-        stacked = sky_floor_normalize(stacked, star_mask=pp_star_mask, verbose=args.verbose)
-        if _ha_model is not None:
-            stacked += _ha_model
+            for _sr_pass in range(2):
+                stacked = remove_sky_residual(stacked, mesh_size=_sr_mesh, filter_size=1,
+                                              star_mask=pp_star_mask,
+                                              verbose=(args.verbose and _sr_pass == 0),
+                                              exclusion_mask=_bg_excl_mask)
+            safe_print(f"  ✓ Sky residual correction ({format_time(time.time() - _sr_start)})")
+            stacked = sky_floor_normalize(stacked, star_mask=pp_star_mask, verbose=args.verbose)
+        else:
+            # With a survey map in use the background step took all it may. These meshes take a
+            # frame-filling nebula for sky as DBE does; on the image without the map's light they
+            # would put the map's broad light in place of the picture's own.
+            safe_print("\n  Sky residual correction left out: with a survey map only the simple curve above is sky")
+            stacked = sky_floor_normalize(stacked - _ha_model, star_mask=pp_star_mask,
+                                          verbose=args.verbose) + _ha_model
     del _ha_model
 
     # Sky pedestal — lift the background off zero before the downstream
@@ -1654,16 +1661,19 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
         # mask (already fixed for exactly this failure mode) keeps this
         # step consistent with it instead of re-introducing the same bug
         # through an independent, cruder mask.
-        # With a survey reference (dbe_halpha_reference / dbe_dust_reference) the sky is modelled
-        # with that light taken out, or this step removes what background extraction kept (up to
-        # all of it on the Horsehead). Fitted anew on this image: the steps between scale the
-        # channels, and a resumed or cached run needs no model carried along.
+        # With a survey reference (dbe_halpha_reference and its siblings) only the channels' levels
+        # are matched, measured without that light: a sky surface here removed what background
+        # extraction had kept (up to all of it on the Horsehead). Fitted anew on this image: the
+        # steps between scale the channels, and a resumed or cached run needs no model carried along.
         _sn_ref = (_halpha_reference_model(stacked, args, "final sky flatten")
                    if (getattr(args, 'dbe_halpha_reference', False)
-                       or getattr(args, 'dbe_dust_reference', False)) else None)
+                       or getattr(args, 'dbe_dust_reference', False)
+                       or getattr(args, 'dbe_narrowband_reference', False))
+                   else None)
         _skym, _, _, _ = _dbe_prepare_emission_mask(
             stacked if _sn_ref is None else stacked - _sn_ref,
-            pp_star_mask, _bg_excl_mask, False, "Sky neutralize")
+            pp_star_mask, _bg_excl_mask, False, "Sky neutralize",
+            diffuse_threshold_sigma=_diffuse_rule(_sn_ref))
         _skym = 1.0 - _skym
         if 'edge_bands' not in skip_steps:
             # Localised edge strips are far narrower than the smoothing below.
@@ -1673,16 +1683,17 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
                 stacked = remove_edge_bands(stacked - _sn_ref, _skym,
                                             verbose=args.verbose) + _sn_ref
         _sig_sn = max(64.0, float(min(stacked.shape[:2])) / 8.0)
-        _den = gaussian_filter_ds(_skym, sigma=_sig_sn)
+        _den = gaussian_filter_ds(_skym, sigma=_sig_sn) if _sn_ref is None else None
         _gm = []
         for c in range(3):
             _ch = stacked[:, :, c]
-            _sky = _ch if _sn_ref is None else _ch - _sn_ref[:, :, c]
-            _num = gaussian_filter_ds(_sky * _skym, sigma=_sig_sn)
-            _model = _num / (_den + 1e-6)          # smooth sky level per pixel
-            _cmed = float(np.median(_sky))
-            stacked[:, :, c] = _ch - (_model - _cmed)   # subtract deviation only
+            _cmed = float(np.median(_ch if _sn_ref is None else _ch - _sn_ref[:, :, c]))
             _gm.append(_cmed)
+            if _sn_ref is not None:    # only the levels below: the broad light stays the picture's own
+                continue
+            _num = gaussian_filter_ds(_ch * _skym, sigma=_sig_sn)
+            _model = _num / (_den + 1e-6)          # smooth sky level per pixel
+            stacked[:, :, c] = _ch - (_model - _cmed)   # subtract deviation only
         # Equalise floors to a common neutral target (add-only).
         _target = max(_gm)
         for c in range(3):

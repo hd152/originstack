@@ -86,7 +86,7 @@ def _sky_stats(lum: np.ndarray, noise_scale: float = 1.0,
 
 
 def survey_sky_ref(rgb: np.ndarray, model: np.ndarray) -> Optional[Tuple[float, float]]:
-    """How far the survey light ``model`` (``dbe_halpha_reference`` / ``dbe_dust_reference``)
+    """How far the survey light ``model`` (``dbe_halpha_reference`` and its siblings)
     raises the sky the preview stretch measures in ``rgb``: (ADU to take off the level, factor
     on the sigma), or None when it raises neither.
 

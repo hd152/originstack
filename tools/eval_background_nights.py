@@ -15,7 +15,7 @@ Usage:
     python tools/eval_background_nights.py --bank C:/nn_work/nnbg/bank --method dbe wavelet
     python tools/eval_background_nights.py --bank BANK --stacks STACKS --method dbe dbe_ref
     python tools/eval_background_nights.py --bank BANK --method dbe plane
-    python tools/eval_background_nights.py --bank BANK --stacks STACKS --method dbe dbe_dust dbe_both
+    python tools/eval_background_nights.py --bank BANK --stacks STACKS --method dbe dbe_dust dbe_both dbe_nsns
 """
 from __future__ import annotations
 
@@ -73,23 +73,23 @@ def extract(cap, method):
     with contextlib.redirect_stdout(io.StringIO()):
         if method == "dbe":
             return bg.dynamic_background_extraction(cap["rgb"].copy(), verbose=False, **kw)
-        if method == "dbe_ref":
-            # DBE with the survey H-alpha reference taken out first (src/halpha_reference.py);
-            # needs the stack's WCS: ``cap["header"]`` (main() fills it from --stacks)
-            from src.halpha_reference import reference_model
-            model, note = reference_model(cap["rgb"], cap.get("header"))
+        if method in ("dbe_ref", "dbe_dust", "dbe_both", "dbe_nsns"):
+            # A survey map tells sky from nebula (src/halpha_reference.py): H-alpha, dust, both fitted
+            # together, or the narrowband survey. Then a quadratic sky and no diffuse-nebula rule, as in
+            # Phase 4. Needs the stack's WCS: ``cap["header"]`` (main() fills it from --stacks)
+            from src import halpha_reference as hr
+            header = cap.get("header")
+            if method == "dbe_ref":
+                model, note = hr.reference_model(cap["rgb"], header)
+            elif method == "dbe_nsns":
+                model, note = hr.narrowband_reference_model(cap["rgb"], header)
+            else:
+                model, note = hr.dust_reference_model(cap["rgb"], header, halpha=method == "dbe_both")
             cap["ref_note"] = note
-            rgb = cap["rgb"].copy() if model is None else cap["rgb"] - model
-            out = bg.dynamic_background_extraction(rgb, verbose=False, **kw)
-            return out if model is None else out + model
-        if method in ("dbe_dust", "dbe_both"):
-            # the IRIS dust map taken out first; dbe_both fits the H-alpha map beside it
-            from src.halpha_reference import dust_reference_model
-            model, note = dust_reference_model(cap["rgb"], cap.get("header"), halpha=method == "dbe_both")
-            cap["ref_note"] = note
-            rgb = cap["rgb"].copy() if model is None else cap["rgb"] - model
-            out = bg.dynamic_background_extraction(rgb, verbose=False, **kw)
-            return out if model is None else out + model
+            if model is None:
+                return bg.dynamic_background_extraction(cap["rgb"].copy(), verbose=False, **kw)
+            kw["diffuse_threshold_sigma"] = float("inf")
+            return bg.plane_background_extraction(cap["rgb"] - model, verbose=False, curved=True, **kw) + model
         if method == "plane":
             # one robust plane per channel (--bg-method plane). The bank's inputs were stacked
             # without --vignette-map, so any instrument curvature counts against it here.
@@ -104,9 +104,10 @@ def extract(cap, method):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bank", required=True)
-    ap.add_argument("--method", nargs="+", default=["dbe"], choices=["dbe", "wavelet", "dbe_ref", "dbe_dust", "dbe_both", "plane"])
+    ap.add_argument("--method", nargs="+", default=["dbe"],
+                    choices=["dbe", "wavelet", "dbe_ref", "dbe_dust", "dbe_both", "dbe_nsns", "plane"])
     ap.add_argument("--stacks", help="folder of the linear stacks the bank was captured from "
-                                     "(their headers give the dbe_ref/dust/both methods the WCS)")
+                                     "(their headers give the dbe_ref/dust/both/nsns methods the WCS)")
     ap.add_argument("--json")
     args = ap.parse_args()
     from src.merge import _detect_stars, _lum, _match_flux_scale, _pixel_noise, _register_stack
@@ -160,7 +161,7 @@ def main() -> None:
             _, res = robust_line(T[k], Db[k])
             kc, _ = robust_line(T[k], Ab_b[k])
             results[t][name] = {"mismatch": float(np.sqrt(np.mean(res ** 2)) / sig), "kept": float(kc[0])}
-            if name in ("dbe_ref", "dbe_dust", "dbe_both"):
+            if name in ("dbe_ref", "dbe_dust", "dbe_both", "dbe_nsns"):
                 results[t][name]["reference"] = [ca.get("ref_note"), cb.get("ref_note")]
         print(f"{t:22s} " + "  ".join(f"{n}: mismatch {r['mismatch']:6.3f} kept {r['kept']:6.3f}"
                                      for n, r in results[t].items()), flush=True)
