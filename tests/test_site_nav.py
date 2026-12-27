@@ -34,8 +34,15 @@ def test_the_bar_is_on_the_page_once_and_marks_it(page):
     text = (DOCS / page).read_text(encoding='utf-8')
     assert text.count('<div class="site-bar">') == 1
     assert text.count('aria-current="page"') == (page in site_nav.links())
-    if '<main' in text:
-        assert text.count('id="main-content"') == 1
+    assert text.count('id="main-content"') == 1, 'the skip link needs its target'
+
+
+@pytest.mark.parametrize('page', PAGES)
+def test_links_within_the_page_have_their_target(page):
+    text = (DOCS / page).read_text(encoding='utf-8')
+    targets = set(re.findall(r'\b(?:id|name)="([^"]+)"', text))
+    missing = sorted({h for h in re.findall(r'href="#([^"]+)"', text)} - targets)
+    assert not missing, missing
 
 
 def test_404_links_work_from_any_depth():
