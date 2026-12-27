@@ -156,3 +156,15 @@ def _private_learned_vignette_store(tmp_path_factory, monkeypatch):
     user's data folder. Pipeline tests would add their synthetic sessions to the real one and
     then correct the user's next stack with them: every test gets an empty store of its own."""
     monkeypatch.setenv('ORIGINSTACK_VIGNETTE_DIR', str(tmp_path_factory.mktemp('learned_vignette')))
+
+
+@pytest.fixture
+def ui():
+    """The desktop app's event sink, attached and idle, as the window has it before a run."""
+    from src.ui_events import get_ui_events
+    u = get_ui_events()
+    u.attach()
+    u._state['run_status'] = 'idle'
+    yield u
+    u._remote = None
+    u.detach()
