@@ -95,7 +95,7 @@ Optional native (Rust) acceleration of 80+ hot-path kernels: see the README's [b
 | Bayer-aware drizzle (undersampled data) | ❌ | `--cfa-drizzle` |
 | Satellite and aircraft trails | ❌ | `--trail-reject` (per frame) / `--outlier-masks` (before the combine) |
 | Joint multi-frame restoration (`<output>_imagemm.fits`) | ❌ | `--imagemm 50` |
-| Planet, Moon and Sun video stacker (SER, uncompressed AVI) | auto for a folder of only planet video | `--planetary-align multipoint` |
+| Planet, Moon and Sun video stacker (SER, AVI, MP4 or MOV; from source, MP4, MOV and compressed AVI need `pip install av`) | auto for a folder of only planet video | `--planetary-align multipoint` |
 | Picture with a caption strip, to post | ❌ | `--share-card` |
 | Detail, curves and colour after the stretch | ❌ | *Finish* tab in the desktop app, then `--look <output>_look.json` |
 | Star catalogue / light curves | ❌ | `--photometry` / `--photometry-timeseries` |
