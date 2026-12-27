@@ -73,8 +73,8 @@ class TestLookFile:
         path = tmp_path / 'part.json'
         path.write_text(json.dumps({'finish': {'saturation': 30}}))
         assert se.read_look(str(path)) == {'finish': {'saturation': 30.0}}
-        path.write_text(json.dumps({'ghs_b': 99, 'white_pct': None}))
-        assert se.read_look(str(path)) == {'ghs_b': 25.0, 'white_pct': None}
+        path.write_text(json.dumps({'ghs_b': 999, 'white_pct': None}))
+        assert se.read_look(str(path)) == {'ghs_b': 500.0, 'white_pct': None}
 
     @pytest.mark.parametrize('text, why', [
         ('', 'not a look file'), ('[1, 2]', 'not a look file'), ('{"stretch": "warp"}', 'stretch'),

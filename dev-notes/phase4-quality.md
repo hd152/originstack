@@ -68,3 +68,41 @@ An Eastern Veil field with almost no nebula changed by at most
 0.3 L*. The other ten pictures (M42 twice, Pleiades twice, a second field each of the California and
 the Veil, M31, Whirlpool, Hercules, Helix) are bit-identical. Left out: `masked` and `multiscale`
 (their second curve is not solved again), `object` (its own white point).
+
+## White point on bright cores (2026-12-27)
+
+Four of the 15 gallery pictures of 2.40.0 needed the white point set by hand: M64, M51, M27, M15. Two causes.
+
+**The noise scale was lost in a combined run.** `cli._postprocess_combined` runs Phase 4 on a copy of the settings, and
+`_preview_noise_scale` stayed in the copy. The white floor was then taken on the wrong noise. M51 needed nothing
+else: the same stack through `--from-stack` was fine.
+
+**The roll-off's top came from stars.** It is the 99.99th percentile: 12.9x white on M64, 17x on M27, 21x on M31, where the
+cores' bright ends are 2.6x, 2.3x and 4.0x. The log band [0.85, 1] was spent on stars and each core got 0.85-0.90 of the
+display; on globular clusters the knee also dropped to 0.45 (most of the object above white), a flat grey disc.
+
+`_raised_core_white` moves white up to the core (95th percentile of the region at 0.88 of the display, at most 2x above it) and
+solves the strength again so the light at twice SP stays where it was. Things that did not work:
+- white up, same strength: arms and halo go dark (Andromeda lost most of its disk);
+- matching at the lower quartile of the pixels above the sky, which is below SP: the strength ran to 500 and
+  Andromeda's disk got a hard edge;
+- white at the core's 95th percentile: M27's centre faded to white, a coloured core needs headroom;
+- no colour rule: the Ring Nebula (22x white, strength 497) went white. It stays with the roll-off.
+
+Cores against bright stars, 95th percentile / median of the largest region above white: 1.6-5.5 on 13 cores, 9-27 on
+the big saturated stars, 6.6 the lowest (NGC 2264, a star field).
+
+| | core shown at (5th-95th percentile), before -> now | strength |
+|---|---|---|
+| M64 | 0.85-0.90 -> 0.74-0.94 | 9 -> 49 |
+| M51 | 1.00-1.00 -> 0.75-0.96 | 9 -> 77 |
+| M27 (`masked`) | 0.83-0.87 -> 0.74-0.90 | 8 -> 52 |
+| M31 | 0.85-0.90 -> 0.74-0.96 | 9 -> 101 |
+| Sombrero | 0.85-0.89 -> 0.68-0.94 | 9 -> 103 |
+| M15 | 0.53-0.73 -> 0.73-1.00 | 7 -> 384 |
+
+Light 3-25 sky sigmas above the sky keeps its level within ~10% on the galaxies and M27, except Andromeda at 3-6 sigma
+(0.100 -> 0.085). On globular clusters it is dimmer: M13 0.030 -> 0.016 at 6-12 sigma, M15 0.069 -> 0.041.
+Unchanged, pixel for pixel: every nebula preset, M57, Mirach's Ghost, NGC 891, M37, and galaxies whose core above white is under
+400 px (M66, M63, M87, NGC 253). Tuned on M64, M51, M27, M15, M31, NGC 2903 and M77; M3, M13, M22, M79, M92, the
+Sombrero and the rest were only checked. All of it Origin data. `tests/test_bright_core_white.py`.

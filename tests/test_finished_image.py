@@ -125,7 +125,7 @@ def test_denoised_galaxy_halo_is_brighter_and_the_sky_stays_dark():
     halo = (r2 > 4) & (r2 < 9)
     sky = r2 > 60
     kw = dict(stretch='ghs', ghs_b=9.1, ghs_sp=0.127, ghs_hp=0.92, black_sigma=0.11,
-              color='preserve', noise_scale=7.0)
+              color='preserve', noise_scale=7.0, white_pct=99.5)     # the floor alone, no raise for the core
     new = render_preview_float(img, **kw).mean(axis=2)
     old_min = Config.PREVIEW_WHITE_FLOOR_DENOISED_MIN
     try:

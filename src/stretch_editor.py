@@ -38,7 +38,7 @@ PLANET_KEYS = ('sharpen', 'finish')
 
 # name: (minimum, maximum, step, decimals, label); labels are translated where shown.
 PARAM_RANGES: Dict[str, Tuple[float, float, float, int]] = {
-    'ghs_b': (0.0, 25.0, 0.1, 1),
+    'ghs_b': (0.0, 500.0, 0.1, 1),              # Config.PREVIEW_NEBULA_MAX_B: what the automatic can set
     'ghs_sp': (0.0, 0.6, 0.005, 3),
     'ghs_hp': (0.5, 1.0, 0.005, 3),
     'black_sigma': (-5.0, 10.0, 0.1, 1),

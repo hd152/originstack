@@ -777,6 +777,85 @@ def _extended_nebula_ghs(lum: np.ndarray, sky: float, sky_sigma: float, black: f
     return hi_b, 0.0
 
 
+# 'masked' and 'multiscale' blend in this power of the black..white range where the signal is faint
+_FAINT_POWER = 0.35
+
+
+def _raised_core_white(rgb: np.ndarray, lum: np.ndarray, black: float, white: float, b: float, sp: float,
+                       hp: float, knee: float = 1.0) -> Optional[Tuple[float, float, float, float, float]]:
+    """``(percentile, white, b, SP, power)`` that show the core of a small bright target (a galaxy, a
+    globular cluster, a planetary nebula) instead of a burnt or grey disc, or None when the
+    largest region above ``white`` is no such core (too small, or a bright star) or a strongly
+    coloured one that white cannot clear.
+
+    White goes up to the core itself (``Config.PREVIEW_CORE_WHITE_LEVEL``). With the same curve
+    the outer arms would go dark, so SP keeps its place on the picture and ``b`` rises until the
+    light at twice SP shows as before (``knee``: the roll-off's, when there was one, since it
+    scaled everything below white by it). Matched further out, below SP, the strength ran away and
+    Andromeda's disk got a hard edge. ``power`` does the same for the
+    second curve of 'masked' (``_FAINT_POWER``). The white point is one of the stretch editor's
+    percentiles, so its marker and a saved look give the same picture."""
+    from scipy import ndimage
+
+    from src.denoising import generalized_hyperbolic_stretch
+    from src.models import Config
+    span = float(white) - float(black)
+    if span <= 0 or not b > 0:
+        return None
+    labels, n = ndimage.label(lum > white)
+    if n == 0:
+        return None
+    areas = np.bincount(labels.ravel())
+    areas[0] = 0
+    if areas.max() < max(Config.PREVIEW_CORE_WHITE_MIN_AREA * lum.size,
+                         Config.PREVIEW_CORE_WHITE_MIN_PIXELS * _PIXEL_SCALE.get()):
+        return None
+    region = labels == int(areas.argmax())
+    typical, core = (np.percentile(lum[region], (50, 95)) - black) / span
+    if core > Config.PREVIEW_CORE_WHITE_MAX_PEAK * typical:
+        return None
+
+    def level(x: float, bb: float, raised: float) -> float:
+        """Display level of ``x`` (in units of the old white) with white at ``raised``."""
+        return float(generalized_hyperbolic_stretch(
+            np.array([x], np.float32), b=bb, SP=sp / raised, LP=0.0, HP=hp,
+            black_point=0.0, white_point=raised)[0])
+
+    x = max(2.0 * sp, 0.05)
+    want = knee * level(x, b, 1.0)
+
+    def strength(raised: float) -> float:
+        lo, hi = float(b), Config.PREVIEW_NEBULA_MAX_B
+        if level(x, lo, raised) >= want:
+            return lo
+        for _ in range(30):
+            mid = (lo * hi) ** 0.5
+            lo, hi = (mid, hi) if level(x, mid, raised) < want else (lo, mid)
+        return hi
+
+    best = None
+    pcts = np.round(np.arange(Config.PREVIEW_WHITE_PCT + 0.01, 99.995, 0.01), 2)
+    for pct, value in zip(pcts, np.percentile(lum, pcts)):
+        raised = (float(value) - black) / span
+        if raised <= 1.0:
+            continue
+        if best is not None and raised > Config.PREVIEW_CORE_WHITE_MAX_RAISE * core:
+            break
+        bb = strength(raised)
+        if level(x, bb, raised) < 0.98 * want:
+            break                                # the curve cannot follow white any further
+        best = (float(pct), float(value), bb, sp / raised,
+                float(np.log(knee * x ** _FAINT_POWER) / np.log(x / raised)))
+        if level(core, bb, raised) <= Config.PREVIEW_CORE_WHITE_LEVEL:
+            break
+    if best is not None and (best[1] - black) / span < Config.PREVIEW_CORE_WHITE_HEADROOM * core:
+        light = rgb[region].astype(np.float64) - black
+        peak = np.maximum(light.max(axis=1), 1e-12)
+        if float(np.median((peak - light.min(axis=1)) / peak)) > Config.PREVIEW_CORE_WHITE_MAX_COLOR:
+            return None
+    return best
+
+
 def _preserving_preview(rgb: np.ndarray, lum: np.ndarray, curve, black: float,
                         white: float, sky_sigma: float, top=False,
                         apply=None) -> np.ndarray:
@@ -1181,7 +1260,9 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
     ``ghs_sp`` as given on a frame-filling bright nebula, where otherwise they are raised
     to at least what lifts its faint wings (``_extended_nebula_ghs``); ``info``, when given,
     is filled with the strength and symmetry point used (``ghs_b``, ``ghs_sp``), whether
-    the nebula lift changed them (``lifted``) and the percentile used (``white_pct``).
+    the nebula lift changed them (``lifted``) or a bright core did (``core_white``,
+    ``_raised_core_white``: small targets, ``black_sigma`` > 0, automatic white and
+    ``nebula_auto`` only) and the percentile used (``white_pct``).
 
     ``color`` ('ghs', 'arcsinh', and 'seti'): 'preserve' (default) applies the
     curve to luminance and keeps each pixel's RGB ratios
@@ -1237,7 +1318,8 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         if stretch == 'object':
             unified_white, ghs_sp = _object_stretch_points(
                 lum, _med, _bg_sigma, unified_black, unified_white, ghs_sp, anchor)
-        _top = None
+        _top = _raised = None
+        _faint_power = _FAINT_POWER
         # Every path that ends in _preserving_preview or the per-channel curve below.
         # The per-channel one was left out while 'preserve' was the default; when the
         # default went back to 'channel' an extended core (M42's Trapezium region, all
@@ -1245,6 +1327,14 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         if stretch != 'multiscale' or color == 'preserve':
             _top = _extended_highlight_top(lum, unified_white, _med, _bg_sigma, rgb,
                                            unified_black)
+            if auto_white and nebula_auto and black_sigma > 0 and stretch in ('ghs', 'masked', 'oklab', 'clahe'):
+                _raised = _raised_core_white(rgb, lum, unified_black, unified_white, ghs_b, ghs_sp, ghs_hp,
+                                             1.0 if _top is None else Config.PREVIEW_ROLLOFF_KNEE)
+            if _raised is not None:               # white is above the core: nothing to roll off
+                _top = None
+                _pct, unified_white, ghs_b, ghs_sp, _faint_power = _raised
+                if info is not None:
+                    info.update(white_pct=_pct, core_white=True)
             # Lift the faint wings only where the preset keeps the sky noise (nebulae,
             # black_sigma <= 0): a cluster or galaxy preset asks for a dark sky, and on
             # M15 the lift brought up red background-residual blotches around the core.
@@ -1298,7 +1388,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
 
             def faint_curve(x: np.ndarray) -> np.ndarray:
                 normalized = np.clip((x.astype(np.float64) - unified_black) / span, 0.0, 1.0)
-                return np.power(normalized, 0.35).astype(np.float32)
+                return np.power(normalized, _faint_power).astype(np.float32)
 
             boosted = _preserving_preview(
                 rgb, lum, faint_curve, unified_black, unified_white, _bg_sigma, top=_top)

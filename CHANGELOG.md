@@ -26,6 +26,19 @@ match the `VERSION` file and `v*` git tags.
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
 
 ### Fixed
+- **Bright centres keep their detail in the finished picture.** The core of a galaxy, a globular cluster or a
+  planetary nebula often came out burnt white or as one flat grey disc: the brightness range was set by the
+  brightest stars, not by the target. The white point now goes up to the core, and the outer light keeps its
+  brightness. The dust lanes of the Black Eye and the Sombrero, the arms of the Whirlpool and NGC 2903 and the middle of
+  M13, M15, M22 and M92 show without touching a slider. The very faintest stars of a globular cluster are dimmer than
+  before. Nebulae that fill the frame look as they did, and so does the Ring Nebula. To go back to the old rule,
+  switch off *Auto-lift faint nebula* in the stretch editor or set the white point yourself.
+- **Several nights combined, and mosaics, are no longer overexposed.** After the learned sharpening the preview did not
+  know how much noise that step had removed, and its white point came out several times too low. The Whirlpool from
+  three nights was burnt out; processing the same stack again with `--from-stack` was fine. The linear stacks were
+  never affected: run `--from-stack` on an older one for a better picture.
+- Desktop app: the *Strength* slider goes up to 500, as far as the automatic does. Switching *Auto-lift* off on a
+  bright target cut the strength to 25 and the picture jumped.
 - The Christmas Tree Cluster (NGC 2264) and the Rosette's cluster (NGC 2244) are processed as the nebulae they sit in.
   As star clusters they had the nebula's faint light taken out with the background. The same for NGC 281,
   NGC 1893, NGC 6530 and NGC 6611. Bright stars in these pictures now get a smaller white centre and a wider coloured

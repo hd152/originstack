@@ -139,7 +139,9 @@ class StretchEditor(QWidget):
         self.auto_box.setChecked(True)
         self.auto_box.setToolTip(_(
             'On a frame-filling bright nebula the stretch raises its strength (and sets the symmetry '
-            'point to 0) until the faint outer parts show. Turn it off to set both yourself.'))
+            'point to 0) until the faint outer parts show. On a galaxy, globular cluster or planetary '
+            'nebula it raises the white point to the bright core, so the core keeps its detail. Turn it '
+            'off to set them yourself.'))
         top.addWidget(self.auto_box)
         top.addStretch(1)
         self.log_box = QCheckBox(_('Log scale'))
@@ -170,7 +172,7 @@ class StretchEditor(QWidget):
         self._grid = grid = QGridLayout()
         self.rows: Dict[str, ParamRow] = {}
         for i, key in enumerate(se.PARAM_KEYS):
-            row = ParamRow(key, se.PARAM_RANGES[key], _PARAM_TEXT[key])
+            row = ParamRow(key, se.PARAM_RANGES[key], _PARAM_TEXT[key], fine=10.0 if key == 'ghs_b' else 0.0)
             row.edited.connect(self._on_param)
             row.reset_requested.connect(self._reset_param)
             row.drag_started.connect(lambda: self._set_dragging(True))
@@ -390,6 +392,7 @@ class StretchEditor(QWidget):
 
     def _on_param(self, key: str, value: float) -> None:
         if key == 'white_pct':
+            self._take_over_core(value)
             self._white_auto = False
         eff = (self._last or {}).get('effective') or {}
         if key == 'ghs_b' and self.simple and self.auto_box.isChecked() and eff.get('lifted'):
@@ -397,6 +400,14 @@ class StretchEditor(QWidget):
             self._show_param('ghs_b', value)         # and the strength just asked for
         self._update_labels()
         self._on_edit()
+
+    def _take_over_core(self, white: float) -> None:
+        """The user moves the white point while the automatic has set it to the target's core: the
+        strength and symmetry point it chose with it are handed over too, or the picture jumps."""
+        eff = (self._last or {}).get('effective') or {}
+        if self._white_auto and self.auto_box.isChecked() and eff.get('core_white'):
+            self.auto_box.setChecked(False)
+            self._show_param('white_pct', white)
 
     def _on_stretch_changed(self) -> None:
         self._update_active()
@@ -434,8 +445,9 @@ class StretchEditor(QWidget):
     def _on_white_dragged(self, u: float) -> None:
         if self._last is None:
             return
-        self._show_param('white_pct', se.white_pct_at(u, self._last['lum'], self._last['med'],
-                                                      self._last['sigma']))
+        white = se.white_pct_at(u, self._last['lum'], self._last['med'], self._last['sigma'])
+        self._take_over_core(white)
+        self._show_param('white_pct', white)
         self._update_labels()
         self._on_edit()
 
@@ -606,9 +618,10 @@ class StretchEditor(QWidget):
             self.finish.curve.set_hist(value.get('curve_hist'))
             self._show_lifted()
             lifted = self.auto_box.isChecked() and eff.get('lifted')
+            core = self.auto_box.isChecked() and eff.get('core_white')
             used = se.controls_for(self.stretch_combo.currentText())
             self.levels.set_enabled_markers('black_sigma' in used, 'white_pct' in used,
-                                            sym=('ghs_sp' in used) and not lifted)
+                                            sym=('ghs_sp' in used) and not lifted and not core)
             reduced = _('Live preview is a reduced copy; Apply and save renders at full size.')
             if not self._sticky and not self._pending:
                 self.finish.actions.status.setText(reduced)
@@ -618,6 +631,9 @@ class StretchEditor(QWidget):
                 self.status.setText(_('Auto-lift set strength {b:.1f} and symmetry {sp:.2f} for this '
                                       'nebula. Turn it off to set them yourself.',
                                       b=eff['ghs_b'], sp=eff['ghs_sp']))
+            elif core:
+                self.status.setText(_('The white point was raised to {w:.2f}% so the bright core keeps its '
+                                      'detail. Move it to set it yourself.', w=eff['white_pct']))
             elif not self._pending:
                 self.status.setText(reduced)
             self._show_result(value, show)
