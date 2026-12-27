@@ -159,7 +159,7 @@ lights with other settings and another sky. `check_samples.py` stacks both with 
 
 | Case | From | Second night | Must hold |
 |---|---|---|---|
-| `c01_whirlpool_bright_sky` | 01, 20 + 20 of 45 lights | sky several times brighter, sloping, with a magenta glow in the lower right corner | corner colour, flux scale between the nights |
+| `c01_whirlpool_bright_sky` | 01, 20 + 20 of 45 lights | sky several times brighter, sloping | corner colour, flux scale between the nights |
 | `c15_orion_two_exposures` | 15, 12 + 12 of 130 lights | twice the counts, cut at 65535 (the core burns out over a larger area), slightly brighter sky | no grey patch, no dark holes around stars |
 
 Besides the usual comparison with the baseline, `tools/stack_faults.py` measures the faults, in the
@@ -180,10 +180,10 @@ another Whirlpool session changed the same way, 42 unsaturated stars gave 0.90 w
 
 What they cannot catch: the two nights are one evening's, so seeing, pointing, field rotation (0.1
 degrees) and the star positions on the sensor hardly differ, and there are two nights, not seven. The
-multiplied exposure is noisier than a real one. The glow in `c01` is put in, because the cause of the
-one in #647 is not known: the case shows whether a night's corner glow reaches the combined picture,
-not how such a glow arises. Without it the corner came out sound (0.87 x the noise, on another Whirlpool
-session), so a brighter sky alone does not reproduce #647. A sound result here does not show that the sessions of the issues are sound.
+multiplied exposure is noisier than a real one. The corner figures with the fault were measured with a
+magenta glow added to `c01`'s second night, before the cause of #647 was known (an ISO 200 dark on ISO 500
+lights, not the merge). The case has no such glow any more: a real one is in the raw frames, where the
+merge cannot take it out. A sound result here does not show that the sessions of the issues are sound.
 
 Run them with `python tools/make_combined_session.py SAMPLES_DIR --fetch` (only for a session that is
 not in SAMPLES_DIR; it takes the needed files out of the Zenodo zip into `SAMPLES_DIR/_parts`) and

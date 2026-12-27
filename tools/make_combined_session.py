@@ -61,7 +61,7 @@ class Case(NamedTuple):
 CASES: Dict[str, Case] = {
     'c01_whirlpool_bright_sky': Case(
         '01_face-on_spiral_galaxy_M51_Whirlpool', 23895652, 20, 1.0,
-        (14000.0, 20000.0, 12000.0), 0.10, (1500.0, 900.0, 1500.0), ('corner', 'flux_scale')),
+        (14000.0, 20000.0, 12000.0), 0.10, (0.0, 0.0, 0.0), ('corner', 'flux_scale')),
     'c15_orion_two_exposures': Case(
         '15_emission_nebula_Orion', 25019600, 12, 2.0,
         (300.0, 400.0, 300.0), 0.20, (0.0, 0.0, 0.0), ('grey_patch', 'dark_ring')),
