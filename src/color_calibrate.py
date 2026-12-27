@@ -699,11 +699,14 @@ def _clipped_weight(img: np.ndarray, grow_px: float = 0.0, grey_cores: bool = Fa
 def _neutral_core_weight(img: np.ndarray):
     """1 on grey patches (R = G = B to 0.5%, as Phase 1 leaves a clipped star core and
     the stack keeps it within ~0.2%), else 0; None unless ``Config.CLIP_PLATEAU_MIN_STARS``
-    such patches exist. A patch is at least 3 connected pixels above 5% of the image's
-    brightest value, peaking above 30% of it: single pixels grey by chance (7% of the
-    mid-bright pixels of a DWARF mini stack) and a fainter grey star (a simulated field,
-    ``tests/test_bench_vs_siril.py``) stay out; on that DWARF stack every patch was a
-    clipped core, and all 36 peaked above 30% of the top (the flat left them 0.4-1.0x)."""
+    such patches exist. A patch is at least 3 connected pixels above 5% of the way from the
+    sky to the image's brightest value, peaking above 30% of it: single pixels grey by
+    chance (7% of the mid-bright pixels of a DWARF mini stack) and a fainter grey star (a
+    simulated field, ``tests/test_bench_vs_siril.py``) stay out; on that DWARF stack every patch was a
+    clipped core, and all 36 peaked above 30% of the top (the flat left them 0.4-1.0x).
+    Counted from the sky, not from zero: white balance leaves the sky nearly grey, and in
+    twilight it alone is above 30% of the top (Comet Lemmon, 2025-10-30: half of the stack
+    was taken for star cores and kept grey, the rest was scaled; issue #644)."""
     from scipy import ndimage as ndi
 
     from src.models import Config
@@ -714,14 +717,15 @@ def _neutral_core_weight(img: np.ndarray):
     if not np.isfinite(top) or top <= 0:
         return None
     mn = np.nanmin(img, axis=2)
-    grey = (mx > 0.05 * top) & ((mx - mn) <= 5e-3 * mx)
+    sky = float(np.nanmedian(mx[::4, ::4]))
+    grey = (mx > sky + 0.05 * (top - sky)) & ((mx - mn) <= 5e-3 * mx)
     if not grey.any():
         return None
     labels, n = ndi.label(grey)
     sizes = np.bincount(labels.ravel(), minlength=n + 1)
     peaks = np.zeros(n + 1, np.float64)
     np.maximum.at(peaks, labels.ravel(), mx.ravel().astype(np.float64))
-    keep = (sizes >= 3) & (peaks >= 0.3 * top)
+    keep = (sizes >= 3) & (peaks >= sky + 0.3 * (top - sky))
     keep[0] = False
     if int(np.count_nonzero(keep)) < Config.CLIP_PLATEAU_MIN_STARS:
         return None

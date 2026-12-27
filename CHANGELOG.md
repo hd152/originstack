@@ -26,6 +26,9 @@ match the `VERSION` file and `v*` git tags.
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
 
 ### Fixed
+- **Pictures taken under a very bright sky, such as a comet in twilight, are no longer ruined.** Colour calibration
+  took the bright grey sky for burnt-out star centres and left patches of it uncoloured: the picture came out almost
+  black with orange noise. The linear stack was affected too, so stack such a session again. (#644)
 - **Bright centres keep their detail in the finished picture.** The core of a galaxy, a globular cluster or a
   planetary nebula often came out burnt white or as one flat grey disc: the brightness range was set by the
   brightest stars, not by the target. The white point now goes up to the core, and the outer light keeps its

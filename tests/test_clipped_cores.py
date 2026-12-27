@@ -93,3 +93,21 @@ def test_colour_scales_leave_grey_cores_grey_at_any_level():
     assert np.allclose(out[40, 40], (1600, 2400, 3120))      # a real colour is still scaled
     # the merges keep the top-only rule
     assert _clipped_weight(img) is None or _clipped_weight(img)[60, 60] < 1.0
+
+
+def test_a_bright_grey_sky_is_not_a_clipped_core():
+    """Twilight: the white-balanced sky is nearly grey and over 30% of the brightest value.
+    It was kept grey in patches while the rest was scaled (Comet Lemmon, issue #644)."""
+    rng = np.random.default_rng(5)
+    # noisy enough that the grey pixels form many small patches, as on the real stack
+    img = (37000.0 + rng.normal(0, 200, (120, 120, 3))).astype(np.float32)
+    cores = ((20, 20), (20, 90), (90, 20), (90, 90))
+    for y, x in cores:
+        img[y - 1:y + 2, x - 1:x + 2] = 90000.0
+    scales = (0.737, 1.0, 1.275)
+    out = apply_scales_inplace(img.copy(), scales)
+    sky = np.ones(img.shape[:2], bool)
+    for y, x in cores:
+        sky[y - 1:y + 2, x - 1:x + 2] = False
+        assert np.allclose(out[y, x], out[y, x, 2])          # the real cores stay grey
+    np.testing.assert_allclose(out[sky], img[sky] * np.float32(scales), rtol=1e-6)
