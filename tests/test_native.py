@@ -2065,6 +2065,24 @@ def test_local_normalize_grid_matches_numpy():
     np.testing.assert_allclose(got, want, atol=1e-3)
 
 
+@pytest.mark.parametrize("pct", [0.0, 25.0, 30.0, 77.7, 100.0])
+@pytest.mark.parametrize("shape,grid", [((53, 47, 3), 9), ((9, 9, 3), 9), ((130, 90, 1), 4), ((13, 11, 3), 9)])
+def test_local_normalize_grid_equals_the_sorted_percentile(shape, grid, pct):
+    """The selection picks the two order statistics a full sort would, ties and all."""
+    frame = np.random.default_rng(16).normal(50.0, 4.0, shape).round(1).astype(np.float32)
+    got = np.asarray(native.local_normalize_grid(frame, grid, pct))
+    ys = np.linspace(0, shape[0], grid + 1).astype(int)
+    xs = np.linspace(0, shape[1], grid + 1).astype(int)
+    for iy in range(grid):
+        for ix in range(grid):
+            for c in range(shape[2]):
+                v = np.sort(frame[ys[iy]:ys[iy + 1], xs[ix]:xs[ix + 1], c], axis=None).astype(float)
+                rank = pct / 100.0 * (v.size - 1)
+                k = int(rank)
+                want = v[k] if k + 1 >= v.size else v[k] + (rank - k) * (v[k + 1] - v[k])
+                assert got[iy, ix, c] == np.float32(want)
+
+
 def test_local_normalize_grid_dispatch_matches_numpy_fallback():
     rng = np.random.default_rng(15)
     frame = rng.normal(500.0, 40.0, (40, 36, 3)).astype(np.float32)
@@ -2136,6 +2154,66 @@ def test_half_stack_native_reads_match_numpy(monkeypatch, ln, placement):
             np.testing.assert_array_equal(g, w, err_msg=str(i))
     finally:
         st.cleanup()
+
+
+_need_half_write = pytest.mark.skipif(not hasattr(native, "half_stack_write"),
+                                      reason="astro_native without half_stack_write")
+
+
+@_need_half_write
+@pytest.mark.parametrize("kind", ["sky", "bright", "tiny", "nan", "inf", "all_nan", "constant"])
+def test_half_stack_write_frame_matches_numpy(monkeypatch, kind):
+    import src.frame_store as fs
+    f = (12000 + np.random.default_rng(8).normal(0, 500, (61, 83, 3))).astype(np.float32)
+    f[20, 30] = 40000.0
+    if kind == "bright":
+        f *= 40.0
+    elif kind == "tiny":
+        f = (f - 12000) * np.float32(1e-9)
+    elif kind == "constant":
+        f[...] = 7.0
+    elif kind == "all_nan":
+        f[...] = np.nan
+    elif kind != "sky":
+        f[5, 6, 0] = np.nan
+        if kind == "inf":
+            f[9, 9, 2], f[9, 10, 1] = np.inf, -np.inf
+    out = []
+    for native_on in (True, False):
+        if not native_on:
+            monkeypatch.setattr(fs, '_HALF_WRITE', None)
+        hs = fs.HalfFloatStack(np.zeros((2,) + f.shape, np.float16))
+        hs.write_frame(1, f.copy())
+        out.append(hs)
+    a, b = out
+    np.testing.assert_array_equal(a.raw.view(np.uint16), b.raw.view(np.uint16))
+    np.testing.assert_array_equal(a.offset, b.offset)
+    np.testing.assert_array_equal(a.scale, b.scale)
+
+
+@_need_half_write
+def test_half_stack_range_skips_non_finite_samples():
+    f = np.float32([[[3.0, np.nan], [-np.inf, 9.0], [np.inf, 1.0]]])
+    assert native.half_stack_range(f, 1.0) == (0.0, 8.0)
+    assert native.half_stack_range(np.full((2, 3, 1), np.nan, np.float32), 1.0) == (0.0, 0.0)
+
+
+@_need_half_write
+def test_half_conversion_rounds_as_numpy_with_and_without_f16c():
+    """Every half value, the ties halfway to its neighbour and the values next to those."""
+    h = np.arange(0x7c00, dtype=np.uint16).view(np.float16).astype(np.float32)
+    tie = (h + np.append(h[1:], np.float32(65536.0))) / 2
+    rng = np.random.default_rng(1)
+    rand = rng.integers(0, 2 ** 32, 200_000, dtype=np.uint32).view(np.float32)
+    v = np.concatenate([h, tie, np.nextafter(tie, np.float32(0)), np.nextafter(tie, np.float32(1e9)),
+                        rand[~np.isnan(rand)], np.float32([np.inf, 65519.996, 65520.0, 1e30, 0.0])])
+    v = np.concatenate([v, -v, np.float32([np.nan])])
+    with np.errstate(over='ignore'):
+        want = v.astype(np.float16).view(np.uint16)
+    np.testing.assert_array_equal(native.half_bits_portable(v), want)
+    out = np.empty((v.size, 1, 1), np.uint16)
+    native.half_stack_write(v.reshape(-1, 1, 1), out, 0.0, 1.0)
+    np.testing.assert_array_equal(out.ravel(), want)
 
 
 def test_half_stack_read_into_decodes_every_float16_exactly():
@@ -3808,3 +3886,89 @@ def test_robust_sigma_is_bit_identical_to_numpy(monkeypatch):
                 m.setattr(nn, '_native', None)
                 want = nn._masked_sigma(d, valid)
             assert got == want, d.shape
+
+
+# ---------------------------------------------------------------------------
+# Clipped star cores (raw_clip_mask_be16, neutralise_clipped_inplace)
+# ---------------------------------------------------------------------------
+
+_need_clipped = pytest.mark.skipif(
+    not all(hasattr(native, n) for n in ("raw_clip_mask_be16", "neutralise_clipped_inplace")),
+    reason="astro_native lacks the clipped-core kernels")
+
+
+def _be_block(values, bzero):
+    """``values`` as io_fits.read_fits_be16 hands them over: the file's bytes, BZERO to add."""
+    return (np.asarray(values, np.int32) - int(bzero)).astype('>i2').view(np.uint16)
+
+
+def _clipped_raw(top, h=75, w=101, sky=300, n_top=12, seed=3):
+    rng = np.random.default_rng(seed)
+    v = rng.integers(max(sky - 40, 0), sky + 40, (h, w))
+    v.ravel()[rng.choice(h * w, 60, replace=False)] = rng.integers(int(top * 0.97), top, 60)
+    v.ravel()[rng.choice(h * w, n_top, replace=False)] = top
+    return v
+
+
+@_need_clipped
+@pytest.mark.parametrize("bzero,top,kw", [
+    (32768, 65535, {}), (32768, 4095, {}), (32768, 30000, {}), (0, 32767, {}), (0, 9000, {}),
+    (32768, 1500, dict(sky=300)),                   # just over four times the sky
+    (32768, 1100, dict(sky=300)),                   # under it: no mask
+    (32768, 300, dict(sky=0)),                      # thresholds close to the maximum
+    (32768, 60000, dict(h=1, w=400)),
+])
+def test_raw_clip_mask_bit_identical(bzero, top, kw, monkeypatch):
+    v = _clipped_raw(top, **kw)
+    called = []
+    kernel = native.raw_clip_mask_be16
+    monkeypatch.setattr(_debayer_mod, "_native", type("N", (), {
+        "raw_clip_mask_be16": staticmethod(lambda *a: called.append(1) or kernel(*a))}))
+    fast = _debayer_mod.raw_clip_mask(_be_block(v, bzero), bzero)
+    assert called
+    monkeypatch.setattr(_debayer_mod, "_HAS_NATIVE", False)
+    ref = _debayer_mod.raw_clip_mask(_be_block(v, bzero), bzero)
+    assert (fast is None) == (ref is None)
+    if ref is not None:
+        assert fast.dtype == bool
+        np.testing.assert_array_equal(fast, ref)
+
+
+@_need_clipped
+def test_raw_clip_mask_native_declines_without_a_plateau():
+    v = np.full((60, 60), 200)
+    v[30, 30] = 60000                               # one bright sample is a star, not a ceiling
+    assert native.raw_clip_mask_be16(_be_block(v, 32768), 32768.0, 0.01, 4) is None
+    zero = _be_block(np.zeros((8, 8)), 32768)
+    assert native.raw_clip_mask_be16(zero, 32768.0, 0.01, 4) is None
+
+
+@_need_clipped
+@pytest.mark.parametrize("shape", [(80, 113), (7, 9), (3, 3), (1, 40), (40, 1), (2, 2)])
+@pytest.mark.parametrize("density", [0.0, 0.002, 0.05, 1.0])
+@pytest.mark.parametrize("with_lum", [True, False])
+def test_neutralise_clipped_bit_identical(shape, density, with_lum, monkeypatch):
+    rng = np.random.default_rng(9)
+    mask = rng.random(shape) < density
+    if density:                                     # every corner: the mirrored edges
+        mask[0, 0] = mask[-1, -1] = True
+    rgb = rng.uniform(0, 60000, shape + (3,)).astype(np.float32)
+    lum = rng.uniform(0, 60000, shape).astype(np.float32) if with_lum else None
+    a, la = rgb.copy(), None if lum is None else lum.copy()
+    b, lb = rgb.copy(), None if lum is None else lum.copy()
+    n_fast = _debayer_mod.neutralise_clipped(a, mask, lum=la)
+    monkeypatch.setattr(_debayer_mod, "_HAS_NATIVE", False)
+    n_ref = _debayer_mod.neutralise_clipped(b, mask, lum=lb)
+    assert n_fast == n_ref and (n_fast > 0) == bool(density)
+    np.testing.assert_array_equal(a, b)
+    if with_lum:
+        np.testing.assert_array_equal(la, lb)
+
+
+@_need_clipped
+def test_neutralise_clipped_rejects_mismatched_shapes():
+    rgb = np.zeros((8, 8, 3), np.float32)
+    with pytest.raises(ValueError):
+        native.neutralise_clipped_inplace(rgb, np.zeros((8, 7), bool), 2)
+    with pytest.raises(ValueError):
+        native.neutralise_clipped_inplace(rgb, np.zeros((8, 8), bool), 2, np.zeros((7, 8), np.float32))

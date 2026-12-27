@@ -74,8 +74,10 @@ _NATIVE_COMPRESSOR = None
 try:
     import astro_native as _native
     _HALF_READ = getattr(_native, 'half_stack_read_into', None)
+    _HALF_WRITE = getattr(_native, 'half_stack_write', None)
 except Exception:  # pragma: no cover - the extension is optional
     _HALF_READ = None
+    _HALF_WRITE = None
 
 
 def _frame_index(index, n: int) -> int:
@@ -433,14 +435,31 @@ class HalfFloatStack:
     def flush(self) -> None:
         self.raw.flush()
 
+    @staticmethod
+    def _exponent(lo: float, hi: float) -> int:
+        """The power of two that puts the largest sample in [8192, 16384): float16 reaches 65504."""
+        peak = max(abs(lo), abs(hi))
+        exp = int(np.ceil(np.log2(peak / 16384.0))) if peak > 0 else 0
+        return max(-100, min(100, exp))
+
     def write_frame(self, j: int, frame: np.ndarray) -> None:
-        """Store ``frame`` (H, W, C) float32 as frame ``j``. ``frame`` is scratch: it is
-        overwritten with the scaled values."""
+        """Store ``frame`` (H, W, C) float32 as frame ``j``. ``frame`` is scratch: the numpy
+        path overwrites it with the scaled values."""
         if frame.dtype != np.float32:
             raise ValueError("write_frame needs a float32 frame")
         sample = frame[::16, ::16]
         fin = sample[np.isfinite(sample)]
         off = np.float32(np.median(fin)) if fin.size else np.float32(0.0)
+        if (_HALF_WRITE is not None and frame.flags['C_CONTIGUOUS']
+                and isinstance(self.raw, np.ndarray) and self.raw.flags['C_CONTIGUOUS']):
+            # two native passes (the range, then subtract + scale + convert straight into the
+            # slot), without the GIL; the same bits as the four numpy ones below
+            lo, hi = _native.half_stack_range(frame, float(off))
+            exp = self._exponent(lo, hi)
+            _HALF_WRITE(frame, self._bits()[j], float(off), 2.0 ** -exp)
+            self.offset[j] = off
+            self.scale[j] = np.float32(2.0 ** exp)
+            return
         np.subtract(frame, off, out=frame)
         with np.errstate(invalid='ignore'):
             lo, hi = float(np.nanmin(frame)), float(np.nanmax(frame))
@@ -449,10 +468,7 @@ class HalfFloatStack:
             # the frame would overflow float16 too
             fin = frame[np.isfinite(frame)]
             lo, hi = (float(fin.min()), float(fin.max())) if fin.size else (0.0, 0.0)
-        peak = max(abs(lo), abs(hi))
-        # the largest sample lands in [8192, 16384): float16 reaches 65504
-        exp = int(np.ceil(np.log2(peak / 16384.0))) if peak > 0 else 0
-        exp = max(-100, min(100, exp))
+        exp = self._exponent(lo, hi)
         if exp:
             np.multiply(frame, np.float32(2.0 ** -exp), out=frame)
         with np.errstate(over='ignore'):        # an infinite sample stays infinite

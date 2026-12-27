@@ -12,7 +12,7 @@
 //! - `combine`: per-pixel stack combines (sigma-clip, median, ESD, IVW, ...).
 //! - `lanes`: the MAD-clip and median combines on eight pixels at a time (SIMD sorting network).
 //! - `warp`, `drizzle`, `coadd`, `registration`: resampling and alignment.
-//! - `calibrate`, `hotpix`, `cfa_equalize`, `color`, `debayer`, `rcd`: Phase 1.
+//! - `calibrate`, `clipped`, `hotpix`, `cfa_equalize`, `color`, `debayer`, `rcd`: Phase 1.
 //! - `filters`, `background`, `detect`, `psf`, `pca`, `wavelet`, `nn`: Phase 4 and fitting.
 //! - `gpu`, `gpu_coadd`: wgpu compute (device context; the proper-coadd FFT and accumulation),
 //!   behind the `gpu` Cargo feature.
@@ -59,6 +59,7 @@ macro_rules! avx2_twin {
 mod background;
 mod calibrate;
 mod cfa_equalize;
+mod clipped;
 mod coadd;
 mod codec;
 mod color;
@@ -91,6 +92,7 @@ mod wavelet;
 pub(crate) use background::*;
 pub(crate) use calibrate::*;
 pub(crate) use cfa_equalize::*;
+pub(crate) use clipped::*;
 pub(crate) use coadd::*;
 pub(crate) use codec::*;
 pub(crate) use color::*;
@@ -188,6 +190,9 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(mesh_median_grid, m)?)?;
     m.add_function(wrap_pyfunction!(local_normalize_grid, m)?)?;
     m.add_function(wrap_pyfunction!(half_stack_read_into, m)?)?;
+    m.add_function(wrap_pyfunction!(half_stack_range, m)?)?;
+    m.add_function(wrap_pyfunction!(half_stack_write, m)?)?;
+    m.add_function(wrap_pyfunction!(half_bits_portable, m)?)?;
     m.add_function(wrap_pyfunction!(local_normalize_subtract, m)?)?;
     m.add_function(wrap_pyfunction!(stamp_star_disks, m)?)?;
     m.add_function(wrap_pyfunction!(bresenham_line_native, m)?)?;
@@ -224,6 +229,8 @@ fn astro_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pre_gradient_apply, m)?)?;
     m.add_function(wrap_pyfunction!(hot_pixel_rgb_inplace, m)?)?;
     m.add_function(wrap_pyfunction!(luminance_native, m)?)?;
+    m.add_function(wrap_pyfunction!(raw_clip_mask_be16, m)?)?;
+    m.add_function(wrap_pyfunction!(neutralise_clipped_inplace, m)?)?;
     m.add_function(wrap_pyfunction!(strided_sigma_clipped_median, m)?)?;
     m.add_function(wrap_pyfunction!(green_equalize_inplace, m)?)?;
     m.add_function(wrap_pyfunction!(bayer_grid_equalize_inplace, m)?)?;
