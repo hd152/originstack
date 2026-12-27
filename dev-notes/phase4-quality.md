@@ -46,6 +46,19 @@ signal (off at 20%); a frame with no such core is bit-identical (Orion unchanged
 pixels, M31 1.2%, IC 1396A 0.5%, all within ~50 px of a core). Synthetic saturated star: ring ratio
 out/in 0.89-0.95 -> 1.00 at 12-30 px. `tests/test_local_contrast_moat.py`.
 
+**The same moat with a bright extended object in the frame (2026-12-27, issue #646).** The guard above measured
+"towering" against the frame-wide cap only. An Orion-like core puts that cap at 30,000-63,000 ADU, so no star reached
+4x of it and the detail clip sat as high: on a synthetic field (faint nebulosity at 150 ADU, 60,000 ADU core) rings
+round stars of 15,000 / 40,000 / 80,000 ADU peak fell to 0.70 / 0.15 / 0.02 of the surrounding signal. Without the core
+there is no ring; noise level, a noise step across the frame, clipping at 65535 and the star mask make no difference.
+It is not specific to combined nights: on stacks of single sessions 40 of the 60 brightest stars of Andromeda lost more
+than 10% of the signal around them, 37 on Sunflower, 45 on Trifid, 14 on Lagoon, 2 on Horsehead. Fix (`_tower_level`):
+the level is also held to 4x the signal around each place, measured on the luminance with its stars opened away by
+lines of 4 FWHM (`finish._openings`; filaments and arms stay). After: 0 / 1 / 0 / 1 / 0 stars. Structure gain at
+2-12 px inside the extended object, before -> after: Andromeda 1.362 -> 1.371, Sunflower 1.346 -> 1.340, Horsehead
+1.222 -> 1.208, Lagoon 1.251 -> 1.236; sky noise within 0.3%. Among Trifid's dense stars 1.243 -> 1.181. Costs about
+0.5-1 s on 6 MP. The `--starless-process` branch had no rings before or after. The reporter's Orion stack was not run.
+
 ## White point on diffuse nebulae (2026-12-23)
 
 A DWARF mini Rosette showed its stars as flat white dots: star peaks ~1000 ADU above the sky against a
