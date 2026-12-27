@@ -135,6 +135,69 @@ def test_script_imports_without_qt(script):
                    for v in vars(script).values())
 
 
+_LDD = """\tlinux-vdso.so.1 (0x00007ffd)
+\tlibxcb-cursor.so.0 => not found
+\tlibxcb.so.1 => /lib/x86_64-linux-gnu/libxcb.so.1 (0x00007f)
+\tlibxkbcommon-x11.so.0 => not found
+\tlibxcb-cursor.so.0 => not found
+"""
+
+
+def test_missing_qt_libraries_are_named_before_qt_aborts(script, monkeypatch):
+    monkeypatch.setattr(script.subprocess, 'run', lambda *a, **k: types.SimpleNamespace(stdout=_LDD))
+    env = {'DISPLAY': ':0'}
+    text = script.qt_display_problem('libqxcb.so', env)
+    assert 'libxcb-cursor.so.0, libxkbcommon-x11.so.0' in text
+    assert 'sudo apt install libxcb-cursor0 libxkbcommon-x11-0\n' in text
+    assert env == {'DISPLAY': ':0'}
+    # sirilpy cuts a message box off at 1022 bytes
+    assert len(text.encode()) < 1022
+
+    # a Wayland desktop needs none of them; the user's own choice of plugin stays
+    env = {'DISPLAY': ':0', 'WAYLAND_DISPLAY': 'wayland-0'}
+    assert script.qt_display_problem('libqxcb.so', env) is None
+    assert env['QT_QPA_PLATFORM'] == 'wayland'
+    env = {'QT_QPA_PLATFORM': 'xcb', 'WAYLAND_DISPLAY': 'wayland-0'}
+    assert script.qt_display_problem('libqxcb.so', env) is None
+    assert env['QT_QPA_PLATFORM'] == 'xcb'
+
+
+def test_complete_qt_or_no_ldd_changes_nothing(script, monkeypatch):
+    env = {'WAYLAND_DISPLAY': 'wayland-0'}
+    monkeypatch.setattr(script.subprocess, 'run',
+                        lambda *a, **k: types.SimpleNamespace(stdout='\tlibc.so.6 => /lib/libc.so.6 (0x7f)\n'))
+    assert script.qt_display_problem('libqxcb.so', env) is None
+
+    def no_ldd(*a, **k):
+        raise FileNotFoundError('ldd')
+    monkeypatch.setattr(script.subprocess, 'run', no_ldd)
+    assert script.qt_display_problem('libqxcb.so', env) is None
+    assert 'QT_QPA_PLATFORM' not in env
+
+
+@pytest.mark.skipif(sys.platform.startswith('win'), reason='Windows ends the process outright')
+@pytest.mark.parametrize('stubborn', [False, True])
+def test_cancel_lets_the_engine_clean_up(script, tmp_path, stubborn):
+    import threading
+    done = tmp_path / 'cleaned_up'
+    code = ('import atexit, signal, sys, time\n'
+            'atexit.register(lambda: open(sys.argv[1], "w").close())\n'
+            + ('signal.signal(signal.SIGINT, signal.SIG_IGN)\n' if stubborn else '')
+            + 'print("ready", flush=True)\ntime.sleep(60)\n')
+    ready = threading.Event()
+    runner = script.Runner([sys.executable, '-c', code, str(done)], str(tmp_path),
+                           lambda line: line == 'ready' and ready.set(), lambda *a: None)
+    runner.CANCEL_GRACE = 0.5
+    t = threading.Thread(target=runner.run, daemon=True)
+    t.start()
+    assert ready.wait(30)
+    runner.cancel()
+    t.join(20)
+    assert not t.is_alive()
+    # one that ignores the interrupt is still stopped, without the clean-up
+    assert done.exists() != stubborn
+
+
 # ---------------------------------------------------------------------------------------------
 # Engine archive
 # ---------------------------------------------------------------------------------------------

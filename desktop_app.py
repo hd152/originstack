@@ -1,4 +1,4 @@
-"""OriginStack desktop app -- a native tkinter window.
+"""OriginStack desktop app -- a native Qt (PySide6) window.
 
 Usage: python desktop_app.py
 
