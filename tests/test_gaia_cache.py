@@ -10,7 +10,6 @@ import re
 import numpy as np
 import pytest
 
-import src.gaia_cache as gc
 import src.net_query as nq
 from src.astro_math import Catalog
 

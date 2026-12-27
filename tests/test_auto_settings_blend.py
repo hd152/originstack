@@ -82,19 +82,10 @@ class TestCalibrationForNamedTargets:
 
 
 class TestRealTrifidRegression:
-    """Replays a real Trifid Nebula run's Auto Advisor signals (header OBJECT='Trifid Nebula',
+    """Replays a real Trifid Nebula run's Auto Advisor type (header OBJECT='Trifid Nebula',
     conf=0.90) and checks it still lands close to the values hand-validated on its render."""
 
-    def _trifid_signals(self):
-        return {
-            'median_filling': 0.00, 'diffuse_excess': 0.69, 'peak_excess': 1.8,
-            'concentration': 1.8 / 0.69, 'star_count': 277, 'dynamic_range': 5.0,
-            'fwhm': 7.8, 'snr': 10.0, 'n_frames': 239, 'strehl': 0.0,
-            'dispersion': 0.0, 'median_ellipticity': 0.0,
-        }
-
     def _run(self):
-        sig = self._trifid_signals()
         w = a._blend_weights(prior_type='emission_nebula', prior_confidence=0.90)
         args = _args()
         a._apply_dynamic_settings(w, args)

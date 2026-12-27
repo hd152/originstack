@@ -2,7 +2,6 @@
 name lists the desktop windows key on (src/desktop_common.py) (a wrong dest there fails silently -- the
 main form's 'deconvolve' entry matched nothing, so Deconvolution was missing
 from it)."""
-import pytest
 
 from src.desktop_control import _FIELD_SUMMARIES, get_form_schema, summarize_help
 

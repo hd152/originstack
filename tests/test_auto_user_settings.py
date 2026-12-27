@@ -119,9 +119,8 @@ def test_long_subs_keep_the_preset_black_point():
 
 # --- no Richardson-Lucy on star fields ------------------------------------------------------------
 
-def test_poor_seeing_star_field_does_not_turn_on_richardson_lucy():
+def test_star_field_does_not_turn_on_richardson_lucy():
     args = _args('--denoiser', 'acdnr')
-    sig = neutral_signals('star_field', fwhm=6.0)
     a._apply_dynamic_settings({'star_field': 1.0}, args)
     assert args.deconvolve is False
 

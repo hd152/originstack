@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from src.denoising import generalized_hyperbolic_stretch
-from src.io_fits import colour_preserving_stretch, render_preview_float, render_preview_uint8
+from src.io_fits import colour_preserving_stretch, render_preview_uint8
 
 LUMA = np.array([0.299, 0.587, 0.114])
 

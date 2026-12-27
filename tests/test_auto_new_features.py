@@ -7,7 +7,6 @@ hdr_blend_mode=fusion, color_calibrate_method=spcc
 from __future__ import annotations
 
 import argparse
-import math
 from types import SimpleNamespace
 from unittest.mock import patch
 

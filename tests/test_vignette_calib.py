@@ -3,8 +3,6 @@ vignetting calibration map (see tools/build_vignette_map.py for the offline
 builder)."""
 from __future__ import annotations
 
-import os
-
 import numpy as np
 import pytest
 

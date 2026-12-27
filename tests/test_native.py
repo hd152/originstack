@@ -358,8 +358,7 @@ def test_ivw_downweights_noisier_frames():
     """A frame with much higher noise should contribute less to the combined
     result than an equally-sized low-noise frame -- the core inverse-variance
     property, not just a smoke test that it runs."""
-    n, h, w, c = 2, 8, 8, 3
-    rng = np.random.default_rng(9)
+    h, w, c = 8, 8, 3
     quiet = np.full((h, w, c), 1000.0, dtype=np.float32)
     noisy = np.full((h, w, c), 1000.0, dtype=np.float32) + 500.0  # way off
     stack = np.stack([quiet, noisy]).astype(np.float32)

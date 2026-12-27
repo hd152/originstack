@@ -1,7 +1,6 @@
 """multiscale_local_contrast must not carve a dark moat round a saturated star, and must leave
 frames without such a star exactly as they were (src/denoising.py, _LC_TOWER)."""
 import numpy as np
-import pytest
 
 from src import denoising as dn
 
