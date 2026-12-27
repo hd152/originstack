@@ -87,8 +87,16 @@ gh release upload vX.Y.Z OriginStack-X.Y.Z-android.apk OriginStack-X.Y.Z-android
 ```
 
 The certificate's SHA-256 must be `6e98aea7b3ff3d2ab77f7e05bdd0f199aa866c9b398d4fb348cdaffbe33263f9`, or nobody can
-update. The website links to `releases/latest/download/OriginStack-android.apk`: a release without that file
-breaks the link. Someone with this APK cannot switch to a Google Play version signed by Google without
+update. Then start the *Release files* workflow by hand (`gh workflow run release-assets.yml`), or run
+`python tools/check_release_assets.py`: it must find every file.
+
+**A release without the APK.** `.github/workflows/release-assets.yml` runs that check every day and fails, naming the
+missing files, once the latest release is 24 hours old. The website needs no edit either way: its two links to the
+APK are hidden (`data-when-released` in `docs/index.html`), and the page's script shows them when GitHub's list of the
+latest release's files has an `-android.apk`. Without JavaScript, or when GitHub does not answer, the links stay hidden
+and the text under *Android app* leads to the release page.
+
+Someone with this APK cannot switch to a Google Play version signed by Google without
 uninstalling first.
 
 ## Ads

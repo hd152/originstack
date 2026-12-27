@@ -1,8 +1,9 @@
-// Run stack-in-browser.html end to end in headless Chromium: serve docs/, choose a folder of
+// Run stack-in-browser.html end to end in headless Chromium (or Firefox): serve docs/, choose a folder of
 // frames, press Start, wait for the result, and report the time, the tab's memory and the
 // files the page offers. Used to test the browser version and to measure it.
 //
-//   npm install puppeteer   (or puppeteer-core, with --chrome PATH or --chrome sparticuz)
+//   npm install puppeteer   (or puppeteer-core, with --chrome PATH or --chrome sparticuz;
+//                            --firefox PATH: an installed Firefox, in a temporary profile)
 //   node tools/browser_smoke.mjs --frames DIR [--root REPO] [--pyodide-dir DIR] [--out DIR] [--quick]
 //   node tools/browser_smoke.mjs --picture FILE[,FILE] [--lang de] [--out DIR]   (check-picture.html)
 //
@@ -57,7 +58,11 @@ function serve() {
 async function launch() {
   // --chrome PATH: that Chrome; --chrome sparticuz: @sparticuz/chromium (a self-contained
   // Linux Chromium from npm); default: the Chrome that the puppeteer package downloads.
-  const common = { headless: true, protocolTimeout: TIMEOUT_MS };
+  const common = { headless: true, protocolTimeout: TIMEOUT_MS + 60000 };
+  if (typeof args.firefox === 'string') {
+    const puppeteer = (await import('puppeteer-core')).default;
+    return puppeteer.launch({ ...common, browser: 'firefox', executablePath: args.firefox });
+  }
   if (args.chrome === 'sparticuz') {
     const chromium = (await import('@sparticuz/chromium')).default;
     const puppeteer = (await import('puppeteer-core')).default;
@@ -109,6 +114,7 @@ async function checkPictures() {
 const server = await serve();
 const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await launch();
+console.log(`[smoke] ${await browser.version()}`);
 const page = await browser.newPage();
 const events = [];
 page.on('console', (m) => { if (args.verbose) console.log('[console]', m.text()); });
@@ -128,11 +134,11 @@ console.log(`[smoke] folder read in ${((tReady - t0) / 1000).toFixed(1)} s (incl
 for (let i = 0; i < facts.length; i += 2) console.log(`[smoke]   ${facts[i]}: ${facts[i + 1]}`);
 if (args.quick) await page.click('#quick');
 
-// tab memory: the worker's WebAssembly memory, sampled through the DevTools protocol
-const cdp = await page.createCDPSession();
-await cdp.send('Performance.enable');
+// tab memory: the worker's WebAssembly memory, sampled through the DevTools protocol (Chromium only)
+const cdp = args.firefox ? null : await page.createCDPSession();
+if (cdp) await cdp.send('Performance.enable');
 let peakHeap = 0;
-const sampler = setInterval(async () => {
+const sampler = cdp && setInterval(async () => {
   try {
     const { metrics } = await cdp.send('Performance.getMetrics');
     const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
@@ -142,7 +148,23 @@ const sampler = setInterval(async () => {
 
 const tRun = Date.now();
 await page.click('#start');
-await page.waitForFunction(() => !document.getElementById('results').hidden, { timeout: TIMEOUT_MS });
+// the phase and step the page shows: every 30 s with --verbose, and when the run does not finish
+const where = () => page.evaluate(() => [document.getElementById('status').textContent,
+  ...[...document.getElementById('phases').children].slice(-1).map((li) => li.textContent),
+  document.getElementById('step').textContent].join(' | '));
+const teller = args.verbose && setInterval(() => where().then(
+  (w) => console.log(`[smoke] ${((Date.now() - tRun) / 1000).toFixed(0)} s: ${w}`), () => {}), 30000);
+try {
+  await page.waitForFunction(() => !document.getElementById('results').hidden
+    || document.getElementById('cancel').hidden, { timeout: TIMEOUT_MS });
+  if (await page.evaluate(() => document.getElementById('results').hidden)) throw new Error('the page reports an error');
+} catch (e) {
+  console.error(`[smoke] no result after ${((Date.now() - tRun) / 1000).toFixed(0)} s (${e.message}): ${await where()}`);
+  console.error(await page.evaluate(() => document.getElementById('log').textContent.split('\n').slice(-25).join('\n')));
+  await browser.close();
+  process.exit(1);
+}
+clearInterval(teller);
 clearInterval(sampler);
 const tDone = Date.now();
 const res = await page.evaluate(async () => {

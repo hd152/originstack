@@ -43,7 +43,10 @@ Siril runs the rest of a `.ssf` file whatever a Python script returns. When a ru
 stops the file; a `load` after it still goes ahead. In Siril's window the open image is left alone.
 
 **Needs** Siril 1.4 or later and Python 3.11 or later in Siril's environment (Siril's Windows and
-macOS builds bring their own; on Linux it is the system Python). The engine has OriginStack's Rust
+macOS builds bring their own; on Linux it is the system Python). On a Linux desktop with X11 the window also needs
+a few system libraries that neither Siril nor PyQt6 installs; on Ubuntu, Debian and Mint:
+`sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0`. The script names those
+that are missing, and opens through Wayland where it can. The engine has OriginStack's Rust
 kernels for Windows x64, Linux x86_64 and macOS (Apple silicon and Intel); elsewhere it runs on
 numpy only, which gives the same result more slowly.
 
@@ -104,6 +107,6 @@ script goes there the same way.
 > - **Python packages:** numpy, scipy, Pillow and PyQt6, plus psutil, tifffile, rawpy and certifi where they install, all through `ensure_installed` with `>=` constraints only. Needs Python 3.11 or later.
 > - **How it runs:** the engine is a separate process using Siril's Python. Its log and progress go to Siril's log and progress bar, and Cancel stops it.
 > - **Network use:** GitHub for the engine; OriginStack itself looks up the target on SIMBAD and Gaia stars for colour calibration.
-> - **Tested:** in Siril 1.4.5 on Windows, both the window and `siril-cli`. The engine is run on each platform in the project's CI, but the script has not been tried inside Siril on Linux or macOS.
+> - **Tested:** both the window and `siril-cli`, in Siril 1.4.5 on Windows and Siril 1.4.6 on Ubuntu 24.04 (WSL, X11). The engine is run on each platform in the project's CI, but the script has not been tried inside Siril on macOS.
 
 The rest of their template is a checklist.

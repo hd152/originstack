@@ -300,7 +300,7 @@ function cancel() {
 
 function init() {
   if (typeof WebAssembly !== 'object' || !('Worker' in window)) {
-    status('This browser cannot run the stacker. Try a current Chrome, Edge, Firefox or Safari.');
+    status('This browser cannot run the stacker. Try a current Chrome, Edge or Firefox.');
     $('drop').hidden = true;
     return;
   }

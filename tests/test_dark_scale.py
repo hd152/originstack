@@ -7,7 +7,9 @@ from astropy.io import fits
 
 from src.dark_scale import (
     apply_session_dark_scale,
+    dark_gain_ratio,
     decide_dark_scale,
+    decide_iso_dark_scale,
     fit_glow_delta,
     measure_session_dark_scale,
 )
@@ -141,3 +143,79 @@ def test_phase1_applies_the_adjust(tmp_path):
     assert glow[corner].mean() > 60
     assert abs(adjusted[corner].mean() - 200.0) < 1.0
     assert plain[corner].mean() < 200.0 - 20.0
+
+
+# ── A dark taken at another ISO (issue #647) ─────────────────────────────────
+
+ORIGIN = 'Origin178-932f562381e97ce70'
+RATIO = 0.0165 / 0.0064          # the profile's e-/ADU at ISO 200 over ISO 500
+
+
+def _iso_frames(*isos, camera=ORIGIN):
+    return [SimpleNamespace(header={'CAMERA': camera, 'ISOSPEED': v}) for v in isos]
+
+
+def test_gain_ratio_between_the_isos_of_lights_and_dark():
+    assert abs(dark_gain_ratio(_iso_frames(500, 500), _iso_frames(200)) - RATIO) < 1e-6
+    assert abs(dark_gain_ratio(_iso_frames(200), _iso_frames(500)) - 1 / RATIO) < 1e-6
+    assert dark_gain_ratio(_iso_frames(500), _iso_frames(500)) is None
+    assert dark_gain_ratio(_iso_frames(500, 200), _iso_frames(200)) is None      # no single ratio
+    assert dark_gain_ratio(_iso_frames(500), _iso_frames(2000)) is None          # not in the profile
+    assert dark_gain_ratio(_iso_frames(500, camera='Other'), _iso_frames(200)) is None
+    assert dark_gain_ratio([object()], [object()]) is None
+    assert dark_gain_ratio([], []) is None
+
+
+def test_a_large_scale_is_accepted_only_near_the_one_the_isos_predict():
+    d, se = [1.8] * 6, [0.09] * 6
+    assert decide_dark_scale(d, se) is None
+    res = decide_iso_dark_scale(d, se, RATIO)
+    assert res is not None and abs(res['used'] - 1.8) < 0.01
+    assert decide_iso_dark_scale([4.5] * 6, se, RATIO) is None                       # far above it
+    assert decide_iso_dark_scale([1.8] * 6, [0.3] * 6, RATIO) is None                # loosely determined
+    assert decide_iso_dark_scale([1.4, 2.3, 1.8, 2.4, 1.3, 1.9], se, RATIO) is None  # probes disagree
+    assert decide_iso_dark_scale([0.0] * 6, se, RATIO) is None                       # no sign of it
+
+
+def test_a_scale_accepted_without_the_ratio_is_the_same_with_it(tmp_path):
+    lights, masters = _session(tmp_path, delta_true=-0.5)
+    before = measure_session_dark_scale(lights, masters)
+    assert before is not None
+    assert measure_session_dark_scale(lights, {**masters, 'dark_gain_ratio': RATIO}) == before
+
+
+def test_a_dark_far_above_its_bias_is_not_scaled_up(tmp_path):
+    # Pinwheel 2026-01-18: the larger scale would multiply the offset, not only the glow
+    lights, masters = _session(tmp_path, delta_true=1.8)
+    masters['dark_gain_ratio'] = RATIO
+    assert measure_session_dark_scale(lights, masters) is not None
+    masters['dark'] = masters['dark'] + 400.0
+    assert measure_session_dark_scale(lights, masters) is None
+
+
+def test_glow_of_an_iso_200_dark_is_taken_out_of_iso_500_lights(tmp_path):
+    """The Whirlpool's magenta corner: files in, calibrated picture out."""
+    from src.cli import _build_masters
+    from src.frame_discovery import discover_frames
+    rng = np.random.default_rng(3)
+    glow = _glow()
+
+    def write(name, data, iso, exp, kind):
+        hdu = fits.PrimaryHDU(np.clip(data + rng.normal(0, 4.0, (H, W)), 0, 65535).astype(np.uint16))
+        hdu.header.update({'EXPTIME': exp, 'IMAGETYP': kind, 'ISOSPEED': iso, 'BAYERPAT': 'RGGB',
+                           'CAMERA': ORIGIN})
+        hdu.writeto(os.path.join(str(tmp_path), name))
+
+    for i in range(8):
+        write(f'Light{i:04d}.fits', 5000.0 + _sky(rng) + 2.8 * glow, 500, 20.0, 'LIGHT')
+    write('dark0001.fits', 5000.0 + glow, 200, 20.0, 'DARK')
+    write('bias0001.fits', np.full((H, W), 5000.0), 200, 0.001, 'BIAS')
+
+    frames = discover_frames(str(tmp_path))
+    masters = _build_masters(frames)
+    r = _process_single_frame(frames['light'][0].path, frames['light'][0].header, masters, 'rcd', 'none',
+                              quality_level='quick', skip_quality=True)
+    assert r['error'] is None
+    left = r['rgb'].astype(np.float64).mean(axis=2) - _sky(rng)
+    # the dark as it was scaled before left 1.8 times its own glow, ~140 ADU, in this corner
+    assert abs(np.median(left[440:500, 560:630]) - np.median(left[60:200, 60:300])) < 12.0

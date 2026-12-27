@@ -43,6 +43,9 @@ def test_off_or_skipped_or_no_sources_is_a_noop():
 
 def test_local_contrast_clip_can_be_disabled():
     img, _ = _scene()
+    # an object wider than a star, or the step finds nothing to enhance here
+    yy, xx = np.mgrid[:96, :96]
+    img += (1500 * np.exp(-((yy - 60) ** 2 + (xx - 30) ** 2) / (2 * 9.0 ** 2)))[..., None].astype(np.float32)
     default = multiscale_local_contrast(img, strength=0.7)
     explicit = multiscale_local_contrast(img, strength=0.7, detail_clip_percentile=99.0)
     np.testing.assert_array_equal(default, explicit)   # default unchanged
