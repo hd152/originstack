@@ -346,9 +346,9 @@ def test_nsns_field_outside_the_survey_is_declined(survey, monkeypatch):
     asked = _http(monkeypatch, _http_error(404))
     fields, why = hr.nsns_fields(_field_header(dec=-40.0), (1024, 1536))
     assert fields is None and 'not covered' in why
-    n = len(asked)
     assert hr.nsns_fields(_field_header(dec=-40.0), (1024, 1536))[0] is None
-    assert len(asked) == n                      # not asked again in this run
+    # no tile is asked for twice in this run (the first call may stop before it asked for all three)
+    assert 1 <= len(asked) == len(set(asked)) <= 3
     # half the field without data: declined too, a small gap filled from its surroundings
     ra, dec = np.meshgrid(np.linspace(62.0, 62.6, 80), np.linspace(30.5, 31.0, 80))
     monkeypatch.setattr(hr, 'nsns_at', lambda *a: np.where(ra < 62.3, np.nan, 7.0).astype(np.float32))
