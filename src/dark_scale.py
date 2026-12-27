@@ -12,6 +12,12 @@ are taken, and each is fitted with a quadratic sky surface plus a multiple ``del
 dark's own glow shape. The session's ``delta`` is the median over the probes; it is accepted
 only when it is small enough to be physical and tightly determined, then shrunk toward zero.
 ``masters['dark_scale_adjust'] = 1 + delta`` multiplies the dark scale of every frame.
+
+A dark taken at another ISO than the lights holds the same glow in other units: an ISO 200 dark
+of the Origin holds 2.58x fewer ADU than ISO 500 lights. The Whirlpool's two July nights fitted
+about 2.8x, were refused as implausible, and left a magenta glow in a corner of the picture (equal
+in raw R, G and B, so white balance colours it). When the camera profile knows both gains
+(``dark_gain_ratio``), a fit near their ratio is accepted too.
 """
 from __future__ import annotations
 
@@ -76,6 +82,42 @@ def fit_glow_delta(cal_blocks: np.ndarray, glow_blocks: np.ndarray
     return float(coef[-1]), float(np.sqrt(var))
 
 
+def dark_gain_ratio(lights: list, darks: list) -> Optional[float]:
+    """How many times more ADU the lights' ISO gives for the same electrons than the darks'.
+
+    None when it is 1 or not known: one ISO on each side, both with a gain in the lights'
+    camera profile, is needed."""
+    from src.camera_profile import identify, profile_for, table_gain
+    from src.frame_discovery import _frame_iso
+    try:
+        isos = [{int(round(float(v))) for v in map(_frame_iso, fs) if v is not None}
+                for fs in (lights, darks)]
+        if len(isos[0]) != 1 or len(isos[1]) != 1 or isos[0] == isos[1]:
+            return None
+        prof = profile_for(identify(lights[0].header))
+        g_light, g_dark = (table_gain(prof, s.pop()) for s in isos)
+    except Exception as e:
+        _log.debug("dark scale: ISO gain ratio not known: %s", e)
+        return None
+    return g_dark / g_light if g_light and g_dark else None
+
+
+_CFA_PLANES = ((0, 0), (0, 1), (1, 0), (1, 1))
+
+
+def _fit_planes(cal: np.ndarray, glow_planes: List[np.ndarray], block: int
+                ) -> Optional[Tuple[float, float]]:
+    """``fit_glow_delta`` on each CFA plane by itself; the mean delta and the median error.
+
+    The median of a block of the whole mosaic mixes three sky levels, which biased the scale of an
+    ISO 200 dark upwards (Whirlpool 2026-07-09: 3.1 instead of 2.9, 15-20 ADU too much taken off)."""
+    fits = [fit_glow_delta(_block_medians(cal[y::2, x::2], block // 2), g)
+            for (y, x), g in zip(_CFA_PLANES, glow_planes)]
+    if any(f is None for f in fits):
+        return None
+    return float(np.mean([f[0] for f in fits])), float(np.median([f[1] for f in fits]))
+
+
 def decide_dark_scale(deltas: List[float], ses: List[float]) -> Optional[Dict[str, float]]:
     """Session verdict from the per-probe fits, or None to leave the scale alone.
 
@@ -85,18 +127,41 @@ def decide_dark_scale(deltas: List[float], ses: List[float]) -> Optional[Dict[st
     ``DARK_SCALE_MAX_SPREAD``). The accepted value is shrunk toward zero by
     ``tau^2 / (tau^2 + se^2)`` and dropped when under ``DARK_SCALE_MIN_APPLY`` (the usual
     warm session: nothing changes, bit-identical to before)."""
+    return _decide(deltas, ses, Config.DARK_SCALE_MIN_DELTA, Config.DARK_SCALE_MIN_APPLY)
+
+
+def decide_iso_dark_scale(deltas: List[float], ses: List[float], gain_ratio: float
+                          ) -> Optional[Dict[str, float]]:
+    """``decide_dark_scale`` for a dark at another ISO: the fits judged against the scale the two
+    gains predict (``dark_gain_ratio``), in units of that scale.
+
+    The limits are the same, but the scale may be no less than ``DARK_SCALE_ISO_MIN_DELTA`` below
+    the prediction: the ratio alone is never applied (it was not reliable on its own,
+    dev-notes/camera-profile.md), the session's lights have to show it."""
+    r = _decide([(1.0 + d) / gain_ratio - 1.0 for d in deltas], [s / gain_ratio for s in ses],
+                Config.DARK_SCALE_ISO_MIN_DELTA, 0.0)
+    if r is None:
+        return None
+    return {'delta': float(np.median(deltas)), 'se': r['se'] * gain_ratio,
+            'spread': r['spread'] * gain_ratio, 'used': gain_ratio * (1.0 + r['used']) - 1.0,
+            'n': r['n'], 'gain_ratio': float(gain_ratio)}
+
+
+def _decide(deltas: List[float], ses: List[float], low: float, min_apply: float
+            ) -> Optional[Dict[str, float]]:
+    """The limits of both verdicts, for deltas around the scale each expects."""
     if len(deltas) < Config.DARK_SCALE_MIN_PROBES:
         return None
     d = np.asarray(deltas, dtype=np.float64)
     se = float(np.median(ses))
     delta = float(np.median(d))
     spread = float(np.std(d))
-    if (not Config.DARK_SCALE_MIN_DELTA < delta < Config.DARK_SCALE_MAX_DELTA
+    if (not low < delta < Config.DARK_SCALE_MAX_DELTA
             or se >= Config.DARK_SCALE_MAX_SE or spread >= Config.DARK_SCALE_MAX_SPREAD):
         return None
     tau2 = Config.DARK_SCALE_PRIOR_SD ** 2
     used = max(delta * tau2 / (tau2 + se ** 2), -1.0)      # a scale below 0 would add the glow back
-    if abs(used) < Config.DARK_SCALE_MIN_APPLY:
+    if abs(used) < min_apply:
         return None
     return {'delta': delta, 'se': se, 'spread': spread, 'used': float(used), 'n': len(deltas)}
 
@@ -128,6 +193,10 @@ def measure_session_dark_scale(lights: list, masters: Dict[str, Any]) -> Optiona
             dark_term = dark_term - bias.astype(np.float32)
         glow = dark_term / flat_norm if flat_norm is not None else dark_term
         glow_b = _block_medians(glow, block)
+        ratio = masters.get('dark_gain_ratio')
+        glow_planes = ([_block_medians(glow[y::2, x::2], block // 2) for y, x in _CFA_PLANES]
+                       if ratio else [])
+        dark_level = float(np.median(dark_term))
     except Exception as e:
         _log.debug("dark scale: glow shape failed: %s", e)
         return None
@@ -137,6 +206,8 @@ def measure_session_dark_scale(lights: list, masters: Dict[str, Any]) -> Optiona
     idxs = sorted({int((j + 0.5) * n / k) for j in range(k)})
     deltas: List[float] = []
     ses: List[float] = []
+    iso_fits: List[Tuple[float, float]] = []       # a dark at another ISO: per CFA plane
+    iso_levels: List[Tuple[float, float]] = []     # what the dark removes; the light above the bias
     for i in idxs:
         try:
             data, hdr = load_frame(lights[i].path, replicate_mono=False)
@@ -154,13 +225,28 @@ def measure_session_dark_scale(lights: list, masters: Dict[str, Any]) -> Optiona
             if fit is not None:
                 # the fitted multiple of the unscaled glow is s * delta
                 fit = (fit[0] / s, fit[1] / s)
+            planes = _fit_planes(cal, glow_planes, block) if ratio else None
         except Exception as e:
             _log.debug("dark scale: probe %s failed: %s", i, e)
             continue
         if fit is not None:
             deltas.append(fit[0])
             ses.append(fit[1])
-    return decide_dark_scale(deltas, ses)
+        if planes is not None:
+            iso_fits.append((planes[0] / s, planes[1] / s))
+            iso_levels.append((s * dark_level, float(np.median(cal)) + s * dark_level))
+    res = decide_dark_scale(deltas, ses)
+    if res is not None or not iso_fits:
+        return res
+    res = decide_iso_dark_scale([f[0] for f in iso_fits], [f[1] for f in iso_fits], ratio)
+    if res is not None:
+        # a dark far above its bias is not a clean pair (Pinwheel 2026-01-18: +1600 ADU): the
+        # larger scale would multiply that offset, not only the glow
+        removed, signal = np.median(iso_levels, axis=0)
+        if (1.0 + res['used']) * removed > 0.25 * signal:
+            _log.debug("dark scale: %s refused, the dark's level is too far above the bias", res)
+            return None
+    return res
 
 
 def apply_session_dark_scale(masters: Dict[str, Any], lights: list, args=None) -> None:
@@ -177,6 +263,7 @@ def apply_session_dark_scale(masters: Dict[str, Any], lights: list, args=None) -
     if res is None:
         return
     masters['dark_scale_adjust'] = 1.0 + res['used']
+    why = (f"the lights' ISO predicts x{res['gain_ratio']:.2f}" if 'gain_ratio' in res
+           else "sensor temperature differs from the dark's")
     safe_print(f"  Dark glow scale: x{1.0 + res['used']:.2f} on top of the exposure ratio "
-               f"(fit {res['delta']:+.2f} +/- {res['se']:.2f} from {res['n']} frames, "
-               f"sensor temperature differs from the dark's)")
+               f"(fit {res['delta']:+.2f} +/- {res['se']:.2f} from {res['n']} frames, {why})")
