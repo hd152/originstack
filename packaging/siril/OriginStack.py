@@ -33,6 +33,9 @@ Options after "--" go to OriginStack unchanged (see `originstack.py --help`).
 """
 
 # Version history
+# 1.0.2 Linux: when system libraries that Qt needs are missing, the window opens through Wayland, or
+#       a message names the packages to install (Python used to end with "signal 6").
+#       Linux and macOS: Cancel lets OriginStack delete its temporary files, which can be many GB.
 # 1.0.1 The finished picture opens stretched, as in OriginStack's own preview (a 16-bit PNG).
 #       When a run fails under siril-cli the open image is closed, so the next image command
 #       stops the .ssf file instead of working on the wrong picture.
@@ -47,9 +50,11 @@ import platform
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from datetime import datetime, timezone
@@ -57,7 +62,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import sirilpy as s
 
-SCRIPT_VERSION = "1.0.1"
+SCRIPT_VERSION = "1.0.2"
 REPO = "hd152/originstack"
 API = "https://api.github.com/repos/" + REPO
 USER_AGENT = "OriginStack-Siril-script/" + SCRIPT_VERSION
@@ -538,6 +543,8 @@ def split_output(chunk_text: str, carry: str) -> Tuple[List[str], str]:
 class Runner:
     """Runs OriginStack in its own process and passes its log and progress to callbacks."""
 
+    CANCEL_GRACE = 10.0     # seconds OriginStack gets to delete its temporary files
+
     def __init__(self, cmd: List[str], cwd: str, on_line: Callable[[str], None],
                  on_progress: Callable[[str, float], None]):
         self.cmd = cmd
@@ -552,6 +559,21 @@ class Runner:
         self.cancelled = True
         p = self.proc
         if p is not None and p.poll() is None:
+            try:
+                if sys.platform.startswith("win"):
+                    p.terminate()       # the next run deletes what this leaves behind
+                else:
+                    # as Ctrl+C: terminate() would leave its temporary files on the disk
+                    p.send_signal(signal.SIGINT)
+                    t = threading.Timer(self.CANCEL_GRACE, self._force_stop, (p,))
+                    t.daemon = True
+                    t.start()
+            except OSError:
+                pass
+
+    @staticmethod
+    def _force_stop(p):
+        if p.poll() is None:
             try:
                 p.terminate()
             except OSError:
@@ -783,8 +805,51 @@ def run_headless(siril, a: argparse.Namespace) -> int:
 # Window (PyQt6, as Siril asks of new scripts)
 # ---------------------------------------------------------------------------------------------
 
+def missing_qt_libraries(plugin: str) -> List[str]:
+    """The system libraries Qt's X11 plugin needs and this Linux does not have (PyQt6 does not
+    bring them, and Siril's packages do not ask for them)."""
+    try:
+        out = subprocess.run(["ldd", plugin], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             universal_newlines=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return sorted(set(re.findall(r"^\s*(\S+) => not found", out, re.M)))
+
+
+def debian_package(library: str) -> str:
+    """libxcb-cursor.so.0 -> libxcb-cursor0, libxkbcommon-x11.so.0 -> libxkbcommon-x11-0"""
+    name, _, version = library.partition(".so.")
+    return name + ("-" if name[-1:].isdigit() else "") + version
+
+
+def qt_display_problem(plugin: str, env) -> Optional[str]:
+    """Without a library its plugin needs, Qt ends the whole process, so this looks before Qt
+    starts. Returns what to tell the user, or None when the window can open; on a Wayland
+    desktop it chooses Qt's Wayland plugin in ``env``, which needs none of these libraries."""
+    if env.get("QT_QPA_PLATFORM"):
+        return None
+    missing = missing_qt_libraries(plugin)
+    if not missing:
+        return None
+    if env.get("WAYLAND_DISPLAY"):
+        env["QT_QPA_PLATFORM"] = "wayland"
+        return None
+    return ("The OriginStack window cannot open: this system lacks {}. On Ubuntu, Debian and Mint, "
+            "type this in a terminal and start the script again:\nsudo apt install {}\nOn other "
+            "systems, install the packages that hold these files.".format(
+                ", ".join(missing), " ".join(debian_package(m) for m in missing)))
+
+
 def run_gui(siril, a: argparse.Namespace) -> int:
     s.ensure_installed("PyQt6")
+    if sys.platform.startswith("linux"):
+        import PyQt6
+        problem = qt_display_problem(os.path.join(os.path.dirname(PyQt6.__file__), "Qt6", "plugins",
+                                                  "platforms", "libqxcb.so"), os.environ)
+        if problem:
+            siril.log(problem, s.LogColor.RED)
+            siril.error_messagebox(problem)
+            return 1
     from PyQt6.QtCore import QByteArray, QObject, Qt, QThread, pyqtSignal
     from PyQt6.QtGui import QIcon, QPixmap
     from PyQt6.QtWidgets import (
@@ -1022,8 +1087,16 @@ def run_gui(siril, a: argparse.Namespace) -> int:
     return 0
 
 
+def allow_interrupt():
+    """A program started with "&" in a shell script ignores Ctrl+C, and so does all that it
+    starts. OriginStack must not, or Cancel could not end it cleanly (``Runner.cancel``)."""
+    if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    allow_interrupt()
     if not s.check_module_version(">=1.0.0"):
         print("OriginStack for Siril needs Siril 1.4 or later.")
         return 1
