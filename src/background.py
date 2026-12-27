@@ -2211,9 +2211,9 @@ def plane_background_extraction(
     Phase 1 (dev-notes/research-2026-12.md #15). Meant for frame-filling nebulae, together with
     a vignette map of the instrument.
 
-    ``curved`` fits a quadratic instead, for an image with the narrowband survey's light taken out
+    ``curved`` fits a quadratic instead, for an image with a survey map's light taken out
     (``halpha_reference``). DBE's surface would follow every broad difference between the picture and
-    the survey, and with the survey's light put back the glow in the result would be the survey's.
+    the map, and with the map's light put back the glow in the result would be the map's.
     Six numbers per channel cannot do that: the glow that stays is the picture's own.
     """
     H, W = rgb.shape[:2]

@@ -141,8 +141,8 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - ~~Nebula-filled frames: let the later sky steps and the stretch read the survey reference~~: **built
   2026-12-23** for `dbe_halpha_reference` / `dbe_dust_reference` ([research-2026-12](research-2026-12.md) #14).
   The scalar sky floor named here was innocent; the residual meshes, the final flatten, the edge-band
-  step and the stretch's sky level and noise took the light. Open: agreement between nights got worse on
-  NGC 2244 and Andromeda while more light is kept, so neither setting is ready for `--auto`; a deep
+  step and the stretch's sky level and noise took the light. **2026-12-26:** part of the kept light was the
+  map's; both now take only a quadratic for sky ([research-2026-12](research-2026-12.md) #20). Open: a deep
   reference image of each field would settle which of the kept light is real. **data**, S.
 - ~~Eagle Nebula, 2026-08-25 ('Nebula' filter): green slab over the bottom third of the default picture~~: fixed
   2026-12-23. The sky climbs ~25% down the frame (the frames' gradients differ by 2300 ADU, so it is
@@ -171,7 +171,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   **Built 2026-12-26** as the opt-in `dbe_narrowband_reference` ([research-2026-12](research-2026-12.md) #20), with only
   a quadratic taken for sky, so the glow stays the picture's own: the whole Rosette from 18 minutes. Open: the
   author's permission before the app offers it as a switch or `--auto` uses it; the continuum's scale from the
-  field's stars; the same quadratic for the two older maps, whose glow is still partly the map's. **code**, S.
+  field's stars. **code**, S.
 - Dust-map term in the H-alpha reference fit (`channel = a * H-alpha + d * dust + quadratic`, IRIS
   100 um) for reflection nebulae and cirrus. The map carries usable shape on every nebula sample
   (0.63-0.84 beyond a quadratic, Pleiades and Flaming Star included) and the Horsehead sample follows it

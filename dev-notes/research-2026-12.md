@@ -594,6 +594,9 @@ cannot score a reference that treats the filters differently. In the finished pi
 slightly further and the Horsehead's ridge is clearly brighter, but faint brown patches appear at the
 bottom left, not checked against a deeper image. One pair of nights per target.
 
+**Read these tables with #20 in mind (2026-12-26).** They were made with DBE's flexible surface, which put part of the
+map's own glow into the result, on both nights alike. Both maps now come with a quadratic sky.
+
 A trap in such comparisons: with `--from-stack`, a `--config` file replaces the stack's saved
 `_config.toml`, so the two pictures differ in every `--auto` choice. Add the setting to the saved file.
 
@@ -987,7 +990,7 @@ and the continuum by any channel, the others by red as before.
 hips2fits cutouts on two fields; M27, M97, NGC 246 and NGC 1514 fall within a pixel of their catalogue place (pinned in
 the tests). Compact planetary nebulae (M57, NGC 7027) are missing from the survey: its star removal took them.
 
-**The first version showed the survey's glow, not the picture's.** It did what the older maps do: scaled maps out, DBE, maps
+**The first version showed the survey's glow, not the picture's.** It did what the older maps did: scaled maps out, DBE, maps
 back in. DBE's surface follows every broad difference between picture and maps, so the result is the picture's detail plus
 the *maps'* broad light. A faint blob put only into the maps reached the DBE result by 0.60-0.88 (5' radius) and 0.73-0.96
 (10'), one put only into the picture by 0.24-0.69 and 0.11-0.38; the sky-residual meshes and the final flatten did it again. The
@@ -1032,7 +1035,34 @@ survey's by 0.91-0.95 (NGC 2244, Horsehead, Flaming Star).
 continuum look alike the split between them is arbitrary (Horsehead night 1, California, Christmas Tree); their sum is what
 counts. [O III] and continuum lack structure wider than ~3 degrees. A thin olive fringe along California's edge is in the stack.
 
+**The two older maps, the same change (2026-12-26).** `dbe_halpha_reference` and `dbe_dust_reference` (#14) worked as the first
+version did. They now go through the same code: quadratic sky, no residual meshes, no rule for diffuse light, levels only in
+the final flatten. Both settings on, background step (`--method dbe_both`); blobs 1 pixel sigma high, share that reaches the result:
+
+| Stack | Map used | 5' blob only in the map, before -> now | only in the picture | 10' only in the map | only in the picture |
+|---|---|---|---|---|---|
+| NGC 2244 | H-alpha | 0.41 -> 0.05 | 0.91 -> 0.96 | 0.40 -> 0.25 | 0.83 -> 0.82 |
+| Horsehead | H-alpha | 0.38 -> 0.03 | 0.60 -> 0.93 | 0.71 -> 0.31 | 0.23 -> 0.64 |
+| Andromeda | H-alpha | 0.86 -> 0.13 | 0.13 -> 0.81 | 0.97 -> 0.42 | 0.08 -> 0.75 |
+| Pleiades | dust | 0.00 -> 0.09 | 1.01 -> 0.91 | 0.02 -> 0.32 | 1.06 -> 0.69 |
+
+On the Pleiades the blob stood where DBE's mask kept it out of the fit, so nothing was wrong there and 10' got worse.
+
+| Pair, mismatch in sky sigmas | No map | Before | Quadratic, rule on | Now (rule off) |
+|---|---|---|---|---|
+| NGC 2244 (stacked again, so not the numbers above) | 0.253 | 0.261 | 0.177 | 0.202 |
+| Horsehead | 0.502 | 0.341 | 0.381 | 0.351 |
+| Lagoon (nights probably with two filters) | 0.583 | 0.476 | 0.515 | 0.442 |
+| Andromeda | 1.187 | 0.304 | 0.220 | 0.220 |
+| Triangulum | 0.431 | 0.366 | 0.353 | 0.353 |
+| M101 | 0.178 | 0.181 | 0.219 | 0.219 |
+
+Orion and Omega are left out: their nights differ by 80 and 4 sigmas whatever is done. The Pleiades' second night follows no map.
+Finished pictures, one night each: the glow left of the Horsehead is a little fainter and less red (51/35/32 -> 45/34/29 of
+255), the gaps around the Rosette are darker (26 -> 17), a grey haze in one corner of the Pleiades is gone (15 -> 0) and their
+faint glow is a little fainter, Andromeda looks the same. Without a map Phase 4 gives the same pixels as before (Triangulum with
+DBE, Andromeda with the plane).
+
 **Open.** The licence is CC BY-NC-SA: ask the author before it becomes a switch in the app or part of `--auto` (the
 Android app shows ads). Fixing the continuum's scale from the stars instead of fitting it would settle the split and hazy
-nights. The two older maps still work as the first version did: of a blob put only into the maps 0.29-0.44 (NGC 2244) and
-0.38-0.71 (Horsehead) reached the DBE result.
+nights.

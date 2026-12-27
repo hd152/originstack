@@ -4138,10 +4138,10 @@ def build_parser() -> argparse.ArgumentParser:
         # DBE's colour (H-alpha excess) emission mask; --auto turns it on for
         # emission nebulae (background._halpha_excess_mask).
         dbe_halpha_mask=False,
-        # DBE with the survey H-alpha map (Finkbeiner 2003) taken out first and put back after,
-        # so a nebula that fills the frame is not fitted away as gradient (halpha_reference.py).
-        # Off: measured on one two-night target only (NGC 2244: mismatch 0.35 -> 0.21, light
-        # kept 0.21 -> 0.42). Downloads a 12.6 MB map once. `--config dbe_halpha_reference=true`.
+        # A survey H-alpha map (Finkbeiner 2003) tells the background fit where the nebula is, so one
+        # that fills the frame is not taken away as gradient (halpha_reference.py). Only a quadratic
+        # is then taken for sky, which leaves a more complicated gradient in: off by default.
+        # Downloads a 12.6 MB map once. `--config dbe_halpha_reference=true`.
         dbe_halpha_reference=False,
         # The same with the IRIS 100 um dust map, for reflection nebulae and cirrus; with both on,
         # the two maps are fitted together. Downloads a 50 MB map once.

@@ -5,21 +5,21 @@ dust (``--config dbe_dust_reference=true``) and the Northern Sky Narrowband Surv
 DBE cannot tell a faint nebula that fills the frame from a sky gradient: both are large and
 smooth, and the surface it fits takes both. The all-sky H-alpha composite of Finkbeiner (2003;
 VTSS + SHASSA + WHAM, 6 arcmin FWHM, Rayleigh) knows where the emission is. Here the map is
-resampled onto the stack's grid, its scale to each channel is fitted on the image's own block
-medians together with a quadratic surface (the gradient), and the scaled map is taken out of
-the image before DBE runs and put back afterwards, so DBE never sees -- and never removes --
-that part of the nebula. This is the idea of PixInsight's MultiscaleGradientCorrection with a
-public reference instead of the MARS survey.
+resampled onto the stack's grid and its scale to each channel is fitted on the image's own block
+medians together with a quadratic surface (the gradient). The sky is then fitted to the image
+without the scaled map's light, and the light is put back.
+
+**Whose glow it is.** That sky is a quadratic over the whole frame
+(``background.plane_background_extraction(curved=True)``), not DBE's flexible surface, and no later
+step takes broad light. A flexible surface follows every broad difference between picture and map,
+and the glow in the result is then the map's: until 2026-12-26 up to 0.9 of a 5 arcmin glow put only
+into the map reached the result. As it is, the result is the picture minus six numbers per channel,
+and nothing of a map is added.
 
 The map is coarse (6.9 arcmin pixels: ~280 px of an Origin frame), so it only carries the
-nebula's low-order shape; finer structure is still DBE's own masks' job. It declines (plain
-DBE) when the field has no emission to speak of, when the map's shape over the field is itself
-close to a quadratic surface (the scale is then not measurable: Flaming Star), or when the
-image does not follow the map.
-
-Measured on two nights of NGC 2244 (tools/eval_background_nights.py ``--method dbe dbe_ref``):
-night-to-night mismatch 0.351 -> 0.199 sky sigma, target light kept 0.21 -> 0.42; the Eagle
-Nebula 0.339 -> 0.221, kept 0.36 -> 0.76.
+nebula's low-order shape. It declines (plain DBE) when the field has no emission to speak of, when
+the map's shape over the field is itself close to a quadratic surface (the scale is then not
+measurable: Flaming Star), or when the image does not follow the map.
 
 The map (12.6 MB, NASA LAMBDA) is downloaded once into the star index folder;
 ``$ORIGINSTACK_HALPHA_MAP`` points at a copy elsewhere.
@@ -28,22 +28,17 @@ The map (12.6 MB, NASA LAMBDA) is downloaded once into the star index folder;
 show; the same dust glows in the far infrared. ``dbe_dust_reference`` does the above with the IRIS
 100 um map (Miville-Deschenes & Lagache 2005, 4.3 arcmin, MJy/sr; 50 MB, ``$ORIGINSTACK_DUST_MAP``).
 With both settings on, the two maps are fitted together (``fit_maps``). Each map has its own gates.
-Measurements: dev-notes/research-2026-12.md #14.
 
 **Narrowband survey.** The two maps above are coarse. The Northern Sky Narrowband Survey (NSNS DR0.2,
 Stefan Ziegenbalg, https://www.simg.de/nebulae3/dr0_2/) has the sky north of about Dec -17 at
 10 arcsec in H-alpha, [O III] and a star-subtracted continuum, which shows reflection nebulae and
 galaxies as well. ``dbe_narrowband_reference`` fits the three together. It is served by CDS as HiPS
-tiles of 3.7 degrees; the few a field needs are fetched once and kept (``nsns_dir``). With the
-survey's light out only a quadratic is taken for sky, over the whole frame
-(``background.plane_background_extraction(curved=True)``), and no later step takes broad light. A
-flexible surface would follow every broad difference between picture and survey, and the glow in the
-result would be the survey's; as it is, the result is the picture minus six numbers per channel.
+tiles of 3.7 degrees; the few a field needs are fetched once and kept (``nsns_dir``).
 The scales agree with what the field's stars predict from the survey's units, mostly within 30%. Two limits:
 [O III] and the continuum have lost structures wider than about 3 degrees, and 35% of the sky is not
 covered; there ``dbe_halpha_reference`` stands in when it is on too. The survey is CC BY-NC-SA 4.0 (free for
 non-commercial use, credit the author), so nothing of it is shipped with the program.
-Measurements: dev-notes/research-2026-12.md #20.
+Measurements for all three: dev-notes/research-2026-12.md #14 and #20.
 """
 from __future__ import annotations
 
@@ -593,30 +588,29 @@ def _joint_model(rgb: np.ndarray, fields: dict) -> Tuple[Optional[np.ndarray], s
 
 
 def narrowband_reference_model(rgb: np.ndarray, header, halpha: bool = False, dust: bool = False,
-                               download: bool = True) -> Tuple[Optional[np.ndarray], str, bool]:
+                               download: bool = True) -> Tuple[Optional[np.ndarray], str]:
     """``reference_model`` with the narrowband survey's maps, and with ``dust`` the dust map fitted
     beside them. Where the survey cannot serve the field, the maps the other settings name
-    (``halpha``, ``dust``) are used as they would be without it. The third value says whether any of
-    the survey's own maps is in the model."""
+    (``halpha``, ``dust``) are used as they would be without it. The note credits the survey when any
+    of its own maps is in the model."""
     if rgb.ndim != 3 or rgb.shape[2] != 3:
-        return None, "needs a colour image", False
+        return None, "needs a colour image"
     if header is None:
-        return None, "no stack WCS", False
+        return None, "no stack WCS"
     fields, why = nsns_fields(header, rgb.shape[:2], download)
     if fields is None:
         if not (halpha or dust):
-            return None, why, False
+            return None, why
         model, note = (dust_reference_model(rgb, header, halpha=halpha, download=download) if dust
                        else reference_model(rgb, header, download=download))
-        return model, f"{why}; the other setting's map instead: {note}", False
+        return model, f"{why}; the other setting's map instead: {note}"
     own = set(fields)
     dmap = load_dust_map(download=download) if dust else None
     if dmap is not None:
         fields['dust'] = (field_map(dmap, header, rgb.shape[:2], lookup=dust_at,
                                     pixel_arcmin=DUST_PIXEL_ARCMIN), MIN_CONTRAST_DUST)
     model, note, used = _joint_model(rgb, fields)
-    survey = bool(used & own)
-    return model, f"{note} ({NSNS_CREDIT})" if survey else note, survey
+    return model, f"{note} ({NSNS_CREDIT})" if used & own else note
 
 
 def reference_model(rgb: np.ndarray, header, download: bool = True) -> Tuple[Optional[np.ndarray], str]:

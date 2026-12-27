@@ -73,27 +73,18 @@ def extract(cap, method):
     with contextlib.redirect_stdout(io.StringIO()):
         if method == "dbe":
             return bg.dynamic_background_extraction(cap["rgb"].copy(), verbose=False, **kw)
-        if method == "dbe_ref":
-            # DBE with the survey H-alpha reference taken out first (src/halpha_reference.py);
-            # needs the stack's WCS: ``cap["header"]`` (main() fills it from --stacks)
-            from src.halpha_reference import reference_model
-            model, note = reference_model(cap["rgb"], cap.get("header"))
-            cap["ref_note"] = note
-            rgb = cap["rgb"].copy() if model is None else cap["rgb"] - model
-            out = bg.dynamic_background_extraction(rgb, verbose=False, **kw)
-            return out if model is None else out + model
-        if method in ("dbe_dust", "dbe_both"):
-            # the IRIS dust map taken out first; dbe_both fits the H-alpha map beside it
-            from src.halpha_reference import dust_reference_model
-            model, note = dust_reference_model(cap["rgb"], cap.get("header"), halpha=method == "dbe_both")
-            cap["ref_note"] = note
-            rgb = cap["rgb"].copy() if model is None else cap["rgb"] - model
-            out = bg.dynamic_background_extraction(rgb, verbose=False, **kw)
-            return out if model is None else out + model
-        if method == "dbe_nsns":
-            # the Northern Sky Narrowband Survey: a quadratic sky and no diffuse-nebula rule, as in Phase 4
-            from src.halpha_reference import narrowband_reference_model
-            model, note, _ = narrowband_reference_model(cap["rgb"], cap.get("header"))
+        if method in ("dbe_ref", "dbe_dust", "dbe_both", "dbe_nsns"):
+            # A survey map tells sky from nebula (src/halpha_reference.py): H-alpha, dust, both fitted
+            # together, or the narrowband survey. Then a quadratic sky and no diffuse-nebula rule, as in
+            # Phase 4. Needs the stack's WCS: ``cap["header"]`` (main() fills it from --stacks)
+            from src import halpha_reference as hr
+            header = cap.get("header")
+            if method == "dbe_ref":
+                model, note = hr.reference_model(cap["rgb"], header)
+            elif method == "dbe_nsns":
+                model, note = hr.narrowband_reference_model(cap["rgb"], header)
+            else:
+                model, note = hr.dust_reference_model(cap["rgb"], header, halpha=method == "dbe_both")
             cap["ref_note"] = note
             if model is None:
                 return bg.dynamic_background_extraction(cap["rgb"].copy(), verbose=False, **kw)

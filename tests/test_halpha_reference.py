@@ -123,7 +123,7 @@ def test_phase4_hook_never_raises():
     from src.postprocess import _halpha_reference_model
     rgb = np.zeros((256, 256, 3), np.float32)
     args = argparse.Namespace(_stack_header=None, _stack_wcs=None)
-    assert _halpha_reference_model(rgb, args) == (None, False)
+    assert _halpha_reference_model(rgb, args) is None
 
 
 def test_setting_is_off_by_default_and_quiet_in_monte_carlo():
@@ -248,11 +248,10 @@ def test_phase4_hook_picks_the_maps_asked_for(monkeypatch, capsys, halpha, dust,
     monkeypatch.setattr(hr, 'dust_reference_model', lambda rgb, h, halpha: called.append(
         'dust+H-alpha' if halpha else 'dust') or (model, 'x'))
     monkeypatch.setattr(hr, 'narrowband_reference_model', lambda rgb, h, halpha, dust: called.append(
-        'survey' + '+H-alpha' * halpha + '+dust' * dust) or (model, 'x', True))
+        'survey' + '+H-alpha' * halpha + '+dust' * dust) or (model, 'x'))
     args = argparse.Namespace(dbe_halpha_reference=halpha, dbe_dust_reference=dust,
                               dbe_narrowband_reference=survey)
-    got, from_survey = _halpha_reference_model(np.zeros((4, 4, 3), np.float32), args)
-    assert got is model and from_survey is survey
+    assert _halpha_reference_model(np.zeros((4, 4, 3), np.float32), args) is model
     assert called == [want]
 
 
@@ -383,8 +382,8 @@ def test_nsns_server_failure_is_not_waited_for_twice(survey, monkeypatch):
 def test_nsns_offline_without_tiles_is_declined(survey, monkeypatch):
     from src import net_query
     monkeypatch.setattr(net_query, '_OFFLINE', True)
-    model, note, used = hr.narrowband_reference_model(np.zeros((1024, 1536, 3), np.float32), _field_header())
-    assert model is None and 'offline' in note and not used
+    model, note = hr.narrowband_reference_model(np.zeros((1024, 1536, 3), np.float32), _field_header())
+    assert model is None and 'offline' in note
 
 
 def test_nsns_damaged_tile_is_declined_by_name(survey):
@@ -428,24 +427,23 @@ def test_narrowband_model_is_the_light_in_the_picture(survey, monkeypatch):
     true = {'H-alpha': [0.8, 0.2, 0.2], '[O III]': [0.0, 1.5, 1.2], 'continuum': [12.0, 12.0, 14.0]}
     rgb = _picture(fields, grad, true)
     monkeypatch.setattr(hr, 'nsns_fields', lambda *a: (dict(fields), ''))
-    model, note, used = hr.narrowband_reference_model(rgb, _field_header())
+    model, note = hr.narrowband_reference_model(rgb, _field_header())
     want = sum(fields[n][0][:, :, None] * np.array(s, np.float32) for n, s in true.items())
     assert model.dtype == np.float32 and model.shape == rgb.shape
     assert np.abs(model - want).max() < 0.1 * want.max()
-    assert used and 'Stefan Ziegenbalg' in note         # the licence asks for the credit
+    assert 'Stefan Ziegenbalg' in note                  # the licence asks for the credit
 
 
-def test_dust_alone_does_not_count_as_the_survey(monkeypatch):
-    """Fitted beside the survey, only the dust map matches the picture: no credit, and the sky fits
-    keep their rule for faint nebula."""
+def test_dust_alone_does_not_credit_the_survey(monkeypatch):
+    """Fitted beside the survey, only the dust map matches the picture."""
     fields, grad = _three_maps()
     dust = 6.0 * fields['continuum'][0][::-1]
     rgb = _picture({**fields, 'dust': (dust, 3.0)}, grad, {'dust': [4.0, 4.0, 5.0]})
     monkeypatch.setattr(hr, 'nsns_fields', lambda *a: (dict(fields), ''))
     monkeypatch.setattr(hr, 'load_dust_map', lambda download=True: 'map')
     monkeypatch.setattr(hr, 'field_map', lambda *a, **k: dust)
-    model, note, used = hr.narrowband_reference_model(rgb, _field_header(), dust=True)
-    assert model is not None and used is False and 'Ziegenbalg' not in note, note
+    model, note = hr.narrowband_reference_model(rgb, _field_header(), dust=True)
+    assert model is not None and 'Ziegenbalg' not in note, note
 
 
 @pytest.mark.parametrize('halpha, dust, want', [
@@ -455,5 +453,5 @@ def test_other_maps_stand_in_outside_the_survey(monkeypatch, halpha, dust, want)
     monkeypatch.setattr(hr, 'reference_model', lambda rgb, h, download: ('halpha', 'x'))
     monkeypatch.setattr(hr, 'dust_reference_model', lambda rgb, h, halpha, download: (
         'dust+halpha' if halpha else 'dust', 'x'))
-    model, note, used = hr.narrowband_reference_model(np.zeros((8, 8, 3), np.float32), _field_header(), halpha, dust)
-    assert model == want and 'not covered' in note and used is False
+    model, note = hr.narrowband_reference_model(np.zeros((8, 8, 3), np.float32), _field_header(), halpha, dust)
+    assert model == want and 'not covered' in note
