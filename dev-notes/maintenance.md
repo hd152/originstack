@@ -77,7 +77,10 @@ The 2.21.0 release followed these steps; `6395855` (2.20.0) has the same shape.
    and Linux, and uploads each download under its versioned name and a fixed name (the website's
    links), plus the checksum files. It also builds the engine archives for the Siril script
    (`originstack-engine-*.zip`) and attaches them with `OriginStack.py`. Compare the list with the previous release's.
-   The Android APK is signed and attached by hand ([android](android.md), *CI and signing*); the website links to it.
+   **Attach the Android app by hand**: when the tag's *Android app* run is done, sign its APK and upload the three
+   files ([android](android.md), "By hand"). Then `python tools/check_release_assets.py` must report that the release
+   has every file. The *Release files* workflow runs the same check daily and fails while a file is missing from a
+   latest release older than 24 hours; until the APK is there, the website does not offer it.
    `androidBuild` in `android/gradle.properties` goes back to 0 with the new `VERSION`.
 4. A native-kernel change also needs `ext/astro_native/Cargo.toml` bumped (lint rule OS005). There is no
    native-wheel tag and no PyPI upload: the crate is not published (decided 2026-11-09), the downloads bundle

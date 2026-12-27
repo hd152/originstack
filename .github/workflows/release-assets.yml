@@ -1,0 +1,27 @@
+name: Release files
+
+# Fails while the latest release lacks a file it should have, above all the Android app, which is
+# signed and attached by hand (dev-notes/android.md). At tag time the APK is always missing, so this
+# runs daily and leaves a release alone for its first 24 hours. After attaching the files, a manual
+# run checks at once.
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Does the latest release have every file?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GRACE_HOURS: ${{ github.event_name == 'schedule' && '24' || '0' }}
+        run: python3 tools/check_release_assets.py --grace-hours "$GRACE_HOURS"
