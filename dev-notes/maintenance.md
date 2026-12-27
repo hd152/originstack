@@ -22,7 +22,7 @@ too few people download a release to test a second line, and every fix would hav
 
 | Kind | When | Version | Where it goes |
 |---|---|---|---|
-| Stable | every 3-4 weeks | `2.35.0` | everywhere: website, Microsoft Store, winget, Siril, Google Play |
+| Stable | every 3-4 weeks | `2.35.0` | everywhere: website, Microsoft Store, winget, Siril, the Android APK on the GitHub release (Google Play once the app is listed there) |
 | Beta | about a week before a stable release | `2.35.0-beta.1` | a GitHub pre-release only |
 | Hotfix | at any time, for a crash or a wrong result | `2.34.1` | everywhere, with nothing but the fix |
 
