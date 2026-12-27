@@ -168,7 +168,10 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   SII and a star-subtracted continuum, dec >= -16 deg, HiPS), which Seti Astro Suite Pro's SRGC
   already uses the same way. Reported CC BY-NC-SA, so only as an optional run-time download; copy
   SRGC's shared sample points and "reference share" report ([research-2026-12](research-2026-12.md) #15).
-  **code**, M.
+  **Built 2026-12-26** as the opt-in `dbe_narrowband_reference` ([research-2026-12](research-2026-12.md) #20), with only
+  a quadratic taken for sky, so the glow stays the picture's own: the whole Rosette from 18 minutes. Open: the
+  author's permission before the app offers it as a switch or `--auto` uses it; the continuum's scale from the
+  field's stars; the same quadratic for the two older maps, whose glow is still partly the map's. **code**, S.
 - Dust-map term in the H-alpha reference fit (`channel = a * H-alpha + d * dust + quadratic`, IRIS
   100 um) for reflection nebulae and cirrus. The map carries usable shape on every nebula sample
   (0.63-0.84 beyond a quadratic, Pleiades and Flaming Star included) and the Horsehead sample follows it

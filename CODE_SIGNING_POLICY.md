@@ -34,6 +34,7 @@ update check at launch is turned off with `ORIGINSTACK_NO_UPDATE_CHECK`):
 | IMCCE SkyBoT, CDS hips2fits, Pan-STARRS (STScI) | `--field-check`, `--transient-detect`, `--deconvolve survey` | Sky coordinates of the field or of a candidate; to SkyBoT also the session's mid-time |
 | AAVSO VSP | `--aavso-report` | The variable star's name or the target's sky coordinates |
 | NASA LAMBDA | `dbe_halpha_reference=true` or `dbe_dust_reference=true`, first time only | Nothing: a plain download of one map each |
+| CDS (narrowband survey tiles) | `dbe_narrowband_reference=true`, first time per field | Which 3.7° wide tiles of the survey the field falls on |
 | JPL Horizons | Comet targets, `--comet-designation` | The comet designation, three observation times and the session's GPS position rounded to 0.1° (about 10 km), or the `--observer-site` you give, as typed |
 | GitHub releases API | Once per CLI run or desktop-app launch (self-update check) | Nothing — anonymous GET, no parameters, no identifying data |
 
@@ -44,7 +45,7 @@ README's [Network use and `--offline`](README.md#network-use-and---offline) sect
 
 Third-party services this project can talk to, and their own privacy policies:
 [astrometry.net](https://astrometry.net) (no published policy; treat uploaded images as sent to
-a third party), [CDS](https://cds.unistra.fr) (SIMBAD/VizieR/Sesame/hips2fits — no formal privacy policy
+a third party), [CDS](https://cds.unistra.fr) (SIMBAD/VizieR/Sesame/hips2fits/survey tiles — no formal privacy policy
 published; queries carry only coordinates, names or designations, never image data),
 [Gaia / ESA](https://www.cosmos.esa.int/web/gaia/privacy) (via the CDS/VizieR mirror above),
 [JPL/NASA](https://www.jpl.nasa.gov/jpl-privacy-policy),

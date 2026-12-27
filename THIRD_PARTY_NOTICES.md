@@ -94,6 +94,18 @@ The packaged apps contain the compiled `astro_native` module. The Python source 
 it yourself (`maturin develop --release` or `maturin build --release`, see CLAUDE.md), or run
 the numpy fallbacks, which have no Rust dependency.
 
+## Sky survey fetched while running (not part of any OriginStack download)
+
+| Survey | Used for | License |
+|---|---|---|
+| [Northern Sky Narrowband Survey](https://www.simg.de/nebulae3/dr0_2/) by Stefan Ziegenbalg | Which light is nebula and which is sky, when background extraction runs with `--config dbe_narrowband_reference=true` (off by default). Your computer fetches the tiles of its field from CDS; none come with OriginStack, and none of their pixels are written into a picture | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): non-commercial use only, with credit to the author |
+
+The survey's H-alpha map carries this acknowledgement by its author: "I acknowledge use of WHAM data for background
+correction and intensity calibration. The Wisconsin H-alpha Mapper (WHAM) and its H-alpha Sky Survey have been funded
+primarily by the National Science Foundation. The facility was designed and built with the help of the University of
+Wisconsin Graduate School, Physical Sciences Lab, and Space Astronomy Lab. NOAO staff at Kitt Peak and Cerro Tololo
+provided on-site support for its remote operation."
+
 ## Website fonts (served with the project website, `docs/fonts/`)
 
 | Font | Used for | License |

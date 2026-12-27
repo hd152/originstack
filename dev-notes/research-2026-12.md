@@ -70,6 +70,8 @@ and need the instrument's own filter curve folded in first).
 
 ## 2. Gradient correction against an all-sky reference (MARS-style) -- blocked on data
 
+(Unblocked 2026-12-26: a survey with usable terms was found and built in, see #20.)
+
 **Idea.** PixInsight's MultiscaleGradientCorrection models the gradient as the large-scale
 difference between the image and a gradient-free survey (its MARS database). It would extend
 `dbe_halpha_reference` from H-alpha to every target and fix the open roadmap item (the sky
@@ -650,7 +652,8 @@ the interpolator is not the limit). Four ideas were new:
   "linear, background-preserving survey" the broadband reference item in [ROADMAP](ROADMAP.md) is
   blocked on. Caveats: SRGC's docs say every NSNS layer is CC BY-NC-SA (not confirmed on the author's
   page), so it can only be an optional run-time download; its depth against a long Origin stack is
-  unknown. Not tested (CDS is not reachable from the research sandbox).
+  unknown. Not tested here (CDS is not reachable from the research sandbox); **tested and built since, see #20**.
+  The survey's record at CDS confirms the licence.
 - **A stiff, low-order model** (robust plane or quadratic per channel on DBE's own patches): measured
   below.
 - **A one-sided robust fit** (patches above the surface weighted less, as Siril's automatic mode clips
@@ -971,3 +974,65 @@ written): first check on Eyes Galaxies 2026-03-19 (1658 Innes, V 15.3), the two 
 span^2, groups ~ span): a 300-frame, 100-minute session would bin coarsely; the hierarchical partial sums of
 Zhai & Zhai 2026 are the fix. No Rust kernel. Velocity is good to ~0.1 px/min; positions for the MPC report
 still come from `segment_stacks`.
+
+## 20. The Northern Sky Narrowband Survey as background reference -- built, opt-in (2026-12-26)
+
+`--config dbe_narrowband_reference=true` (`halpha_reference.narrowband_reference_model`): the item #2 was blocked on and
+#15 found a candidate for. NSNS DR0.2 (S. Ziegenbalg, HiPS at CDS) has H-alpha tied to WHAM, [O III] and a
+star-subtracted continuum at ~10", for 65% of the sky (north of about Dec -17; M24 at -18.5 is not covered). Order 4
+tiles, 26" pixels, smoothed to 90". `fit_maps` fits the three with the quadratic; [O III] may be led by green or blue
+and the continuum by any channel, the others by red as before.
+
+**Tile layout.** `T[511 - x, y]` with x, y from the 18 low bits of the nside 8192 NESTED pixel. Correlation 0.9990 with
+hips2fits cutouts on two fields; M27, M97, NGC 246 and NGC 1514 fall within a pixel of their catalogue place (pinned in
+the tests). Compact planetary nebulae (M57, NGC 7027) are missing from the survey: its star removal took them.
+
+**The first version showed the survey's glow, not the picture's.** It did what the older maps do: scaled maps out, DBE, maps
+back in. DBE's surface follows every broad difference between picture and maps, so the result is the picture's detail plus
+the *maps'* broad light. A faint blob put only into the maps reached the DBE result by 0.60-0.88 (5' radius) and 0.73-0.96
+(10'), one put only into the picture by 0.24-0.69 and 0.11-0.38; the sky-residual meshes and the final flatten did it again. The
+two-night test did not see it, it rewarded it: both nights got the same maps' light.
+
+**As built: a quadratic sky.** With the survey in use the background step takes a robust quadratic per channel off
+(`plane_background_extraction(curved=True)`, the sky `fit_maps` assumes too), the sky-residual meshes are skipped and the final
+flatten only levels the channels. DBE's rule that spares large faint light as possible nebula is off
+(`postprocess._diffuse_rule`; with it on the nights agreed less on three of three pairs, e.g. Horsehead 0.387 against 0.320).
+The result is the picture minus six numbers per channel. The same blobs, only in the survey /
+only in the picture: 2' 0.01 / 0.97-1.00, 5' 0.04-0.13 / 0.83-0.96, 10' 0.19-0.67 / 0.41-0.81: at a quarter of the frame and more a nebula
+and a curved sky look the same, and there the survey decides. Another field's maps get through by chance (4 of 16
+tries). In the two of those run to the end they added nothing beyond a quadratic: the result follows them as much as the raw
+stack does. Pinned by
+`test_the_glow_in_the_result_is_the_pictures_own`.
+
+**Two nights,** background step, `mismatch` in sky sigmas. Only the last column is a fair test of the survey:
+
+| Pair | No reference | First version | As built |
+|---|---|---|---|
+| NGC 2244 | 0.296 | 0.192 | 0.191 |
+| Horsehead | 0.502 | 0.251 | 0.320 |
+| Andromeda | 1.187 (plane, `--auto`'s choice: 0.296) | 0.144 | 0.211 |
+| Triangulum | 0.431 | 0.360 | 0.357 |
+| Flaming Star | 0.128 | 0.074 | 0.127 |
+| M101 | 0.178 | 0.184 | 0.220 |
+| Hercules | 0.195 | 0.115 | 0.231 |
+| California | 0.888 | 0.742 | 0.948 |
+| Pleiades | 0.985 | 2.376 | 2.380 |
+
+Better on four, equal on one, a little worse on the two without a nebula. California's nights probably used two filters, and the
+Pleiades' second night was hazy: a glow around Alcyone that no map has. Whirlpool and Sunflower decline all maps. So the gain is
+not agreement but light: finished pictures (`--from-stack`, learned step on) show the whole Rosette from 18 minutes where there
+were stars and wisps, the curtain behind the Horsehead, all of California, the Pleiades' glow joined up and a wider Andromeda.
+
+**The survey is right about the sky.** The fitted scales against what the field's Gaia stars predict from the survey's units
+(1 R/nm = 24.3 mag per square arcsec, nothing tuned): Andromeda 11.6 / 9.6 / 7.7 ADU per R/nm fitted, 10.8 / 11.1 / 11.3
+predicted, Orion 19.6 / 23.2 / 18.6 against 24.4 / 23.5 / 20.2, most within ~30%. The pictures' own broad light follows the
+survey's by 0.91-0.95 (NGC 2244, Horsehead, Flaming Star).
+
+**Limits.** A gradient that is not a quadratic stays in: a grey corner on the Flaming Star, a corner glow on California. Where H-alpha and
+continuum look alike the split between them is arbitrary (Horsehead night 1, California, Christmas Tree); their sum is what
+counts. [O III] and continuum lack structure wider than ~3 degrees. A thin olive fringe along California's edge is in the stack.
+
+**Open.** The licence is CC BY-NC-SA: ask the author before it becomes a switch in the app or part of `--auto` (the
+Android app shows ads). Fixing the continuum's scale from the stars instead of fitting it would settle the split and hazy
+nights. The two older maps still work as the first version did: of a blob put only into the maps 0.29-0.44 (NGC 2244) and
+0.38-0.71 (Horsehead) reached the DBE result.

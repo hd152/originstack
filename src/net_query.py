@@ -161,18 +161,18 @@ def fetch_wds_summary(timeout: float = 120.0) -> str:
     return _http_get(_WDS_SUMMARY, timeout=timeout).decode('latin-1')
 
 
-def fetch_sky_map(url: str, dest: str, size: int) -> None:
-    """Download an all-sky reference map (``halpha_reference``: H-alpha or dust; NASA LAMBDA, a plain
-    GET with no parameters) to ``dest``. Written under a temporary name and renamed, so an
-    interrupted download never leaves a short file; a wrong size is an error."""
-    data = _http_get(url, timeout=120.0)
+def fetch_sky_map(url: str, dest: str, size: int, timeout: float = 120.0) -> None:
+    """Download a reference map (``halpha_reference``: the all-sky H-alpha or dust map from NASA
+    LAMBDA, or a tile of the narrowband survey from CDS; a plain GET with no parameters) to ``dest``.
+    Written under a temporary name and renamed, so neither an interrupted download nor a second run
+    fetching the same file leaves a short one; a wrong size is an error."""
+    from src.utils import atomic_path
+    data = _http_get(url, timeout=timeout)
     if len(data) != size:
         raise ValueError(f"map download is {len(data)} bytes, expected {size}")
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    tmp = dest + '.part'
-    with open(tmp, 'wb') as fh:
+    with atomic_path(dest) as tmp, open(tmp, 'wb') as fh:
         fh.write(data)
-    os.replace(tmp, dest)
 
 
 def _http_post_form(url: str, fields: Dict[str, str],

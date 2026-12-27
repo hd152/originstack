@@ -2162,16 +2162,16 @@ def wavelet_background_extraction(
 
 
 def _robust_plane_fit(coords: np.ndarray, values: np.ndarray, outlier_sigma: float,
-                      max_iter: int) -> np.ndarray:
+                      max_iter: int, curved: bool = False) -> np.ndarray:
     """Coefficients (a, b, c) of ``a + b * (y - 0.5) + c * (x - 0.5)`` on normalised patch
-    coordinates, fitted with the same Tukey-biweight IRLS constant as DBE's local fit."""
-    y = coords[:, 0] - 0.5
-    x = coords[:, 1] - 0.5
-    A = np.column_stack([np.ones_like(y), y, x])
+    coordinates, fitted with the same Tukey-biweight IRLS constant as DBE's local fit.
+    ``curved`` adds the three of ``y**2``, ``x*y`` and ``x**2`` (``_poly_design``'s order)."""
+    A = _poly_design(coords, 2)[:, :6 if curved else 3]
     v = values.astype(np.float64)
     tukey_c = 4.685 * (outlier_sigma / 2.5)
     w = np.ones(len(v))
-    coef = np.array([float(np.median(v)), 0.0, 0.0])
+    coef = np.zeros(A.shape[1])
+    coef[0] = float(np.median(v))
     for _ in range(max(1, max_iter) * 2):
         sw = np.sqrt(w)
         if sw.sum() < 3:
@@ -2199,7 +2199,8 @@ def plane_background_extraction(
         use_entropy_weights: bool = False,
         exclusion_mask: Optional[np.ndarray] = None,
         diffuse_threshold_sigma: float = 1.0,
-        halpha_sigma: float = 0.0) -> np.ndarray:
+        halpha_sigma: float = 0.0,
+        curved: bool = False) -> np.ndarray:
     """Background extraction with one robust plane per channel (``--bg-method plane``, opt-in).
 
     Same sky-patch sampling as DBE; only the surface differs. A plane cannot bend around a
@@ -2209,19 +2210,29 @@ def plane_background_extraction(
     fixed sensor shape per instrument: the job of ``--vignette-map``, applied per frame in
     Phase 1 (dev-notes/research-2026-12.md #15). Meant for frame-filling nebulae, together with
     a vignette map of the instrument.
+
+    ``curved`` fits a quadratic instead, for an image with the narrowband survey's light taken out
+    (``halpha_reference``). DBE's surface would follow every broad difference between the picture and
+    the survey, and with the survey's light put back the glow in the result would be the survey's.
+    Six numbers per channel cannot do that: the glow that stays is the picture's own.
     """
     H, W = rgb.shape[:2]
     yy = ((np.arange(H, dtype=np.float32) + 0.5) / H - 0.5)[:, None]
     xx = ((np.arange(W, dtype=np.float32) + 0.5) / W - 0.5)[None, :]
 
     def fit(coords: np.ndarray, values: np.ndarray, _emission_mask=None) -> np.ndarray:
-        a, b, c = _robust_plane_fit(coords, values, outlier_sigma, outlier_iters)
+        coef = _robust_plane_fit(coords, values, outlier_sigma, outlier_iters, curved)
         if verbose:
-            safe_print(f"    Plane BG: level {a:.1f}, tilt y {b:+.1f}, x {c:+.1f} across the frame")
-        return (np.float32(a) + np.float32(b) * yy + np.float32(c) * xx).astype(np.float64)
+            safe_print(f"    {label}: level {coef[0]:.1f}, tilt y {coef[1]:+.1f}, x {coef[2]:+.1f} across the frame")
+        surface = np.float32(coef[0]) + np.float32(coef[1]) * yy + np.float32(coef[2]) * xx
+        if curved:
+            surface = surface + (np.float32(coef[3]) * yy * yy + np.float32(coef[4]) * xx * yy
+                                 + np.float32(coef[5]) * xx * xx)
+        return surface.astype(np.float64)
 
+    label = "Sky curve" if curved else "Plane BG"
     return _patch_background_extraction(
-        rgb, "Plane BG", fit, patch_size=patch_size, masked_frac_thresh=masked_frac_thresh,
+        rgb, label, fit, patch_size=patch_size, masked_frac_thresh=masked_frac_thresh,
         clip_sigma=clip_sigma, star_mask=star_mask, verbose=verbose,
         use_entropy_weights=use_entropy_weights, exclusion_mask=exclusion_mask,
         diffuse_threshold_sigma=diffuse_threshold_sigma, admit_gradient=True,

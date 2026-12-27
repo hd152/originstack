@@ -4146,6 +4146,10 @@ def build_parser() -> argparse.ArgumentParser:
         # The same with the IRIS 100 um dust map, for reflection nebulae and cirrus; with both on,
         # the two maps are fitted together. Downloads a 50 MB map once.
         dbe_dust_reference=False,
+        # The same with the Northern Sky Narrowband Survey (H-alpha, [O III] and star-free continuum at
+        # 10 arcsec instead of 6 arcmin; 65% of the sky). Off: it downloads some 3-12 MB per field, and
+        # the survey is CC BY-NC-SA (non-commercial). `--config dbe_narrowband_reference=true`.
+        dbe_narrowband_reference=False,
         # Background sampling masks bright stars out to where their wing sinks below
         # Config.WING_MASK_K pixel sigmas (background.wing_aware_star_mask), not just the
         # 4 px core. Off: on Pleiades, Orion and Omega it changed the preview by ~0.1/255

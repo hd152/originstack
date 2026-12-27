@@ -58,6 +58,24 @@ def test_plane_keeps_a_broad_glow_that_dbe_takes():
     assert kept_plane > kept_dbe + 0.2
 
 
+def test_curved_sky_removes_a_curve_and_keeps_a_nebula():
+    """``curved`` (the narrowband survey's sky): a quadratic gradient goes, a glow narrower than the
+    frame stays; the plane leaves the curve in."""
+    img, _ = _scene()
+    yy, xx = np.mgrid[:H, :W].astype(np.float64)
+    bent = img + (80.0 * (yy / H - 0.5) ** 2 - 60.0 * (xx / W - 0.5) * (yy / H - 0.5))[:, :, None].astype(np.float32)
+
+    def left(out):
+        return np.ptp(np.median(out.mean(axis=2).reshape(H // 60, 60, W // 60, 60), axis=(1, 3)))
+    assert left(bg.plane_background_extraction(bent, patch_size=32, curved=True)) < 2.5
+    assert left(bg.plane_background_extraction(bent, patch_size=32)) > 10.0
+    glow = (25.0 * np.exp(-0.5 * ((yy - 0.4 * H) ** 2 + (xx - 0.3 * W) ** 2) / 45.0 ** 2))[:, :, None]
+    kept = (bg.plane_background_extraction((img + glow).astype(np.float32), patch_size=32, curved=True)
+            - bg.plane_background_extraction(img, patch_size=32, curved=True)).mean(axis=2)
+    at = glow[:, :, 0] > 15.0
+    assert (kept[at].mean() - np.median(kept)) / glow[:, :, 0][at].mean() > 0.85
+
+
 def test_cli_accepts_bg_method_plane():
     from src.cli import build_parser
     args = build_parser().parse_args(['-d', 'lights', '--bg-method', 'plane'])

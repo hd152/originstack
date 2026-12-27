@@ -7,6 +7,14 @@ match the `VERSION` file and `v*` git tags.
 ## [Unreleased]
 
 ### Added
+- `--config dbe_narrowband_reference=true` (opt-in): shows nebulae that fill the frame. Background extraction took
+  much of such a nebula for light pollution; this setting looks up where the nebula is in the
+  [Northern Sky Narrowband Survey](https://www.simg.de/nebulae3/dr0_2/) by Stefan Ziegenbalg. The Rosette around
+  NGC 2244, the whole California Nebula and the glow between the Pleiades now show in the finished picture. The light
+  is your own: nothing of the survey is added, and only a tilt and a simple curve are taken off as sky, which the
+  survey helps to find. A gradient of a more complicated shape therefore stays in the picture, for instance a glow in
+  one corner. Works north of about Dec -17 and downloads 3 to 12 MB per field, once. The survey is free for
+  non-commercial use only.
 - Desktop app: a *Moon, Sun, planets* target card. A folder with such a video needs no choice; the card is for a
   close-up saved as SER, which looks like any other bright picture.
 
