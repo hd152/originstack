@@ -574,8 +574,12 @@ class TestClippedCoresStayNeutral(unittest.TestCase):
             m._near_clipped = lambda img: (*(np.zeros(img.shape[:2], np.float32),) * 2, False)
         try:
             new = (_scene(clip=6000.0) + 1000.0).astype(np.float32)
-            prev = ((_scene(shift=(5.0, 3.0), clip=6000.0) + 1000.0)
-                    * np.array([1.0, 0.8, 0.5])).astype(np.float32)   # B needs x2
+            gains = np.array([1.0, 0.8, 0.5])                         # B needs x2
+            prev = _scene(shift=(5.0, 3.0))
+            cores = (prev >= 6000.0).any(axis=2)
+            prev = (prev + 1000.0) * gains
+            prev[cores] = 7000.0                  # grey in its own stack, before the merge's gains
+            prev = prev.astype(np.float32)
             with tempfile.TemporaryDirectory() as td:
                 p = os.path.join(td, 'prev.fits')
                 _write_stack(p, prev, nframes=40)
@@ -748,6 +752,43 @@ class TestNightsClippingAtDifferentLevels(unittest.TestCase):
         cores = [(round(y), round(x)) for y, x, amp in self.stars if amp > 1e5]
         for y, x in cores:
             np.testing.assert_allclose(merged[y, x], self.CEILING, rtol=0.02)
+
+
+def _galaxy_night(gains, gradient=0.0, sky=1000.0, noise=6.0, seed=0, H=512, W=640):
+    """A small galaxy and stars, each channel divided by ``gains``, under a graded sky."""
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float64)
+    img = _star_field(H=H, W=W, seed=seed, noise=0.0)[:, :, 0].astype(np.float64) - 1000.0
+    img += 4000.0 * np.exp(-((yy - 250) ** 2 + (xx - 300) ** 2) / (2 * 11.0 ** 2))
+    rgb = img[..., None] / np.asarray(gains) + sky + (gradient * (xx / W - 0.5))[..., None]
+    return (rgb + np.random.default_rng(seed).normal(0, noise, rgb.shape)).astype(np.float32)
+
+
+def test_flux_scale_of_a_much_shorter_night_is_kept_in_every_channel():
+    """A 10 s Sculptor night against a 30 s one measured 6.0 / 4.1 / 6.3; bounds of 0.2-5 set
+    its red and blue back to 1, so they weighed 36 times too much: a green galaxy."""
+    from src.merge import _match_flux_scale
+    ref, img = _galaxy_night((1, 1, 1), seed=1), _galaxy_night((6.0, 4.0, 6.3), noise=1.0, seed=2)
+    gains, offsets, _ = _match_flux_scale(ref, img, np.ones(ref.shape[:2], bool))
+    np.testing.assert_allclose(gains, (6.0, 4.0, 6.3), rtol=0.03)
+    np.testing.assert_allclose(offsets, 1000.0 - gains * 1000.0, atol=20.0)
+
+
+def test_flux_scale_is_measured_under_a_steep_sky_gradient():
+    """The gradient passes for noise and hides the galaxy; the channels it hid got gain 1."""
+    from src.merge import _match_flux_scale
+    ref = _galaxy_night((1, 1, 1), seed=1)
+    img = _galaxy_night((2.5, 2.0, 2.6), gradient=3000.0, sky=6000.0, noise=2.0, seed=2)
+    gains, _, n = _match_flux_scale(ref, img, np.ones(ref.shape[:2], bool))
+    np.testing.assert_allclose(gains, (2.5, 2.0, 2.6), rtol=0.05)
+    assert n >= 500
+
+
+def test_a_channel_without_sources_takes_the_other_channels_gain():
+    from src.merge import _match_flux_scale
+    ref, img = _galaxy_night((1, 1, 1), seed=1), _galaxy_night((3.0, 3.0, 3.0), noise=2.0, seed=2)
+    img[:, :, 2] = 1000.0 + np.random.default_rng(3).normal(0, 2.0, img.shape[:2])
+    gains, _, _ = _match_flux_scale(ref, img, np.ones(ref.shape[:2], bool))
+    np.testing.assert_allclose(gains, 3.0, rtol=0.03)
 
 
 def test_coverage_crop_drops_the_partly_covered_rim():
