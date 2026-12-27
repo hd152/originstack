@@ -648,6 +648,73 @@ def calibrate_linear_stack(img: np.ndarray, header, method: str = 'solar',
     return scales, info
 
 
+class _SkySurface:
+    """The stack's sky as a smooth surface per channel: a quadratic through block medians,
+    refitted without the blocks that stand above it (stars, galaxy, nebula). Never below 0
+    nor outside the range of the blocks it was fitted on. ``at(y, x)`` -> (N, 3) levels;
+    ``sigma``: the scatter of single sky pixels about it (noise and what a quadratic cannot
+    follow), in the brightest channel."""
+
+    def __init__(self, img: np.ndarray):
+        H, W, n_ch = img.shape
+        self._shape = (H, W)
+        b = max(8, min(H, W) // 24)
+        step = max(1, b // 16)
+        nh, nw = max(H // b, 1), max(W // b, 1)
+        sub = img[:nh * b:step, :nw * b:step]
+        rows = [sub[i * b // step:(i + 1) * b // step] for i in range(nh)]
+        med = np.full((nh, nw, n_ch), np.nan)
+        for i, row in enumerate(rows):
+            for j in range(nw):
+                px = row[:, j * b // step:(j + 1) * b // step].reshape(-1, n_ch)
+                px = px[np.all(np.isfinite(px), axis=1) & np.any(px != 0, axis=1)]
+                if len(px) >= 4:            # else outside the stack's footprint
+                    med[i, j] = np.median(px, axis=0)
+        yy, xx = np.mgrid[:nh, :nw]
+        cy, cx = (yy.ravel() + 0.5) * b, (xx.ravel() + 0.5) * b
+        med = med.reshape(-1, n_ch)
+        seen = np.isfinite(med[:, 0])
+        A = self._terms(cy, cx)
+        self._coef = np.zeros((A.shape[1], n_ch))
+        self._lo, self._hi = np.zeros(n_ch), np.zeros(n_ch)
+        self.sigma = 0.0
+        if not seen.any():
+            return
+        for c in range(n_ch):
+            v, keep = med[:, c], seen.copy()
+            for _ in range(8):
+                if keep.sum() < 4 * A.shape[1]:
+                    self._coef[:, c] = 0.0
+                    self._coef[0, c] = np.median(v[keep])
+                    break
+                self._coef[:, c] = np.linalg.lstsq(A[keep], v[keep], rcond=None)[0]
+                r = v - A @ self._coef[:, c]
+                mid = np.median(r[keep])
+                s = 1.4826 * np.median(np.abs(r[keep] - mid)) + 1e-9
+                now = seen & (r < mid + 2.5 * s) & (r > mid - 5.0 * s)
+                if now.sum() < 0.2 * seen.sum() or np.array_equal(now, keep):
+                    break
+                keep = now
+            self._lo[c], self._hi[c] = max(v[keep].min(), 0.0), max(v[keep].max(), 0.0)
+        ys, xs = np.mgrid[:H:max(1, H // 300), :W:max(1, W // 300)]
+        ys, xs = ys.ravel(), xs.ravel()
+        r = img[ys, xs].max(axis=1) - self.at(ys, xs).max(axis=1)
+        r = r[np.isfinite(r)]
+        if r.size:
+            self.sigma = float(1.4826 * np.median(np.abs(r - np.median(r))))
+
+    def _terms(self, y, x):
+        v, u = np.asarray(y) / self._shape[0] - 0.5, np.asarray(x) / self._shape[1] - 0.5
+        return np.stack([np.ones_like(u), u, v, u * u, u * v, v * v], axis=1)
+
+    def at(self, y, x) -> np.ndarray:
+        out = np.empty((len(y), len(self._lo)), np.float32)
+        for i in range(0, len(y), 200_000):         # float64 terms: a slice at a time
+            j = slice(i, i + 200_000)
+            out[j] = np.clip(self._terms(y[j], x[j]) @ self._coef, self._lo, self._hi)
+        return out
+
+
 def _clipped_weight(img: np.ndarray, grow_px: float = 0.0, grey_cores: bool = False):
     """Per pixel, 0..1: how close it is to a clipped plateau, or None if the
     stack has none. A channel has a plateau when ``Config.CLIP_PLATEAU_MIN_STARS``
@@ -666,7 +733,14 @@ def _clipped_weight(img: np.ndarray, grow_px: float = 0.0, grey_cores: bool = Fa
     raw clip reaches grey (``debayer.neutralise_clipped``), at whatever level the flat
     left it, so grey patches are such cores
     (``_neutral_core_weight``). On a flat-fielded DWARF mini stack only 10 of 114
-    clipped-core pixels sat near the top."""
+    clipped-core pixels sat near the top. Both rules then count from the sky, not from
+    zero: a sky at 70% of the top is no core."""
+    return _core_weight(img, grow_px, _SkySurface(img) if grey_cores else None)
+
+
+def _core_weight(img: np.ndarray, grow_px: float, sky):
+    """``_clipped_weight``; with ``sky`` (a ``_SkySurface``) levels count from it and grey
+    cores are included."""
     from scipy import ndimage as ndi
 
     from src.models import Config
@@ -680,8 +754,12 @@ def _clipped_weight(img: np.ndarray, grow_px: float = 0.0, grey_cores: bool = Fa
         if n_regions < Config.CLIP_PLATEAU_MIN_STARS:
             continue
         f = ch / np.float32(top)
+        if sky is not None:
+            ys, xs = np.nonzero(f > 0.8)            # counted from the sky it only gets lower
+            s = sky.at(ys, xs)[:, c]
+            f[ys, xs] = (ch[ys, xs] - s) / np.maximum(np.float32(top) - s, np.float32(1e-6 * top))
         frac = f if frac is None else np.maximum(frac, f)
-    neutral = _neutral_core_weight(img) if grey_cores else None
+    neutral = _neutral_core_weight(img, sky) if sky is not None else None
     if frac is None and neutral is None:
         return None
     w = (np.clip((frac - 0.8) / 0.2, 0.0, 1.0) if frac is not None
@@ -696,14 +774,18 @@ def _clipped_weight(img: np.ndarray, grow_px: float = 0.0, grey_cores: bool = Fa
     return w
 
 
-def _neutral_core_weight(img: np.ndarray):
+def _neutral_core_weight(img: np.ndarray, sky: _SkySurface):
     """1 on grey patches (R = G = B to 0.5%, as Phase 1 leaves a clipped star core and
     the stack keeps it within ~0.2%), else 0; None unless ``Config.CLIP_PLATEAU_MIN_STARS``
-    such patches exist. A patch is at least 3 connected pixels above 5% of the image's
-    brightest value, peaking above 30% of it: single pixels grey by chance (7% of the
+    such patches exist. A patch is at least 3 connected pixels above 5% of the way from the
+    sky to the image's brightest value (and clear of the sky's own scatter), peaking above
+    30% of it: single pixels grey by chance (7% of the
     mid-bright pixels of a DWARF mini stack) and a fainter grey star (a simulated field,
     ``tests/test_bench_vs_siril.py``) stay out; on that DWARF stack every patch was a
-    clipped core, and all 36 peaked above 30% of the top (the flat left them 0.4-1.0x)."""
+    clipped core, and all 36 peaked above 30% of the top (the flat left them 0.4-1.0x).
+
+    From the sky, because a bright sky is grey too: under a sky at 70% of the top half
+    the stack passed when the levels were counted from zero."""
     from scipy import ndimage as ndi
 
     from src.models import Config
@@ -715,13 +797,17 @@ def _neutral_core_weight(img: np.ndarray):
         return None
     mn = np.nanmin(img, axis=2)
     grey = (mx > 0.05 * top) & ((mx - mn) <= 5e-3 * mx)
-    if not grey.any():
+    ys, xs = np.nonzero(grey)
+    if not len(ys):
         return None
+    s = sky.at(ys, xs).max(axis=1)
+    rise, span = mx[ys, xs] - s, np.maximum(top - s, 1e-6 * top)
+    grey[ys, xs] = rise > np.maximum(0.05 * span, np.minimum(5.0 * sky.sigma, 0.3 * span))
+    high = np.zeros_like(grey)
+    high[ys, xs] = rise >= 0.3 * span
     labels, n = ndi.label(grey)
     sizes = np.bincount(labels.ravel(), minlength=n + 1)
-    peaks = np.zeros(n + 1, np.float64)
-    np.maximum.at(peaks, labels.ravel(), mx.ravel().astype(np.float64))
-    keep = (sizes >= 3) & (peaks >= 0.3 * top)
+    keep = (sizes >= 3) & (np.bincount(labels[high], minlength=n + 1) > 0)
     keep[0] = False
     if int(np.count_nonzero(keep)) < Config.CLIP_PLATEAU_MIN_STARS:
         return None
@@ -736,15 +822,20 @@ def apply_scales_inplace(img: np.ndarray, scales) -> np.ndarray:
     neutral), so scaling it per channel turns it a colour it never had: with a
     Gaia fit of R x0.72, B x1.09 every bright star became a blue disc, and the
     colour-preserving stretch kept that blue. Pixels near a clipped plateau are
-    blended towards their brightest scaled channel instead."""
-    weight = _clipped_weight(img, grey_cores=True)
+    blended towards a neutral light on top of the scaled sky instead, as bright as their
+    brightest scaled channel. On top of the sky, because the background step takes each
+    channel's own sky away later: a core left equal in the three channels over a sky of
+    46,800 came out red after that (R/B 1.8 with the scales above)."""
+    sky = _SkySurface(img)
+    weight = _core_weight(img, 0.0, sky)
     for c, s in enumerate(scales):
         img[:, :, c] *= np.float32(s)
     if weight is not None:
         sel = weight > 0
         w = weight[sel][:, None].astype(np.float32)
         px = img[sel]
-        neutral = px.max(axis=1, keepdims=True)
+        base = sky.at(*np.nonzero(sel)) * np.asarray(scales, np.float32)
+        neutral = base + (px - base).max(axis=1, keepdims=True)
         img[sel] = px * (1 - w) + neutral * w
     return img
 

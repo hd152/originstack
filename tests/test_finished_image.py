@@ -63,7 +63,8 @@ def test_clipped_cores_stay_neutral_through_the_gains():
     img = _clipped_star_frame()
     apply_scales_inplace(img, (0.72, 1.0, 1.09))
     for y, x in ((11, 11), (11, 41), (46, 13)):
-        np.testing.assert_allclose(img[y, x], img[y, x].max(), rtol=1e-6)
+        light = img[y, x] - img[0, 0]           # what is left once the scaled sky is subtracted
+        np.testing.assert_allclose(light, light.max(), rtol=1e-6)
 
 
 def test_unclipped_pixels_keep_the_calibrated_colour():
