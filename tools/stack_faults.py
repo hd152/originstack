@@ -37,18 +37,28 @@ GREY_TOL = 0.01          # channels within 1% of each other: no colour left
 GREY_WHITE = 0.90        # from this share of the brightest level on it is the white core itself
 GREY_DARK = 0.15         # below this share it is not beside a burnt-out core
 GREY_MIN_AREA = 80       # px left after the opening; a bright star's clipped core leaves less
+GREY_CORE_AREA = 1000    # px at the white level: a burnt-out core, not a star
+GREY_CORE_REACH = 60     # px from it that count as beside it
 
 
 def grey_patches(rgb: np.ndarray) -> Dict[str, float]:
     """Area (px) of the colourless patches beside the white core, and the largest one's share of
-    the white level. A nebula passes through grey only along thin lines, which the opening drops."""
+    the white level. A nebula passes through grey only along thin lines, which the opening drops.
+    Elsewhere grey is no fault: in the rim that one night alone covers, bright stars burn out at
+    that night's own level."""
     top = rgb.max(axis=2)
     white = float(np.percentile(top, 99.995))
     grey = (top - rgb.min(axis=2)) <= GREY_TOL * np.maximum(top, 1e-6)
     m = grey & (top > GREY_DARK * white) & (top < GREY_WHITE * white)
     m = ndi.binary_opening(m, structure=np.ones((3, 3), bool), iterations=2)
+    core, _ = ndi.label(top >= GREY_WHITE * white)
+    core = (np.bincount(core.ravel()) >= GREY_CORE_AREA)[core] & (core > 0)
     lab, n = ndi.label(m)
-    if n == 0:
+    if n == 0 or not core.any():
+        return {'area': 0, 'level': 0.0}
+    beside = np.unique(lab[ndi.distance_transform_edt(~core) <= GREY_CORE_REACH])
+    lab[~np.isin(lab, beside)] = 0
+    if not lab.any():
         return {'area': 0, 'level': 0.0}
     size = np.bincount(lab.ravel())[1:]
     big = int(np.argmax(size)) + 1

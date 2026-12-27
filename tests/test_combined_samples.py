@@ -50,6 +50,15 @@ def test_grey_patch_beside_a_burnt_out_core():
     assert '60% of white' in sf.problems({'grey_patch': bad}, ('grey_patch',))[0]
 
 
+def test_burnt_out_stars_away_from_the_core_are_no_patch():
+    """In the rim one night alone covers, stars burn out at that night's own, lower level."""
+    img = _nebula(False)
+    img[_dist(12, 500) < 13] = 41000.0
+    assert sf.grey_patches(img)['area'] == 0
+    img[_dist(240, 375) < 13] = 41000.0             # the same beside the core
+    assert sf.grey_patches(img)['area'] > sf.LIMITS['grey_patch']
+
+
 def test_a_nebula_that_passes_through_grey_is_no_patch():
     x = np.linspace(0, 1, W, dtype=np.float32)[None, :, None]
     img = np.broadcast_to(40000 + 20000 * x * np.array([1.0, 0.0, -1.0], np.float32), (H, W, 3)).copy()

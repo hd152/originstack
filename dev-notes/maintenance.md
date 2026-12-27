@@ -168,15 +168,19 @@ linear stack and in the finished picture. Its limits are fixed: a baseline canno
 
 | Measure | Limit | Sound | With the fault |
 |---|---|---|---|
-| Colourless area beside the white core, linear stack | 300 px | 0 (night 1 of `c15` alone) | 43,207 px (`c15`) |
+| Colourless area within 60 px of the white core, linear stack | 300 px | 0 (night 1 of `c15` alone) | 42,420 px (`c15`) |
 | Bright stars in a dark hole in the picture but not in the stack | 10% | 0% (`c15` without local contrast) | 37% (`c15`), 31% (its night 1 alone) |
 | Corner colour, linear stack | 1.1 x the pixel noise | 0.71 (night 1 of `c01` alone) | 1.40 (`c01`) |
 | Corner colour, picture | 0.5 grey levels | 0.10 (the same night) | 3.02 (`c01`) |
 | Green flux scale between the nights | within 1.25x of the built one | | 1.44 instead of 1 (`c01`) |
 
-The flux scale is wrong in `c01` because the merge fits it on the pixels bright in both nights, and there
+The flux scale was wrong in `c01` because the merge fitted it on the pixels bright in both nights, and there
 most of those are burnt-out star cores: the brighter sky leaves them less room below the top count. On
 another Whirlpool session changed the same way, 42 unsaturated stars gave 0.90 where the fit gave 1.58.
+
+With the fixes (#656, #657, #660, #661) both cases hold: no grey patch in `c15`, and in `c01` a sound corner and
+flux scale. Only grey beside the core counts: in the top rows of `c15`, which one night alone covers, stars burn
+out at that night's own level, 376 px of grey that is no fault.
 
 What they cannot catch: the two nights are one evening's, so seeing, pointing, field rotation (0.1
 degrees) and the star positions on the sensor hardly differ, and there are two nights, not seven. The
