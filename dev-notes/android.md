@@ -103,6 +103,8 @@ window's process and pauses while the window is not in front; the engine's proce
 - **Consent** (EEA, UK, Switzerland, some US states) is Google's UMP form, asked at the start of the window. The
   form itself is made in AdMob (Privacy & messaging); until one is published UMP reports "no form(s) configured".
   Where the law asks for it, the home screen has *Ad privacy choices*.
+- **Privacy policy in the app**: Google Play's User Data policy wants a link in the Play Console *and* inside the
+  app, so the home screen always has *Privacy policy* (`privacy_policy_url` in `strings.xml`, the website's page).
 - `docs/app-ads.txt` tells ad buyers that the account may sell this app's ads. AdMob looks for it at the root of
   the developer website named in the Play listing.
 - *Look up online catalogues* does not switch the ads off: the privacy policy may not say that the app then
