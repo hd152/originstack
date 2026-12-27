@@ -310,7 +310,7 @@ come from each project's own page that day and were not re-tested here.
 
 ## Done (do not propose again)
 
-- Release 2.20 and later (VERSION is 2.33.0); the changelog entry is kept per release.
+- Release 2.20 and later (VERSION is 2.40.0); the changelog entry is kept per release.
 - `samples.yml` run by hand (2026-12-13) and re-baselined (PR #394); the weekly run passes.
 - Other cameras (merged 2026-12-11 to 12-14): DSLR RAW in camera units with EXIF exposure/ISO and Siril-style
   `lights/` folders (PR #397); bright sensor-edge rows kept out of the master blur, plate-scale search
