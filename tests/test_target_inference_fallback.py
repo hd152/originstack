@@ -52,6 +52,22 @@ def test_origin_object_names_resolve_offline(name, kind):
     assert _infer(name)[1] == kind
 
 
+@pytest.mark.parametrize('name', [
+    'Christmas Tree Cluster', 'Rosette Cluster', 'NGC 2244', 'NGC 2264', 'NGC 281', 'NGC 1893',
+    'NGC 6530', 'NGC 6611'])
+def test_a_cluster_inside_its_nebula_is_the_nebula(name):
+    """As star fields they lost the nebula's faint light to the background steps."""
+    label, kind, conf, _ = _infer(name)
+    assert (kind, conf) == ('emission_nebula', 1.0)
+    if name.endswith('Cluster'):
+        assert label == name                    # the picture is still called what the user calls it
+
+
+@pytest.mark.parametrize('name', ['Double Cluster', 'M37', 'NGC 6231', 'NGC 1502'])
+def test_other_open_clusters_stay_star_fields(name):
+    assert _infer(name)[1] == 'star_field'
+
+
 @pytest.mark.parametrize('otype, kind', [
     ('GiP', 'galaxy'), ('G', 'galaxy'), ('rG', 'galaxy'), ('Sy2', 'galaxy'), ('CGG', 'galaxy'),
     ('Bla', 'galaxy'), ('G?', 'galaxy'), ('PN', 'planetary_nebula'), ('GlC', 'globular_cluster'),

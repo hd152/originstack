@@ -18,6 +18,10 @@ match the `VERSION` file and `v*` git tags.
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
 
 ### Fixed
+- The Christmas Tree Cluster (NGC 2264) and the Rosette's cluster (NGC 2244) are processed as the nebulae they sit in.
+  As star clusters they had the nebula's faint light taken out with the background. The same for NGC 281,
+  NGC 1893, NGC 6530 and NGC 6611. Bright stars in these pictures now get a smaller white centre and a wider coloured
+  rim, as in every nebula picture.
 - Desktop app: a folder with a video of the Moon, the Sun or a planet is now simply stacked when you press *Start*.
   With *Live stacking* on, which is the default, the app waited for frames that never came (MP4, MOV, AVI) or stacked a
   new SER recording as deep-sky frames, and the form said "no frames found". The form now says it found a video and

@@ -156,6 +156,7 @@ _CATALOGUE: Dict[str, Tuple[str, str]] = {
     'NGC104':  ('47 Tucanae',                _GL),
     'NGC224':  ('Andromeda Galaxy',          _G),
     'NGC253':  ('Sculptor Galaxy',           _G),
+    'NGC281':  ('Pacman Nebula',             _EN),
     'NGC292':  ('Small Magellanic Cloud',    _WF),
     'NGC869':  ('h Persei',                  _SF),
     'NGC884':  ('Chi Persei',                _SF),
@@ -163,13 +164,17 @@ _CATALOGUE: Dict[str, Tuple[str, str]] = {
     'NGC1499': ('California Nebula',         _EN),
     'NGC1502': ('NGC 1502',                  _SF),
     'NGC1579': ('NGC 1579',                  _RN),
+    'NGC1893': ('Tadpoles Nebula',           _EN),
     'NGC1976': ('Orion Nebula',              _EN),
     'NGC2024': ('Flame Nebula',              _EN),
     'NGC2070': ('Tarantula Nebula',          _EN),
     'NGC2237': ('Rosette Nebula',            _EN),
     'NGC2238': ('Rosette Nebula',            _EN),
     'NGC2239': ('Rosette Nebula',            _EN),
-    'NGC2244': ('Rosette Cluster',           _SF),
+    # Clusters inside the nebula they light: the picture is the nebula's, and as star fields
+    # they had its faint light taken out as sky gradient (also NGC 1893, 2264, 6530, 6611).
+    'NGC2244': ('Rosette Cluster',           _EN),
+    'NGC2264': ('Cone Nebula',               _EN),
     'NGC2246': ('Rosette Nebula',            _EN),
     'NGC2392': ('Eskimo Nebula',             _PN),
     'NGC2403': ('NGC 2403',                  _G),
@@ -197,7 +202,9 @@ _CATALOGUE: Dict[str, Tuple[str, str]] = {
     'NGC6231': ('NGC 6231',                  _SF),
     'NGC6334': ("Cat's Paw Nebula",          _EN),
     'NGC6357': ('War and Peace Nebula',      _EN),
+    'NGC6530': ('Lagoon Nebula',             _EN),
     'NGC6543': ("Cat's Eye Nebula",          _PN),
+    'NGC6611': ('Eagle Nebula',              _EN),
     'NGC6618': ('Omega Nebula',              _EN),
     'NGC6720': ('Ring Nebula',               _PN),
     'NGC6888': ('Crescent Nebula',           _EN),
@@ -397,6 +404,10 @@ _COMMON_NAMES: Dict[str, Tuple[Optional[str], str]] = {
     'butterfly cluster':       ('M6',     _SF),
     'ptolemy cluster':         ('M7',     _SF),
     "ptolemy's cluster":       ('M7',     _SF),
+
+    # Clusters inside a nebula (see NGC 2244 above); the name is kept as given
+    'christmas tree cluster':  (None,     _EN),
+    'rosette cluster':         ('NGC2244',_EN),
 
     # Wide field
     'sagittarius star cloud':  ('M24',    _WF),
