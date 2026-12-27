@@ -200,7 +200,7 @@ def test_build_says_what_is_missing(tmp_path, demo_case):
 
 
 def test_added_sky_glow_sits_in_the_lower_right():
-    sky = mc.added_sky((200, 300), mc.CASES['c01_whirlpool_bright_sky']._replace(slope=0.0))
+    sky = mc.added_sky((200, 300), mc.CASES['c01_whirlpool_bright_sky']._replace(slope=0.0, corner=(1500.0, 900.0, 1500.0)))
     red = sky[0::2, 0::2]
     assert red[-1, -1] > red[0, 0] + 1000 and abs(red[0, 0] - red[0, -1]) < 20 and abs(red[0, 0] - red[-1, 0]) < 20
 
