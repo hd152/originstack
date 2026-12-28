@@ -4294,6 +4294,9 @@ def build_parser() -> argparse.ArgumentParser:
         # galaxies under --auto: the deconvolver's share on the galaxy's own light away from stars
         # (None = nn_deconv_blend everywhere), and that light's colour smoothed (src/galaxy_arms.py)
         nn_deconv_object_blend=None,
+        # set by --preview-sky-level with the black point it lowers (io_fits.apply_preview_sky_level):
+        # whether the target asked for a dark sky, which the lowered black point no longer shows
+        preview_dark_sky=None,
         nn_object_chroma_nr=False,
         nn_deconv_star_restore_frac=0.4,  # restore blur near stars, x star FWHM (0 = the plain 4 px restore everywhere)
         nn_scale_normalise=True,  # --deconvolve nn: resample stars outside its trained FWHM range (other pixel scales)

@@ -164,3 +164,12 @@ stack per session, the before and after pictures from it, a blind A/B page and t
 the maintainer preferred the black sky; of 6, 10 and 14/255 rendered from the same stack, 10 was chosen: it
 reads as near-black and keeps the halo. Whirlpool at 6 / 10 / 14 / 19: pixels at 0-2 of 255 3.6 / 0.6 / 0.2 /
 0%, black point -3.6 / -6.1 / -8.5 / -11.7 sky sigma.
+
+**The sky level kept the target's treatment (2026-12-28).** `_render_preview_float` decided by `black_sigma > 0`
+whether a target asks for a dark sky: then the core's white point is raised (`_raised_core_white`, the bright
+cores fix) and the nebula faint-wing lift stays off. The sky level lowers a galaxy's or cluster's black point
+below the sky, so both flipped: on the bright-core test galaxy (`tests/test_bright_core_white.py`) the dust
+lane's contrast across the core fell from 0.104 to 0.03 at 10/255, and the lift came on. The decision now comes
+from `dark_sky` (`args.preview_dark_sky`, saved in `_config.toml` and in a look file), which
+`apply_preview_sky_level` sets from the black point it lowers; None keeps the old rule. With it, 10/255 keeps the
+raised white point and the lane at 0.103.

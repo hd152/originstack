@@ -1248,7 +1248,8 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                          anchor: Optional[Tuple[float, float]] = None,
                          white_pct: Optional[float] = None,
                          nebula_auto: bool = True,
-                         info: Optional[dict] = None) -> Optional[np.ndarray]:
+                         info: Optional[dict] = None,
+                         dark_sky: Optional[bool] = None) -> Optional[np.ndarray]:
     """The display stretch of ``render_preview_uint8`` before quantisation:
     HWC float in [0, 1]. ``tools/bench_phase4.py`` scores this.
 
@@ -1263,6 +1264,13 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
     the nebula lift changed them (``lifted``) or a bright core did (``core_white``,
     ``_raised_core_white``: small targets, ``black_sigma`` > 0, automatic white and
     ``nebula_auto`` only) and the percentile used (``white_pct``).
+
+    ``dark_sky``: whether the target asks for a dark sky (a galaxy, a cluster: the core's white
+    point is raised, the faint-wing lift of nebulae is off) or not (a nebula). None takes it
+    from ``black_sigma`` > 0, the target type's own black point. ``--preview-sky-level`` lowers
+    the black point below the sky for a dark-sky target, so it passes True here: deciding by the
+    lowered black point turned the core protection off and the nebula lift on
+    (``apply_preview_sky_level``).
 
     ``color`` ('ghs', 'arcsinh', and 'seti'): 'preserve' (default) applies the
     curve to luminance and keeps each pixel's RGB ratios
@@ -1280,6 +1288,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
     from src.denoising import arcsinh_stretch, generalized_hyperbolic_stretch
     from src.models import Config
     auto_white = white_pct is None
+    _dark = (black_sigma > 0) if dark_sky is None else bool(dark_sky)
     if white_pct is None:
         white_pct = Config.PREVIEW_WHITE_PCT
     if info is not None:
@@ -1327,7 +1336,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         if stretch != 'multiscale' or color == 'preserve':
             _top = _extended_highlight_top(lum, unified_white, _med, _bg_sigma, rgb,
                                            unified_black)
-            if auto_white and nebula_auto and black_sigma > 0 and stretch in ('ghs', 'masked', 'oklab', 'clahe'):
+            if auto_white and nebula_auto and _dark and stretch in ('ghs', 'masked', 'oklab', 'clahe'):
                 _raised = _raised_core_white(rgb, lum, unified_black, unified_white, ghs_b, ghs_sp, ghs_hp,
                                              1.0 if _top is None else Config.PREVIEW_ROLLOFF_KNEE)
             if _raised is not None:               # white is above the core: nothing to roll off
@@ -1338,13 +1347,13 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
             # Lift the faint wings only where the preset keeps the sky noise (nebulae,
             # black_sigma <= 0): a cluster or galaxy preset asks for a dark sky, and on
             # M15 the lift brought up red background-residual blotches around the core.
-            if _top is not None and black_sigma <= 0 and nebula_auto:
+            if _top is not None and not _dark and nebula_auto:
                 _b0, _sp0 = ghs_b, ghs_sp
                 ghs_b, ghs_sp = _extended_nebula_ghs(lum, _med, _bg_sigma, unified_black,
                                                      unified_white, ghs_b, ghs_sp, ghs_hp)
                 if info is not None:
                     info['lifted'] = (ghs_b, ghs_sp) != (_b0, _sp0)
-            elif _top is None and black_sigma <= 0 and nebula_auto:
+            elif _top is None and not _dark and nebula_auto:
                 # a diffuse nebula that fills the frame below the white point (the stars are
                 # the brightest pixels, so no roll-off case): the same faint-wing lift
                 _frac = _diffuse_extent(lum, _med)
@@ -1632,7 +1641,7 @@ def save_preview_rgb(rgb: np.ndarray, path: str, stretch: str = 'linear',
 
 def render_preview_float(rgb: np.ndarray, *args, pixel_scale: float = 1.0, **kwargs):
     """``_render_preview_float`` (arguments there: stretch, ghs_b, ghs_sp, ghs_hp,
-    black_sigma, color, noise_scale, sky_ref, anchor, white_pct, nebula_auto, info), with
+    black_sigma, color, noise_scale, sky_ref, anchor, white_pct, nebula_auto, info, dark_sky), with
     ``pixel_scale``: the area of ``rgb`` relative to the full frame it stands for, 1 unless it
     is a reduced copy (see ``_PIXEL_SCALE``)."""
     with _pixel_scale(pixel_scale):
@@ -1686,6 +1695,7 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
                              white_pct: Optional[float] = None,
                              nebula_auto: bool = True,
                              info: Optional[dict] = None,
+                             dark_sky: Optional[bool] = None,
                              pixel_scale: float = 1.0,
                              temperature: float = 0.0,
                              finish: Optional[dict] = None,
@@ -1715,7 +1725,8 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
             out = _render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                         ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
                                         noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor,
-                                        white_pct=white_pct, nebula_auto=nebula_auto, info=info)
+                                        white_pct=white_pct, nebula_auto=nebula_auto, info=info,
+                                        dark_sky=dark_sky)
             if out is not None:
                 out = np.clip(out, 0.0, 1.0).astype(np.float32)
     if finish and out is not None:
@@ -1752,6 +1763,9 @@ def preview_stretch_kw(args) -> dict:
         noise_scale=float(ns) if isinstance(ns, (int, float)) and ns > 0 else 1.0,
         sky_ref=ref if isinstance(ref, tuple) else None,
         anchor=object_anchor(args))
+    dark = getattr(args, 'preview_dark_sky', None)
+    if isinstance(dark, bool):                         # set with the sky level (apply_preview_sky_level)
+        kw['dark_sky'] = dark
     look = getattr(args, 'look', None)
     if look and isinstance(look, str):                 # --look: over the stretch flags and --auto
         from src.stretch_editor import look_settings
@@ -1790,6 +1804,8 @@ def sky_level_black_sigma(rgb: np.ndarray, kw: dict, level: float) -> float:
     rgb = np.asarray(rgb)
     if rgb.ndim != 3 or rgb.shape[2] < 3:
         return b0
+    if kw.get('dark_sky') is None:        # decide the target's treatment by its own black point
+        kw = dict(kw, dark_sky=b0 > 0)
     h, w = rgb.shape[:2]
     step = max(1, int(np.ceil(np.sqrt(h * w / _SKY_LEVEL_MAX_PX))))
     small = np.ascontiguousarray(rgb[::step, ::step, :3], dtype=np.float32)
@@ -1835,7 +1851,10 @@ def apply_preview_sky_level(rgb: np.ndarray, args) -> Optional[float]:
     except Exception:
         _log.debug("preview sky level: not applied", exc_info=True)
         return None
-    if new < float(kw.get('black_sigma', 0.0) or 0.0):
+    b0 = float(kw.get('black_sigma', 0.0) or 0.0)
+    if new < b0:
+        if kw.get('dark_sky') is None:
+            args.preview_dark_sky = b0 > 0    # the target's treatment stays the one its black point asked for
         args.preview_black_sigma = new
         return new
     return None

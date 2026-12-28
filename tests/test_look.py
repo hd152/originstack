@@ -62,7 +62,8 @@ def _count_stretches(monkeypatch):
 class TestLookFile:
     def test_what_is_written_reads_back_the_same(self, tmp_path):
         path = str(tmp_path / 'a_look.json')
-        kw = {**KW, 'white_pct': None, 'temperature': 12.0, 'nebula_auto': False, 'finish': fin.clean(FINISH)}
+        kw = {**KW, 'white_pct': None, 'temperature': 12.0, 'nebula_auto': False, 'dark_sky': True,
+              'finish': fin.clean(FINISH)}
         se.write_look(path, kw)
         look = se.read_look(path)
         # the run's own noise and anchor stay out, and so does a planet's sharpening

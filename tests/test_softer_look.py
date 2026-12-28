@@ -50,7 +50,8 @@ def test_a_black_sky_is_lifted_to_the_level():
     assert _sky_display(img, kw) < 2.0 / 255.0          # the preset's black point: a black sky
     bs = iof.sky_level_black_sigma(img, kw, LEVEL)
     assert bs < 0.1
-    assert _sky_display(img, dict(kw, black_sigma=bs)) == pytest.approx(LEVEL, abs=2.0 / 255.0)
+    # rendered as the run renders it: with the dark sky the preset's black point asked for
+    assert _sky_display(img, dict(kw, black_sigma=bs, dark_sky=True)) == pytest.approx(LEVEL, abs=2.0 / 255.0)
 
 
 def test_a_sky_already_brighter_than_the_level_is_left_alone():
@@ -168,3 +169,48 @@ def test_a_typed_object_blend_wins(model):
     args = _nn_args('--config', 'nn_deconv_object_blend=0.3', '--config', 'nn_object_chroma_nr=false')
     a._apply_nn_deconvolution(args, {'galaxy': 1.0})
     assert args.nn_deconv_object_blend == 0.3 and args.nn_object_chroma_nr is False
+
+
+# ── the sky level keeps a dark-sky target's own treatment ─────────────
+
+
+def test_the_sky_level_keeps_the_bright_core_white_point():
+    """A galaxy preset's black point is above the sky, which is what turns on the raised white
+    point for its core (and keeps the nebula wing lift off). The sky level lowers the black point
+    below the sky; deciding by that lowered value turned the core protection off."""
+    import test_bright_core_white as bc
+
+    from src.debayer import luminance
+    img, lane = bc._galaxy()
+    kw = dict(bc.KW)
+    bs = iof.sky_level_black_sigma(img, kw, LEVEL)
+    assert bs < 0
+    info = {}
+    d = luminance(iof.render_preview_float(img, info=info, **{**kw, 'black_sigma': bs, 'dark_sky': True}))
+    assert info.get('core_white') and 'lifted' not in info
+    assert float(np.median(d)) == pytest.approx(LEVEL, abs=2.0 / 255.0)
+    beside = (np.abs(bc.YY - 351) < 2) & (np.abs(bc.XX - 500) < 8)
+    lane = lane & (np.abs(bc.XX - 500) < 8)
+    ref = luminance(iof.render_preview_float(img, **kw))        # the preset's own black point
+    assert d[beside].mean() - d[lane].mean() > 0.8 * (ref[beside].mean() - ref[lane].mean())
+
+
+def test_apply_records_that_the_target_asked_for_a_dark_sky():
+    img, _r, _s = _galaxy_scene()
+    args = _run_args()
+    args.preview_black_sigma = 0.1
+    assert iof.apply_preview_sky_level(img, args) is not None
+    assert args.preview_dark_sky is True
+    assert iof.preview_stretch_kw(args)['dark_sky'] is True
+    nebula = _run_args()
+    nebula.preview_black_sigma = -0.5
+    nebula_img = img + 0.0
+    iof.apply_preview_sky_level(nebula_img, nebula)
+    assert getattr(nebula, 'preview_dark_sky', None) in (None, False)
+
+
+def test_a_look_file_keeps_dark_sky(tmp_path):
+    from src import stretch_editor as se
+    path = str(tmp_path / 'x_look.json')
+    se.write_look(path, dict(_kw(-6.0), dark_sky=True))
+    assert se.read_look(path)['dark_sky'] is True
