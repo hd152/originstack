@@ -3641,6 +3641,13 @@ def build_parser() -> argparse.ArgumentParser:
                         'its RGB ratios, so stars and bright cores keep their colour. '
                         'channel: the curve is applied to each channel separately (the '
                         'behaviour before 2.5), which renders bright objects whiter.')
+    g_out.add_argument('--preview-sky-level', type=float, default=round(Config.PREVIEW_SKY_LEVEL, 4),
+                   metavar='LEVEL',
+                   help='Lowest brightness the empty sky is shown at in the picture, from 0 '
+                        '(black) to 1 (white); default 20/255, a dark grey. The black point is '
+                        'lowered as far as it takes, never raised. 0 keeps the black point where '
+                        'the target type sets it, as before. Not used with --preview-black-sigma '
+                        'or --look, which set the black point themselves.')
     g_out.add_argument('--preview-black-sigma', type=float, default=-0.0868,
                    help='Preview black point, in sky-sigma above the sky median '
                         '(default: -0.0868). Higher (e.g. 2.0) clips background noise '
@@ -4284,6 +4291,10 @@ def build_parser() -> argparse.ArgumentParser:
         deconvolve_nn=False,     # --deconvolve nn (src/data/nn_deconv.npz at the nn step)
         deconvolve_survey=False,  # --deconvolve survey: nn + the Pan-STARRS fusion (src/survey_fusion.py)
         nn_deconv_restore_sigma=4.0,
+        # galaxies under --auto: the deconvolver's share on the galaxy's own light away from stars
+        # (None = nn_deconv_blend everywhere), and that light's colour smoothed (src/galaxy_arms.py)
+        nn_deconv_object_blend=None,
+        nn_object_chroma_nr=False,
         nn_deconv_star_restore_frac=0.4,  # restore blur near stars, x star FWHM (0 = the plain 4 px restore everywhere)
         nn_scale_normalise=True,  # --deconvolve nn: resample stars outside its trained FWHM range (other pixel scales)
         deconvolve=False,

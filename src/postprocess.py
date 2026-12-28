@@ -1034,7 +1034,15 @@ def postprocess_stack(
     """Apply all post-processing steps to the stacked image and return it."""
     from src.gas_layers import finished_with_gas
     with finished_with_gas(stacked, args) as image:
-        return _postprocess_stack(image, args, final, stats)
+        out = _postprocess_stack(image, args, final, stats)
+    # the preview's black point, from the finished image: no darker than a dark grey sky
+    from src.io_fits import apply_preview_sky_level
+    _prev = getattr(args, 'preview_black_sigma', None)
+    _new = apply_preview_sky_level(out, args)
+    if _new is not None:
+        safe_print(f"  Preview sky level {255 * float(args.preview_sky_level):.0f}/255: "
+                   f"black point {_prev:+.2f} -> {_new:+.2f} sky sigma")
+    return out
 
 
 def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: List[FrameInfo],
@@ -1268,7 +1276,24 @@ def _postprocess_stack(stacked: np.ndarray, args: argparse.Namespace, final: Lis
                                           restore_sigma=float(getattr(args, 'nn_restore_sigma', 4.0)),
                                           restore_gate_on=_gate_cfg)
             if _den is not None:
-                stacked = (np.float32(_blend) * stacked + np.float32(1.0 - _blend) * _den).astype(np.float32)
+                # on a galaxy's own light away from stars a smaller share of the deconvolver
+                # and its colour smoothed (src/galaxy_arms.py); stars and sky as blended
+                _obj_blend = getattr(args, 'nn_deconv_object_blend', None)
+                _obj_chroma = bool(getattr(args, 'nn_object_chroma_nr', False))
+                if _obj_blend is not None:
+                    _obj_blend = float(np.clip(_obj_blend, 0.0, 1.0))
+                if _obj_blend is not None or _obj_chroma:
+                    from src.galaxy_arms import soften
+                    stacked, _arms = soften(stacked, _den, _blend, _obj_blend, _pp_sources,
+                                            _stack_fwhm(_pre_nn, _pp_sources, final), _obj_chroma)
+                    if _arms is None:
+                        safe_print("    Galaxy light: none found away from the stars -- plain blend")
+                    else:
+                        safe_print(f"    Galaxy light ({100 * _arms['object_px']:.1f}% of the frame): "
+                                   + (f"blend={_obj_blend:.2f}" if _obj_blend is not None else "same blend")
+                                   + (", colour smoothed" if _obj_chroma else ""))
+                else:
+                    stacked = (np.float32(_blend) * stacked + np.float32(1.0 - _blend) * _den).astype(np.float32)
                 del _den
             if _nn_deconv and getattr(args, 'nn_uncertainty', False):
                 if _fused:
