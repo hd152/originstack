@@ -17,8 +17,19 @@ WAIT="${WAIT:-300}"                         # seconds; the run itself takes well
 mkdir -p "$OUT"
 trap 'adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true' EXIT
 
-adb root >/dev/null; adb wait-for-device
-[ "$(adb shell id -u | tr -d '\r')" = 0 ] || { echo "no adb root on this device"; exit 1; }
+# A freshly booted emulator can drop the connection ("unable to connect for root: closed"), and adbd
+# restarts when it turns root: ask again until the shell is root, for about a minute at most.
+uid=""
+for ((try = 1; try <= 15; try++)); do
+  said="$(adb root 2>&1)" || true
+  case "$said" in *"cannot run as root"*) break ;; esac      # a "google_play" image or a phone
+  timeout 60 adb wait-for-device || true
+  uid="$(adb shell id -u 2>/dev/null | tr -d '\r')" || true
+  [ "$uid" = 0 ] && break
+  echo "adb root, try $try: ${said:-no answer}"
+  sleep "${ROOT_PAUSE:-4}"
+done
+[ "$uid" = 0 ] || { echo "no adb root on this device: ${said:-no answer}"; exit 1; }
 echo "Android $(adb shell getprop ro.build.version.release), page size $(adb shell getconf PAGE_SIZE)"
 adb install -r "$APK"
 adb logcat -c || true
