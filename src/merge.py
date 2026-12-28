@@ -37,6 +37,7 @@ night after night.
 """
 from __future__ import annotations
 
+import math
 import os
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -744,6 +745,50 @@ def consistency_combine(members: List[Tuple[np.ndarray, np.ndarray, np.ndarray]]
 _PROPER_FEATHER_PX = 48      # proper coadd -> weighted mean ramp inside the common footprint
 
 
+# Star model of one night. The frame coadd's (proper_coadd._FIT_R 8 px, _PSF_R 24 px, _PSF_FLOOR
+# 1e-5) is small for a night of wide stars: a DWARF mini's 10 px stars on an Origin's grid are fitted on
+# less than their own width, and the model is cut off in the wings. Where the stars have no power the
+# spectrum of that cut then sets the weights, and an image with a hard edge (a clipped star) has
+# plenty there: synthetic nights of 10.8 and 5.5 px got ripples 5 times the plain mean's, with these
+# values 1.04 times. A real Rosette (one DWARF mini, two Origin nights) had striped crosses around
+# its three brightest stars, 28-45 noise sigmas deep: gone with these values, and the faintest star
+# went from 0.075 to 0.108 mag deeper than in the best night (the mean: 0.36 less deep). Six
+# Whirlpool nights of 3-8 px did not change (0.43 mag).
+_NIGHT_FIT_FWHM = 1.3        # half-size of the core the shape is fitted on, in FWHMs
+_NIGHT_PSF_FWHM = 4.0        # half-size of the model, in FWHMs, within _NIGHT_PSF_R px
+_NIGHT_PSF_R = (24, 64)
+_NIGHT_PSF_FLOOR = 1e-3      # as _PSF_FLOOR; where a night's spectrum is below it the nights add as in the mean
+
+
+def _night_psf(lum: np.ndarray, stars: np.ndarray):
+    """PSF parameters of one night's stack (``proper_coadd.fit_psf``), or None. Fitted again on a
+    larger core when the stars are wider than the usual one holds."""
+    from src.proper_coadd import _FIT_R, fit_psf, psf_fwhm
+    p, _ = fit_psf(lum, stars)
+    if p is None or not np.all(np.isfinite(p)):
+        return None
+    r = math.ceil(_NIGHT_FIT_FWHM * psf_fwhm(p))
+    if r > _FIT_R:
+        room = np.min([stars[:, 0], stars[:, 1], lum.shape[0] - 1 - stars[:, 0], lum.shape[1] - 1 - stars[:, 1]], axis=0)
+        wide, _ = fit_psf(lum, stars[room > r + 2], p0=p, fit_r=r)
+        if wide is not None and np.all(np.isfinite(wide)):
+            return wide
+    return p
+
+
+def _night_kernel(p) -> np.ndarray:
+    """Unit-sum PSF of one night, (2R+1)^2 with R grown to the star width, faded to zero over the outer
+    half of its radius: neither the square's edge nor a cut wing is part of the star."""
+    from src.proper_coadd import _moffat_grid, psf_fwhm
+    R = int(np.clip(math.ceil(_NIGHT_PSF_FWHM * psf_fwhm(p)), *_NIGHT_PSF_R))
+    yy, xx = np.mgrid[-R:R + 1, -R:R + 1].astype(np.float64)
+    t = np.clip(2.0 * (1.0 - np.hypot(yy, xx) / R), 0.0, 1.0)
+    k = _moffat_grid(yy, xx, p) * t * t * (3.0 - 2.0 * t)
+    k /= k.sum()
+    k[R, R] += _NIGHT_PSF_FLOOR
+    return k
+
+
 def proper_merge(members: List[Tuple[np.ndarray, np.ndarray, np.ndarray]],
                  fallback: np.ndarray, clip_w: Optional[np.ndarray] = None,
                  star_lum: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
@@ -753,7 +798,7 @@ def proper_merge(members: List[Tuple[np.ndarray, np.ndarray, np.ndarray]],
     The inverse-variance mean gives each night one weight for every spatial frequency, so a
     long soft night dilutes the fine detail a sharp one carries. Here each night's stack is
     weighted per frequency by its own PSF (an elliptical Moffat fitted on shared stars,
-    ``proper_coadd.fit_psf``) and noise:
+    ``_night_psf``, ``_night_kernel``) and noise:
 
         R_hat = sum_j w_j conj(P_hat_j) M_hat_j / sqrt(sum_j w_j |P_hat_j|^2) / sqrt(sum_j w_j)
 
@@ -771,7 +816,7 @@ def proper_merge(members: List[Tuple[np.ndarray, np.ndarray, np.ndarray]],
     from scipy import fft as _fft
     from scipy import ndimage as _ndi
 
-    from src.proper_coadd import _PAD, _STAMP_R, fit_psf, psf_fwhm, render_psf_into, select_psf_stars
+    from src.proper_coadd import _STAMP_R, psf_fwhm, select_psf_stars
 
     if len(members) < 2:
         return None
@@ -791,20 +836,22 @@ def proper_merge(members: List[Tuple[np.ndarray, np.ndarray, np.ndarray]],
         return None
     psfs = []
     for img, _, _ in members:
-        p, _ = fit_psf(_lum(img), stars)
-        if p is None or not np.all(np.isfinite(p)):
+        p = _night_psf(_lum(img), stars)
+        if p is None:
             return None
         psfs.append(p)
     safe_print("  Proper merge: night PSF FWHM " + ", ".join(f"{psf_fwhm(p):.2f}" for p in psfs)
                + f" px ({len(stars)} stars)")
 
-    PH = _fft.next_fast_len(H + 2 * _PAD, real=True)
-    PW = _fft.next_fast_len(W + 2 * _PAD, real=True)
+    kernels = [_night_kernel(p) for p in psfs]
+    pad = max(k.shape[0] // 2 for k in kernels) + 8         # linear, not circular, at the edges
+    PH = _fft.next_fast_len(H + 2 * pad, real=True)
+    PW = _fft.next_fast_len(W + 2 * pad, real=True)
     P_hat = []
-    for p in psfs:
+    for k in kernels:
         plane = np.zeros((PH, PW), np.float32)
-        render_psf_into(p, plane)
-        P_hat.append(_fft.rfft2(plane))
+        plane[:k.shape[0], :k.shape[1]] = k
+        P_hat.append(_fft.rfft2(np.roll(plane, (-(k.shape[0] // 2),) * 2, axis=(0, 1))))
     out = np.empty((H, W, C), np.float32)
     plane = np.zeros((PH, PW), np.float32)
     for c in range(C):
@@ -815,13 +862,13 @@ def proper_merge(members: List[Tuple[np.ndarray, np.ndarray, np.ndarray]],
             w = float(w_c[c])
             ch = np.where(valid, img[..., c], fallback[..., c])     # no edge inside the FFT
             sky = float(np.median(ch[inter]))
-            plane[_PAD:_PAD + H, _PAD:_PAD + W] = ch - sky
+            plane[pad:pad + H, pad:pad + W] = ch - sky
             num += w * np.conj(Ph) * _fft.rfft2(plane)
             den += w * (Ph.real ** 2 + Ph.imag ** 2)
             wsum += w
             sky_acc += w * sky
         R = _fft.irfft2(num / np.sqrt(np.maximum(den, 1e-30)), s=(PH, PW))
-        out[..., c] = R[_PAD:_PAD + H, _PAD:_PAD + W] / np.sqrt(wsum) + sky_acc / wsum
+        out[..., c] = R[pad:pad + H, pad:pad + W] / np.sqrt(wsum) + sky_acc / wsum
     if not np.all(np.isfinite(out)):
         return None
     alpha = np.clip(_ndi.distance_transform_edt(inter) / _PROPER_FEATHER_PX, 0.0, 1.0)
