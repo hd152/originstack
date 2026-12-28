@@ -1,20 +1,20 @@
 {
- "note": "OriginStack 2.21.0; stacked with -v on the unzipped Zenodo sessions. Session 01 re-baselined at 2.24.0 (2026-11-09): since 2.23.0 its dark calibration changed (stack FWHM 2.85 -> 2.48, noise 176 -> 90, 43 of 45 frames accepted); sessions 02-12 still hold their 2.21.0 values (11 re-checked at 2.24.0 on a Linux runner: OK) 13_interstellar_comet_3I_ATLAS baselined at OriginStack 2.28.0 (2026-12-04). 14_dark_nebula_Horsehead_IC434 baselined at OriginStack 2.28.0 (2026-12-04). 15_emission_nebula_Orion baselined at OriginStack 2.29.0 (2026-12-09). 01_face-on_spiral_galaxy_M51_Whirlpool, 11_comet_C2025_R2_SWAN baselined at OriginStack 2.31.0 (2026-12-13). 01, 02, 05, 07, 10, 12, 14 baselined after OriginStack 2.34.0 (2026-12-25, main a22d845, Linux runner); of 09 only the per-frame star width, whose measure changed in 2.25.0. c01_whirlpool_bright_sky, c15_orion_two_exposures baselined after OriginStack 2.40.0 (2026-12-27, e827f0c, Linux runner): 2.40.0 itself lacks the fixes they check.",
+ "note": "OriginStack 2.21.0; stacked with -v on the unzipped Zenodo sessions. Session 01 re-baselined at 2.24.0 (2026-11-09): since 2.23.0 its dark calibration changed (stack FWHM 2.85 -> 2.48, noise 176 -> 90, 43 of 45 frames accepted); sessions 02-12 still hold their 2.21.0 values (11 re-checked at 2.24.0 on a Linux runner: OK) 13_interstellar_comet_3I_ATLAS baselined at OriginStack 2.28.0 (2026-12-04). 14_dark_nebula_Horsehead_IC434 baselined at OriginStack 2.28.0 (2026-12-04). 15_emission_nebula_Orion baselined at OriginStack 2.29.0 (2026-12-09). 01_face-on_spiral_galaxy_M51_Whirlpool, 11_comet_C2025_R2_SWAN baselined at OriginStack 2.31.0 (2026-12-13). 01, 02, 05, 07, 10, 12, 14 baselined after OriginStack 2.34.0 (2026-12-25, main a22d845, Linux runner); of 09 only the per-frame star width, whose measure changed in 2.25.0. c01_whirlpool_bright_sky, c15_orion_two_exposures baselined after OriginStack 2.40.0 (2026-12-27, e827f0c, Linux runner): 2.40.0 itself lacks the fixes they check. 01 baselined at OriginStack 2.40.1 (2026-12-27, 2ca25f2, Linux runner): its ISO 200 dark is now scaled to the ISO 500 lights' glow, and one bright frame is left out as an outlier.",
  "sessions": {
   "01_face-on_spiral_galaxy_M51_Whirlpool": {
-   "accepted": 45,
+   "accepted": 44,
    "colour_calibrated": true,
    "colour_scales": [
-    0.6877,
+    0.7135,
     1.0,
-    0.842
+    0.858
    ],
    "frame_fwhm": 3.2,
-   "integration_min": 15.0,
+   "integration_min": 14.7,
    "returncode": 0,
-   "seconds": 76.2,
-   "stack_fwhm": 2.52,
-   "stack_noise": 88.23,
+   "seconds": 106.4,
+   "stack_fwhm": 2.51,
+   "stack_noise": 90.62,
    "target": "Whirlpool Galaxy",
    "target_type": "Galaxy",
    "total": 45,
