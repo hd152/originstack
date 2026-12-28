@@ -4,7 +4,7 @@ import argparse
 
 import numpy as np
 
-from src.io_fits import render_preview_layered_uint8, render_preview_uint8, save_preview_rgb
+from src.io_fits import preview_stretch_kw, render_preview_layered_uint8, render_preview_uint8, save_preview_rgb
 from src.postprocess import _median_fwhm
 from src.star_removal import starless_from_image
 
@@ -93,3 +93,18 @@ def test_postprocess_combined_runs_phase4_with_the_reference_args(monkeypatch):
     assert seen['same_array'] is not combined            # linear stack must stay untouched
     assert eff.output == 'old'                            # caller's args not mutated
     assert float(combined[0, 0, 0]) == 1.0
+
+
+def test_a_combined_run_keeps_what_phase_4_found_out_for_the_preview(monkeypatch):
+    """Phase 4 of combined sessions runs on a copy of the settings. The noise scale stayed behind
+    in the copy, and the preview's white point came out several times too low (M51)."""
+    from src import cli, postprocess
+
+    def phase4(img, args, final, stats):
+        args._preview_noise_scale, args._preview_sky_ref = 9.2, (1.0, 2.0)
+        return img
+    monkeypatch.setattr(postprocess, 'postprocess_stack', phase4)
+    eff = argparse.Namespace(output='x.fits')
+    cli._postprocess_combined(np.zeros((8, 8, 3), np.float32), eff, 'new.fits')
+    kw = preview_stretch_kw(eff)
+    assert kw['noise_scale'] == 9.2 and kw['sky_ref'] == (1.0, 2.0)
