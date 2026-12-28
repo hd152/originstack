@@ -72,6 +72,11 @@ match the `VERSION` file and `v*` git tags.
 - Siril script on Linux: the window opens, or a message says which packages to install. On systems without a few
   small libraries that Qt needs, the script ended with an error about a Qt plugin. *Cancel* now also deletes the
   temporary files, on macOS too.
+- **Several nights combined, and mosaics, keep their colours when you finish them again.** The combined FITS did not say
+  that its colours were calibrated already, so *Open a stacked image* or `--from-stack` calibrated them a second time.
+  Mostly that was a shift of a few percent; with few usable stars in the field, the picture could turn blue. A combined
+  FITS from an earlier version still lacks the mark: combine the nights again, or finish it with
+  `--no-color-calibrate --skip-step photo_cal`.
 - **A very bright sky no longer spoils the colour calibration.** Under strong moonlight or city light the sky itself was
   taken for burnt-out star centres and kept grey, and the finished picture came out almost black with orange noise.
   This was in the linear stack too: stack such a session again.
