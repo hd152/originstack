@@ -41,7 +41,7 @@ PARAM_RANGES: Dict[str, Tuple[float, float, float, int]] = {
     'ghs_b': (0.0, 500.0, 0.1, 1),              # Config.PREVIEW_NEBULA_MAX_B: what the automatic can set
     'ghs_sp': (0.0, 0.6, 0.005, 3),
     'ghs_hp': (0.5, 1.0, 0.005, 3),
-    'black_sigma': (-5.0, 10.0, 0.1, 1),
+    'black_sigma': (-60.0, 10.0, 0.1, 1),        # down to where --preview-sky-level can put it
     'white_pct': (95.0, 99.99, 0.01, 2),
     'temperature': (-100.0, 100.0, 1.0, 0),     # mireds from the calibrated white, + warmer
     'sharpen': (0.0, 6.0, 0.1, 1),              # planetary pictures only: strength of the unsharp mask

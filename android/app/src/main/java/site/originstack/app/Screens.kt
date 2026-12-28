@@ -465,7 +465,7 @@ private fun StretchPanel(vm: MainViewModel, s: Stretch) = Column(Modifier.paddin
             Text(text, Modifier.width(60.dp).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
         }
     setting(R.string.strength, s.strength, 0f..25f, "%.1f".format(s.strength)) { vm.adjust(s.copy(strength = it)) }
-    setting(R.string.black_point, s.black, -5f..10f, "%.1f σ".format(s.black)) { vm.adjust(s.copy(black = it)) }
+    setting(R.string.black_point, s.black, -60f..10f, "%.1f σ".format(s.black)) { vm.adjust(s.copy(black = it)) }
     setting(R.string.white_point, s.white, 95f..99.99f, "%.2f%%".format(s.white)) { vm.adjust(s.copy(white = it)) }
     Row {
         TextButton({ vm.resetStretch() }) { Text(stringResource(R.string.reset)) }

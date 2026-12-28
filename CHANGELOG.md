@@ -17,6 +17,15 @@ match the `VERSION` file and `v*` git tags.
   non-commercial use only.
 
 ### Changed
+- **A softer default look.** The empty sky is now a dark grey instead of black, so a galaxy's faint outer
+  light, which the black sky took with it, shows. On the Whirlpool sample 92% of the picture sat at 0 to 2 of
+  255; now none does, and the sky is at 19. Inside a galaxy's arms the learned sharpening is turned down and
+  the colour noise is smoothed, so the arms lose most of their blue, green and magenta speckle; stars stay as
+  sharp as before and the sky and stars come out unchanged by this step. `--preview-sky-level` sets how bright
+  the sky is (0 for the old black); a black point you set yourself, in the stretch editor, with
+  `--preview-black-sigma` or in a saved look, is kept. Milky Way fields keep their own black point. Measured
+  on the Whirlpool only so far; `tools/compare_look.py` makes before and after pictures of every sample session
+  for people to compare.
 - Stacking is faster with the same result, bit for bit: a 114-frame Origin session went from about 69 to 55
   seconds on an 8-core laptop. Aligning the frames takes about half the time, and the step that keeps clipped
   star cores grey no longer slows down frame loading.

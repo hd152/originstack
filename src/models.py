@@ -49,6 +49,14 @@ class Config:
     # frames where the percentile is already higher (Crab +70 sigma) are
     # unchanged, Hercules (+37) nearly so. 100 sigma started to dim the galaxies.
     PREVIEW_WHITE_MIN_SIGMA = 50.0
+    # Display level (0-1) the preview puts the sky at, at least: the black point is lowered until
+    # the frame's median renders this bright (io_fits.sky_level_black_sigma), never raised. The
+    # presets' black points (0 to +3 sky sigma) clipped the empty sky to black: after the learned
+    # deconvolver the sky noise left is so small that 92% of the Whirlpool sample's picture sat at
+    # 0-2 of 255, and the galaxy's faint outer light with it. 20/255 is a dark grey; 12 still read
+    # as black beside a black page, 24 as washed out (2026-12-28, dev-notes/phase4-quality.md).
+    # --preview-sky-level 0 turns it off.
+    PREVIEW_SKY_LEVEL = 20.0 / 255.0
     # After the learned denoiser the floor above is taken on the pre-denoise sigma /
     # sqrt(noise_scale), but never below this fraction of it (io_fits._preview_white).
     # Five stacks (2026-12-02, galaxies noise_scale 2.0-7.1): at 0.5 Black Eye's halo
