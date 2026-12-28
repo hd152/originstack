@@ -1163,6 +1163,19 @@ def seed_reference_header(header, meta: Dict[str, Any]) -> None:
         header['DATELAST'] = str(meta['datelast'])
 
 
+def copy_colour_calibration(header, ref_header) -> None:
+    """Carry the reference stack's Gaia colour calibration mark (``COLCAL``) into ``header``.
+
+    A combine puts every stack on the reference's flux scale, channel by channel, so its
+    colour is the reference's. Without the mark ``--from-stack`` calibrated the combined
+    stack again: R and B x0.96 on seven Orion nights, and with too few Gaia stars the
+    gray-locus fallback (R x0.66, B x1.41) turned the nebula blue."""
+    if ref_header.get('COLCAL', False):
+        for key in ('COLCAL', 'COLCAL_R', 'COLCAL_G', 'COLCAL_B'):
+            if key in ref_header:
+                header[key] = (ref_header[key], ref_header.comments[key])
+
+
 def copy_celestial_wcs(header, ref_header) -> bool:
     """Copy the reference stack's celestial WCS into ``header``.
 
