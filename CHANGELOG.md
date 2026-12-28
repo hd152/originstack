@@ -17,9 +17,9 @@ match the `VERSION` file and `v*` git tags.
   non-commercial use only.
 
 ### Changed
-- **A softer default look.** The empty sky is now a dark grey instead of black, so a galaxy's faint outer
-  light, which the black sky took with it, shows. On the Whirlpool sample 92% of the picture sat at 0 to 2 of
-  255; now none does, and the sky is at 19. Inside a galaxy's arms the learned sharpening is turned down and
+- **A softer default look.** The empty sky is now a near-black grey instead of pure black, so a galaxy's faint
+  outer light, which the black sky took with it, shows. On the Whirlpool sample 92% of the picture sat at 0 to 2
+  of 255; now under 1% does, and the sky is at 10. Inside a galaxy's arms the learned sharpening is turned down and
   the colour noise is smoothed, so the arms lose most of their blue, green and magenta speckle; stars stay as
   sharp as before and the sky and stars come out unchanged by this step. `--preview-sky-level` sets how bright
   the sky is (0 for the old black); a black point you set yourself, in the stretch editor, with
