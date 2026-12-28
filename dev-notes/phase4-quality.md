@@ -131,7 +131,7 @@ sample only: Zenodo, where the other fifteen sessions are, could not be reached 
 the learned deconvolver the sky noise left is 1/17 of the noise before it (`noise_scale` 16.9), so a black
 point anywhere near the sky clips it: the galaxy preset's 0.1 sigma rendered the sky median at 0, -2 at 3/255,
 -5 at 8/255. The black point is now searched (on a reduced copy) so the frame's median renders at least
-20/255, never raised; at the end of `postprocess_stack`, and stored in `args.preview_black_sigma`, so the
+10/255 (20/255 at first, see below), never raised; at the end of `postprocess_stack`, and stored in `args.preview_black_sigma`, so the
 stretch editor, `--look`, the saved `_config.toml` and `--from-stack` see an ordinary black point (the
 editor's and the Android app's black-point range now go down to -60). Not applied when the black point is
 typed or a `--look` is given; `wide_field` sets 0 (its median is the star cloud). Chosen by eye between 12
@@ -159,3 +159,8 @@ so colour calibration fell back; colour is not judged here.
 
 To judge on the sample sessions: `python tools/compare_look.py SAMPLES_DIR OUT_DIR` (one `--linear-only`
 stack per session, the before and after pictures from it, a blind A/B page and the key).
+
+**Default lowered to 10/255 (2026-12-28).** Shown the blind Whirlpool pair (old black sky against 19/255),
+the maintainer preferred the black sky; of 6, 10 and 14/255 rendered from the same stack, 10 was chosen: it
+reads as near-black and keeps the halo. Whirlpool at 6 / 10 / 14 / 19: pixels at 0-2 of 255 3.6 / 0.6 / 0.2 /
+0%, black point -3.6 / -6.1 / -8.5 / -11.7 sky sigma.

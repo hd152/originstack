@@ -11,7 +11,7 @@ from src.cli import apply_post_parse_setup, parse_args
 from src.models import Config
 
 W = np.array([0.299, 0.587, 0.114], np.float32)
-LEVEL = 20.0 / 255.0
+LEVEL = Config.PREVIEW_SKY_LEVEL
 
 
 def _galaxy_scene(h=360, w=480, seed=0, sky_noise=2.0):

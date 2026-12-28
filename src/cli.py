@@ -3644,7 +3644,7 @@ def build_parser() -> argparse.ArgumentParser:
     g_out.add_argument('--preview-sky-level', type=float, default=round(Config.PREVIEW_SKY_LEVEL, 4),
                    metavar='LEVEL',
                    help='Lowest brightness the empty sky is shown at in the picture, from 0 '
-                        '(black) to 1 (white); default 20/255, a dark grey. The black point is '
+                        '(black) to 1 (white); default 10/255, a near-black grey. The black point is '
                         'lowered as far as it takes, never raised. 0 keeps the black point where '
                         'the target type sets it, as before. Not used with --preview-black-sigma '
                         'or --look, which set the black point themselves.')
