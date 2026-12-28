@@ -6,11 +6,43 @@ match the `VERSION` file and `v*` git tags.
 
 ## [Unreleased]
 
+## [2.40.1] - 2026-12-27
+
 ### Added
 - Desktop app: a *Moon, Sun, planets* target card. A folder with such a video needs no choice; the card is for a
   close-up saved as SER, which looks like any other bright picture.
 
 ### Fixed
+- **A very bright sky no longer spoils the colour calibration.** Under strong moonlight or city light the sky itself was
+  taken for burnt-out star centres and kept grey, and the finished picture came out almost black with orange noise.
+  This was in the linear stack too: stack such a session again.
+- **Several nights combined: no more flat grey patch around a burnt-out centre.** Nights with different exposures or
+  gain burn out at different brightness, and one burnt-out night was enough to turn the spot grey in the combined
+  picture (the Orion Nebula from seven nights). Now the nights that did not burn out there decide, so the nebula keeps
+  its colour closer to the centre, and the burnt-out part is as small as in the night with the shortest exposure. The
+  combined FITS changes as well: combine the nights again to get it. (#645)
+- **No more magenta glow in the corner of some Origin pictures.** The sensor glows a little in one corner, and the dark
+  frame takes that out. The Origin sometimes saves an ISO 200 dark with an ISO 500 session, and such a dark holds 2.6
+  times too little of the glow, so more than half of it stayed in the picture. The Whirlpool from several nights showed
+  it in the lower right. OriginStack now measures in your own frames how much glow there is, and removes it when that
+  agrees with the two ISO values. A session whose frames do not show it clearly, for instance one filled with nebula,
+  is processed as before. Stack an affected session again from its raw frames to get rid of the glow (#647).
+- **Combined nights have the right weight in every colour.** A night much fainter than the others, or one with a strong
+  sky gradient, could be combined without matching its brightness in one or two colours, which tinted the target and added
+  that night's noise.
+- **Several nights combined, and mosaics, are no longer overexposed.** After the learned sharpening the preview did not
+  know how much noise that step had removed, and its white point came out several times too low. The Whirlpool from
+  three nights was burnt out; processing the same stack again with `--from-stack` was fine. The linear stacks were
+  never affected: run `--from-stack` on an older one for a better picture.
+- **Several nights combined, and mosaics, keep their colours when you finish them again.** The combined FITS did not say
+  that its colours were calibrated already, so *Open a stacked image* or `--from-stack` calibrated them a second time.
+  Mostly that was a shift of a few percent; with few usable stars in the field, the picture could turn blue. A combined
+  FITS from an earlier version still lacks the mark: combine the nights again, or finish it with
+  `--no-color-calibrate --skip-step photo_cal`.
+- **No black holes around bright stars when the target has a bright core.** The local contrast step took the light
+  around a bright star for a dark place and darkened it further when a bright nebula core or galaxy filled part of the
+  frame, as on Andromeda or the Trifid. The linear stacks were never affected: run `--from-stack` on an older
+  one for a better picture.
 - Desktop app: a folder with a video of the Moon, the Sun or a planet is now simply stacked when you press *Start*.
   With *Live stacking* on, which is the default, the app waited for frames that never came (MP4, MOV, AVI) or stacked a
   new SER recording as deep-sky frames, and the form said "no frames found". The form now says it found a video and
@@ -18,14 +50,6 @@ match the `VERSION` file and `v*` git tags.
 - Siril script on Linux: the window opens, or a message says which packages to install. On systems without a few
   small libraries that Qt needs, the script ended with an error about a Qt plugin. *Cancel* now also deletes the
   temporary files, on macOS too.
-- **Several nights combined, and mosaics, keep their colours when you finish them again.** The combined FITS did not say
-  that its colours were calibrated already, so *Open a stacked image* or `--from-stack` calibrated them a second time.
-  Mostly that was a shift of a few percent; with few usable stars in the field, the picture could turn blue. A combined
-  FITS from an earlier version still lacks the mark: combine the nights again, or finish it with
-  `--no-color-calibrate --skip-step photo_cal`.
-- **A very bright sky no longer spoils the colour calibration.** Under strong moonlight or city light the sky itself was
-  taken for burnt-out star centres and kept grey, and the finished picture came out almost black with orange noise.
-  This was in the linear stack too: stack such a session again.
 
 ## [2.40.0] - 2026-12-25
 
