@@ -5,6 +5,12 @@ name: Sample sessions
 # takes minutes and the download is hundreds of MB, so it never gates a PR. A failure is not
 # necessarily a bug (an intended change moves the numbers): look, then run
 # `python tools/check_samples.py SAMPLES_DIR --update` locally to accept.
+#
+# c01 and c15 are two nights combined, built from sessions 01 and 15 (tools/make_combined_session.py):
+# a fault that only combining causes passes every other session. They are in the weekly run because
+# they are cheap: c01 needs no download of its own, c15 takes 445 MB of session 15's 1.8 GB, and each
+# is two short stacks and a merge (dev-notes/maintenance.md has the times). Their fault limits hold whatever the
+# baseline says.
 
 on:
   schedule:
@@ -12,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Session name prefixes, comma-separated (e.g. 01,11); empty = the default pair"
+        description: "Session name prefixes, comma-separated (e.g. 01,11 or c15); empty = 01,11,c01,c15"
         required: false
         default: ""
       update:
@@ -26,8 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      # One galaxy and the comet: the two code paths that differ most. Override with the input.
-      ONLY: ${{ github.event.inputs.only || '01,11' }}
+      # One galaxy and the comet, the two code paths that differ most, and both combined cases.
+      # Override with the input.
+      ONLY: ${{ github.event.inputs.only || '01,11,c01,c15' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -79,6 +86,10 @@ jobs:
                   os.rmdir(inner)
               print("ready:", dest, len(os.listdir(dest)), "entries")
           PY
+
+      # only the lights a combined case needs, and nothing for a session downloaded above
+      - name: Download the combined cases' frames
+        run: python tools/make_combined_session.py samples --fetch --only "$ONLY"
 
       - name: Stack and compare with the baseline
         if: ${{ github.event.inputs.update != 'true' }}

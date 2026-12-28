@@ -23,7 +23,7 @@ QT_QPA_PLATFORM=offscreen pytest -q tests/test_qt_app.py tests/test_stretch_edit
 python tools/create_synthetic.py && python originstack.py -d synthetic_data -o ci.fits \
   --debayer-method malvar --white-balance grayworld --stack-method median   # CI smoke test
 python tools/perf_budget.py [--record] [-d lights/ --label X --log perf.jsonl]
-python tools/check_samples.py SAMPLES_DIR [--only 01,11] [--update]   # Zenodo sample sessions
+python tools/check_samples.py SAMPLES_DIR [--only 01,11,c01,c15] [--update]   # Zenodo sample sessions (c..: two nights combined)
 ```
 - `-n auto` is not the default: xdist breaks `--pdb`/`breakpoint()` and interleaves `-s`. CI uses it.
 - Tests draw synthetic stars inside `tests/_helpers.near(shape, y, x, sigma)`, never over the whole frame (that was
