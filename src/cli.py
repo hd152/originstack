@@ -2598,6 +2598,7 @@ def _merge_stacks(paths: list, output: str, args, earlier: Sequence[str] = ()) -
     from src.merge import (
         apply_merge_header,
         copy_celestial_wcs,
+        copy_colour_calibration,
         load_merge_stack,
         merge_previous_stacks,
         read_merge_meta,
@@ -2670,9 +2671,11 @@ def _merge_stacks(paths: list, output: str, args, earlier: Sequence[str] = ()) -
         if merge_info is not None:
             apply_merge_header(out_hdu.header, merge_info)
             # which filter's stack this is: a later --merge puts it in that filter's group
-            flt = fits.getheader(ref_path).get('FILTER')
+            ref_header = fits.getheader(ref_path)
+            flt = ref_header.get('FILTER')
             if flt:
                 out_hdu.header['FILTER'] = flt
+            copy_colour_calibration(out_hdu.header, ref_header)
         if not copy_celestial_wcs(out_hdu.header, fits.getheader(ref_path)):
             safe_print("  [i] The reference stack has no WCS; the combined stack has none either")
         elif _cut is not None:

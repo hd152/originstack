@@ -427,3 +427,18 @@ def test_an_earlier_mosaic_joins_as_a_panel(tmp_path):
             edge = m[oy + 425:oy + 440, ox + 650:ox + 980, 1] - truth[425:440, 650:980, 1]
             assert abs(np.median(edge) - np.median(corner)) < 1.0
     assert noise["both"] < 0.8 * noise["alone"]
+
+
+def test_the_mosaic_keeps_the_reference_panels_colour_mark(tmp_path):
+    """Every panel is put on the deepest one's scale: --from-stack must not calibrate again."""
+    rng = np.random.default_rng(3)
+    H, W = 700, 1000
+    w_truth = _wcs(10.0, 41.0, 1.476 / 3600, (W / 2, H / 2))
+    paths = _write_panels(tmp_path, _sky(H, W), w_truth, [(0, 700, 0, 600), (0, 700, 400, 1000)],
+                          [1.0, 1.0], [(0, 0, 0)] * 2, 2.0, rng)
+    args, out = types.SimpleNamespace(verbose=False), str(tmp_path / "m.fits")
+    for marked, expected in ((0, None), (1, 0.7)):        # the second panel is the deepest
+        with fits.open(paths[marked], mode="update") as h:
+            h[0].header.update({"COLCAL": True, "COLCAL_R": 0.7, "COLCAL_G": 1.0, "COLCAL_B": 1.1})
+        assert mosaic.stitch_mosaic_panels(paths, out, args)
+        assert fits.getheader(out).get("COLCAL_R") == expected

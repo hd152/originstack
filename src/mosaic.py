@@ -855,6 +855,8 @@ def stitch_mosaic_panels(panel_paths: List[str], output_path: str, args) -> bool
                 hdr[key] = base[key]
             except Exception:
                 _log.debug("stitch_mosaic_panels: ignored error", exc_info=True)
+    from src.merge import copy_colour_calibration
+    copy_colour_calibration(hdr, base)      # _match puts every panel on the reference's scale
     hdr['RAWSTACK'] = (True, 'Linear stack (before post-processing)')
     hdr['MOSAIC'] = (True, 'Stitched from several panels')
     hdr['NPANELS'] = (len(placed), 'Number of mosaic panels')
