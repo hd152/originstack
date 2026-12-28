@@ -196,11 +196,14 @@ Run them with `python tools/make_combined_session.py SAMPLES_DIR --fetch` (only 
 not in SAMPLES_DIR; it takes the needed files out of the Zenodo zip into `SAMPLES_DIR/_parts`) and
 `python tools/check_samples.py SAMPLES_DIR --only c01,c15`.
 
-**They are in the weekly run.** `c01` uses session 01, which that run downloads already; `c15` needs
-352 MB of the 1.8 GB record. Building and
-stacking each took about 4 minutes on the 8-core laptop with other work running (3:46 and 3:43 of it the
-run); a GitHub runner stacks a 45-frame session in 95-110 s and took 10 minutes to download three
-(1.6 GB). An estimated 10-15 minutes more a week, in a job limited to 90 and on no pull request.
+**They are in the weekly run.** `c01` uses session 01, which that run downloads already; `c15` reads
+445 MB of the 1.8 GB record. Measured on a GitHub runner on 2026-12-27: 111 s for that download, and 134 s
+(`c01`) and 149 s (`c15`) for the runs, so 7 minutes more a week, in a job limited to 90 and on no pull
+request. Zenodo's speed varies.
+
+The flux scale of `c15` (green 2.43) is right although the case was built with 2: Orion was rising, and
+the same unsaturated stars in the raw frames are about 1.2 times brighter in the last lights than in the
+first.
 
 ## The whitepaper (Zenodo)
 

@@ -8,7 +8,7 @@ name: Sample sessions
 #
 # c01 and c15 are two nights combined, built from sessions 01 and 15 (tools/make_combined_session.py):
 # a fault that only combining causes passes every other session. They are in the weekly run because
-# they are cheap: c01 needs no download of its own, c15 takes 352 MB of session 15's 1.8 GB, and each
+# they are cheap: c01 needs no download of its own, c15 takes 445 MB of session 15's 1.8 GB, and each
 # is two short stacks and a merge (dev-notes/maintenance.md has the times). Their fault limits hold whatever the
 # baseline says.
 
