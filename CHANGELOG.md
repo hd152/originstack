@@ -15,8 +15,6 @@ match the `VERSION` file and `v*` git tags.
   survey helps to find. A gradient of a more complicated shape therefore stays in the picture, for instance a glow in
   one corner. Works north of about Dec -17 and downloads 3 to 12 MB per field, once. The survey is free for
   non-commercial use only.
-- Desktop app: a *Moon, Sun, planets* target card. A folder with such a video needs no choice; the card is for a
-  close-up saved as SER, which looks like any other bright picture.
 
 ### Changed
 - Stacking is faster with the same result, bit for bit: a 114-frame Origin session went from about 69 to 55
@@ -26,6 +24,34 @@ match the `VERSION` file and `v*` git tags.
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
 
 ### Fixed
+- **Bright centres keep their detail in the finished picture.** The core of a galaxy, a globular cluster or a
+  planetary nebula often came out burnt white or as one flat grey disc: the brightness range was set by the
+  brightest stars, not by the target. The white point now goes up to the core, and the outer light keeps its
+  brightness. The dust lanes of the Black Eye and the Sombrero, the arms of the Whirlpool and NGC 2903 and the middle of
+  M13, M15, M22 and M92 show without touching a slider. The very faintest stars of a globular cluster are dimmer than
+  before. Nebulae that fill the frame look as they did, and so does the Ring Nebula. To go back to the old rule,
+  switch off *Auto-lift faint nebula* in the stretch editor or set the white point yourself.
+- Desktop app: the *Strength* slider goes up to 500, as far as the automatic does. Switching *Auto-lift* off on a
+  bright target cut the strength to 25 and the picture jumped.
+- The Christmas Tree Cluster (NGC 2264) and the Rosette's cluster (NGC 2244) are processed as the nebulae they sit in.
+  As star clusters they had the nebula's faint light taken out with the background. The same for NGC 281,
+  NGC 1893, NGC 6530 and NGC 6611. Bright stars in these pictures now get a smaller white centre and a wider coloured
+  rim, as in every nebula picture.
+- The opt-in settings `dbe_halpha_reference` and `dbe_dust_reference` now show only your own light. Part of the broad
+  glow they kept was the survey map's: where your picture and the map differed, the map won. The map now only helps to
+  tell sky from nebula, and only a tilt and a simple curve are taken off as sky, as with `dbe_narrowband_reference`. The
+  glow left of the Horsehead is a little fainter and less red than before. Nothing changes with these settings off.
+
+## [2.40.1] - 2026-12-27
+
+### Added
+- Desktop app: a *Moon, Sun, planets* target card. A folder with such a video needs no choice; the card is for a
+  close-up saved as SER, which looks like any other bright picture.
+
+### Fixed
+- **A very bright sky no longer spoils the colour calibration.** Under strong moonlight or city light the sky itself was
+  taken for burnt-out star centres and kept grey, and the finished picture came out almost black with orange noise.
+  This was in the linear stack too: stack such a session again.
 - **Several nights combined: no more flat grey patch around a burnt-out centre.** Nights with different exposures or
   gain burn out at different brightness, and one burnt-out night was enough to turn the spot grey in the combined
   picture (the Orion Nebula from seven nights). Now the nights that did not burn out there decide, so the nebula keeps
@@ -40,31 +66,19 @@ match the `VERSION` file and `v*` git tags.
 - **Combined nights have the right weight in every colour.** A night much fainter than the others, or one with a strong
   sky gradient, could be combined without matching its brightness in one or two colours, which tinted the target and added
   that night's noise.
-- **No black holes around bright stars when the target has a bright core.** The local contrast step took the light
-  around a bright star for a dark place and darkened it further when a bright nebula core or galaxy filled part of the
-  frame, as on Andromeda or the Trifid. The linear stacks were never affected: run `--from-stack` on an older
-  one for a better picture.
-- **Bright centres keep their detail in the finished picture.** The core of a galaxy, a globular cluster or a
-  planetary nebula often came out burnt white or as one flat grey disc: the brightness range was set by the
-  brightest stars, not by the target. The white point now goes up to the core, and the outer light keeps its
-  brightness. The dust lanes of the Black Eye and the Sombrero, the arms of the Whirlpool and NGC 2903 and the middle of
-  M13, M15, M22 and M92 show without touching a slider. The very faintest stars of a globular cluster are dimmer than
-  before. Nebulae that fill the frame look as they did, and so does the Ring Nebula. To go back to the old rule,
-  switch off *Auto-lift faint nebula* in the stretch editor or set the white point yourself.
 - **Several nights combined, and mosaics, are no longer overexposed.** After the learned sharpening the preview did not
   know how much noise that step had removed, and its white point came out several times too low. The Whirlpool from
   three nights was burnt out; processing the same stack again with `--from-stack` was fine. The linear stacks were
   never affected: run `--from-stack` on an older one for a better picture.
-- Desktop app: the *Strength* slider goes up to 500, as far as the automatic does. Switching *Auto-lift* off on a
-  bright target cut the strength to 25 and the picture jumped.
-- The Christmas Tree Cluster (NGC 2264) and the Rosette's cluster (NGC 2244) are processed as the nebulae they sit in.
-  As star clusters they had the nebula's faint light taken out with the background. The same for NGC 281,
-  NGC 1893, NGC 6530 and NGC 6611. Bright stars in these pictures now get a smaller white centre and a wider coloured
-  rim, as in every nebula picture.
-- The opt-in settings `dbe_halpha_reference` and `dbe_dust_reference` now show only your own light. Part of the broad
-  glow they kept was the survey map's: where your picture and the map differed, the map won. The map now only helps to
-  tell sky from nebula, and only a tilt and a simple curve are taken off as sky, as with `dbe_narrowband_reference`. The
-  glow left of the Horsehead is a little fainter and less red than before. Nothing changes with these settings off.
+- **Several nights combined, and mosaics, keep their colours when you finish them again.** The combined FITS did not say
+  that its colours were calibrated already, so *Open a stacked image* or `--from-stack` calibrated them a second time.
+  Mostly that was a shift of a few percent; with few usable stars in the field, the picture could turn blue. A combined
+  FITS from an earlier version still lacks the mark: combine the nights again, or finish it with
+  `--no-color-calibrate --skip-step photo_cal`.
+- **No black holes around bright stars when the target has a bright core.** The local contrast step took the light
+  around a bright star for a dark place and darkened it further when a bright nebula core or galaxy filled part of the
+  frame, as on Andromeda or the Trifid. The linear stacks were never affected: run `--from-stack` on an older
+  one for a better picture.
 - Desktop app: a folder with a video of the Moon, the Sun or a planet is now simply stacked when you press *Start*.
   With *Live stacking* on, which is the default, the app waited for frames that never came (MP4, MOV, AVI) or stacked a
   new SER recording as deep-sky frames, and the form said "no frames found". The form now says it found a video and
@@ -72,14 +86,6 @@ match the `VERSION` file and `v*` git tags.
 - Siril script on Linux: the window opens, or a message says which packages to install. On systems without a few
   small libraries that Qt needs, the script ended with an error about a Qt plugin. *Cancel* now also deletes the
   temporary files, on macOS too.
-- **Several nights combined, and mosaics, keep their colours when you finish them again.** The combined FITS did not say
-  that its colours were calibrated already, so *Open a stacked image* or `--from-stack` calibrated them a second time.
-  Mostly that was a shift of a few percent; with few usable stars in the field, the picture could turn blue. A combined
-  FITS from an earlier version still lacks the mark: combine the nights again, or finish it with
-  `--no-color-calibrate --skip-step photo_cal`.
-- **A very bright sky no longer spoils the colour calibration.** Under strong moonlight or city light the sky itself was
-  taken for burnt-out star centres and kept grey, and the finished picture came out almost black with orange noise.
-  This was in the linear stack too: stack such a session again.
 
 ## [2.40.0] - 2026-12-25
 
