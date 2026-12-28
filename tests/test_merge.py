@@ -15,6 +15,7 @@ from src.merge import (
     read_merge_meta,
     seed_reference_header,
 )
+from tests._helpers import near
 
 
 def _star_field(shift=(0.0, 0.0), rot_deg=0.0, seed=0, H=256, W=320, noise=5.0):
