@@ -99,6 +99,7 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 | `cfa_drizzle.py` | `--cfa-drizzle` (opt-in, not recommended on Origin) |
 | `full_field.py` | Stack beyond the common crop (default, FRAC 0.5; skipped with drizzle, comet, elastic, uncertainty map); reads each frame once per pass |
 | `merge.py` / `mosaic.py` | `--merge` and hierarchical combine (`merge_previous_stacks`); `--mosaic` |
+| `running_stack.py` | Stack that finished stacks are added to and removed from one at a time: `match`, `RunningStack`. Library only, no CLI |
 | `stream_stack.py` / `live_stack.py` | `--stream`; `--live` |
 | `frc.py` / `noise_validation.py` / `noise_model.py` | FRC, SSNR, per-scale risk; odd/even maps (`--noise-validate`); measured gain + correlated noise for photometry |
 | `moving_objects.py` | `--moving-objects[-stack]` |

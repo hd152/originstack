@@ -1,5 +1,6 @@
 """Tile-compressed FITS images (``.fits.fz``): RICE_1, GZIP_1, GZIP_2 and uncompressed tiles, whole
-numbers or quantised floats with and without dithering (FITS standard 4.0, section 10).
+numbers or quantised floats with and without dithering (FITS standard 4.0, section 10). ``compress``
+writes them, one tile per image row.
 
 Rice tiles are decoded side by side, one pixel of every tile at a time, which numpy does well for
 the usual one tile per image row.
@@ -18,6 +19,11 @@ _TABLE_KEY = re.compile(r'(?:T(?:CTYP|CUNI|CRPX|CRVL|CDLT|RPOS)\d+|CHECKSUM|DATA
                         r'NAXIS\d*|TILE\d+|SIMPLE|TENSION|PCOUNT|GCOUNT|MASKCMP|EXTEND|BLOCKED|HECKSUM|DATASUM|'
                         r'QUANTIZ|DITHER0|BLANK|NAME\d+|VAL\d+))\Z')
 _DTYPE = {8: 'u1', 16: 'i2', 32: 'i4', 64: 'i8', -32: 'f4', -64: 'f8'}
+
+
+def table_keyword(keyword: str) -> bool:
+    """Whether a card describes the compressed table, not the image in it."""
+    return bool(_TABLE_KEY.match(keyword))
 
 
 def image_header(table):
@@ -215,3 +221,210 @@ def _rice(heap, words, starts, n: int, block: int, width: int) -> np.ndarray:
             out[i] = last
     kind = 'u1' if width == 1 else f'i{width}'
     return np.ascontiguousarray(out.T).view(kind)
+
+
+# --------------------------------------------------------------------- writing
+
+_NULL = -2147483647        # a missing pixel (NaN)
+_ZERO = -2147483646        # a pixel of exactly 0, which often means "no data here"
+_LOWEST = -2147483637      # a row's faintest pixel: the values below it are reserved
+_RANGE = 2 * 2147483647 - 10
+_BLOCKSIZE = 32
+_ROWS = 256                # rows coded at a time
+
+
+def _lower_median(a: np.ndarray) -> float:
+    k = (a.size - 1) // 2
+    return float(np.partition(a, k)[k])
+
+
+def _row_noise(v: np.ndarray) -> float:
+    """The noise of a row (float64, no gaps), from differences between pixels two apart, so neither
+    gradients nor a colour mosaic count: the smallest of cfitsio's three estimates, 0 when there is
+    none. Flat stretches (clipped, or filled in) are left out."""
+    if v.size < 9:
+        return 0.0
+    c, a, e = v[4:-4], v[2:-6], v[6:-2]
+    d2, d3 = np.abs(c - e), np.abs(2.0 * c - a - e)
+    d5 = np.abs(6.0 * c - 4.0 * a - 4.0 * e + v[:-8] + v[8:])
+    same = v[1:] == v[:-1]                                    # same[i]: pixel i equals i + 1
+    if same.any():
+        right = same[4:-3] & same[5:-2]
+        middle = right & same[3:-4] & same[2:-5]
+        flat = middle & (c == v[1:-7]) & (c == v[:-8]) & (c == v[7:-1]) & (c == v[8:])
+        d2, d3, d5 = d2[~right], d3[~middle], d5[~flat]
+    found = [k * _lower_median(d) for k, d in ((1.0483579, d2), (0.6052697, d3), (0.1772048, d5)) if d.size]
+    return min((s for s in found if s > 0), default=0.0)
+
+
+def _dither_row(start: int, width: int) -> np.ndarray:
+    """The random numbers of one row, as ``_unquantise`` takes them."""
+    rnd, parts, need = _random(), [], width
+    while need > 0:
+        parts.append(rnd[int(rnd[start] * np.float32(500)):][:need])
+        need -= parts[-1].size
+        start = (start + 1) % _N_RANDOM
+    return parts[0] if len(parts) == 1 else np.concatenate(parts)
+
+
+def _quantise(row: np.ndarray, start: int, steps: float, out: np.ndarray):
+    """``row`` as whole numbers of 1/``steps`` of its noise in ``out``: (scale, zero), or None when it
+    has no noise to go by and must be kept exactly."""
+    v = row.astype(np.float64)
+    missing, empty = np.isnan(v), v == 0
+    good = v[~(missing | empty)]
+    scale, zero = 1.0, 0.0
+    if good.size:
+        low, high = float(good.min()), float(good.max())
+        scale = _row_noise(good) / steps if math.isfinite(high - low) else 0.0
+        if not scale > 0 or not (high - low) / scale <= _RANGE:
+            return None
+        zero = low - scale * _LOWEST
+    with np.errstate(invalid='ignore'):
+        q = np.floor((v - zero) / scale + _dither_row(start, v.size))      # nearest, after "+ random - 0.5"
+    q[missing], q[empty] = _NULL, _ZERO
+    out[:] = q
+    return scale, zero
+
+
+def _rice_encode(rows: np.ndarray, bits: int) -> List[bytes]:
+    """Each row of ``rows`` (R, n; int32, holding numbers of ``bits`` = 16 or 32) Rice coded in blocks of
+    ``_BLOCKSIZE``. Every pixel's length is worked out first, then all bits are set at once."""
+    R, n = rows.shape
+    id_bits, raw_at = (5, 25) if bits == 32 else (4, 14)
+    d = np.zeros((R, n), np.int32 if bits == 32 else np.int16)
+    np.subtract(rows[:, 1:], rows[:, :-1], out=d[:, 1:], casting='unsafe')        # wraps round, as the decoder does
+    f = ((d << 1) ^ (d >> (bits - 1))).view(f'u{bits // 8}').astype(np.uint32)
+    starts = np.arange(0, n, _BLOCKSIZE)
+    count = np.diff(np.append(starts, n))
+    total = np.add.reduceat(f, starts, axis=1, dtype=np.int64)
+    p = np.maximum((total - (count >> 1) - 1) // count, 0) >> 1
+    fs = np.frexp(p.astype(np.float64))[1].astype(np.int64)                        # its length in bits
+    raw, flat = fs >= raw_at, total == 0
+    code = np.where(raw, raw_at + 1, np.where(flat, 0, fs + 1))
+    of = np.repeat(np.arange(len(starts)), count)
+    fs_px, raw_px, flat_px = fs[:, of].astype(np.uint32), raw[:, of], flat[:, of]
+    zeros = (f >> np.minimum(fs_px, 31)).astype(np.int64)
+    length = np.where(flat_px, 0, np.where(raw_px, bits, zeros + 1 + fs_px))
+    before = length.copy()
+    before[:, starts] += id_bits
+    end = np.cumsum(before, axis=1)
+    at = end - length                                                             # a pixel's first bit in its row
+    size = (end[:, -1] + 7) // 8                                                   # bytes
+    base = np.concatenate([[0], np.cumsum(size)])
+    row_bit = base[:-1, None] * 8
+    out = np.zeros(int(base[-1]) * 8, np.uint8)
+    head = (at[:, starts] - id_bits + row_bit).ravel()
+    for b in range(id_bits):
+        out[head + b] = (code.ravel() >> (id_bits - 1 - b)) & 1
+    at += row_bit
+    coded = ~(raw_px | flat_px)
+    pos, val, low = (at + zeros)[coded], f[coded], fs_px[coded]
+    out[pos] = 1                                                                  # the one that ends the zeros
+    for b in range(int(low.max()) if low.size else 0):
+        use = low > b
+        if not use.all():
+            pos, val, low = pos[use], val[use], low[use]
+        out[pos + low - b] = (val >> np.uint32(b)) & 1
+    if raw_px.any():
+        pos, val = at[raw_px], f[raw_px]
+        for b in range(bits):
+            out[pos + b] = (val >> np.uint32(bits - 1 - b)) & 1
+    packed = np.packbits(out)
+    first, w = rows[:, 0].astype(f'>i{bits // 8}').tobytes(), bits // 8
+    return [first[w * r:w * (r + 1)] + packed[base[r]:base[r + 1]].tobytes() for r in range(R)]
+
+
+def compress(data: np.ndarray, steps=16.0):
+    """``(cards, table, heap)`` of a FITS binary table that holds the image ``data`` compressed, one
+    tile per image row: what ``fits_file.CompressedImageHDU`` writes.
+
+    Decimal pixels are rounded to 1/``steps`` of their row's noise with subtractive dithering and
+    Rice coded; NaN and exact 0 stay what they are, and a row without noise is kept exactly. 16
+    steps add 1.8% of the noise, 8 add 3.6%. The method and constants are cfitsio's
+    (``fpack -q 16``), and the same pixels always give the same bytes. ``steps`` None keeps
+    decimal pixels exactly (GZIP_2). Whole numbers are always exact."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from src.fits_file import Card
+    data = np.asarray(data)
+    kind = data.dtype.newbyteorder('=').str[1:]
+    if kind not in ('i2', 'i4', 'f4', 'f8') or data.ndim < 1 or data.size == 0:
+        raise ValueError(f'cannot compress an image of type {data.dtype} and shape {data.shape}')
+    n = data.shape[-1]
+    rows = np.ascontiguousarray(data).reshape(-1, n)
+    floats, size = kind[0] == 'f', int(kind[1])
+    if floats and steps is not None and not 1 <= steps <= 1000:
+        raise ValueError(f'noise steps must be from 1 to 1000, not {steps}')
+    exact = floats and steps is None
+    width = 8 if not floats or exact else 32                   # bytes in a table row
+    where = np.zeros((len(rows), 2, 2), np.int64)               # per row: (length, start) of each column
+    scales = np.zeros((len(rows), 2), np.float64)
+    heap: List[bytes] = []
+    used = 0
+
+    def add(r, column, content):
+        nonlocal used
+        where[r, column] = len(content), used
+        heap.append(content)
+        used += len(content)
+    if exact:
+        def shuffled(r):
+            b = rows[r].astype(f'>{kind}').view(np.uint8).reshape(n, size).T
+            return gzip.compress(b.tobytes(), 1, mtime=0)
+        with ThreadPoolExecutor(4) as pool:
+            for r, content in enumerate(pool.map(shuffled, range(len(rows)))):
+                add(r, 0, content)
+    else:
+        seed = 0
+        if floats:                                             # differs between stacks, so their rounding does not line up
+            flat, total, step = rows.reshape(-1), 0, 97 * (1 << 14)
+            for a in range(0, data.nbytes, step):              # every 97th byte of the pixels as FITS stores them
+                b0 = a // size
+                part = flat[b0:(a + step + size - 1) // size + 1].astype(f'>{kind}').view(np.uint8)[a - b0 * size:]
+                total += int(part[:min(step, data.nbytes - a)][::97].sum(dtype=np.int64))
+            seed = total % _N_RANDOM + 1
+        for r0 in range(0, len(rows), _ROWS):
+            part = rows[r0:r0 + _ROWS]
+            whole = np.zeros(part.shape, np.int32)
+            keep = np.ones(len(part), bool)
+            if floats:
+                for k, row in enumerate(part):
+                    got = _quantise(row, (r0 + k + seed - 1) % _N_RANDOM, float(steps), whole[k])
+                    keep[k] = got is not None
+                    if got:
+                        scales[r0 + k] = got
+            else:
+                whole[:] = part
+            coded = iter(_rice_encode(whole[keep], 16 if size == 2 else 32) if keep.any() else [])
+            for k in range(len(part)):
+                if keep[k]:
+                    add(r0 + k, 0, next(coded))
+                else:
+                    add(r0 + k, 1, gzip.compress(part[k].astype(f'>{kind}').tobytes(), 6, mtime=0))
+    if used > 2 ** 31 - 1:
+        raise ValueError('the compressed image is over 2 GB')
+    table = np.zeros((len(rows), width), np.uint8)
+    table[:, :8] = where[:, 0].astype('>i4').view(np.uint8).reshape(-1, 8)
+    if width == 32:
+        table[:, 8:16] = where[:, 1].astype('>i4').view(np.uint8).reshape(-1, 8)
+        table[:, 16:] = scales.astype('>f8').view(np.uint8).reshape(-1, 16)
+    axes = data.shape[::-1]
+    cards = [Card('XTENSION', 'BINTABLE'), Card('BITPIX', 8), Card('NAXIS', 2), Card('NAXIS1', width),
+             Card('NAXIS2', len(rows)), Card('PCOUNT', used), Card('GCOUNT', 1), Card('TFIELDS', 4 if width == 32 else 1),
+             Card('TTYPE1', 'COMPRESSED_DATA'), Card('TFORM1', f'1PB({where[:, 0, 0].max()})')]
+    if width == 32:
+        cards += [Card('TTYPE2', 'GZIP_COMPRESSED_DATA'), Card('TFORM2', f'1PB({where[:, 1, 0].max()})'),
+                  Card('TTYPE3', 'ZSCALE'), Card('TFORM3', '1D'), Card('TTYPE4', 'ZZERO'), Card('TFORM4', '1D')]
+    cards += [Card('ZIMAGE', True, 'this table holds a compressed image'), Card('ZSIMPLE', True),
+              Card('ZBITPIX', {'i2': 16, 'i4': 32, 'f4': -32, 'f8': -64}[kind]), Card('ZNAXIS', len(axes))]
+    cards += [Card(f'ZNAXIS{i + 1}', a) for i, a in enumerate(axes)]
+    cards += [Card(f'ZTILE{i + 1}', n if i == 0 else 1) for i in range(len(axes))]
+    cards.append(Card('ZCMPTYPE', 'GZIP_2' if exact else 'RICE_1'))
+    if not exact:
+        cards += [Card('ZNAME1', 'BLOCKSIZE'), Card('ZVAL1', _BLOCKSIZE), Card('ZNAME2', 'BYTEPIX'),
+                  Card('ZVAL2', 2 if size == 2 else 4)]
+    if width == 32:
+        cards += [Card('ZQUANTIZ', 'SUBTRACTIVE_DITHER_2', f'steps of noise/{steps:g}'), Card('ZDITHER0', seed),
+                  Card('ZBLANK', _NULL)]
+    return cards, table, heap

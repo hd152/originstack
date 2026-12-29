@@ -49,6 +49,11 @@ try:
 except Exception:
     HAS_SCIPY = False
 
+try:
+    import astro_native as _native
+except Exception:
+    _native = None
+
 import logging
 
 _log = logging.getLogger("originstack")
@@ -449,6 +454,96 @@ def _reproject(img: np.ndarray, w_in: "WCS", w_out: "WCS", shape_out) -> Optiona
     for c in range(3):
         ch = np.nan_to_num(img[..., c], nan=0.0, posinf=0.0, neginf=0.0).astype(np.float64)
         out[..., c] = ndi.map_coordinates(ch, [my, mx], order=3, mode='nearest', prefilter=True)
+    out[~valid] = 0.0
+    return out, valid, y0, x0
+
+
+_MIN_SHRINK = 1.15        # a grid this much coarser than the picture: blurred first (``reproject``)
+
+
+def _coarse_map(gy, gx, values, y0, y1, x0, x1) -> np.ndarray:
+    """``values`` on the coarse grid (``gy``, ``gx``), linearly interpolated to every pixel of
+    rows y0..y1 and columns x0..x1, float32: one axis after the other, which is far quicker than
+    a general 2-D lookup and gives the same numbers."""
+    def taps(g, n0, n1):
+        at = np.arange(n0, n1)
+        k = np.clip(np.searchsorted(g, at, side='right') - 1, 0, max(len(g) - 2, 0))
+        k1 = np.minimum(k + 1, len(g) - 1)
+        t = (at - g[k]) / np.maximum(g[k1] - g[k], 1.0)
+        return k, k1, t
+    k, k1, t = taps(gx, x0, x1)
+    rows = values[:, k] * (1.0 - t) + values[:, k1] * t
+    k, k1, t = taps(gy, y0, y1)
+    out = np.empty((y1 - y0, x1 - x0), np.float32)
+    for r in range(0, y1 - y0, 256):
+        q = slice(r, r + 256)
+        out[q] = rows[k[q]] * (1.0 - t[q, None]) + rows[k1[q]] * t[q, None]
+    return out
+
+
+def reproject(img: np.ndarray, w_in: "WCS", w_out: "WCS", shape_out) -> Optional[Tuple[np.ndarray, np.ndarray, int, int]]:
+    """``(data, valid, y0, x0)``: a stack ``img`` (H, W, 3; NaN = no data) placed on the sky grid
+    ``w_out`` of ``shape_out`` by its own WCS, over its footprint's box only; None when it falls
+    outside. Pixels without data are 0 and not ``valid``.
+
+    The map between the two is exact on a coarse grid and interpolated, as in ``_reproject``;
+    the resampling is Lanczos-3 on the native kernel, about ten times quicker than that
+    function's cubic spline, which stands in where the module is missing. Values stay per pixel
+    (surface brightness).
+
+    Where the grid's pixels are larger than the picture's, the picture is blurred first by as much
+    as a grid pixel averages. Resampling alone reads a few pixels around each point and drops the
+    rest: on a grid of twice the scale, three quarters of the light and half the depth."""
+    h, wd, _ = img.shape
+    if not HAS_SCIPY:
+        raise RuntimeError('placing a stack on a grid needs scipy')
+    t = np.linspace(0, 1, 9)
+    ex = np.concatenate([t * (wd - 1), np.full(9, wd - 1.0), t[::-1] * (wd - 1), np.zeros(9)])
+    ey = np.concatenate([np.zeros(9), t * (h - 1), np.full(9, h - 1.0), t[::-1] * (h - 1)])
+    px, py = w_out.world_to_pixel_values(*w_in.pixel_to_world_values(ex, ey))
+    if not (np.all(np.isfinite(px)) and np.all(np.isfinite(py))):
+        return None
+    Ho, Wo = shape_out
+    y0, y1 = max(0, int(math.floor(py.min())) - 1), min(Ho, int(math.ceil(py.max())) + 2)
+    x0, x1 = max(0, int(math.floor(px.min())) - 1), min(Wo, int(math.ceil(px.max())) + 2)
+    if y1 <= y0 or x1 <= x0:
+        return None
+    gy = np.unique(np.concatenate([np.arange(y0, y1, _MAP_STEP), [y1 - 1]])).astype(np.float64)
+    gx = np.unique(np.concatenate([np.arange(x0, x1, _MAP_STEP), [x1 - 1]])).astype(np.float64)
+    GX, GY = np.meshgrid(gx, gy)
+    sx, sy = w_in.world_to_pixel_values(*w_out.pixel_to_world_values(GX, GY))
+    mx, my = (_coarse_map(gy, gx, m, y0, y1, x0, x1) for m in (sx, sy))
+    valid = (mx >= _TRIM_PX) & (mx <= wd - 1 - _TRIM_PX) & (my >= _TRIM_PX) & (my <= h - 1 - _TRIM_PX)
+    img = np.ascontiguousarray(img, dtype=np.float32)
+    finite = np.isfinite(img).all(axis=2)
+    if not finite.any():
+        return np.zeros((*valid.shape, 3), np.float32), np.zeros_like(valid), y0, x0
+    if not finite.all():
+        iy = np.clip(np.rint(np.nan_to_num(my)).astype(np.intp), 0, h - 1)
+        ix = np.clip(np.rint(np.nan_to_num(mx)).astype(np.intp), 0, wd - 1)
+        valid &= finite[iy, ix]
+        # the holes take their nearest pixel: at zeros the kernel rings into the image beside them
+        near = ndi.distance_transform_edt(~finite, return_distances=False, return_indices=True)
+        img = img[near[0], near[1]]
+    shrink = math.sqrt(abs(np.linalg.det(w_out.pixel_scale_matrix) / np.linalg.det(w_in.pixel_scale_matrix)))
+    if shrink > _MIN_SHRINK:
+        # a Gaussian of this sigma averages as many pixels as one grid pixel covers
+        s = math.sqrt((shrink ** 2 - 1.0) / 12.0)
+        img = np.stack([ndi.gaussian_filter(img[..., c], s, mode='nearest') for c in range(3)], axis=-1)
+    # (coordinates outside the picture are not used, but the kernel must be able to read them)
+    np.nan_to_num(mx, copy=False)
+    np.nan_to_num(my, copy=False)
+    np.clip(mx, 0, wd - 1, out=mx)
+    np.clip(my, 0, h - 1, out=my)
+    out = None
+    if _native is not None and hasattr(_native, 'warp_coords_lanczos3'):
+        try:
+            out = np.asarray(_native.warp_coords_lanczos3(img, my, mx))
+        except Exception as exc:
+            _log.debug("native warp_coords_lanczos3 failed (%s); using scipy", exc)
+    if out is None:
+        out = np.stack([ndi.map_coordinates(img[..., c].astype(np.float64), [my, mx], order=3, mode='nearest')
+                        for c in range(3)], axis=-1).astype(np.float32)
     out[~valid] = 0.0
     return out, valid, y0, x0
 

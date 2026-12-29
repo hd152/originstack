@@ -16,6 +16,10 @@ match the `VERSION` file and `v*` git tags.
   one corner. Works north of about Dec -17 and downloads 3 to 12 MB per field, once. The survey is free for
   non-commercial use only.
 
+- For scripts and other programs that import OriginStack (nothing changes in the app): `mosaic.reproject` places a
+  picture on a given sky grid, `running_stack.RunningStack` keeps a combined stack that finished stacks are added to and
+  taken out of one at a time, and `fits_file.CompressedImageHDU` writes Rice-compressed `.fits.fz` files.
+
 ### Changed
 - **A softer default look.** The empty sky is now a near-black grey instead of pure black, so a galaxy's faint
   outer light, which the black sky took with it, shows. On the Whirlpool sample 92% of the picture sat at 0 to 2
@@ -29,6 +33,8 @@ match the `VERSION` file and `v*` git tags.
 - Stacking is faster with the same result, bit for bit: a 114-frame Origin session went from about 69 to 55
   seconds on an 8-core laptop. Aligning the frames takes about half the time, and the step that keeps clipped
   star cores grey no longer slows down frame loading.
+- Finding where a picture points is several times faster in the browser and wherever OriginStack runs without its Rust
+  module: 28 to 6 seconds for a 74 MB stack in Chrome, with the same result.
 - **Website gallery**: every picture stacked again from its raw frames with version 2.40. The Horsehead Nebula is from a
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
 
