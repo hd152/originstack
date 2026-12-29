@@ -13,7 +13,7 @@ crate-type = ["cdylib"]
 pyo3 = { version = "0.29", features = ["extension-module", "abi3-py310"] }
 numpy = "0.29"
 rayon = "1.10"
-lz4_flex = "0.14"
+lz4_flex = "1.0"
 # GPU compute through wgpu (Vulkan / DX12 / Metal), for --gpu-coadd. Optional: only built with
 # the `gpu` feature, which is on by default (`--no-default-features` builds without it). See `src/gpu.rs`.
 wgpu = { version = "30.0.1", optional = true, default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "metal", "wgsl"] }
