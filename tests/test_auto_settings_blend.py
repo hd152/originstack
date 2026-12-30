@@ -80,6 +80,12 @@ class TestCalibrationForNamedTargets:
         a._apply_dynamic_settings(named_target_weights('emission_nebula'), args)
         assert 0.25 < args.local_contrast_strength < 0.6
 
+    def test_galaxy_local_contrast_is_gentle(self):
+        # at 0.80 the arms looked oversharpened and the faint halo was dimmed
+        args = _args()
+        a._apply_dynamic_settings(a._blend_weights(prior_type='galaxy', prior_confidence=1.0), args)
+        assert 0.35 < args.local_contrast_strength < 0.5
+
 
 class TestRealTrifidRegression:
     """Replays a real Trifid Nebula run's Auto Advisor type (header OBJECT='Trifid Nebula',

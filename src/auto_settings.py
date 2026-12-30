@@ -268,7 +268,12 @@ _TARGET_SETTINGS: Dict[str, List[Tuple[str, object]]] = {
         # disk around the detected nucleus (same mechanism --comet-mode uses
         # for the coma) keeps the fit's boundary out in real sky instead.
         ('galaxy_mode',             True),
-        ('local_contrast_strength', 0.85),
+        # 0.85 until 2026-12-27: imagers found the arms oversharpened. It was this step, not the
+        # learned deconvolver: on M51 and M64, --nn-deconv-blend 0.35 -> 0 moved the arms' fine
+        # contrast in the preview by < 2%, local contrast 0.80 -> 0.40 by -19% / -22%, and the
+        # faint halo came out 6% / 11% brighter. A named galaxy gets 0.46 after the blend
+        # with the other presets (it was 0.80).
+        ('local_contrast_strength', 0.40),
         ('ghs_b',                   10.0),
         ('ghs_sp',                  0.12),
         # Keep the black point low. It used to be 3.0 (clip to median + 3*sigma)

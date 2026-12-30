@@ -17,6 +17,9 @@ match the `VERSION` file and `v*` git tags.
   non-commercial use only.
 
 ### Changed
+- **Galaxies look softer.** Automatic settings now use about half as much local contrast on galaxies (0.46 instead of
+  0.80), because the arms looked oversharpened. The faint outer light also comes out a little brighter. Stars are as
+  sharp as before. `--config local_contrast_strength=0.8` brings the old look back.
 - Stacking is faster with the same result, bit for bit: a 114-frame Origin session went from about 69 to 55
   seconds on an 8-core laptop. Aligning the frames takes about half the time, and the step that keeps clipped
   star cores grey no longer slows down frame loading.
