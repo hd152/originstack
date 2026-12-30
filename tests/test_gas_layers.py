@@ -190,6 +190,104 @@ def test_a_cancelled_run_stops(stacks):
         g.make_layers(stacks[:2], check=cancelled)
 
 
+# ── the glow round bright stars ──────────────────────────────────────────────
+
+BIG_H, BIG_W = 1000, 1500
+BRIGHT = [((260, 240), 1.0), ((1240, 250), 0.6), ((760, 520), 0.45), ((250, 760), 0.4), ((1220, 760), 0.25)]
+BESIDE = (1240 - 95, 250 + 20)              # an oxygen cloud next to the second star
+GLOW = 60.0                                 # light it adds to the dual-band stack's green, at the brightest star
+
+
+def _glow(r):
+    return np.clip(1 - r / 330, 0, 1) ** 1.3
+
+
+@pytest.fixture(scope='module')
+def hazy(tmp_path_factory):
+    """Thin cloud during the dual-band session: round every bright star the same glow, in proportion to its light."""
+    d = tmp_path_factory.mktemp('hazy')
+    clear, dual, through = g.CHANNEL_SCALE['none'], g.CHANNEL_SCALE['narrowband'], g.THROUGHPUT['narrowband']
+    h, o = g.RAW_HYDROGEN / (g.RAW_HYDROGEN * clear)[0], g.RAW_OXYGEN / (g.RAW_OXYGEN * clear)[1]
+    made = []
+    with mock.patch.dict(globals(), H=BIG_H, W=BIG_W):
+        yy, xx = np.mgrid[0:H, 0:W]
+        base_wcs = WCS(_header(0, 0, 0), naxis=2)
+        for name, header, sky, curve, lines, width, glow in (
+                ('base', _header(0, 0, 0), (5200, 5000, 5100), BASE_CURVE, (h * clear, o * clear), (1.9, 1.5), 0),
+                ('dual', _header(2.0, 12, -9), (800, 900, 850), DUAL_CURVE, (h * dual * through[0], o * dual * through[1]),
+                 (1.5, 2.1), GLOW)):
+            p = _write(str(d / f'{name}.fits'), header, sky, 0, 2.5, curve, *lines, width)
+            img, hd = g.load_stack(p)
+            own = WCS(header, naxis=2)
+
+            def here(q):
+                return [float(v[0]) for v in own.all_world2pix(*base_wcs.all_pix2world([q[0]], [q[1]], 0), 0)]
+
+            for q, f in BRIGHT:
+                x, y = here(q)
+                r2 = (xx - x) ** 2 + (yy - y) ** 2
+                star = 3e8 * f * (0.9 * np.exp(-r2 / 7.2) / 22.6 + 0.1 * (1 + r2 / 64) ** -1.5 / 402)
+                img += (star[..., None] * np.exp(curve[0]) + glow * f * _glow(np.sqrt(r2))[..., None] * np.array([0.2, 1.0, 0.9])).astype(np.float32)
+            x, y = here(BESIDE)
+            img += (np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 22 ** 2))[..., None] * GREEN * lines[1]).astype(np.float32)
+            write_fits(fits.PrimaryHDU(np.moveaxis(np.minimum(img, 65535), -1, 0), header=hd), p)
+            made.append(p)
+        r = g.make_layers(made)
+    return r
+
+
+def _round(m, p, lo, hi):
+    yy, xx = np.mgrid[0:BIG_H, 0:BIG_W]
+    r = np.hypot(xx - p[0], yy - p[1])
+    return float(np.median(m[(r > lo) & (r < hi)]))
+
+
+def test_the_glow_of_bright_stars_is_not_gas(hazy):
+    in_oxygen = GLOW / (hazy['ov'][4] / hazy['ov'][1])                  # what it looked like before
+    for p, f in BRIGHT:
+        assert abs(_round(hazy['o'], p, 50, 90)) < 0.1 * in_oxygen * f * _glow(70)
+        assert abs(_round(hazy['h'], p, 50, 90)) < 0.1 * in_oxygen * f * _glow(70)
+
+
+def test_gas_in_that_glow_stays(hazy):
+    with mock.patch.dict(globals(), H=BIG_H, W=BIG_W):
+        assert _at(hazy['o'], BESIDE) == pytest.approx(GREEN, rel=0.15)
+        assert _at(hazy['o'], OXYGEN) == pytest.approx(GREEN, rel=0.15)
+        assert _at(hazy['h'], HYDROGEN) == pytest.approx(RED, rel=0.15)
+
+
+@pytest.mark.parametrize('light, taken', [
+    (lambda f, r: 60 * f * _glow(r), 5),                                    # the same for every star but for its brightness
+    (lambda f, r: 60 * (0.3 / f) * _glow(r), 0),                            # clouds that do not follow the brightness
+    (lambda f, r: 60 * f * np.exp(-(r / 60) ** 2) * (f in (1.0, 0.6)), 0),  # two nebulae with a star in the middle
+    (lambda f, r: 60 * f * (r > 150) * (r < 250), 0),                       # shells
+    (lambda f, r: 9000 * f * _glow(r), 0),                                  # brighter than the star itself could make
+])
+def test_only_what_follows_the_brightness_is_glow(light, taken):
+    yy, xx = np.mgrid[0:BIG_H, 0:BIG_W]
+    rng = np.random.default_rng(2)
+    green, m = rng.normal(0, 5, (BIG_H, BIG_W)), rng.normal(0, 3, (BIG_H, BIG_W))
+    truth = np.zeros_like(m)
+    for (x, y), f in BRIGHT:
+        r = np.hypot(xx - x, yy - y)
+        green += 3e7 * f * (1 + (r / 8) ** 2) ** -1.5 / 402
+        truth += light(f, r)
+    bright = green > 40000 * 0.25
+    none = np.zeros(m.shape, bool)
+    r = dict(z=np.repeat(green[..., None], 3, -1), keep=~none, edge=none, bright=bright, fwhm=4.0, sky0=np.full(6, 900.0),
+             curve=dict(alpha=np.log([[1], [1], [1], [.15], [.16], [.17]]), beta=np.zeros(6), t0=0.0))
+    stars = g._bright_stars(r)
+    assert len(stars) == len(BRIGHT)
+    np.testing.assert_allclose(stars[:, 2] / stars[0, 2], [f for _, f in BRIGHT], rtol=0.1)
+    model, n = g.star_glow(r, (m + truth).astype(np.float32), np.array([0, 1, .6, 0, 1, .9]), stars)
+    assert n == taken
+    if taken:
+        far = np.min([np.hypot(xx - x, yy - y) for (x, y), _ in BRIGHT], axis=0) > 45
+        assert np.abs(model - truth)[far].max() < 0.2 * truth[far].max() and np.abs((model - truth)[far]).mean() < 0.35 * truth[far].mean()
+    else:
+        assert not model.any()
+
+
 # ── which filter a stack was taken through ───────────────────────────────────
 
 def test_a_stack_says_which_filter_it_had(stacks, tmp_path):

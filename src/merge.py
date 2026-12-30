@@ -939,6 +939,17 @@ def copy_celestial_wcs(header, ref_header) -> bool:
     return True
 
 
+def carry_colour_cards(header, ref_header, other_headers=()) -> None:
+    """What the combined stack keeps of the reference's white balance and filter. The merge puts every stack on the
+    reference's scale, so its factors hold. The filter only when every stack was taken through the same kind."""
+    for key in ('WBGAIN_R', 'WBGAIN_G', 'WBGAIN_B'):
+        if key in ref_header:
+            header[key] = (ref_header[key], ref_header.comments[key])
+    kind = ref_header.get('FILTKIND')
+    if kind and all(h.get('FILTKIND') == kind for h in other_headers):
+        header['FILTKIND'] = (kind, ref_header.comments['FILTKIND'])
+
+
 def apply_merge_header(header, info: Dict[str, Any]) -> None:
     """Override the session header aggregates with merged totals."""
     header['NFRAMES'] = (info['total_frames'], 'Number of stacked frames (all merged sessions)')

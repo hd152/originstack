@@ -2184,6 +2184,22 @@ def populate_fits_header(header: fits.Header, frames: List[FrameInfo],
                 header['MINFWHM'] = (round(float(np.min(fwhms)), 2), 'Minimum star FWHM in pixels')
                 header['MAXFWHM'] = (round(float(np.max(fwhms)), 2), 'Maximum star FWHM in pixels')
 
+    # Colour of the camera's own numbers: what white balance multiplied them by, and what was in
+    # front of the sensor (the Origin writes FILTER 'Clear' for every filter; --gas-layers reads FILTKIND).
+    from src.frame_processor import WB_KEYS
+    gains = np.array([[f.metrics[k] for k in WB_KEYS] for f in frames
+                      if f.metrics and all(k in f.metrics for k in WB_KEYS)], dtype=float)
+    if len(gains):
+        middle = np.median(gains, axis=0)
+        for ch, v in zip('RGB', middle):
+            header[f'WBGAIN_{ch}'] = (round(float(v), 4), f'white balance: {ch} multiplied by (median of the frames)')
+        ratio = gains[:, [0, 2]] / gains[:, [1]]
+        spread = 1.4826 * np.median(np.abs(ratio / np.median(ratio, axis=0) - 1), axis=0).max()
+        header['WBSPREAD'] = (round(float(spread), 4), 'scatter of those factors over the frames (share)')
+    kind = getattr(args, '_filter_kind', None)
+    if kind:
+        header['FILTKIND'] = (kind, "filter told from the colours of the stars")
+
     # Field aberration inspector summary (--aberration-report)
     _ab = getattr(args, '_aberration', None)
     if _ab is not None:

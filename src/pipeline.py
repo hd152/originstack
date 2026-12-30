@@ -11,7 +11,7 @@ import os
 import shutil
 import tempfile
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -628,6 +628,24 @@ def _colour_calibrate_stack(args, stacked: np.ndarray, *also, header=None) -> No
     args._colcal_scales = scales
     safe_print(f"\n  Colour calibration: R x{scales[0]:.3f} G x{scales[1]:.3f} "
                f"B x{scales[2]:.3f} ({info}, {format_time(time.time() - t0)})")
+
+
+def _recognise_filter(args, stacked: np.ndarray, final: List[FrameInfo], merged: Sequence[str] = ()) -> None:
+    """``args._filter_kind`` for the header (FILTKIND): what the colours of the stars say was in front of the sensor.
+    None for a mono stack, too few stars, a comet's, whose stars are trailed, or one that holds a ``--merge`` stack
+    taken through another filter."""
+    from src.utils import is_mono_rgb
+    args._filter_kind = None
+    if is_mono_rgb(stacked) or getattr(args, 'comet_mode', False) or not final:
+        return
+    try:
+        from src import fits_file as fits
+        from src.gas_layers import filter_kind
+        kind = filter_kind(stacked, final[0].header.get('FILTER'))[0]
+        if all(fits.getheader(p).get('FILTKIND', kind) == kind for p in merged):
+            args._filter_kind = kind
+    except Exception:
+        _log.debug("the filter was not recognised", exc_info=True)
 
 
 def prepare_linear_for_phase4(args, stacked: np.ndarray, header) -> None:
@@ -1966,6 +1984,7 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
     # post-processing and the preview work on calibrated colour, and applied to
     # the linear FITS too (a per-channel scale keeps it linear, RAWSTACK).
     _colour_calibrate_stack(args, stacked, fits_stacked)
+    _recognise_filter(args, fits_stacked, final, args.merge if merge_info is not None else ())
 
     if not getattr(args, '_defer_phase4', False) and not getattr(args, 'linear_only', False):
         _save_linear_early(args, output_path, fits_stacked, final, stats, fits_stacked.shape,

@@ -17,6 +17,9 @@ match the `VERSION` file and `v*` git tags.
   non-commercial use only.
 - Desktop app: a *Moon, Sun, planets* target card. A folder with such a video needs no choice; the card is for a
   close-up saved as SER, which looks like any other bright picture.
+- Stacks say in their header what white balance did to the colours (`WBGAIN_R`, `WBGAIN_G`, `WBGAIN_B`, `WBSPREAD`) and which
+  kind of filter was in front of the camera, told from the colours of the stars (`FILTKIND`). The Origin itself writes "Clear" for
+  every filter. Gas layers use the filter from the header; older stacks work as before.
 
 ### Changed
 - Stacking is faster with the same result, bit for bit: a 114-frame Origin session went from about 69 to 55
@@ -26,6 +29,11 @@ match the `VERSION` file and `v*` git tags.
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
 
 ### Fixed
+- **Gas layers: no teal disc around bright stars after thin cloud.** Cloud during the dual-band session puts a glow round
+  bright stars, which was taken for oxygen. It is now measured on the picture's bright stars and taken off. In the Pleiades,
+  which have no such gas, false oxygen went from 6.3% to 0.6% of the frame. Real gas stays: the maps of eight other targets,
+  among them the Veil and the Rosette, did not change at all. It needs at least three bright stars, and small spokes close to the
+  very brightest stars remain.
 - **No black holes around bright stars when the target has a bright core.** The local contrast step took the light
   around a bright star for a dark place and darkened it further when a bright nebula core or galaxy filled part of the
   frame, as on Andromeda or the Trifid. The linear stacks were never affected: run `--from-stack` on an older
