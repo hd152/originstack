@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Essayer OriginStack avec une session d'exemple : la galaxie du Tourbillon</title>
-<meta name="description" content="Téléchargez une session gratuite du Celestron Origin de 41 images de la galaxie du Tourbillon (sans données de localisation) et empilez-la dans OriginStack en une minute environ : les étapes, et l&#x27;aspect que doit avoir le résultat.">
+<meta name="description" content="Téléchargez une session gratuite du Celestron Origin de 45 images de la galaxie du Tourbillon (sans données de localisation) et empilez-la dans OriginStack en quelques minutes : les étapes, et l&#x27;aspect que doit avoir le résultat.">
 <meta name="keywords" content="astrophotography sample data, sample FITS files, Celestron Origin sample images, Whirlpool Galaxy M51 FITS, try stacking software, free stacking tutorial">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -167,8 +167,8 @@
 <header class="hero slim">
   <div class="wrap">
     <h1>Essayez avec une session d'exemple</h1>
-    <p class="lede">Pas d'Origin, ou envie de voir d'abord comment ça marche ? Téléchargez une vraie nuit de la galaxie du Tourbillon, indiquez le dossier à OriginStack et cliquez sur Démarrer. Cela prend environ une minute, et vous trouverez plus bas l'image à laquelle vous devriez arriver.</p>
-    <p><a data-goatcounter-click="sample-download" class="btn primary" href="https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip">Télécharger l'exemple (450 Mo)</a></p>
+    <p class="lede">Pas d'Origin, ou envie de voir d'abord comment ça marche ? Téléchargez une vraie session de la galaxie du Tourbillon, indiquez le dossier à OriginStack et cliquez sur Démarrer. Cela prend quelques minutes, et vous trouverez plus bas l'image à laquelle vous devriez arriver.</p>
+    <p><a data-goatcounter-click="sample-download" class="btn primary" href="https://zenodo.org/records/23895652/files/01_face-on_spiral_galaxy_M51_Whirlpool.zip?download=1">Télécharger l'exemple (597 Mo)</a></p>
     <p class="toc">
       <a href="#inside">Ce qu'il contient</a> <a href="#steps">Pas à pas</a> <a href="#result">Le résultat</a> <a href="#next">La suite</a>
     </p>
@@ -179,14 +179,14 @@
 <section id="inside">
   <div class="wrap">
     <h2>Ce qu'il contient</h2>
-    <p class="intro measure">Une session complète d'un Celestron Origin, telle que le télescope l'a enregistrée : 41 images de 25 secondes (17 minutes de lumière au total), prises le 9 juillet 2026 dans un jardin de banlieue, avec les images de flat, de dark et de bias que l'Origin a faites cette nuit-là. L'empilement final de l'Origin lui-même n'est pas inclus : l'image que vous obtenez est donc celle d'OriginStack.</p>
+    <p class="intro measure">De vraies images d'un Celestron Origin : 45 images de 20 secondes (15 minutes de lumière au total), prises le 1er juillet 2026, avec les images de flat, de dark et de bias que l'Origin a faites cette nuit-là. Ce sont les meilleures images d'une session plus longue. L'empilement final de l'Origin lui-même n'est pas inclus : l'image que vous obtenez est donc celle d'OriginStack.</p>
     <dl class="feat">
       <div><dt>La cible</dt>
         <dd><p>La galaxie du Tourbillon (M51) et sa compagne NGC 5195, en champ large : avec la focale de 335&nbsp;mm de l'Origin, le couple apparaît petit au milieu d'un champ d'étoiles. C'est l'aspect réel d'une image de l'Origin, ce qui en fait un test honnête.</p></dd></div>
       <div><dt>Localisation supprimée</dt>
-        <dd><p>Les fichiers ne contiennent ni position GPS, ni altitude, ni masse d'air, et le numéro de série de la caméra est remplacé. Les pixels sont intacts, et l'empilement est identique bit à bit à celui obtenu avec les fichiers d'origine. La date et l'heure de prise de vue sont conservées.</p></dd></div>
+        <dd><p>Les fichiers ne contiennent ni position GPS, ni altitude, ni masse d'air, et le numéro de série de la caméra est supprimé. Les pixels sont intacts. La date et l'heure de prise de vue sont conservées.</p></dd></div>
       <div><dt>Pas une nuit complète</dt>
-        <dd><p>Avec 41 images, la session est courte : le résultat est donc plus bruité qu'un empilement de quelques centaines. Cela suffit pour voir chaque étape à l'œuvre ; la <a href="../gallery.html">galerie</a> et les <a href="../origin-vs-originstack.html">avant/après</a> montrent ce que donne une nuit plus longue.</p></dd></div>
+        <dd><p>Avec 45 images, la session est courte : le résultat est donc plus bruité qu'un empilement de quelques centaines. Cela suffit pour voir chaque étape à l'œuvre ; la <a href="../gallery.html">galerie</a> et les <a href="../origin-vs-originstack.html">avant/après</a> montrent ce que donne une nuit plus longue.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -198,24 +198,24 @@
       <div><dt>1. Installer OriginStack</dt>
         <dd><p>Récupérez l'installateur pour votre système dans la section <a href="./#get">Installation</a> de la page d'accueil (Windows, Mac ou Linux ; Python n'est pas nécessaire) et ouvrez l'application.</p></dd></div>
       <div><dt>2. Télécharger et décompresser l'exemple</dt>
-        <dd><p>Téléchargez <a href="https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip">OriginStack-sample-whirlpool.zip</a> (450&nbsp;Mo) et décompressez-le. Vous obtenez un dossier nommé <code>sample_whirlpool</code> contenant les images. Laissez les fichiers tels quels : ne renommez ni ne déplacez aucun d'entre eux.</p></dd></div>
+        <dd><p>Téléchargez <a href="https://zenodo.org/records/23895652/files/01_face-on_spiral_galaxy_M51_Whirlpool.zip?download=1">01_face-on_spiral_galaxy_M51_Whirlpool.zip</a> (597&nbsp;Mo, sur Zenodo) et décompressez-le. Vous obtenez un dossier nommé <code>01_face-on_spiral_galaxy_M51_Whirlpool</code> contenant les images. Laissez les fichiers tels quels : ne renommez ni ne déplacez aucun d'entre eux.</p></dd></div>
       <div><dt>3. Choisir le dossier</dt>
-        <dd><p>Dans OriginStack, choisissez le dossier <code>sample_whirlpool</code> comme dossier des images light. L'application compte les images (41 lights) et lit la cible, galaxie du Tourbillon, dans le fichier <code>info.json</code> de la session. Laissez <em>Qu'avez-vous photographié ?</em> sur Détection auto et <em>Comment lancer le traitement ?</em> sur Qualité maximale.</p></dd></div>
+        <dd><p>Dans OriginStack, choisissez le dossier <code>01_face-on_spiral_galaxy_M51_Whirlpool</code> comme dossier des images light. L'application compte les images (45 lights) et lit la cible, galaxie du Tourbillon, dans le fichier <code>info.json</code> de la session. Laissez <em>Qu'avez-vous photographié ?</em> sur Détection auto et <em>Comment lancer le traitement ?</em> sur Qualité maximale.</p></dd></div>
       <div><dt>4. Appuyer sur Démarrer</dt>
-        <dd><p>La barre de phases passe par les étapes : traitement et notation de chaque image, alignement, empilement, puis les étapes de finition. Le journal affiche les mêmes lignes que la ligne de commande, et l'aperçu à droite se met à jour à chaque jalon. Sur un portable à 8 cœurs, l'ensemble a pris 69 secondes ; une machine plus lente demande quelques minutes.</p></dd></div>
+        <dd><p>La barre de phases passe par les étapes : traitement et notation de chaque image, alignement, empilement, puis les étapes de finition. Le journal affiche les mêmes lignes que la ligne de commande, et l'aperçu à droite se met à jour à chaque jalon. Sur un portable à 8 cœurs, l'ensemble a pris de deux à quatre minutes ; une machine plus lente demande plus de temps.</p></dd></div>
       <div><dt>5. Regarder le résultat</dt>
         <dd><p>Quand « Terminé » s'affiche, l'image empilée apparaît dans l'aperçu, et les fichiers se trouvent à côté du dossier choisi : l'empilement linéaire (<code>.fits</code>), une image d'aperçu (<code>.jpg</code>) et les réglages utilisés (<code>_config.toml</code>). Comparez votre image avec celle ci-dessous.</p></dd></div>
     </dl>
-    <p class="intro measure">Vous préférez un terminal ? Avec une installation depuis les sources, le même traitement s'écrit <code>python originstack.py -d sample_whirlpool -o whirlpool.fits</code>.</p>
+    <p class="intro measure">Vous préférez un terminal ? Avec une installation depuis les sources, le même traitement s'écrit <code>python originstack.py -d 01_face-on_spiral_galaxy_M51_Whirlpool -o whirlpool.fits</code>.</p>
   </div>
 </section>
 
 <section id="result">
   <div class="wrap">
     <h2>Le résultat attendu</h2>
-    <p class="intro measure">Les 41 images sont conservées (100 %) et empilées en une image de 2025&times;3025 avec 17,1 minutes de lumière. La vôtre peut différer un peu de celle-ci, car les réglages sont choisis d'après les données et s'améliorent d'une version à l'autre, mais elle doit montrer les mêmes choses.</p>
+    <p class="intro measure">OriginStack 2.40.1 conserve 44 des 45 images et les empile en une image de 2024&times;3008 avec 14,7 minutes de lumière. La vôtre peut différer un peu de celle-ci, car les réglages sont choisis d'après les données et s'améliorent d'une version à l'autre, mais elle doit montrer les mêmes choses.</p>
     <figure class="shot-wide">
-      <picture><source type="image/webp" srcset="../img/sample-whirlpool-800.webp 800w, ../img/sample-whirlpool-1200.webp 1200w" sizes="(min-width: 860px) 1200px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="../img/sample-whirlpool.jpg" width="1600" height="1071" loading="lazy" alt="Le champ empilé complet : de nombreuses étoiles, avec la galaxie du Tourbillon et sa petite compagne près du centre."></picture>
+      <picture><source type="image/webp" srcset="../img/sample-whirlpool-800.webp 800w, ../img/sample-whirlpool-1200.webp 1200w" sizes="(min-width: 860px) 1200px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="../img/sample-whirlpool.jpg" width="1600" height="1077" loading="lazy" alt="Le champ empilé complet : de nombreuses étoiles, avec la galaxie du Tourbillon et sa petite compagne près du centre."></picture>
       <figcaption>Le champ entier tel qu'OriginStack l'empile avec les réglages par défaut. Le couple de galaxies est près du centre ; le reste, ce sont des étoiles.</figcaption>
     </figure>
     <figure class="shot-wide narrow">
@@ -224,7 +224,7 @@
     </figure>
     <dl class="feat">
       <div><dt>Si la vôtre est très différente</dt>
-        <dd><p>Une image presque noire, une forte dominante de couleur ou moins de 41 images empilées signifient généralement que les fichiers ont été modifiés en route : un outil de compression qui les a réécrits, ou des images sorties du dossier. Décompressez à nouveau et réessayez. Si le résultat reste mauvais, posez la question dans les <a href="https://github.com/hd152/originstack/discussions">Discussions</a> ou utilisez <strong>Signaler un problème</strong> dans l'application, qui renseigne pour vous la version, le système et le journal.</p></dd></div>
+        <dd><p>Une image presque noire, une forte dominante de couleur ou bien moins de 44 images empilées signifient généralement que les fichiers ont été modifiés en route : un outil de compression qui les a réécrits, ou des images sorties du dossier. Décompressez à nouveau et réessayez. Si le résultat reste mauvais, posez la question dans les <a href="https://github.com/hd152/originstack/discussions">Discussions</a> ou utilisez <strong>Signaler un problème</strong> dans l'application, qui renseigne pour vous la version, le système et le journal.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -238,7 +238,7 @@
       <div><dt>Activer et désactiver les étapes de finition</dt>
         <dd><p>Le panneau <em>Étapes de post-traitement</em> sous l'aperçu comporte une case pour chaque étape utilisée. Décochez-en une : seules cette étape et les suivantes sont refaites, ce qui permet de voir ce que chacune apporte sans tout relancer.</p></dd></div>
       <div><dt>Regarder les images une à une</dt>
-        <dd><p>Cliquez sur une ligne du tableau des images récentes pour voir cette image seule pendant que le traitement continue, et comparez-la à l'empilement pour voir ce qu'apportent 41 images.</p></dd></div>
+        <dd><p>Cliquez sur une ligne du tableau des images récentes pour voir cette image seule pendant que le traitement continue, et comparez-la à l'empilement pour voir ce qu'apportent 44 images.</p></dd></div>
       <div><dt>Puis vos propres données</dt>
         <dd><p>Copiez un dossier de session depuis votre Origin (ou consultez <a href="../other-cameras.html">les autres caméras</a>), choisissez-le de la même façon et cliquez sur Démarrer. <a href="stack-celestron-origin.html">Le guide de l'Origin</a> explique le contenu d'un dossier de session et comment lire le résultat ; <a href="../desktop-app.html">la page de l'application</a> passe en revue chaque écran.</p></dd></div>
     </dl>
