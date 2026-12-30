@@ -312,6 +312,11 @@ importable and runnable with no threads, processes, sockets or mmap. [browser](d
 kernels or weights, `tifffile` bundled) that does **not** wait for a release: after changing `src/checkup*.py`,
 `src/browser_run.py` or their translations run `python tools/build_web_engine.py --checkup` (a test checks staleness).
 
+## Website
+A Cloudflare Worker (`cloudflare/`) serves `docs/` at originstack.site; Workers Builds deploys each push to `main`. After
+changing `cloudflare/` run `node cloudflare/check.mjs` against `wrangler dev`. GitHub Pages stays on for old links and as
+the fallback. [website-hosting](dev-notes/website-hosting.md).
+
 ## Packaging (Windows)
 ```powershell
 .\packaging\build_windows.ps1

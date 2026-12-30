@@ -108,5 +108,5 @@ small rotations), Rust kernels 0.74.0 with SIMD:
 - Gaia colour and SIMBAD: Python's `urllib` has no sockets in Pyodide; a fetch shim (synchronous
   XHR in the worker) would need the catalogue services to send CORS headers.
 - Saving straight into the chosen folder (File System Access API) instead of downloads.
-- Cancelling cooperatively (needs `SharedArrayBuffer`, so cross-origin isolation, which GitHub Pages
-  cannot set): Stop terminates the worker, which loses the loaded stacker (reloads in seconds).
+- Cancelling cooperatively (needs `SharedArrayBuffer`, so cross-origin isolation: possible on Cloudflare
+  with a `docs/_headers` file, not set up): Stop terminates the worker, which loses the loaded stacker (reloads in seconds).
