@@ -1305,5 +1305,14 @@
  "The sharpest frames of each video are aligned and stacked": "De scherpste beelden van elke video worden uitgelijnd en gestackt",
  "Moon, Sun, planets": "Maan, zon, planeten",
  "For video: the sharpest frames are aligned and stacked.": "Voor video: de scherpste beelden worden uitgelijnd en gestackt.",
- "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "Geen video in die map. De maan, de zon en planeten worden uit video gestackt: SER, AVI, MP4 of MOV."
+ "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "Geen video in die map. De maan, de zon en planeten worden uit video gestackt: SER, AVI, MP4 of MOV.",
+ "How should the finished picture look?": "Hoe moet het voltooide beeld eruitzien?",
+ "Natural": "Natuurlijk",
+ "Evens out the brightness between the Moon's edge and the outer corona, and little else.": "Maakt de helderheid tussen de maanrand en de buitenste corona gelijkmatiger, en verder weinig.",
+ "Streamers": "Stralen",
+ "Brings out the long rays of the corona.": "Laat de lange stralen van de corona beter uitkomen.",
+ "Fine detail": "Fijne details",
+ "Brings out fine threads and loops as well. Best for sharp photos.": "Laat ook fijne draden en lussen beter uitkomen. Het best voor scherpe foto’s.",
+ "0 leaves the picture as the photos show it. The FITS file is the same with every choice.": "Bij 0 blijft het beeld zoals de foto’s het laten zien. Het FITS-bestand is bij elke keuze hetzelfde.",
+ "Merge the photos": "Foto’s samenvoegen"
 }

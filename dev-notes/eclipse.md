@@ -2,8 +2,8 @@
 
 Goal: someone drops in the photos of totality and gets a finished corona picture, tested by May
 2027, for the eclipse of 2027-08-02. Milestone 1 (simulator, and a command that imports, aligns
-and merges) built 2026-12-24. It writes a **linear** picture and a plain logarithmic preview;
-the corona filters are milestone 2.
+and merges) built 2026-12-24: a **linear** picture. The corona filters (milestone 2, issue #650)
+followed on 2026-12-27: the JPEG beside the FITS is a finished picture.
 
     python tools/simulate_eclipse.py sim/ --contact
     python originstack.py eclipse sim/ -o corona.fits -v
@@ -12,11 +12,13 @@ the corona filters are milestone 2.
 |-------|--------------|
 | `src/eclipse_frames.py` | Reads RAW/TIFF/JPEG with exposure, ISO, f-number and time to a fraction of a second; finds the Moon (`find_moon`); keeps a crop in the file's own samples; `linear_rgb`; `group_brackets` |
 | `src/eclipse.py` | `align` (Sun from the corona itself, `match_corona`), `merge`, `save`, the command |
+| `src/eclipse_filters.py` | The finished picture: `plain_rgb` (the logarithmic view), `finished_rgb` (`PRESETS`, strength 0 to 100) |
 | `tools/simulate_eclipse.py` | Brackets with a known true corona, as DNG, TIFF or JPEG files |
 
 ## In the desktop app
 
-*File > Merge solar eclipse photos…*, also a button on the empty picture: choose a folder, and
+*File > Merge solar eclipse photos…*, also a button on the empty picture: choose a folder, then a look and
+its strength (`qt_app/eclipse_dialog.py`, remembered as `eclipse_preset` and `eclipse_strength`), and
 `RunManager.start_eclipse` runs `['eclipse', ...]` in the run's own process like any stack
 (`run_eclipse_desktop`). The picture is written beside the photos' folder and never replaces an
 earlier one (`default_output`). None of the Setup form applies. The result is published as a plain
@@ -97,6 +99,76 @@ Still visible: empty corners where the photos' frames do not overlap, small flat
 the limb that is in the photos themselves (not corrected). It is one camera, one lens and
 no short exposures: prominences and the innermost corona remain untested on real photos.
 
+## The finished picture (2026-12-27)
+
+`--preset natural|streamers|detail` and `--strength 0-100` (default: streamers, 60). The FITS does not know
+of them: three simulated sets gave byte-identical FITS files before and after, and strength 0 gives the old
+preview exactly (`tests/test_eclipse_filters.py` holds a frozen copy of its formula).
+
+- **Everything is averaged on a log-polar grid about the Sun** (`_Polar`; cells are squares at every distance).
+  Cells hold sums, so what is masked (Moon, burnt out, no photo) takes no part in an average.
+- **Radial filter:** division by the radial profile. The profile adds up the median change from ring to ring where
+  both rings are seen; a median per ring would jump where a streamer leaves the frame. It is a ratio, not a
+  division by the ring's scatter as in NRGF: in a corona without structure that scatter is the noise.
+- **Rotational filter:** at six widths (0.2 to 6.4 degrees) an average over one twice as wide along the circle.
+  Compared along the circle only, so it cannot make a ring.
+- **Noise:** `EclipseResult.noise` comes from the merge's own weights. `_noise_scales` corrects it from the picture,
+  because the camera's true noise is not known. A layer counts only as far as its local power is over 4 x the noise's.
+- **Compact bright cells** (prominences, stars, planets) are left out of the averages, or each would cast a
+  dark wedge outwards. The pixels keep their own light.
+- **Edges:** the Moon's rim (0.90 to 1.0 R) is painted in the disk's own tone, which also removes the coloured fringe of the
+  merge. Corners no photo covers fade out over a third of a radius from the averages beside them: that glow is
+  not measured. The FITS has zeros there.
+- **Colour:** LibRaw's matrix (`eclipse_frames.colour_matrix`; for a DNG its ready-made one), then the inner corona set to white,
+  because it is sunlight scattered by electrons: the real D7100 set was salmon with the daylight balance. No matrix
+  (TIFF, JPEG, unknown camera): the colours as they are, also set to white. The matrix multiplies colour noise, so a
+  pixel keeps its own colour only where that stands out from the average.
+
+Streamers against the truth: correlation of the picture with the true corona's logarithm along circles, structure narrower than 40
+degrees, and its scatter in levels of 255. Simulated, 21 DNGs, Moon 103 px:
+
+| Distance (Moon radii) | 1.15 | 1.5 | 2 | 3 | 3.7 |
+|---|---|---|---|---|---|
+| Plain | 0.991 (3.4) | 0.998 (4.3) | 0.999 (4.9) | 0.999 (4.6) | 0.998 (4.0) |
+| natural 100 | 0.991 (6.8) | 0.990 (7.9) | 0.991 (8.4) | 0.994 (7.7) | 0.995 (6.8) |
+| streamers 60 | 0.982 (10.1) | 0.980 (11.2) | 0.981 (11.9) | 0.984 (11.0) | 0.987 (9.9) |
+| streamers 100 | 0.976 (14.5) | 0.972 (15.8) | 0.973 (16.7) | 0.978 (15.3) | 0.982 (13.8) |
+| detail 100 | 0.946 (15.9) | 0.921 (16.3) | 0.917 (16.1) | 0.934 (13.4) | 0.943 (11.5) |
+
+The correlation falls because the widths are weighted differently, on purpose. In three noisy JPEGs the plain view
+drops to 0.914 at 3.7 radii and `streamers` keeps 0.976.
+
+**A corona without structure stays smooth.** The same measure on a purely radial corona: at most 0.8 levels for any
+preset and distance, in the clean set, in three noisy JPEGs (plain: up to 1.7) and in three ISO 1600 DNGs (plain: up to 1.9).
+
+A 10 MP picture takes about 20 s and 0.4 GB on a busy PC; the 2300 x 2300 real one 13 to 15 s.
+
+**Real photos:** six of Reid Piercey's photos (1/25 to 1/13 s) out to 1.6 Moon radii. The streamers and the dark lane
+at the lower left show, the salmon cast and the blue fringe on the limb are gone, and the prominences are pink. Not
+tried on real photos: the outer corona, the whole session, short exposures. There is no truth to compare with
+yet; the LASCO C2 picture of the same hour would be one for 2 radii and beyond. Data: Reid Piercey, NASA Eclipse
+Megamovie 2024.
+
+### The Sun's centre when the photos cover one end of totality: measured, not corrected
+
+The centre is the Moon's at mid-sequence. Simulated, one bracket of three, 75 s before mid-totality:
+
+| | Photos all through | One end only |
+|---|---|---|
+| Sun's centre off by | 0.010 R | 0.033 R |
+| One side brighter than the mean at 1.1 / 1.5 / 2 R (`streamers` 100, structureless corona, levels of 255) | not measured | 15.7 / 7.1 / 3.8 |
+| The same with the true centre | not measured | 0.1 / 0.0 / 0.0 |
+
+So it shows as one side of the limb being lighter, not as false streamers: their correlation with the truth is
+0.970 to 0.981 (`streamers` 100, 1.15 to 3.7 R), the same as with photos all through. It grows with the length of totality; the limit is the difference of the two radii.
+
+Finding the centre from the corona itself was tried: a shift changes the brightness by the profile's slope, steep at the limb
+and gentle further out. On 60 random coronas with streamers and bright low regions the error was 0.011 to 0.015 R in the
+median and 0.029 to 0.038 R in the worst tenth, even along the Moon's known direction (0.023 to 0.026 and 0.043 to 0.047 R
+in two dimensions). That is no better than the assumption it would replace, and it would harm the usual case, so nothing is
+corrected. Two better ways, untried: the time and side of a diamond-ring photo, which `align` finds and drops, or
+the contact times from the place and date.
+
 ## RAW in the browser: works
 
 Tested 2026-12-24 in headless Chrome on a page served without isolation headers (as GitHub Pages
@@ -119,9 +191,9 @@ Open:
    cameras, before the filters are tuned: each needs the photographer's permission. First set:
    Reid Piercey's 2024 photos from NASA Eclipse Megamovie, with the credit they need, in
    [eclipse-test-data](eclipse-test-data.md).
-2. Corona filters: radial gradient, rotational gradient, presets, one strength slider.
-3. Camera colour (the matrix in the RAW file) for the finished picture; the merge is in camera
-   colour with the daylight balance.
-4. The Sun's centre is taken as the Moon's at mid-sequence: up to a few percent of a radius off when
-   the photos cover only one end of totality. The radial filter will show whether that matters.
-5. Beads strip, earthshine picture, 16-bit TIFF, share card; the presets in the desktop app; the page.
+2. Change the look without merging again: the merge of a long session takes minutes, the filters
+   seconds. The FITS holds the Sun's and Moon's places but not the noise or what was burnt out.
+3. The whole real session with the filters, compared with LASCO C2.
+4. The Sun's centre from the diamond ring (above).
+5. Beads strip, earthshine picture, 16-bit TIFF, share card; the web page (`docs/solar-eclipse.html` still
+   says that the filters are to come: change it with the release).

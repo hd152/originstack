@@ -1305,5 +1305,14 @@
  "The sharpest frames of each video are aligned and stacked": "对齐并叠加每个视频中最清晰的帧",
  "Moon, Sun, planets": "月球、太阳、行星",
  "For video: the sharpest frames are aligned and stacked.": "用于视频：对齐并叠加最清晰的帧。",
- "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "该文件夹中没有视频。月球、太阳和行星由视频叠加而成：SER、AVI、MP4 或 MOV。"
+ "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "该文件夹中没有视频。月球、太阳和行星由视频叠加而成：SER、AVI、MP4 或 MOV。",
+ "How should the finished picture look?": "成品图片应呈现什么效果？",
+ "Natural": "自然",
+ "Evens out the brightness between the Moon's edge and the outer corona, and little else.": "均衡从月球边缘到外层日冕的亮度，其他几乎不变。",
+ "Streamers": "冕流",
+ "Brings out the long rays of the corona.": "突出日冕中长长的射线。",
+ "Fine detail": "精细细节",
+ "Brings out fine threads and loops as well. Best for sharp photos.": "同时突出细丝和环状结构。最适合清晰的照片。",
+ "0 leaves the picture as the photos show it. The FITS file is the same with every choice.": "设为 0 时，图片保持照片拍到的样子。无论如何选择，FITS 文件都相同。",
+ "Merge the photos": "合并照片"
 }
