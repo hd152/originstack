@@ -1248,7 +1248,8 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
                          anchor: Optional[Tuple[float, float]] = None,
                          white_pct: Optional[float] = None,
                          nebula_auto: bool = True,
-                         info: Optional[dict] = None) -> Optional[np.ndarray]:
+                         info: Optional[dict] = None,
+                         small_target: Optional[bool] = None) -> Optional[np.ndarray]:
     """The display stretch of ``render_preview_uint8`` before quantisation:
     HWC float in [0, 1]. ``tools/bench_phase4.py`` scores this.
 
@@ -1263,6 +1264,11 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
     the nebula lift changed them (``lifted``) or a bright core did (``core_white``,
     ``_raised_core_white``: small targets, ``black_sigma`` > 0, automatic white and
     ``nebula_auto`` only) and the percentile used (``white_pct``).
+
+    ``small_target``: a galaxy, cluster or planetary nebula in an empty sky, whose core sets the
+    white point, or (False) a nebula, whose faint wings are lifted. None goes by the preset's
+    black point, > 0 for the first; ``apply_preview_sky_level`` says it, because it moves that
+    black point below 0 for a grey sky and the core burnt out (M51, 2026-12-28).
 
     ``color`` ('ghs', 'arcsinh', and 'seti'): 'preserve' (default) applies the
     curve to luminance and keeps each pixel's RGB ratios
@@ -1280,6 +1286,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
     from src.denoising import arcsinh_stretch, generalized_hyperbolic_stretch
     from src.models import Config
     auto_white = white_pct is None
+    small = black_sigma > 0 if small_target is None else bool(small_target)
     if white_pct is None:
         white_pct = Config.PREVIEW_WHITE_PCT
     if info is not None:
@@ -1327,7 +1334,7 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
         if stretch != 'multiscale' or color == 'preserve':
             _top = _extended_highlight_top(lum, unified_white, _med, _bg_sigma, rgb,
                                            unified_black)
-            if auto_white and nebula_auto and black_sigma > 0 and stretch in ('ghs', 'masked', 'oklab', 'clahe'):
+            if auto_white and nebula_auto and small and stretch in ('ghs', 'masked', 'oklab', 'clahe'):
                 _raised = _raised_core_white(rgb, lum, unified_black, unified_white, ghs_b, ghs_sp, ghs_hp,
                                              1.0 if _top is None else Config.PREVIEW_ROLLOFF_KNEE)
             if _raised is not None:               # white is above the core: nothing to roll off
@@ -1338,13 +1345,13 @@ def _render_preview_float(rgb: np.ndarray, stretch: str = 'linear',
             # Lift the faint wings only where the preset keeps the sky noise (nebulae,
             # black_sigma <= 0): a cluster or galaxy preset asks for a dark sky, and on
             # M15 the lift brought up red background-residual blotches around the core.
-            if _top is not None and black_sigma <= 0 and nebula_auto:
+            if _top is not None and not small and nebula_auto:
                 _b0, _sp0 = ghs_b, ghs_sp
                 ghs_b, ghs_sp = _extended_nebula_ghs(lum, _med, _bg_sigma, unified_black,
                                                      unified_white, ghs_b, ghs_sp, ghs_hp)
                 if info is not None:
                     info['lifted'] = (ghs_b, ghs_sp) != (_b0, _sp0)
-            elif _top is None and black_sigma <= 0 and nebula_auto:
+            elif _top is None and not small and nebula_auto:
                 # a diffuse nebula that fills the frame below the white point (the stars are
                 # the brightest pixels, so no roll-off case): the same faint-wing lift
                 _frac = _diffuse_extent(lum, _med)
@@ -1689,6 +1696,7 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
                              pixel_scale: float = 1.0,
                              temperature: float = 0.0,
                              finish: Optional[dict] = None,
+                             small_target: Optional[bool] = None,
                              sharpen: float = 1.5, surface: bool = False) -> Optional[np.ndarray]:
     """The final display image in [0, 1], before any quantisation: the layered stretch
     when ``starless`` is given with ``stretch='ghs'``, else ``render_preview_float``.
@@ -1715,7 +1723,8 @@ def render_preview_rgb_float(rgb: np.ndarray, stretch: str = 'linear',
             out = _render_preview_float(rgb, stretch=stretch, ghs_b=ghs_b, ghs_sp=ghs_sp,
                                         ghs_hp=ghs_hp, black_sigma=black_sigma, color=color,
                                         noise_scale=noise_scale, sky_ref=sky_ref, anchor=anchor,
-                                        white_pct=white_pct, nebula_auto=nebula_auto, info=info)
+                                        white_pct=white_pct, nebula_auto=nebula_auto, info=info,
+                                        small_target=small_target)
             if out is not None:
                 out = np.clip(out, 0.0, 1.0).astype(np.float32)
     if finish and out is not None:
@@ -1752,6 +1761,10 @@ def preview_stretch_kw(args) -> dict:
         noise_scale=float(ns) if isinstance(ns, (int, float)) and ns > 0 else 1.0,
         sky_ref=ref if isinstance(ref, tuple) else None,
         anchor=object_anchor(args))
+    # set with the sky level's black point, so not for one the user typed
+    if (isinstance(getattr(args, 'preview_small_target', None), bool)
+            and 'preview_black_sigma' not in (getattr(args, '_explicit_cli_dests', None) or ())):
+        kw['small_target'] = args.preview_small_target
     look = getattr(args, 'look', None)
     if look and isinstance(look, str):                 # --look: over the stretch flags and --auto
         from src.stretch_editor import look_settings
@@ -1831,12 +1844,18 @@ def apply_preview_sky_level(rgb: np.ndarray, args) -> Optional[float]:
         return None
     try:
         kw = preview_stretch_kw(args)
+        # the stretch tells a small target from a nebula by this black point: say which it was
+        small = kw.get('small_target') or float(kw.get('black_sigma', 0.0) or 0.0) > 0
+        if small:
+            kw['small_target'] = True
         new = sky_level_black_sigma(rgb, kw, level)
     except Exception:
         _log.debug("preview sky level: not applied", exc_info=True)
         return None
     if new < float(kw.get('black_sigma', 0.0) or 0.0):
         args.preview_black_sigma = new
+        if small:
+            args.preview_small_target = True
         return new
     return None
 

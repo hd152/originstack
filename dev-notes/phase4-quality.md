@@ -139,6 +139,13 @@ typed or a `--look` is given; `wide_field` sets 0 (its median is the star cloud)
 of the fluctuations); it shows a few dark pits the black sky hid (in the linear stack already, likely the
 sample's ISO 200 dark on ISO 500 lights).
 
+**Cores under the grey sky (2026-12-28).** The stretch told a small target (white point set by its core,
+`_raised_core_white`) from a nebula (faint wings lifted) by the sign of the black point, which the sky level
+moves below 0: at 20/255 M51's inner 60 px went from 0.4% to 9.9% burnt (>= 245), M64 lost its dust lane and
+M15 and M27 got their flat discs back; 10/255 did the same on M51 and M64. `apply_preview_sky_level` now records which it was
+(`args.preview_small_target`, the stretch keyword `small_target`; also in looks and `_config.toml`). With it, at
+20/255: M51 0.4%, M15 as with the black sky (5.3%), M27's inner contrast 5.4 -> 14.3, M17 byte-identical.
+
 **Galaxy arms** (`src/galaxy_arms.py`; `nn_deconv_object_blend` 0.15 and `nn_object_chroma_nr` under
 `--auto` on galaxies). The speckle is mostly colour noise neither network takes out, not the deconvolver's
 share: on the galaxy's own pixels, arm colour speckle (median high-passed chroma at 3 px over the arm level)

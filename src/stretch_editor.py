@@ -30,7 +30,7 @@ _log = logging.getLogger("originstack")
 PARAM_KEYS = ('ghs_b', 'ghs_sp', 'ghs_hp', 'black_sigma', 'white_pct', 'temperature')
 # Keys of the stretch kwargs the user can change (the editor's, plus which stretch and colour mode,
 # and the finishing after the stretch, ``src/finish.py``).
-STRETCH_KEYS = ('stretch', 'color', 'nebula_auto', 'finish', 'sharpen') + PARAM_KEYS
+STRETCH_KEYS = ('stretch', 'color', 'nebula_auto', 'small_target', 'finish', 'sharpen') + PARAM_KEYS
 # The "stretch" of a planetary, lunar or solar stack (``planetary.display``): not one a user picks,
 # it goes with the picture. Of the settings it takes only ``sharpen`` and ``finish``.
 PLANET = 'planet'
@@ -77,12 +77,12 @@ def controls_for(stretch: str) -> Tuple[str, ...]:
 
 
 def clamp_params(params: Dict[str, float]) -> Dict[str, float]:
-    """Only known settings, each held inside its range (``nebula_auto`` is a switch, a
+    """Only known settings, each held inside its range (``nebula_auto`` and ``small_target`` are switches, a
     ``white_pct`` of None stays None: automatic, and ``finish`` is a ``finish.clean`` state)."""
     from src.finish import clean
     out = {}
     for k, v in params.items():
-        if k == 'nebula_auto':
+        if k in ('nebula_auto', 'small_target'):
             out[k] = bool(v)
         elif k == 'finish':
             out[k] = clean(v)

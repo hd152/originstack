@@ -4257,6 +4257,8 @@ def build_parser() -> argparse.ArgumentParser:
         star_reduce_factor=0.4,
         star_reduce_sigma=1.5,
         local_contrast_strength=0.7,
+        # set by the preview sky level (io_fits.apply_preview_sky_level); saved for --from-stack
+        preview_small_target=None,
         scnr_amount=1.0,
         scnr_target='green',
         comet_xy=None,

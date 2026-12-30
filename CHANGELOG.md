@@ -23,7 +23,8 @@ match the `VERSION` file and `v*` git tags.
   the colour noise is smoothed, so the arms lose most of their blue, green and magenta speckle; stars stay as
   sharp as before and the sky and stars come out unchanged by this step. `--preview-sky-level` sets how bright
   the sky is (0 for the old black); a black point you set yourself, in the stretch editor, with
-  `--preview-black-sigma` or in a saved look, is kept. Milky Way fields keep their own black point. Measured
+  `--preview-black-sigma` or in a saved look, is kept. Milky Way fields keep their own black point. The centres of
+  galaxies, globular clusters and planetary nebulae keep their detail on the grey sky. Measured
   on the Whirlpool only so far; `tools/compare_look.py` makes before and after pictures of every sample session
   for people to compare.
 - Stacking is faster with the same result, bit for bit: a 114-frame Origin session went from about 69 to 55
