@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OriginStack mit einer Beispielsitzung ausprobieren: die Whirlpool-Galaxie</title>
-<meta name="description" content="Laden Sie eine kostenlose Celestron-Origin-Sitzung mit 41 Aufnahmen der Whirlpool-Galaxie (ohne Standortdaten) herunter und stacken Sie sie in etwa einer Minute mit OriginStack: die Schritte und wie das Ergebnis aussehen sollte.">
+<meta name="description" content="Laden Sie eine kostenlose Celestron-Origin-Sitzung mit 45 Aufnahmen der Whirlpool-Galaxie (ohne Standortdaten) herunter und stacken Sie sie in wenigen Minuten mit OriginStack: die Schritte und wie das Ergebnis aussehen sollte.">
 <meta name="keywords" content="astrophotography sample data, sample FITS files, Celestron Origin sample images, Whirlpool Galaxy M51 FITS, try stacking software, free stacking tutorial">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -167,8 +167,8 @@
 <header class="hero slim">
   <div class="wrap">
     <h1>Mit einer Beispielsitzung ausprobieren</h1>
-    <p class="lede">Kein Origin, oder Sie möchten es erst einmal in Aktion sehen? Laden Sie eine echte Nacht mit der Whirlpool-Galaxie herunter, wählen Sie sie in OriginStack aus und klicken Sie auf Start. Das dauert etwa eine Minute, und unten sehen Sie das Bild, das am Ende herauskommen sollte.</p>
-    <p><a data-goatcounter-click="sample-download" class="btn primary" href="https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip">Beispiel herunterladen (450 MB)</a></p>
+    <p class="lede">Kein Origin, oder Sie möchten es erst einmal in Aktion sehen? Laden Sie eine echte Sitzung mit der Whirlpool-Galaxie herunter, wählen Sie sie in OriginStack aus und klicken Sie auf Start. Das dauert ein paar Minuten, und unten sehen Sie das Bild, das am Ende herauskommen sollte.</p>
+    <p><a data-goatcounter-click="sample-download" class="btn primary" href="https://zenodo.org/records/23895652/files/01_face-on_spiral_galaxy_M51_Whirlpool.zip?download=1">Beispiel herunterladen (597 MB)</a></p>
     <p class="toc">
       <a href="#inside">Was enthalten ist</a> <a href="#steps">Schritt für Schritt</a> <a href="#result">Das Ergebnis</a> <a href="#next">Wie es weitergeht</a>
     </p>
@@ -179,14 +179,14 @@
 <section id="inside">
   <div class="wrap">
     <h2>Was enthalten ist</h2>
-    <p class="intro measure">Eine vollständige Sitzung eines Celestron Origin, so wie das Teleskop sie gespeichert hat: 41 Einzelaufnahmen zu je 25 Sekunden (insgesamt 17 Minuten Licht), aufgenommen am 9. Juli 2026 in einem Vorstadtgarten, dazu die Flat-, Dark- und Bias-Aufnahmen, die der Origin für diese Nacht gemacht hat. Das fertige Stack des Origin selbst ist nicht dabei, das Bild, das Sie erhalten, stammt also von OriginStack.</p>
+    <p class="intro measure">Echte Aufnahmen eines Celestron Origin: 45 Einzelaufnahmen zu je 20 Sekunden (insgesamt 15 Minuten Licht), aufgenommen am 1. Juli 2026, dazu die Flat-, Dark- und Bias-Aufnahmen, die der Origin für diese Nacht gemacht hat. Es sind die besten Aufnahmen einer längeren Sitzung. Das fertige Stack des Origin selbst ist nicht dabei, das Bild, das Sie erhalten, stammt also von OriginStack.</p>
     <dl class="feat">
       <div><dt>Das Objekt</dt>
         <dd><p>Die Whirlpool-Galaxie (M51) und ihre Begleiterin NGC 5195 in einem Weitfeld: Bei der Brennweite von 335&nbsp;mm des Origin erscheint das Paar klein in der Mitte eines Sternfelds. So sieht eine echte Origin-Aufnahme aus, was einen fairen Test ergibt.</p></dd></div>
       <div><dt>Standort entfernt</dt>
-        <dd><p>Die Dateien enthalten keine GPS-Position, keine Höhe und keine Luftmasse, und die Seriennummer der Kamera ist ersetzt. Die Pixel sind unverändert, und das Stack ist Bit für Bit dasselbe wie mit den Originaldateien. Aufnahmedatum und Uhrzeit bleiben erhalten.</p></dd></div>
+        <dd><p>Die Dateien enthalten keine GPS-Position, keine Höhe und keine Luftmasse, und die Seriennummer der Kamera ist entfernt. Die Pixel sind unverändert. Aufnahmedatum und Uhrzeit bleiben erhalten.</p></dd></div>
       <div><dt>Keine ganze Nacht</dt>
-        <dd><p>Mit 41 Aufnahmen ist die Sitzung kurz, das Ergebnis rauscht daher stärker als ein Stack aus einigen hundert. Es reicht, um jeden Schritt in Aktion zu zeigen; die <a href="../gallery.html">Galerie</a> und die <a href="../origin-vs-originstack.html">Vorher-Nachher-Vergleiche</a> zeigen, was eine längere Nacht liefert.</p></dd></div>
+        <dd><p>Mit 45 Aufnahmen ist die Sitzung kurz, das Ergebnis rauscht daher stärker als ein Stack aus einigen hundert. Es reicht, um jeden Schritt in Aktion zu zeigen; die <a href="../gallery.html">Galerie</a> und die <a href="../origin-vs-originstack.html">Vorher-Nachher-Vergleiche</a> zeigen, was eine längere Nacht liefert.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -198,24 +198,24 @@
       <div><dt>1. OriginStack installieren</dt>
         <dd><p>Laden Sie das Installationsprogramm für Ihr System im Abschnitt <a href="./#get">Installation</a> auf der Startseite herunter (Windows, Mac oder Linux; kein Python nötig) und öffnen Sie die App.</p></dd></div>
       <div><dt>2. Das Beispiel herunterladen und entpacken</dt>
-        <dd><p>Laden Sie <a href="https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip">OriginStack-sample-whirlpool.zip</a> (450&nbsp;MB) herunter und entpacken Sie die Datei. Sie erhalten einen Ordner namens <code>sample_whirlpool</code> mit den Aufnahmen. Lassen Sie die Dateien unverändert: nichts umbenennen oder verschieben.</p></dd></div>
+        <dd><p>Laden Sie <a href="https://zenodo.org/records/23895652/files/01_face-on_spiral_galaxy_M51_Whirlpool.zip?download=1">01_face-on_spiral_galaxy_M51_Whirlpool.zip</a> (597&nbsp;MB, gespeichert auf Zenodo) herunter und entpacken Sie die Datei. Sie erhalten einen Ordner namens <code>01_face-on_spiral_galaxy_M51_Whirlpool</code> mit den Aufnahmen. Lassen Sie die Dateien unverändert: nichts umbenennen oder verschieben.</p></dd></div>
       <div><dt>3. Den Ordner auswählen</dt>
-        <dd><p>Wählen Sie in OriginStack den Ordner <code>sample_whirlpool</code> als Ordner der Light-Aufnahmen. Die App zählt die Aufnahmen (41 Lights) und liest das Objekt, Whirlpool-Galaxie, aus der <code>info.json</code> der Sitzung. Lassen Sie <em>Was haben Sie aufgenommen?</em> auf „Automatisch erkennen“ und <em>Wie soll es laufen?</em> auf „Volle Qualität“.</p></dd></div>
+        <dd><p>Wählen Sie in OriginStack den Ordner <code>01_face-on_spiral_galaxy_M51_Whirlpool</code> als Ordner der Light-Aufnahmen. Die App zählt die Aufnahmen (45 Lights) und liest das Objekt, Whirlpool-Galaxie, aus der <code>info.json</code> der Sitzung. Lassen Sie <em>Was haben Sie aufgenommen?</em> auf „Automatisch erkennen“ und <em>Wie soll es laufen?</em> auf „Volle Qualität“.</p></dd></div>
       <div><dt>4. Auf Start klicken</dt>
-        <dd><p>Die Phasenleiste durchläuft die Stufen: jede Aufnahme verarbeiten und bewerten, ausrichten, stacken und dann die abschließenden Schritte. Das Protokoll zeigt dieselben Zeilen wie die Befehlszeile, und die Vorschau rechts wird bei jedem Meilenstein aktualisiert. Auf einem Laptop mit 8 Kernen dauerte der ganze Lauf 69 Sekunden; ein langsamerer Rechner braucht einige Minuten.</p></dd></div>
+        <dd><p>Die Phasenleiste durchläuft die Stufen: jede Aufnahme verarbeiten und bewerten, ausrichten, stacken und dann die abschließenden Schritte. Das Protokoll zeigt dieselben Zeilen wie die Befehlszeile, und die Vorschau rechts wird bei jedem Meilenstein aktualisiert. Auf einem Laptop mit 8 Kernen dauerte der ganze Lauf zwei bis vier Minuten; ein langsamerer Rechner braucht länger.</p></dd></div>
       <div><dt>5. Das Ergebnis ansehen</dt>
         <dd><p>Sobald „Fertig“ erscheint, ist das gestackte Bild in der Vorschau zu sehen, und die Dateien liegen neben dem gewählten Ordner: das lineare Stack (<code>.fits</code>), ein Vorschaubild (<code>.jpg</code>) und die verwendeten Einstellungen (<code>_config.toml</code>). Vergleichen Sie Ihr Bild mit dem unten.</p></dd></div>
     </dl>
-    <p class="intro measure">Lieber im Terminal? Bei einer Installation aus dem Quellcode lautet derselbe Lauf <code>python originstack.py -d sample_whirlpool -o whirlpool.fits</code>.</p>
+    <p class="intro measure">Lieber im Terminal? Bei einer Installation aus dem Quellcode lautet derselbe Lauf <code>python originstack.py -d 01_face-on_spiral_galaxy_M51_Whirlpool -o whirlpool.fits</code>.</p>
   </div>
 </section>
 
 <section id="result">
   <div class="wrap">
     <h2>Das zu erwartende Ergebnis</h2>
-    <p class="intro measure">Alle 41 Aufnahmen werden verwendet (100 %) und zu einem Bild mit 2025&times;3025 Pixeln und 17,1 Minuten Licht gestackt. Ihres kann ein wenig abweichen, da die Einstellungen aus den Daten gewählt werden und sich von Version zu Version verbessern, aber es sollte dasselbe zeigen.</p>
+    <p class="intro measure">OriginStack 2.40.1 verwendet 44 der 45 Aufnahmen und stackt sie zu einem Bild mit 2024&times;3008 Pixeln und 14,7 Minuten Licht. Ihres kann ein wenig abweichen, da die Einstellungen aus den Daten gewählt werden und sich von Version zu Version verbessern, aber es sollte dasselbe zeigen.</p>
     <figure class="shot-wide">
-      <picture><source type="image/webp" srcset="../img/sample-whirlpool-800.webp 800w, ../img/sample-whirlpool-1200.webp 1200w" sizes="(min-width: 860px) 1200px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="../img/sample-whirlpool.jpg" width="1600" height="1071" loading="lazy" alt="Das vollständige gestackte Feld: viele Sterne, mit der Whirlpool-Galaxie und ihrer kleinen Begleiterin nahe der Mitte."></picture>
+      <picture><source type="image/webp" srcset="../img/sample-whirlpool-800.webp 800w, ../img/sample-whirlpool-1200.webp 1200w" sizes="(min-width: 860px) 1200px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="../img/sample-whirlpool.jpg" width="1600" height="1077" loading="lazy" alt="Das vollständige gestackte Feld: viele Sterne, mit der Whirlpool-Galaxie und ihrer kleinen Begleiterin nahe der Mitte."></picture>
       <figcaption>Das ganze Feld, wie OriginStack es mit den Standardeinstellungen stackt. Das Galaxienpaar liegt nahe der Mitte, der Rest sind Sterne.</figcaption>
     </figure>
     <figure class="shot-wide narrow">
@@ -224,7 +224,7 @@
     </figure>
     <dl class="feat">
       <div><dt>Wenn Ihres ganz anders aussieht</dt>
-        <dd><p>Ein fast schwarzes Bild, ein starker Farbstich oder weniger als 41 gestackte Aufnahmen bedeuten meist, dass die Dateien unterwegs verändert wurden: ein Zip-Programm, das sie neu geschrieben hat, oder Aufnahmen, die aus dem Ordner verschoben wurden. Entpacken Sie erneut und versuchen Sie es noch einmal. Sieht es immer noch falsch aus, fragen Sie in den <a href="https://github.com/hd152/originstack/discussions">Discussions</a> oder nutzen Sie in der App <strong>Problem melden</strong>, das Version, System und Protokoll für Sie einträgt.</p></dd></div>
+        <dd><p>Ein fast schwarzes Bild, ein starker Farbstich oder deutlich weniger als 44 gestackte Aufnahmen bedeuten meist, dass die Dateien unterwegs verändert wurden: ein Zip-Programm, das sie neu geschrieben hat, oder Aufnahmen, die aus dem Ordner verschoben wurden. Entpacken Sie erneut und versuchen Sie es noch einmal. Sieht es immer noch falsch aus, fragen Sie in den <a href="https://github.com/hd152/originstack/discussions">Discussions</a> oder nutzen Sie in der App <strong>Problem melden</strong>, das Version, System und Protokoll für Sie einträgt.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -238,7 +238,7 @@
       <div><dt>Abschließende Schritte aus- und einschalten</dt>
         <dd><p>Das Feld <em>Nachbearbeitungsschritte</em> unter der Vorschau hat ein Kästchen für jeden Schritt, den der Lauf verwendet hat. Entfernen Sie einen Haken, dann werden nur dieser Schritt und die folgenden neu berechnet, sodass Sie sehen, was jeder Schritt beiträgt, ohne alles neu laufen zu lassen.</p></dd></div>
       <div><dt>Einzelne Aufnahmen ansehen</dt>
-        <dd><p>Klicken Sie in der Tabelle der letzten Aufnahmen auf eine Zeile, um diese Aufnahme einzeln zu sehen, während der Lauf weitergeht, und vergleichen Sie sie mit dem Stack, um zu sehen, was 41 Aufnahmen bringen.</p></dd></div>
+        <dd><p>Klicken Sie in der Tabelle der letzten Aufnahmen auf eine Zeile, um diese Aufnahme einzeln zu sehen, während der Lauf weitergeht, und vergleichen Sie sie mit dem Stack, um zu sehen, was 44 Aufnahmen bringen.</p></dd></div>
       <div><dt>Dann Ihre eigenen Daten</dt>
         <dd><p>Kopieren Sie einen Sitzungsordner von Ihrem Origin (oder sehen Sie sich <a href="../other-cameras.html">andere Kameras</a> an), wählen Sie ihn auf dieselbe Weise aus und klicken Sie auf Start. <a href="stack-celestron-origin.html">Die Origin-Anleitung</a> erklärt, was in einem Sitzungsordner liegt und wie man das Ergebnis liest; <a href="../desktop-app.html">die App-Seite</a> geht jeden Bildschirm durch.</p></dd></div>
     </dl>

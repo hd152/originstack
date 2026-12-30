@@ -4,7 +4,7 @@
     python tools/compare_look.py SAMPLES_DIR OUT_DIR [--only 01,05] [--seed 7]
 
 Each session folder in ``SAMPLES_DIR`` (the unzipped sample sessions, as for ``check_samples.py``;
-a folder of light frames such as the GitHub ``sample_whirlpool`` works too) is stacked once with
+any other folder of light frames works too) is stacked once with
 ``--linear-only`` (the comet session with ``--comet-mode``), and its picture is made twice from that
 one stack with ``--from-stack``:
 
