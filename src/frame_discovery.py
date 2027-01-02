@@ -691,6 +691,11 @@ def _sanitize_filter_tag(name: str) -> str:
     return tag or 'unfiltered'
 
 
+def _camera_name(f: FrameInfo) -> str:
+    """The camera as the header writes it, serial number included."""
+    return str(f.header.get('CAMERA') or f.header.get('INSTRUME') or '').strip()
+
+
 def _setting_labels(f: FrameInfo) -> Dict[str, str]:
     """Per-light values of the settings that make two lights non-stackable
     together (binning, frame shape, gain/ISO, camera); absent ones are omitted."""
@@ -711,9 +716,9 @@ def _setting_labels(f: FrameInfo) -> Dict[str, str]:
             out['gain'] = f"g{round(float(g), 3):g}"
         except (TypeError, ValueError):
             out['gain'] = 'g' + _sanitize_filter_tag(str(g))
-    cam = h.get('CAMERA') or h.get('INSTRUME')
-    if cam and str(cam).strip():
-        out['camera'] = _sanitize_filter_tag(str(cam))
+    cam = _camera_name(f)
+    if cam:
+        out['camera'] = _sanitize_filter_tag(cam)
     return out
 
 
@@ -751,15 +756,25 @@ def group_lights_by_filter(lights: List[FrameInfo]) -> Dict[str, List[FrameInfo]
     Lights that also differ in binning, frame shape, gain/ISO or camera
     (``differing_settings``) cannot be stacked together either: the tag gets a
     suffix naming only the settings that vary (``clear_bin1x1``). A homogeneous
-    folder keeps the plain filter tags.
+    folder keeps the plain filter tags. A camera is named by its model; its serial number
+    is in the tag only when two units of one model have nothing else to tell them apart.
     """
     keys = differing_settings(lights)
+    shown: Dict[str, str] = {}
+    if 'camera' in keys:
+        from src.camera_profile import without_serial
+        names = {_setting_labels(f)['camera']: _sanitize_filter_tag(without_serial(_camera_name(f)))
+                 for f in lights}
+        n_units = Counter(names.values())
+        shown = {cam: name for cam, name in names.items() if n_units[name] == 1}
     groups: Dict[str, List[FrameInfo]] = {}
     for f in lights:
         raw = (f.header.get('FILTER') or '').strip()
         tag = _sanitize_filter_tag(raw) if raw else 'unfiltered'
         if keys:
             lab = _setting_labels(f)
+            if 'camera' in lab:
+                lab['camera'] = shown.get(lab['camera'], lab['camera'])
             tag = '_'.join([tag] + [lab[k] for k in keys])
         groups.setdefault(tag, []).append(f)
     return groups

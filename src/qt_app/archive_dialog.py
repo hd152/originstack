@@ -80,12 +80,13 @@ def holdings(db: sqlite3.Connection) -> Tuple[str, List[tuple], List[tuple]]:
     """(a sentence, the fields, the files left out) from the database alone."""
     from src import archive_search as search
     from src.archive_cli import night
+    from src.camera_profile import without_serial
     rows = []
     for g in sorted(search.fields(db), key=len, reverse=True):
         names = Counter(i['object'] for i in g if i['object'])
         days = sorted(i['start_jd'] for i in g)
         rows.append((names.most_common(1)[0][0] if names else _('unnamed'), len(g), night(days[0])[:10],
-                     night(days[-1])[:10], g[0]['setup'] or ''))
+                     night(days[-1])[:10], without_serial(g[0]['setup'])))
     left = [(r['path'], r['problem']) for r in
             db.execute('SELECT path, problem FROM images WHERE problem IS NOT NULL ORDER BY path')]
     if not rows and not left:

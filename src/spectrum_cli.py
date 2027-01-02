@@ -17,6 +17,7 @@ from typing import Callable, List, Optional, Tuple
 import numpy as np
 
 from src import spectrum as sx
+from src.camera_profile import without_serial
 from src.models import RunCancelled
 from src.utils import atomic_path, progress_bar, read_version, safe_print, write_fits
 
@@ -545,7 +546,7 @@ def run(args, say=safe_print, progress=None, cancel=None) -> Result:
     save_csv(csv_path, sp, cal)
     date = str(header.get('DATE-OBS') or '')[:10]
     parts = [p for p in (date, _frames(sp.n_frames), f"{exposure:g} s in all" if exposure else '',
-                         str(header.get('TELESCOP') or header.get('INSTRUME') or '')) if p]
+                         without_serial(header.get('TELESCOP') or header.get('INSTRUME'))) if p]
     img = draw_chart(sp, cal, lines, f"Spectrum of {header.get('OBJECT') or 'a star'}", ', '.join(parts),
                      '. '.join(n.split(': ')[0] if n.startswith('ROUGH') else n for n in notes))
     with atomic_path(chart_path) as tmp:

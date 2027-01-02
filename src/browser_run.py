@@ -238,6 +238,7 @@ def _session_folders(directory: str) -> List[str]:
 def summarize(directory: str = SESSION_DIR) -> Dict[str, Any]:
     """What the page shows about the chosen folder before a run: frame counts by kind,
     camera, target, exposure, frame size and whether the session fits in a tab."""
+    from src.camera_profile import without_serial
     from src.frame_discovery import discover_frames
     counts = {'light': 0, 'dark': 0, 'flat': 0, 'bias': 0}
     lights = []
@@ -253,7 +254,7 @@ def summarize(directory: str = SESSION_DIR) -> Dict[str, Any]:
     if not lights:
         return out
     hdr = lights[0].header or {}
-    out['camera'] = _header_value(hdr, 'INSTRUME', 'CAMERA', 'TELESCOP')
+    out['camera'] = without_serial(_header_value(hdr, 'INSTRUME', 'CAMERA', 'TELESCOP')) or None
     out['target'] = _header_value(hdr, 'OBJECT')
     exps = [e for e in (_exposure(f.header or {}) for f in lights) if e]
     if exps:

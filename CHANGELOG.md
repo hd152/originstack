@@ -31,6 +31,10 @@ match the `VERSION` file and `v*` git tags.
   taken out of one at a time, and `fits_file.CompressedImageHDU` writes Rice-compressed `.fits.fz` files.
 
 ### Changed
+- Cameras and telescopes are named by their type only, without the serial number: "Origin178", not "Origin178 #1a2b3c",
+  and "S50", not "S50_1a2b3c4d". This goes for the run's log, the desktop app, the browser version, the Android app, share
+  cards and the sky archive. When two cameras of one type are stacked in one go, the file names still hold the serial
+  number, which is all that tells them apart. What is learned about your own camera stays its own.
 - **A softer default look.** The empty sky is now a near-black grey instead of pure black, so a galaxy's faint
   outer light, which the black sky took with it, shows. On the Whirlpool sample 92% of the picture sat at 0 to 2
   of 255; now under 1% does, and the sky is at 10. Inside a galaxy's arms the learned sharpening is turned down and

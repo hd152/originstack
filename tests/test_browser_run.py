@@ -81,6 +81,17 @@ class TestMemoryEstimate:
 
 
 class TestSummary:
+
+    def test_camera_without_its_serial_number(self, tmp_path):
+        from src import fits_file as fits
+        _write_lights(tmp_path / 's', n=2)
+        for p in (tmp_path / 's').glob('*.fit'):
+            with fits.open(str(p)) as hdul:
+                data, hdr = np.array(hdul[0].data), hdul[0].header.copy()
+            del hdr['INSTRUME']
+            hdr['CAMERA'] = 'Origin178-932f562381e97ce70'
+            fits.PrimaryHDU(data, header=hdr).writeto(str(p), overwrite=True)
+        assert br.summarize(str(tmp_path / 's'))['camera'] == 'Origin178'
     def test_describes_a_session_folder(self, tmp_path):
         _write_lights(tmp_path / 's')
         s = br.summarize(str(tmp_path / 's'))

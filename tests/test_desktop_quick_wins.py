@@ -39,7 +39,7 @@ def test_unprofiled_camera_skips_profiled_origin():
     from src.camera_profile import identify, profile_for
     hdr = _Hdr(CAMERA='Origin178-932f562381e97ce70', ISOSPEED=200, NAXIS1=3096, NAXIS2=2080)
     prof = profile_for(identify(hdr), (2080, 3096))
-    expected = None if prof is not None else 'Origin178 #932f56'
+    expected = None if prof is not None else 'Origin178'
     assert dc.unprofiled_camera(_lights(**hdr)) == expected
 
 

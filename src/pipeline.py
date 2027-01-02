@@ -1250,7 +1250,8 @@ def _stack_target(frames: List[FrameInfo], output_path: str, args: argparse.Name
             safe_print(f"  Monochrome frames: no BAYERPAT, {_src} (not debayered). For a colour "
                        "camera set BAYERPAT in the FITS headers (or a .json sidecar's bayerPattern)")
         elif _mono_why == 'camera':
-            _cam = first_hdr.get('INSTRUME') or first_hdr.get('CAMERA')
+            from src.camera_profile import without_serial
+            _cam = without_serial(first_hdr.get('INSTRUME') or first_hdr.get('CAMERA'))
             safe_print(f"  Monochrome frames: no BAYERPAT, mono camera '{_cam}' (not debayered)")
     if first_data.ndim == 2:
         _probe_bayer = first_hdr.get('BAYERPAT',

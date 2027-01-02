@@ -109,6 +109,7 @@ def _date_text(get) -> Optional[str]:
 def details_from_header(header, args=None) -> Tuple[Optional[str], List[Tuple[str, str]]]:
     """``(title, [(label, text), ...])`` of the shot from a stack's FITS header: the target
     (``OBJECT``, else the run's inferred name) and what the header holds about the shot."""
+    from src.camera_profile import without_serial
     get = header.get if header is not None else (lambda _k, _d=None: None)
     title = _clean(get('OBJECT')) or _clean(getattr(args, '_inferred_target', None))
     out: List[Tuple[str, str]] = []
@@ -118,7 +119,7 @@ def details_from_header(header, args=None) -> Tuple[Optional[str], List[Tuple[st
             out.append((label, text))
     add('Date', _date_text(get))
     add('Exposure', _exposure_text(get))
-    scope = _clean(get('TELESCOP')) or _clean(get('INSTRUME'))
+    scope = without_serial(_clean(get('TELESCOP')) or _clean(get('INSTRUME')))
     add('Telescope', _SCOPE_NAMES.get(scope.lower(), scope) if scope else None)
     focal = _number(get('FOCALLEN'))
     add('Focal length', f'{focal:.0f} mm' if focal and focal >= 1 else None)
