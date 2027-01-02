@@ -1305,5 +1305,14 @@
  "The sharpest frames of each video are aligned and stacked": "Os quadros mais nítidos de cada vídeo são alinhados e empilhados",
  "Moon, Sun, planets": "Lua, Sol, planetas",
  "For video: the sharpest frames are aligned and stacked.": "Para vídeo: os quadros mais nítidos são alinhados e empilhados.",
- "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "Nenhum vídeo nessa pasta. A Lua, o Sol e os planetas são empilhados a partir de vídeo: SER, AVI, MP4 ou MOV."
+ "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "Nenhum vídeo nessa pasta. A Lua, o Sol e os planetas são empilhados a partir de vídeo: SER, AVI, MP4 ou MOV.",
+ "How should the finished picture look?": "Como deve ficar a imagem final?",
+ "Natural": "Natural",
+ "Evens out the brightness between the Moon's edge and the outer corona, and little else.": "Equilibra o brilho entre a borda da Lua e a coroa externa, e pouco mais.",
+ "Streamers": "Raios da coroa",
+ "Brings out the long rays of the corona.": "Realça os longos raios da coroa.",
+ "Fine detail": "Detalhes finos",
+ "Brings out fine threads and loops as well. Best for sharp photos.": "Realça também fios e arcos finos. Ideal para fotos nítidas.",
+ "0 leaves the picture as the photos show it. The FITS file is the same with every choice.": "0 deixa a imagem como as fotos a mostram. O arquivo FITS é o mesmo com qualquer opção.",
+ "Merge the photos": "Combinar as fotos"
 }

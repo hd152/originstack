@@ -308,6 +308,18 @@ come from each project's own page that day and were not re-tested here.
 | **Import straight from the telescope.** OriginStack has no network import (no FTP or SMB client); the phone apps need no computer. Let the user pick the telescope as the input and copy new frames read-only, never deleting anything on the scope; start with a docs page on pointing the input folder at the scope's share. Seestar's tutorial describes Wi-Fi transfer in Station Mode; Celestron firmware 1.2.5171 added the Calibration directory to the Origin's FTP server. Vendors change firmware without notice (from the 2026-12-15 outside review) | code | M-L |
 | **Publish a colour comparison against SPCC.** Siril, PixInsight and Seti Astro Suite Pro offer SPCC, and Siril's Seestar tutorial uses it; OriginStack's Gaia DR3 colour has not been shown against it. A measurement on the compare page, not a feature: SPCC-style calibration inside OriginStack is on the tried-and-reverted list (from the 2026-12-15 outside review) | data | S-M |
 
+## 9. Total solar eclipse of 2027-08-02
+
+`originstack.py eclipse` merges, aligns and finishes photos of totality ([eclipse](eclipse.md), issue #650). Aim: tested by
+May 2027.
+
+| Item | Needs | Size |
+|---|---|---|
+| More real bracket sets, above all with exposures of 1/1000 s and less and from other cameras, with the photographers' permission. Prominences, the innermost and the outer corona are untested on real photos | data, users | M |
+| The whole real session with the filters, compared with LASCO C2 | code | S |
+| The Sun's centre when the photos cover one end of totality: 0.03 of a radius off, seen as one lighter side; from the time and side of the diamond ring | code | S |
+| Change the look without merging again | code | S |
+
 ## Done (do not propose again)
 
 - Release 2.20 and later (VERSION is 2.40.0); the changelog entry is kept per release.

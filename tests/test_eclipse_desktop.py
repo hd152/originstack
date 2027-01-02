@@ -1,9 +1,11 @@
 """Eclipse photos merged from the desktop app: the run manager's side (a process of its own,
 progress, cancel, errors) and the window's."""
+import io
 import os
 import sys
 import threading
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
@@ -30,7 +32,7 @@ def test_a_run_shows_the_corona_and_what_was_left_out(ui, photos):
     Image.new('RGB', (300, 300)).save(bad)
     rm = RunManager(isolated=True)
     try:
-        assert rm.start_eclipse(photos)['ok']
+        assert rm.start_eclipse(photos, 'detail', 80)['ok']
         assert not rm.start_eclipse(photos)['ok']            # one run at a time
         assert wait_until(lambda: not rm.is_running())
         snap = ui.snapshot()
@@ -39,7 +41,15 @@ def test_a_run_shows_the_corona_and_what_was_left_out(ui, photos):
         assert rm.last_output == os.path.join(os.path.dirname(photos), 'Luxor 2027_corona.fits')
         assert os.path.isfile(rm.last_output)
         assert [n['slug'] for n in snap['named']] == ['corona']
-        assert ui.named_jpeg('corona')[:2] == b'\xff\xd8'
+        shown = ui.named_jpeg('corona')
+        assert shown[:2] == b'\xff\xd8'
+        # the picture on show is the saved one, with the look that was asked for
+        saved = Image.open(os.path.splitext(rm.last_output)[0] + '.jpg')
+        res = ec.process([photos])
+        for name, img in (('saved', saved), ('shown', Image.open(io.BytesIO(shown)))):
+            off = {look: np.abs(np.asarray(img).astype(int) - ec.finished_rgb(res, *look)).mean()
+                   for look in (('detail', 80), ('streamers', 60), ('detail', 0))}
+            assert min(off, key=off.get) == ('detail', 80), (name, off)
         assert snap['summary']['Photos merged'].startswith('4 in 1')
         assert 'test shot.jpg (the file does not hold the exposure time)' in snap['summary']['Left out']
         assert set(snap['phases']) == {1, 2, 3}
@@ -114,10 +124,11 @@ def test_the_window_starts_a_run_for_a_folder_of_photos(win, photos, monkeypatch
     from PySide6.QtWidgets import QApplication
     started = []
     argv = ['eclipse', '-o', 'x.fits', '--', photos]
-    monkeypatch.setattr(win.rm, 'start_eclipse', lambda f: started.append(f) or {'ok': True, 'argv': argv})
+    monkeypatch.setattr(win.rm, 'start_eclipse', lambda *a: started.append(a) or {'ok': True, 'argv': argv})
+    monkeypatch.setattr(win, '_ask_eclipse_look', lambda: ('natural', 45))
     monkeypatch.setattr(win, '_say', lambda text: None)
     win.merge_eclipse(photos)
-    assert started == [photos]
+    assert started == [(photos, 'natural', 45)]
     assert win.cancel_btn.isEnabled() and not win.start_btn.isEnabled()
     assert win.summary_text.text() == photos                 # not the star-stacking plan
     win._copy_cli_command()
@@ -131,6 +142,39 @@ def test_the_window_explains_a_folder_without_photos(win, tmp_path, monkeypatch)
     from src.qt_app import main_window
     told = []
     monkeypatch.setattr(main_window.QMessageBox, 'information', lambda *a: told.append(a[-1]))
-    monkeypatch.setattr(win.rm, 'start_eclipse', lambda f: pytest.fail('started'))
+    monkeypatch.setattr(win.rm, 'start_eclipse', lambda *a: pytest.fail('started'))
     win.merge_eclipse(str(tmp_path))
     assert len(told) == 1 and 'fewer than two' in told[0]
+
+
+def test_the_look_is_asked_for_and_remembered(win, photos, monkeypatch):
+    from src import desktop_control
+    from src.eclipse_filters import DEFAULT_PRESET, DEFAULT_STRENGTH, PRESETS
+    from src.qt_app import eclipse_dialog
+    kept, started = {}, []
+    monkeypatch.setattr(desktop_control, 'save_app_setting', kept.__setitem__)
+    monkeypatch.setattr(desktop_control, 'load_app_setting', lambda key, default=None: kept.get(key, default))
+    monkeypatch.setattr(win.rm, 'start_eclipse', lambda *a: started.append(a) or {'ok': False, 'error': 'stop here'})
+    monkeypatch.setattr(win, '_show_run_started', lambda result: None)
+    seen = []
+
+    def answer(accept):
+        def exec_(dialog):
+            seen.append(dialog.choice())
+            dialog.looks.button(2).setChecked(True)
+            dialog.strength.setValue(80)
+            assert dialog.number.text() == '80'
+            return dialog.DialogCode.Accepted if accept else dialog.DialogCode.Rejected
+        monkeypatch.setattr(eclipse_dialog.EclipseDialog, 'exec', exec_)
+    answer(accept=False)
+    win.merge_eclipse(photos)
+    assert not started and not kept                          # cancelled: nothing runs, nothing is kept
+    answer(accept=True)
+    win.merge_eclipse(photos)
+    win.merge_eclipse(photos)
+    assert started == [(photos, 'detail', 80)] * 2
+    assert seen == [(DEFAULT_PRESET, DEFAULT_STRENGTH)] * 2 + [('detail', 80)]
+    assert [key for key, _label, _text in eclipse_dialog.LOOKS] == list(PRESETS)
+    kept.update(eclipse_preset='gone', eclipse_strength='x')   # settings of another version
+    win.merge_eclipse(photos)
+    assert seen[-1] == (DEFAULT_PRESET, DEFAULT_STRENGTH)

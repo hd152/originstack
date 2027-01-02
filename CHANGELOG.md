@@ -18,6 +18,14 @@ match the `VERSION` file and `v*` git tags.
 - Stacks say in their header what white balance did to the colours (`WBGAIN_R`, `WBGAIN_G`, `WBGAIN_B`, `WBSPREAD`) and which
   kind of filter was in front of the camera, told from the colours of the stars (`FILTKIND`). The Origin itself writes "Clear" for
   every filter. Gas layers use the filter from the header; older stacks work as before.
+- **Solar eclipse photos: a finished picture of the corona.** The JPEG beside the merged FITS now shows the streamers.
+  The steep fall in brightness away from the Sun is evened out, and what stands out along the circle round the Sun is
+  strengthened. Noise is not: the faint outer corona turns smooth, not grainy, and a corona without streamers gets
+  none. Choose a look with `--preset natural`, `streamers` (the default) or `detail`, and how strong it is with
+  `--strength 0` to `100`; 0 gives the plain picture of earlier versions. The desktop app asks for both after you
+  choose the folder. Colours go through the camera's own colour matrix where the RAW file has one, and the corona is
+  set to white, the colour of sunlight. The linear FITS file is the same as before. Tried on simulated photos and on
+  the inner corona of one real set.
 - For scripts and other programs that import OriginStack (nothing changes in the app): `mosaic.reproject` places a
   picture on a given sky grid, `running_stack.RunningStack` keeps a combined stack that finished stacks are added to and
   taken out of one at a time, and `fits_file.CompressedImageHDU` writes Rice-compressed `.fits.fz` files.
