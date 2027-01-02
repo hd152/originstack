@@ -499,13 +499,18 @@ class RunManager:
             self._cancel_event = threading.Event()  # fresh flag per run
         return self._launch(argv)
 
-    def start_eclipse(self, folder: str) -> Dict[str, Any]:
-        """Merge the eclipse photos in ``folder`` (``src/eclipse.py``); the form plays no part."""
+    def start_eclipse(self, folder: str, preset: Optional[str] = None,
+                      strength: Optional[int] = None) -> Dict[str, Any]:
+        """Merge the eclipse photos in ``folder`` (``src/eclipse.py``) and finish the picture with
+        this preset and strength (default: the command's own); the form plays no part."""
         from src.eclipse import default_output
         with self._lock:
             if self.status == 'running':
                 return {'ok': False, 'error': 'a run is already in progress'}
-            argv = ['eclipse', '-o', default_output(folder), '--', folder]
+            argv = ['eclipse', '-o', default_output(folder)]
+            argv += ['--preset', preset] if preset is not None else []
+            argv += ['--strength', str(strength)] if strength is not None else []
+            argv += ['--', folder]
             self.status = 'running'
             self.live = False
             self._cancel_event = threading.Event()

@@ -15,7 +15,8 @@
    keeping only the values above it keeps the upward noise and brightens the outer corona;
    their small weight is what keeps them from adding noise.
 
-The output is linear. Bringing out streamers is a later step (dev-notes/eclipse.md).
+The FITS output is linear and holds only what was measured. The JPEG beside it is the finished
+picture, with the streamers brought out (``eclipse_filters``).
 """
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ import numpy as np
 from scipy import ndimage
 
 from src import fits_file as fits
+from src.eclipse_filters import DEFAULT_PRESET, DEFAULT_STRENGTH, LUMA, PRESETS, finished_rgb, plain_rgb
 from src.eclipse_frames import EclipseFrame, UnusableFrame, expand_inputs, group_brackets, linear_rgb, load_frame
 from src.models import RunCancelled
 from src.ui_events import get_ui_events
@@ -107,6 +109,9 @@ class EclipseResult:
     slide_rms: Optional[float]
     left_out: List[Tuple[str, str]] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
+    noise: Optional[np.ndarray] = None   # (H, W) expected noise of the brightness, in the image's
+    # units; infinite where every photo is burnt out or masked, NaN where no photo reaches
+    matrix: Optional[np.ndarray] = None  # (3, 3) the image's colours to linear sRGB, None if unknown
 
 
 def _track(items, desc: str, cancel=None):
@@ -577,13 +582,21 @@ def merge(frames: List[EclipseFrame], poses: List[Pose], radius: float,
     c0, c1 = np.flatnonzero(seen_at.any(axis=0))[[0, -1]]
     kept = (slice(r0, r1 + 1), slice(c0, c1 + 1))
     image, dy, dx = np.nan_to_num(image[kept], copy=True), dy[kept], dx[kept]
-    balance = next((f.balance for f in frames if f.balance is not None), None)
-    if balance is not None:
-        image *= balance.astype(np.float32)
+    noise = np.where(seen_at[kept], np.float32(np.inf), np.float32(np.nan))
+    np.divide(1, np.sqrt(den[kept]), out=noise, where=den[kept] > 0)
+    coloured = next((f for f in frames if f.balance is not None), None)
+    if coloured is not None:
+        image *= coloured.balance.astype(np.float32)
+        noise *= np.float32(np.sqrt(np.sum((LUMA * coloured.balance) ** 2)))
+    else:
+        noise *= np.float32(np.sqrt(np.sum(LUMA ** 2)))
     ring = (np.hypot(dy, dx) > 1.02 * radius) & (np.hypot(dy, dx) < 1.3 * radius)
-    image /= np.float32(max(float(np.percentile(image[ring], 99.5)), 1e-30))
+    unit = np.float32(max(float(np.percentile(image[ring], 99.5)), 1e-30))
+    image /= unit
+    noise /= unit
     return EclipseResult(image=image, frames=frames, poses=poses, moons=offsets, moon_at=target,
-                         sun_at=(-y0 - int(r0), -x0 - int(c0)), radius=radius, slide=slide, slide_rms=slide_rms, notes=notes)
+                         sun_at=(-y0 - int(r0), -x0 - int(c0)), radius=radius, slide=slide, slide_rms=slide_rms, notes=notes,
+                         noise=noise, matrix=None if coloured is None else coloured.matrix)
 
 
 # ---------------------------------------------------------------------------
@@ -634,22 +647,8 @@ def _settle_tone_curve(frames: List[EclipseFrame], notes: List[str]) -> None:
                      'of 1): were the files edited? RAW files or linear TIFFs give a truer corona')
 
 
-def preview_rgb(res: EclipseResult) -> np.ndarray:
-    """A plain logarithmic view, uint8: what was measured, not yet a finished picture."""
-    img = np.maximum(res.image, 0)
-    lum = img @ np.array([0.25, 0.5, 0.25], np.float32)
-    yy, xx = np.ogrid[:lum.shape[0], :lum.shape[1]]
-    dist = np.hypot(yy - res.sun_at[0], xx - res.sun_at[1])
-    seen = lum > 0
-    far = seen & (dist > 0.9 * min(dist[seen].max(), max(lum.shape) / 2))
-    floor = max(float(np.percentile(lum[far], 20)), 1e-6)
-    out = np.log(np.maximum(lum, floor * 0.5) / (floor * 0.5)) / np.log(1 / (floor * 0.5))
-    ratio = np.clip(img / np.maximum(lum, floor * 0.25)[..., None], 0, 3)
-    return np.clip(255 * np.clip(out, 0, 1)[..., None] * ratio, 0, 255).astype(np.uint8)
-
-
-def save(res: EclipseResult, output: str) -> List[str]:
-    """The linear FITS and a preview JPEG beside it."""
+def save(res: EclipseResult, output: str, picture: Optional[np.ndarray] = None) -> List[str]:
+    """The linear FITS and, beside it, the finished ``picture`` (default: the plain view) as a JPEG."""
     hdu = fits.PrimaryHDU(np.moveaxis(res.image, 2, 0).astype(np.float32))
     hdr = hdu.header
     exposures = [f.exposure for f in res.frames]
@@ -673,7 +672,7 @@ def save(res: EclipseResult, output: str) -> List[str]:
     if Image is not None:
         path = os.path.splitext(output)[0] + '.jpg'
         with atomic_path(path) as tmp:
-            Image.fromarray(preview_rgb(res)).save(tmp, format='JPEG', quality=93, subsampling=0)
+            Image.fromarray(plain_rgb(res) if picture is None else picture).save(tmp, format='JPEG', quality=93, subsampling=0)
         written.append(path)
     return written
 
@@ -772,12 +771,19 @@ def build_eclipse_parser() -> argparse.ArgumentParser:
     """The ``eclipse`` subcommand's parser."""
     p = argparse.ArgumentParser(
         prog='originstack.py eclipse',
-        description='Merge bracketed photos of a total solar eclipse into one linear picture of the corona.')
+        description='Merge bracketed photos of a total solar eclipse into one linear picture of the corona, with a finished JPEG beside it.')
     p.add_argument('photos', nargs='+', help='photos of totality (RAW, TIFF or JPEG), or folders of them')
     p.add_argument('-o', '--output', default='corona.fits', metavar='FILE.fits',
-                   help='linear output; a preview JPEG is written beside it (default: corona.fits)')
+                   help='linear output; the finished picture is written beside it as a JPEG (default: corona.fits)')
     p.add_argument('--field', type=float, default=4.0, metavar='RADII',
                    help='how far the picture reaches from the Sun, in Moon radii (default: 4)')
+    p.add_argument('--preset', choices=list(PRESETS), default=DEFAULT_PRESET,
+                   help='the look of the JPEG: natural (evens out the brightness, little else), streamers '
+                        '(brings out the rays of the corona) or detail (fine threads and loops as well). '
+                        f'The FITS is the same with each (default: {DEFAULT_PRESET})')
+    p.add_argument('--strength', type=float, default=DEFAULT_STRENGTH, metavar='0-100',
+                   help='how strongly the preset is applied; 0 gives the plain logarithmic picture '
+                        f'(default: {DEFAULT_STRENGTH})')
     p.add_argument('-v', '--verbose', action='store_true', help='list every photo')
     return p
 
@@ -801,11 +807,12 @@ def run_eclipse_desktop(args, cancel) -> None:
         raise RunCancelled('cancelled by the user')
     for line in report(res).splitlines():
         safe_print(line)
-    for path in save(res, args.output):
+    picture = finished_rgb(res, args.preset, args.strength)
+    for path in save(res, args.output, picture):
         safe_print(f'Saved {path}')
     ui = get_ui_events()
     # Not remember_final_preview: the stretch editor and Phase 4 switches are for star fields.
-    ui.publish_image(preview_rgb(res), 'corona', 'Corona', max_dim=8192)
+    ui.publish_image(picture, 'corona', 'Corona', max_dim=8192)
     ex = [f.exposure for f in res.frames]
     runs = len(group_brackets(res.frames))
     fields = {'Photos merged': f'{len(res.frames)} in {runs} bracket{"s" if runs != 1 else ""}',
@@ -823,6 +830,8 @@ def run_eclipse_cli(argv: Optional[Sequence[str]] = None) -> None:
     args = p.parse_args(argv)
     if not 1.5 <= args.field <= 12:
         p.error('--field must be between 1.5 and 12')
+    if not 0 <= args.strength <= 100:
+        p.error('--strength must be between 0 and 100')
     if os.path.splitext(args.output)[1].lower() not in ('.fits', '.fit'):
         p.error('the output must be a .fits file')
     try:
@@ -835,5 +844,5 @@ def run_eclipse_cli(argv: Optional[Sequence[str]] = None) -> None:
         for f, pose in zip(res.frames, res.poses):
             safe_print(f'  {f.name}  {format_exposure(f.exposure):>7} s  ISO {f.iso:g}  '
                        f'brightness x{pose.gain:.3f}  rotation {np.rad2deg(pose.angle):+.2f} deg')
-    for path in save(res, args.output):
+    for path in save(res, args.output, finished_rgb(res, args.preset, args.strength)):
         safe_print(f'Saved {path}')

@@ -923,9 +923,26 @@ class MainWindow(QMainWindow):
         if path:
             self.merge_eclipse(os.path.normpath(path))
 
+    def _ask_eclipse_look(self) -> Optional[Tuple[str, int]]:
+        """How the finished picture should look, starting from the last answer; None when cancelled."""
+        from src.desktop_control import load_app_setting, save_app_setting
+        from src.eclipse_filters import DEFAULT_PRESET, DEFAULT_STRENGTH
+        from src.qt_app.eclipse_dialog import EclipseDialog
+        saved = load_app_setting('eclipse_strength', DEFAULT_STRENGTH)
+        dialog = EclipseDialog(str(load_app_setting('eclipse_preset', DEFAULT_PRESET)),
+                               saved if isinstance(saved, int) else DEFAULT_STRENGTH, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        preset, strength = dialog.choice()
+        dialog.deleteLater()
+        if not accepted:
+            return None
+        save_app_setting('eclipse_preset', preset)
+        save_app_setting('eclipse_strength', strength)
+        return preset, strength
+
     def merge_eclipse(self, folder: str) -> None:
-        """Merge the photos of totality in ``folder`` (``src/eclipse.py``). Starts at once: none of
-        the Setup form's settings apply."""
+        """Merge the photos of totality in ``folder`` (``src/eclipse.py``). Starts once the look of
+        the finished picture is chosen: none of the Setup form's settings apply."""
         from src.desktop_control import save_app_setting
         from src.eclipse_frames import expand_inputs
         try:
@@ -937,11 +954,14 @@ class MainWindow(QMainWindow):
                 'This folder holds fewer than two RAW, TIFF or JPEG photos. Choose the folder with '
                 'the photos of totality themselves, not one above it.'))
             return
+        look = self._ask_eclipse_look()
+        if look is None:
+            return
         save_app_setting('eclipse_folder', folder)
         self.results.clear()
         self._results_since = None               # no measurements to look for
         self._checkup_since = None               # nor a check-up report of an earlier run
-        result = self.rm.start_eclipse(folder)
+        result = self.rm.start_eclipse(folder, *look)
         self._show_run_started(result)
         if result.get('ok'):
             self._eclipse_argv = result.get('argv')

@@ -75,6 +75,7 @@ class EclipseFrame:
     limb_clipped: float                  # share of the limb whose bright side is clipped
     pattern: Optional[str] = None
     balance: Optional[np.ndarray] = None # daylight white balance (r, g, b), green = 1
+    matrix: Optional[np.ndarray] = None  # (3, 3) white-balanced camera colour to linear sRGB
     srgb: bool = False                   # samples carry the sRGB curve
     notes: List[str] = field(default_factory=list)
 
@@ -175,6 +176,32 @@ def _shot_from_exif(path: str) -> dict:
 # Pixels
 # ---------------------------------------------------------------------------
 
+# Linear sRGB to XYZ (D65).
+_SRGB_TO_XYZ = np.array([[0.4124564, 0.3575761, 0.1804375],
+                         [0.2126729, 0.7151522, 0.0721750],
+                         [0.0193339, 0.1191920, 0.9503041]])
+
+
+def colour_matrix(xyz_to_camera, camera_to_srgb=None) -> Optional[np.ndarray]:
+    """White-balanced camera colour to linear sRGB; grey stays grey. LibRaw knows many cameras'
+    XYZ-to-camera matrix, and gives the matrix a DNG file brings the other way round, ready made.
+    None when the file has no usable one."""
+    def usable(m) -> bool:
+        return m.shape == (3, 3) and bool(np.isfinite(m).all()) and np.linalg.cond(m) < 50
+    try:
+        m = np.asarray(xyz_to_camera, float)[:3, :3] @ _SRGB_TO_XYZ
+        white = m.sum(axis=1)
+        if (white > 0).all() and usable(m / white[:, None]):
+            return np.linalg.inv(m / white[:, None])
+        m = np.asarray(camera_to_srgb, float)[:3, :3]
+        white = m.sum(axis=1)
+        if np.all(np.abs(white - 1) < 0.1) and usable(m):
+            return m / white[:, None]
+    except (TypeError, ValueError, IndexError, np.linalg.LinAlgError):
+        pass
+    return None
+
+
 def _read_raw(path: str) -> dict:
     if _rawpy is None:
         raise UnusableFrame('reading RAW files needs rawpy (pip install rawpy)')
@@ -192,6 +219,7 @@ def _read_raw(path: str) -> dict:
         black = (np.full((2, 2), float(levels[0])) if mono or len(levels) < 4 else
                  np.array([[levels[int(c)] for c in row] for row in _visible_raw_pattern(raw)], float))
         balance = np.asarray(list(raw.daylight_whitebalance or [])[:3], float)
+        matrix = colour_matrix(raw.rgb_xyz_matrix, raw.color_matrix)
         other = raw.other
         shot = {'exposure': _ratio(other.shutter_speed), 'iso': _ratio(other.iso_speed),
                 'aperture': _ratio(other.aperture), 'start': None}
@@ -202,7 +230,8 @@ def _read_raw(path: str) -> dict:
     shot.update({k: v for k, v in _shot_from_exif(path).items() if v is not None})
     good = balance.size == 3 and np.all(np.isfinite(balance)) and np.all(balance > 0)
     return dict(shot, kind='raw', data=data, pattern=pattern, black=black, white=white,
-                balance=balance / balance[1] if good and not mono else None)
+                balance=balance / balance[1] if good and not mono else None,
+                matrix=matrix if good and not mono else None)
 
 
 def _read_tiff(path: str) -> dict:
@@ -421,7 +450,8 @@ def load_frame(path: str, half_width: float = 4.0) -> EclipseFrame:
         when=None if start is None else start + got['exposure'] / 2, kind=got['kind'],
         data=crop.copy(), origin=(y0, x0), white=white, black=black,
         moon=(my - y0, mx - x0), radius=r, limb_rms=fit['rms'], limb_clipped=fit['clipped'],
-        pattern=got.get('pattern'), balance=got.get('balance'), srgb=got.get('srgb', False))
+        pattern=got.get('pattern'), balance=got.get('balance'),
+        matrix=got.get('matrix'), srgb=got.get('srgb', False))
 
 
 def _undo_srgb(x: np.ndarray) -> np.ndarray:

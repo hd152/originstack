@@ -15,7 +15,14 @@ match the `VERSION` file and `v*` git tags.
   survey helps to find. A gradient of a more complicated shape therefore stays in the picture, for instance a glow in
   one corner. Works north of about Dec -17 and downloads 3 to 12 MB per field, once. The survey is free for
   non-commercial use only.
-
+- **Solar eclipse photos: a finished picture of the corona.** The JPEG beside the merged FITS now shows the streamers.
+  The steep fall in brightness away from the Sun is evened out, and what stands out along the circle round the Sun is
+  strengthened. Noise is not: the faint outer corona turns smooth, not grainy, and a corona without streamers gets
+  none. Choose a look with `--preset natural`, `streamers` (the default) or `detail`, and how strong it is with
+  `--strength 0` to `100`; 0 gives the plain picture of earlier versions. The desktop app asks for both after you
+  choose the folder. Colours go through the camera's own colour matrix where the RAW file has one, and the corona is
+  set to white, the colour of sunlight. The linear FITS file is the same as before. Tried on simulated photos and on
+  the inner corona of one real set.
 - For scripts and other programs that import OriginStack (nothing changes in the app): `mosaic.reproject` places a
   picture on a given sky grid, `running_stack.RunningStack` keeps a combined stack that finished stacks are added to and
   taken out of one at a time, and `fits_file.CompressedImageHDU` writes Rice-compressed `.fits.fz` files.

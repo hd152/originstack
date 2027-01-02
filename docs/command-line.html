@@ -825,11 +825,17 @@ python originstack.py combine --mode sho --ha Ha.fits --oiii OIII.fits --sii SII
         <dd><p>photos of totality (RAW, TIFF or JPEG), or folders of them</p>
           <p class="meta">Required</p></dd></div>
       <div id="eclipse-output"><dt><code>-o</code>, <code>--output</code> <var>FILE.fits</var></dt>
-        <dd><p>linear output; a preview JPEG is written beside it (default: corona.fits)</p>
+        <dd><p>linear output; the finished picture is written beside it as a JPEG (default: corona.fits)</p>
           <p class="meta">Default: <code>corona.fits</code></p></dd></div>
       <div id="eclipse-field"><dt><code>--field</code> <var>RADII</var></dt>
         <dd><p>how far the picture reaches from the Sun, in Moon radii (default: 4)</p>
           <p class="meta">Default: <code>4.0</code></p></dd></div>
+      <div id="eclipse-preset"><dt><code>--preset</code></dt>
+        <dd><p>the look of the JPEG: natural (evens out the brightness, little else), streamers (brings out the rays of the corona) or detail (fine threads and loops as well). The FITS is the same with each (default: streamers)</p>
+          <p class="meta">Choices: <code>natural</code>, <code>streamers</code>, <code>detail</code> &middot; Default: <code>streamers</code></p></dd></div>
+      <div id="eclipse-strength"><dt><code>--strength</code> <var>0-100</var></dt>
+        <dd><p>how strongly the preset is applied; 0 gives the plain logarithmic picture (default: 60)</p>
+          <p class="meta">Default: <code>60</code></p></dd></div>
       <div id="eclipse-verbose"><dt><code>-v</code>, <code>--verbose</code></dt>
         <dd><p>list every photo</p></dd></div>
     </dl>

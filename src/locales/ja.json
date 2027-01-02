@@ -1305,5 +1305,14 @@
  "The sharpest frames of each video are aligned and stacked": "各動画の最も鮮明なフレームを位置合わせしてスタックします",
  "Moon, Sun, planets": "月・太陽・惑星",
  "For video: the sharpest frames are aligned and stacked.": "動画用：最も鮮明なフレームを位置合わせしてスタックします。",
- "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "このフォルダーに動画がありません。月・太陽・惑星は動画（SER、AVI、MP4、MOV）からスタックします。"
+ "No video in that folder. The Moon, the Sun and planets are stacked from video: SER, AVI, MP4 or MOV.": "このフォルダーに動画がありません。月・太陽・惑星は動画（SER、AVI、MP4、MOV）からスタックします。",
+ "How should the finished picture look?": "仕上がりの画像をどのように見せますか？",
+ "Natural": "自然",
+ "Evens out the brightness between the Moon's edge and the outer corona, and little else.": "月の縁から外側のコロナまでの明るさをならします。それ以外はほとんど変えません。",
+ "Streamers": "ストリーマー",
+ "Brings out the long rays of the corona.": "コロナの長く伸びた筋を引き立てます。",
+ "Fine detail": "細部",
+ "Brings out fine threads and loops as well. Best for sharp photos.": "細い筋やループも引き立てます。シャープな写真に向いています。",
+ "0 leaves the picture as the photos show it. The FITS file is the same with every choice.": "0 にすると写真に写ったままの画像になります。FITS ファイルはどれを選んでも同じです。",
+ "Merge the photos": "写真を合成"
 }
