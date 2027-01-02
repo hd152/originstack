@@ -181,7 +181,12 @@ class Config:
     # frame's raw maximum make it a sensor ceiling; samples within RAW_CLIP_MARGIN of it
     # count as clipped (the Seestar writes G's ceiling 65520 and R/B's 65535); the
     # neutralised area grows by RAW_CLIP_GROW px, the debayer's reach (RCD reads 5x5).
+    # Under a bright sky (maximum below four times the median) the samples within 0.2% of the
+    # maximum must outnumber those 0.2-2% below it RAW_CLIP_PILEUP times. On 430 such Origin
+    # lights 418 gave 4 or more and 12, whose sky itself reaches the ceiling (median above
+    # 43000; a mask would grey its noise peaks), 2 or less; a smooth tail gives about 0.1.
     RAW_CLIP_MIN_SAMPLES = 4
+    RAW_CLIP_PILEUP = 3.0
     RAW_CLIP_MARGIN = 0.01
     RAW_CLIP_GROW = 2
     PREVIEW_MAX_DIMENSION = 8192

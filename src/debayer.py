@@ -954,8 +954,10 @@ def raw_clip_mask(data, be16_bzero=None) -> Optional[np.ndarray]:
     """Where a raw Bayer mosaic reached the sensor's ceiling: a bool (H, W) map of the
     samples within ``Config.RAW_CLIP_MARGIN`` of the frame's raw maximum, or None when
     fewer than ``Config.RAW_CLIP_MIN_SAMPLES`` sit at that maximum (no plateau: the
-    brightest star is simply the brightest, not clipped), or when the maximum is not
-    four times the frame's median (a frame without bright stars).
+    brightest star is simply the brightest, not clipped). When the maximum is not four times
+    the frame's median, the frame has either no bright stars or a bright sky, and the samples
+    at the maximum must also outnumber those just below it ``Config.RAW_CLIP_PILEUP`` times:
+    a ceiling piles samples up, while the tail of a sky or a star thins out towards its top.
 
     Measured on the raw values, before calibration. After the flat, each channel's
     clipped samples sit at their own level, set by the flat and by the channel's flat
@@ -973,7 +975,8 @@ def raw_clip_mask(data, be16_bzero=None) -> Optional[np.ndarray]:
         try:
             return _native.raw_clip_mask_be16(
                 np.ascontiguousarray(data).view(np.uint16), float(be16_bzero),
-                float(Config.RAW_CLIP_MARGIN), int(Config.RAW_CLIP_MIN_SAMPLES))
+                float(Config.RAW_CLIP_MARGIN), int(Config.RAW_CLIP_MIN_SAMPLES),
+                float(Config.RAW_CLIP_PILEUP))
         except Exception:
             _log.debug("raw_clip_mask: ignored error", exc_info=True)
     if be16_bzero is not None:
@@ -989,12 +992,18 @@ def raw_clip_mask(data, be16_bzero=None) -> Optional[np.ndarray]:
     top = float(np.max(v))
     if not np.isfinite(top) or top <= 0:
         return None
-    if top < 4.0 * max(float(np.median(v[::7, ::7])), 1.0):
-        return None         # the frame's top is not far above its sky: no star clipped
-    near = v >= top - max(1.0, 0.002 * top)
-    if int(np.count_nonzero(near)) < Config.RAW_CLIP_MIN_SAMPLES:
+    sky = float(np.median(v[::7, ::7]))
+    step = max(1.0, 0.002 * top)
+    n_near = int(np.count_nonzero(v >= top - step))
+    if n_near < Config.RAW_CLIP_MIN_SAMPLES:
         return None
-    return v >= (1.0 - Config.RAW_CLIP_MARGIN) * top
+    keep = (1.0 - Config.RAW_CLIP_MARGIN) * top
+    if top < 4.0 * max(sky, 1.0):
+        # no star far above the sky, or a bright sky: only a pile-up at the top is a ceiling
+        n_below = int(np.count_nonzero(v >= top - 10.0 * step)) - n_near
+        if sky >= keep or n_near <= Config.RAW_CLIP_PILEUP * n_below:
+            return None
+    return v >= keep
 
 
 def neutralise_clipped(rgb: np.ndarray, clip_mask: np.ndarray, lum: Optional[np.ndarray] = None):

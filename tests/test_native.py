@@ -3914,7 +3914,12 @@ def _clipped_raw(top, h=75, w=101, sky=300, n_top=12, seed=3):
 @pytest.mark.parametrize("bzero,top,kw", [
     (32768, 65535, {}), (32768, 4095, {}), (32768, 30000, {}), (0, 32767, {}), (0, 9000, {}),
     (32768, 1500, dict(sky=300)),                   # just over four times the sky
-    (32768, 1100, dict(sky=300)),                   # under it: no mask
+    (32768, 1100, dict(sky=300)),                   # under it, no pile-up: no mask
+    (32768, 65535, dict(sky=30000)),                # bright sky, stars at the ceiling
+    (32768, 65535, dict(sky=30000, n_top=3)),       # bright sky, too few samples at the top
+    (32768, 65535, dict(sky=65400)),                # the sky itself at the ceiling
+    (0, 32767, dict(sky=12000)),
+    (32768, 30, dict(sky=20)),                      # the band below reaches under zero
     (32768, 300, dict(sky=0)),                      # thresholds close to the maximum
     (32768, 60000, dict(h=1, w=400)),
 ])
@@ -3938,9 +3943,9 @@ def test_raw_clip_mask_bit_identical(bzero, top, kw, monkeypatch):
 def test_raw_clip_mask_native_declines_without_a_plateau():
     v = np.full((60, 60), 200)
     v[30, 30] = 60000                               # one bright sample is a star, not a ceiling
-    assert native.raw_clip_mask_be16(_be_block(v, 32768), 32768.0, 0.01, 4) is None
+    assert native.raw_clip_mask_be16(_be_block(v, 32768), 32768.0, 0.01, 4, 3.0) is None
     zero = _be_block(np.zeros((8, 8)), 32768)
-    assert native.raw_clip_mask_be16(zero, 32768.0, 0.01, 4) is None
+    assert native.raw_clip_mask_be16(zero, 32768.0, 0.01, 4, 3.0) is None
 
 
 @_need_clipped

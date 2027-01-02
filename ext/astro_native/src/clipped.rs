@@ -32,9 +32,25 @@ fn be16_mask_body(d: &[u16], near: u16, keep: u16, out: &mut [bool]) -> usize {
 }
 avx2_twin!(fn be16_mask(d: &[u16], near: u16, keep: u16, out: &mut [bool]) -> usize => be16_mask_body);
 
+/// How many values are `>= low`.
+#[inline(always)]
+fn be16_count_body(d: &[u16], low: u16) -> usize {
+    let mut n = 0usize;
+    for dc in d.chunks(4096) {
+        let mut c = 0u16;
+        for &r in dc {
+            c += ((r.swap_bytes() ^ 0x8000) >= low) as u16;
+        }
+        n += c as usize;
+    }
+    n
+}
+avx2_twin!(fn be16_count(d: &[u16], low: u16) -> usize => be16_count_body);
+
 /// `debayer.raw_clip_mask` on a BITPIX=16 block still in the file's byte order: the samples
 /// within `margin` of the frame's raw maximum, or None when that maximum is not a sensor
-/// ceiling (under four times the sky, or fewer than `min_samples` samples at it).
+/// ceiling: fewer than `min_samples` samples at it or, when it is under four times the sky,
+/// not more than `pileup` times as many samples at it as just below it.
 ///
 /// The samples are compared as offset-binary u16 (`value + 32768 - bzero`); a value is an
 /// integer, so `value >= t` is `value >= ceil(t)` and the f64 thresholds need no conversion
@@ -46,6 +62,7 @@ pub(crate) fn raw_clip_mask_be16<'py>(
     bzero: f64,
     margin: f64,
     min_samples: usize,
+    pileup: f64,
 ) -> PyResult<Option<Bound<'py, PyArray2<bool>>>> {
     let (h, w) = (raw.as_array().shape()[0], raw.as_array().shape()[1]);
     let d = raw.as_slice()?;
@@ -66,20 +83,34 @@ pub(crate) fn raw_clip_mask_be16<'py>(
                 sky.push(((d[y * w + x].swap_bytes() ^ 0x8000) as i32 - off) as f32);
             }
         }
-        if top < 4.0 * median_f32_as_f64(&mut sky).max(1.0) {
+        let sky = median_f32_as_f64(&mut sky);
+        let step = (0.002 * top).max(1.0);
+        let keep_at = (1.0 - margin) * top;
+        let bright_sky = top < 4.0 * sky.max(1.0);
+        if bright_sky && sky >= keep_at {
             return None;
         }
-        // both thresholds lie in (-1, top], so they fit u16 again once the offset is added
+        // a threshold below the smallest value a block can hold clamps to it: every sample counts
         let stored = |t: f64| (t.ceil() as i32 + off).clamp(0, 65535) as u16;
-        let near = stored(top - (0.002 * top).max(1.0));
-        let keep = stored((1.0 - margin) * top);
+        let near = stored(top - step);
+        let keep = stored(keep_at);
         let mut out = vec![false; d.len()];
         let n: usize = d
             .par_chunks(CH)
             .zip(out.par_chunks_mut(CH))
             .map(|(a, o)| be16_mask(a, near, keep, o))
             .sum();
-        (n >= min_samples).then_some(out)
+        if n < min_samples {
+            return None;
+        }
+        if bright_sky {
+            let low = stored(top - 10.0 * step);
+            let n_low: usize = d.par_chunks(CH).map(|a| be16_count(a, low)).sum();
+            if n as f64 <= pileup * (n_low - n) as f64 {
+                return None;
+            }
+        }
+        Some(out)
     });
     match mask {
         None => Ok(None),
