@@ -23,7 +23,7 @@ QT_QPA_PLATFORM=offscreen pytest -q tests/test_qt_app.py tests/test_stretch_edit
 python tools/create_synthetic.py && python originstack.py -d synthetic_data -o ci.fits \
   --debayer-method malvar --white-balance grayworld --stack-method median   # CI smoke test
 python tools/perf_budget.py [--record] [-d lights/ --label X --log perf.jsonl]
-python tools/check_samples.py SAMPLES_DIR [--only 01,11] [--update]   # Zenodo sample sessions
+python tools/check_samples.py SAMPLES_DIR [--only 01,11,c01,c15] [--update]   # Zenodo sample sessions (c..: two nights combined)
 ```
 - `-n auto` is not the default: xdist breaks `--pdb`/`breakpoint()` and interleaves `-s`. CI uses it.
 - Tests draw synthetic stars inside `tests/_helpers.near(shape, y, x, sigma)`, never over the whole frame (that was
@@ -66,7 +66,7 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 | `fits_file.py` / `fits_tiles.py` | FITS reader and writer (`from src import fits_file as fits`: `open` is read-only, change a header on disk with `rewrite_header`); Rice/gzip `.fz` tiles |
 | `wcs.py` | `WCS`: TAN/SIN/STG/ARC/ZEA + SIP; anything else gives `has_celestial` False |
 | `astro_math.py` / `periodogram.py` | `clipped_median_std` (bit-identical to astropy's), `mjd`, angles, precession, `Catalog`; Lomb-Scargle, BLS |
-| `io_fits.py` | FITS I/O, `load_frame` (the format dispatcher), `make_master`, `populate_fits_header`, preview rendering (`render_preview_float`; stretches linear/arcsinh/ghs/masked/multiscale/seti/noisefloor/oklab/clahe), `preview_stretch_kw(args)` |
+| `io_fits.py` | FITS I/O, `load_frame` (the format dispatcher), `make_master`, `populate_fits_header`, preview rendering (`render_preview_float`; stretches linear/arcsinh/ghs/masked/multiscale/seti/noisefloor/oklab/clahe), `preview_stretch_kw(args)`, `apply_preview_sky_level` (`--preview-sky-level`: the black point lowered until the sky renders 10/255) |
 | `io_raw.py` / `io_tiff.py` / `io_xisf.py` / `io_ser.py` / `xisf_writer.py` | RAW (rawpy), TIFF, XISF read/write, SER video (virtual frames `path::index`; `open_ser` memmaps a whole file) |
 | `io_avi.py` | Uncompressed AVI reader (`open_avi`: Y800/8-bit/24-bit BI_RGB/Y16, no video library; compressed AVI raises `CompressedAvi`), used by `planetary.py` |
 | `io_video.py` | MP4/MOV/MKV and compressed AVI for `planetary.py` (optional PyAV): `unpack` decodes once into a temp `.osvid` (the video's own YUV planes, JSON trailer) that `RawVideo` maps; `probe` reads a few frames for the routing. Values stay gamma-encoded, so the stack is `RAWSTACK` False |
@@ -99,6 +99,7 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 | `cfa_drizzle.py` | `--cfa-drizzle` (opt-in, not recommended on Origin) |
 | `full_field.py` | Stack beyond the common crop (default, FRAC 0.5; skipped with drizzle, comet, elastic, uncertainty map); reads each frame once per pass |
 | `merge.py` / `mosaic.py` | `--merge` and hierarchical combine (`merge_previous_stacks`); `--mosaic` |
+| `running_stack.py` | Stack that finished stacks are added to and removed from one at a time: `match`, `RunningStack`. Library only, no CLI |
 | `stream_stack.py` / `live_stack.py` | `--stream`; `--live` |
 | `frc.py` / `noise_validation.py` / `noise_model.py` | FRC, SSNR, per-scale risk; odd/even maps (`--noise-validate`); measured gain + correlated noise for photometry |
 | `moving_objects.py` | `--moving-objects[-stack]` |
@@ -119,6 +120,7 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 | `denoising.py` / `wavelet.py` | Directional wavelet (default), ACDNR, bilateral, aniso, `shrink_stars`, local contrast, chroma NR; native `wavedec2` |
 | `nn_denoise.py` | `--denoiser nn` and `--deconvolve nn` (U-Net on native `nn_conv3x3`; `nn_deconv_blend` 0.75, galaxies 0.35 under `--auto`; off-Origin guard `nn_stack_guard`). Score star colour on the linear output (`*_lin`). [nn-deconv-runbook](dev-notes/nn-deconv-runbook.md) |
 | `survey_fusion.py` | `--deconvolve survey` (opt-in): `--deconvolve nn`, then a fusion U-Net with the field's Pan-STARRS image as prior (cached in `ps1_cutouts/`); discloses itself in the output headers; falls back to nn with a note. Never the default (agrees with the data less than v4.1). [survey-fusion-runbook](dev-notes/survey-fusion-runbook.md) |
+| `galaxy_arms.py` | `nn_deconv_object_blend` / `nn_object_chroma_nr` (galaxies under `--auto`): on extended light away from stars a smaller share of `--deconvolve nn` and the colour smoothed, after the blend; sky and stars as blended. [phase4-quality](dev-notes/phase4-quality.md#softer-default-look-2026-12-28) |
 | `sky_mottle.py` | `nn_sky_smooth` (config, default on): damps the 4-32 px sky blotches both networks leave, after the blend; off for `--nn-uncertainty` and the survey fusion. [research-2026-12 #17](dev-notes/research-2026-12.md) |
 | `nn_uncertainty.py` | `--nn-uncertainty`: conformal per-pixel half-width map of `--deconvolve nn`; `CALIBRATION` per blend. Recalibrate when the NN weights or the Phase 4 call change |
 | `psf_field.py` / `psf_deconvolution.py` | PSF across the field, `equalise_tilt` ([psf-tilt-equalise](dev-notes/psf-tilt-equalise.md)); RL / RL-SV / TV / FISTA |
@@ -180,7 +182,7 @@ text of table rows trimmed below), [pipeline-notes](dev-notes/pipeline-notes.md)
 - `--merge` stacks go in once: `stack_target` skips them under `args._defer_phase4`, and the final combine takes them
   (`cli._merge_stacks(earlier=...)`, never as the reference), by FILTER in a filter-split run
   (`_earlier_stacks_by_filter`), as a panel in a mosaic, by kind in gas layers (`tests/test_merge_once.py`).
-- `--merge`: gain from pixels bright in both, sky offset as a robust quadratic surface (`_sky_offset_surface`; a constant left seams), clipped cores neutralised (`_clipped_weight`), inverse-variance mean per footprint, `embed_on_canvas` before registration and `warp_onto` after (never cut a larger stack first), headers summed, no `--drizzle-scale > 1`. Hierarchical combine uses the same code, reference = most `INTGTIME`, Phase 4 once on the result (`args._defer_phase4`).
+- `--merge`: gain from pixels bright in both (never 1 for one failed channel: its weight is judged after the gain), sky offset as a robust quadratic surface (`_sky_offset_surface`; a constant left seams), clipped samples left out where another night did not clip (`_leave_out_clipped`; the night with the highest ceiling stays, made neutral, where all did), inverse-variance mean per footprint, `embed_on_canvas` before registration and `warp_onto` after (never cut a larger stack first), headers summed, no `--drizzle-scale > 1`. Hierarchical combine uses the same code, reference = most `INTGTIME`, Phase 4 once on the result (`args._defer_phase4`).
 - Pooling vs splitting sessions follows predicted field rotation (`_predict_rotation_spread`, 3 deg); lights come from `discover_frames`, never a glob.
 
 - `stack_target` saves the linear stack to `<stem>_checkpoint/linear_stack.fits` before Phase 4 and makes it the output
@@ -309,6 +311,11 @@ importable and runnable with no threads, processes, sockets or mmap. [browser](d
 `docs/check-picture.html` (`checkup.js`, `checkup-worker.js`) has its own small engine (`originstack-checkup.zip`: no
 kernels or weights, `tifffile` bundled) that does **not** wait for a release: after changing `src/checkup*.py`,
 `src/browser_run.py` or their translations run `python tools/build_web_engine.py --checkup` (a test checks staleness).
+
+## Website
+A Cloudflare Worker (`cloudflare/`) serves `docs/` at originstack.site; Workers Builds deploys each push to `main`. After
+changing `cloudflare/` run `node cloudflare/check.mjs` against `wrangler dev`. GitHub Pages stays on for old links and as
+the fallback. [website-hosting](dev-notes/website-hosting.md).
 
 ## Packaging (Windows)
 ```powershell

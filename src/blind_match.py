@@ -66,6 +66,7 @@ except Exception:
     _HAS_NATIVE = False
 
 _MAX_HYPOTHESES = 20000
+_BATCH = 1024               # hypotheses the numpy search scores at once
 
 
 def _extract_xy(stars, max_stars: int) -> np.ndarray:
@@ -81,26 +82,6 @@ def _extract_xy(stars, max_stars: int) -> np.ndarray:
                      for i in order])
 
 
-def _rigid_from_two_points(p_i: np.ndarray, p_j: np.ndarray,
-                           q_a: np.ndarray, q_b: np.ndarray) -> Optional[RigidTransform]:
-    """Closed-form rigid transform mapping p_i->q_a, p_j->q_b exactly
-    (proper rotation only, no reflection -- physically correct for the
-    same-camera-across-nights case this module targets)."""
-    v_src = p_j - p_i
-    len_src = float(np.hypot(v_src[0], v_src[1]))
-    if len_src < 1e-6:
-        return None
-    v_dst = q_b - q_a
-    theta = np.arctan2(v_dst[1], v_dst[0]) - np.arctan2(v_src[1], v_src[0])
-    c, s = np.cos(theta), np.sin(theta)
-    R = np.array([[c, -s], [s, c]])
-    t = q_a - R @ p_i
-    params = np.eye(3)
-    params[:2, :2] = R
-    params[:2, 2] = t
-    return RigidTransform(params)
-
-
 def _match_hypotheses_numpy(src: np.ndarray, dst: np.ndarray, pixel_tol: float,
                             dist_rel_tol: float, min_sep: float, target_inliers: int,
                             max_hypotheses: int) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], int]:
@@ -113,57 +94,49 @@ def _match_hypotheses_numpy(src: np.ndarray, dst: np.ndarray, pixel_tol: float,
     dst_i, dst_j = np.triu_indices(m, k=1)
     dst_d = np.hypot(dst[dst_i, 0] - dst[dst_j, 0], dst[dst_i, 1] - dst[dst_j, 1])
 
-    keep = src_d >= min_sep
+    keep = src_d >= max(min_sep, 1e-6)
     src_i, src_j, src_d = src_i[keep], src_j[keep], src_d[keep]
     if len(src_d) == 0 or len(dst_d) == 0:
         return None, None, 0
 
     order = np.argsort(dst_d)
-    dst_d_sorted = dst_d[order]
-    dst_i_sorted = dst_i[order]
-    dst_j_sorted = dst_j[order]
+    dst_d = dst_d[order]
+    tol = np.maximum(pixel_tol * 2.0, src_d * dist_rel_tol)
+    lo = np.searchsorted(dst_d, src_d - tol, side='left')
+    found = np.searchsorted(dst_d, src_d + tol, side='right') - lo
+
+    # Every hypothesis in the order it is tried: each src pair with each dst pair of the same
+    # length, that pair both ways round.
+    pair = np.repeat(np.arange(len(src_d)), found)[:max_hypotheses]
+    if len(pair) == 0:
+        return None, None, 0
+    first = np.repeat(np.cumsum(found) - found, found)[:max_hypotheses]
+    cand = order[lo[pair] + np.arange(len(pair)) - first]
+    pair = np.repeat(pair, 2)[:max_hypotheses]
+    ends = np.stack([dst_i[cand], dst_j[cand]], axis=1)
+    a = ends.ravel()[:max_hypotheses]
+    b = ends[:, ::-1].ravel()[:max_hypotheses]
 
     dst_tree = cKDTree(dst)
-
     best_inliers = 0
     best_R: Optional[np.ndarray] = None
     best_t: Optional[np.ndarray] = None
-    tested = 0
-
-    for k in range(len(src_d)):
-        if tested >= max_hypotheses:
-            break
-        d = src_d[k]
-        tol = max(pixel_tol * 2.0, d * dist_rel_tol)
-        lo = np.searchsorted(dst_d_sorted, d - tol, side='left')
-        hi = np.searchsorted(dst_d_sorted, d + tol, side='right')
-        if lo >= hi:
-            continue
-        i, j = src_i[k], src_j[k]
-        p_i, p_j = src[i], src[j]
-
-        for cand in range(lo, hi):
-            ci, cj = dst_i_sorted[cand], dst_j_sorted[cand]
-            for a, b in ((ci, cj), (cj, ci)):
-                tested += 1
-                transform = _rigid_from_two_points(p_i, p_j, dst[a], dst[b])
-                if transform is None:
-                    continue
-                R = transform.params[:2, :2]
-                t = transform.params[:2, 2]
-                pred = src @ R.T + t
-                dists, _ = dst_tree.query(pred, k=1)
-                n_in = int(np.count_nonzero(dists < pixel_tol))
-                if n_in > best_inliers:
-                    best_inliers = n_in
-                    best_R, best_t = R, t
-                    if best_inliers >= target_inliers:
-                        break
-                if tested >= max_hypotheses:
-                    break
-            if tested >= max_hypotheses or best_inliers >= target_inliers:
-                break
-        if best_inliers >= target_inliers:
+    for start in range(0, len(pair), _BATCH):
+        now = slice(start, start + _BATCH)
+        p, q = src[src_i[pair[now]]], dst[a[now]]
+        v_src, v_dst = src[src_j[pair[now]]] - p, dst[b[now]] - q
+        theta = np.arctan2(v_dst[:, 1], v_dst[:, 0]) - np.arctan2(v_src[:, 1], v_src[:, 0])
+        c, s = np.cos(theta), np.sin(theta)
+        R = np.stack([c, -s, s, c], axis=1).reshape(-1, 2, 2)
+        t = q - np.einsum('kij,kj->ki', R, p)
+        dists, _ = dst_tree.query(np.einsum('kij,nj->kni', R, src) + t[:, None], k=1,
+                                  distance_upper_bound=pixel_tol)
+        inliers = np.count_nonzero(dists < pixel_tol, axis=1)
+        enough = np.flatnonzero(inliers >= target_inliers)
+        k = int(enough[0]) if len(enough) else int(np.argmax(inliers))
+        if inliers[k] > best_inliers:
+            best_inliers, best_R, best_t = int(inliers[k]), R[k], t[k]
+        if len(enough):
             break
 
     return best_R, best_t, best_inliers

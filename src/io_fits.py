@@ -1763,6 +1763,84 @@ def preview_stretch_kw(args) -> dict:
     return kw
 
 
+# The stretches whose black point ``black_sigma`` sets (the rest solve their own).
+_SKY_LEVEL_STRETCHES = frozenset({'ghs', 'masked', 'multiscale', 'oklab', 'clahe', 'object', 'arcsinh'})
+_SKY_LEVEL_MAX_PX = 300_000      # the search renders a reduced copy of about this many pixels
+_SKY_LEVEL_FLOOR_SIGMA = -2000.0  # never search below this black point
+
+
+def _display_median(rgb: np.ndarray, kw: dict, black_sigma: float, scale: float) -> float:
+    d = render_preview_float(rgb, pixel_scale=scale, **dict(kw, black_sigma=float(black_sigma)))
+    if d is None:
+        return float('nan')
+    return float(np.median(np.asarray(d, np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)))
+
+
+def sky_level_black_sigma(rgb: np.ndarray, kw: dict, level: float) -> float:
+    """The black point (``black_sigma``) at which the preview with settings ``kw``
+    (``preview_stretch_kw``) renders the frame's median at display level ``level`` (0-1), or
+    ``kw['black_sigma']`` when that already renders it at least as bright. Only ever lower: a
+    preset's black point is kept wherever it leaves the sky visible. The frame's median is the sky
+    on a target in empty sky; where an object fills the frame it is the object, already above the
+    level, and nothing changes. Searched on a reduced copy (the sky median and its noise are the
+    same there)."""
+    b0 = float(kw.get('black_sigma', 0.0) or 0.0)
+    if not level or level <= 0 or kw.get('stretch', 'ghs') not in _SKY_LEVEL_STRETCHES:
+        return b0
+    rgb = np.asarray(rgb)
+    if rgb.ndim != 3 or rgb.shape[2] < 3:
+        return b0
+    h, w = rgb.shape[:2]
+    step = max(1, int(np.ceil(np.sqrt(h * w / _SKY_LEVEL_MAX_PX))))
+    small = np.ascontiguousarray(rgb[::step, ::step, :3], dtype=np.float32)
+    scale = small.shape[0] * small.shape[1] / float(h * w)
+    if not _display_median(small, kw, b0, scale) < level:
+        return b0
+    hi, lo, gap = b0, b0, 1.0             # sky(hi) < level <= sky(lo)
+    while True:
+        lo = max(b0 - gap, _SKY_LEVEL_FLOOR_SIGMA)
+        v = _display_median(small, kw, lo, scale)
+        if not np.isfinite(v):
+            return b0
+        if v >= level:
+            break
+        if lo <= _SKY_LEVEL_FLOOR_SIGMA:
+            return lo
+        hi, gap = lo, gap * 3.0
+    for _ in range(14):
+        mid = 0.5 * (lo + hi)
+        if _display_median(small, kw, mid, scale) >= level:
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo < 0.02:
+            break
+    return round(float(lo), 3)
+
+
+def apply_preview_sky_level(rgb: np.ndarray, args) -> Optional[float]:
+    """Lower ``args.preview_black_sigma`` so the preview of ``rgb`` (the finished Phase 4 image)
+    shows the sky at ``args.preview_sky_level`` at least (``sky_level_black_sigma``). Left
+    alone when the sky level is 0, when the black point was typed (``--preview-black-sigma``,
+    ``--config preview_black_sigma=``) or a ``--look`` sets the stretch. Returns the new black
+    point when it changed, else None."""
+    level = float(getattr(args, 'preview_sky_level', 0.0) or 0.0)
+    if level <= 0 or getattr(args, 'look', None):
+        return None
+    if 'preview_black_sigma' in set(getattr(args, '_explicit_cli_dests', None) or ()):
+        return None
+    try:
+        kw = preview_stretch_kw(args)
+        new = sky_level_black_sigma(rgb, kw, level)
+    except Exception:
+        _log.debug("preview sky level: not applied", exc_info=True)
+        return None
+    if new < float(kw.get('black_sigma', 0.0) or 0.0):
+        args.preview_black_sigma = new
+        return new
+    return None
+
+
 def preview_exports(args) -> tuple:
     """The lossless copies of the preview ``--export`` asked for ('png', 'png16')."""
     return tuple(e for e in ('png', 'png16') if getattr(args, f'output_{e}', False))

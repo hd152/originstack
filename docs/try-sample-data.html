@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Try OriginStack with a sample session: the Whirlpool Galaxy</title>
-<meta name="description" content="Download a free 41-frame Celestron Origin session of the Whirlpool Galaxy (location removed) and stack it in OriginStack in about a minute: the steps, and what the result should look like.">
+<meta name="description" content="Download a free 45-frame Celestron Origin session of the Whirlpool Galaxy (location removed) and stack it in OriginStack in a few minutes: the steps, and what the result should look like.">
 <meta name="keywords" content="astrophotography sample data, sample FITS files, Celestron Origin sample images, Whirlpool Galaxy M51 FITS, try stacking software, free stacking tutorial">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="site.css">
 
 <script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script async src="https://stats.drazzn.site/count.js" data-site="originstack-site"></script>
 <!-- i18n:alternates -->
 <link rel="alternate" hreflang="en" href="https://originstack.site/try-sample-data.html">
 <link rel="alternate" hreflang="de" href="https://originstack.site/de/try-sample-data.html">
@@ -165,8 +166,8 @@
 <header class="hero slim">
   <div class="wrap">
     <h1>Try it with a sample session</h1>
-    <p class="lede">No Origin, or just want to see it work first? Download one real night of the Whirlpool Galaxy, point OriginStack at it and press Start. It takes about a minute, and below is the picture you should end up with.</p>
-    <p><a data-goatcounter-click="sample-download" class="btn primary" href="https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip">Download the sample (450 MB)</a></p>
+    <p class="lede">No Origin, or just want to see it work first? Download a real session of the Whirlpool Galaxy, point OriginStack at it and press Start. It takes a few minutes, and below is the picture you should end up with.</p>
+    <p><a data-goatcounter-click="sample-download" class="btn primary" href="https://zenodo.org/records/23895652/files/01_face-on_spiral_galaxy_M51_Whirlpool.zip?download=1">Download the sample (597 MB)</a></p>
     <p class="toc">
       <a href="#inside">What is in it</a>
       <a href="#steps">Step by step</a>
@@ -180,14 +181,14 @@
 <section id="inside">
   <div class="wrap">
     <h2>What is in it</h2>
-    <p class="intro measure">One complete session from a Celestron Origin, as the telescope saved it: 41 light frames of 25 seconds (17 minutes of light in all), taken on 9 July 2026 from a suburban backyard, with the flat, dark and bias frames the Origin took for that night. The Origin&rsquo;s own finished stack is not included, so the picture you get is OriginStack&rsquo;s.</p>
+    <p class="intro measure">Real frames from a Celestron Origin: 45 light frames of 20 seconds (15 minutes of light in all), taken on 1 July 2026, with the flat, dark and bias frames the Origin took for that night. They are the best frames of a longer session. The Origin&rsquo;s own finished stack is not included, so the picture you get is OriginStack&rsquo;s.</p>
     <dl class="feat">
       <div><dt>The target</dt>
         <dd><p>The Whirlpool Galaxy (M51) and its companion NGC 5195, in a wide field: at the Origin&rsquo;s 335&nbsp;mm focal length the pair is small in the middle of a field of stars. That is what an Origin frame really looks like, which makes it a fair test.</p></dd></div>
       <div><dt>Location removed</dt>
-        <dd><p>The files carry no GPS position, altitude or airmass, and the camera&rsquo;s serial number is replaced. The pixels are untouched, and the stack comes out bit for bit the same as it does with the original files. The capture date and time stay.</p></dd></div>
+        <dd><p>The files carry no GPS position, altitude or airmass, and the camera&rsquo;s serial number is removed. The pixels are untouched. The capture date and time stay.</p></dd></div>
       <div><dt>Not a full night</dt>
-        <dd><p>41 frames is a short session, so the result is noisier than a stack of a few hundred. It is enough to show every step working; the <a href="gallery.html">gallery</a> and the <a href="origin-vs-originstack.html">before and afters</a> show what a longer night gives.</p></dd></div>
+        <dd><p>45 frames is a short session, so the result is noisier than a stack of a few hundred. It is enough to show every step working; the <a href="gallery.html">gallery</a> and the <a href="origin-vs-originstack.html">before and afters</a> show what a longer night gives.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -199,24 +200,24 @@
       <div><dt>1. Install OriginStack</dt>
         <dd><p>Get the installer for your system from the <a href="./#get">Install</a> section on the home page (Windows, Mac or Linux; no Python needed) and open the app.</p></dd></div>
       <div><dt>2. Download and unzip the sample</dt>
-        <dd><p>Download <a href="https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip">OriginStack-sample-whirlpool.zip</a> (450&nbsp;MB) and unzip it. You get a folder called <code>sample_whirlpool</code> holding the frames. Leave the files as they are: do not rename or move any of them.</p></dd></div>
+        <dd><p>Download <a href="https://zenodo.org/records/23895652/files/01_face-on_spiral_galaxy_M51_Whirlpool.zip?download=1">01_face-on_spiral_galaxy_M51_Whirlpool.zip</a> (597&nbsp;MB, stored on Zenodo) and unzip it. You get a folder called <code>01_face-on_spiral_galaxy_M51_Whirlpool</code> holding the frames. Leave the files as they are: do not rename or move any of them.</p></dd></div>
       <div><dt>3. Choose the folder</dt>
-        <dd><p>In OriginStack, pick the <code>sample_whirlpool</code> folder as the light-frames folder. The app counts the frames (41 lights) and reads the target, Whirlpool Galaxy, from the session&rsquo;s <code>info.json</code>. Leave <em>What did you image?</em> on Auto-detect and <em>How should it run?</em> on Full quality.</p></dd></div>
+        <dd><p>In OriginStack, pick the <code>01_face-on_spiral_galaxy_M51_Whirlpool</code> folder as the light-frames folder. The app counts the frames (45 lights) and reads the target, Whirlpool Galaxy, from the session&rsquo;s <code>info.json</code>. Leave <em>What did you image?</em> on Auto-detect and <em>How should it run?</em> on Full quality.</p></dd></div>
       <div><dt>4. Press Start</dt>
-        <dd><p>The phase bar moves through the stages: processing and scoring each frame, aligning them, stacking, then the finishing steps. The log shows the same lines the command line prints, and the preview on the right updates at each milestone. On an 8-core laptop the whole run took 69 seconds; a slower machine takes a few minutes.</p></dd></div>
+        <dd><p>The phase bar moves through the stages: processing and scoring each frame, aligning them, stacking, then the finishing steps. The log shows the same lines the command line prints, and the preview on the right updates at each milestone. On an 8-core laptop the whole run took two to four minutes; a slower machine takes longer.</p></dd></div>
       <div><dt>5. Look at the result</dt>
         <dd><p>When it says Done, the stacked picture is in the preview, and the files are next to the folder you chose: the linear stack (<code>.fits</code>), a preview picture (<code>.jpg</code>) and the settings it used (<code>_config.toml</code>). Compare your picture with the one below.</p></dd></div>
     </dl>
-    <p class="intro measure">Prefer a terminal? From a source install, the same run is <code>python originstack.py -d sample_whirlpool -o whirlpool.fits</code>.</p>
+    <p class="intro measure">Prefer a terminal? From a source install, the same run is <code>python originstack.py -d 01_face-on_spiral_galaxy_M51_Whirlpool -o whirlpool.fits</code>.</p>
   </div>
 </section>
 
 <section id="result">
   <div class="wrap">
     <h2>The result to expect</h2>
-    <p class="intro measure">All 41 frames are kept (100%) and stacked into a 2025&times;3025 picture with 17.1 minutes of light. Yours may differ a little from this one, since the settings are chosen from the data and improve between versions, but it should show the same things.</p>
+    <p class="intro measure">OriginStack 2.40.1 keeps 44 of the 45 frames and stacks them into a 2024&times;3008 picture with 14.7 minutes of light. Yours may differ a little from this one, since the settings are chosen from the data and improve between versions, but it should show the same things.</p>
     <figure class="shot-wide">
-      <picture><source type="image/webp" srcset="img/sample-whirlpool-800.webp 800w, img/sample-whirlpool-1200.webp 1200w" sizes="(min-width: 860px) 1200px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/sample-whirlpool.jpg" width="1600" height="1071" loading="lazy" alt="The full stacked field: many stars, with the Whirlpool Galaxy and its small companion near the middle."></picture>
+      <picture><source type="image/webp" srcset="img/sample-whirlpool-800.webp 800w, img/sample-whirlpool-1200.webp 1200w" sizes="(min-width: 860px) 1200px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="img/sample-whirlpool.jpg" width="1600" height="1077" loading="lazy" alt="The full stacked field: many stars, with the Whirlpool Galaxy and its small companion near the middle."></picture>
       <figcaption>The whole field as OriginStack stacks it with the default settings. The galaxy pair sits near the middle; the rest is stars.</figcaption>
     </figure>
     <figure class="shot-wide narrow">
@@ -225,7 +226,7 @@
     </figure>
     <dl class="feat">
       <div><dt>If yours looks very different</dt>
-        <dd><p>A near-black picture, a strong colour cast or fewer than 41 frames stacked usually means the files were changed on the way: a zip tool that rewrote them, or frames moved out of the folder. Unzip again and try once more. If it still looks wrong, ask in <a href="https://github.com/hd152/originstack/discussions">Discussions</a>, or use <strong>Report a problem</strong> in the app, which fills in the version, system and log for you.</p></dd></div>
+        <dd><p>A near-black picture, a strong colour cast or far fewer than 44 frames stacked usually means the files were changed on the way: a zip tool that rewrote them, or frames moved out of the folder. Unzip again and try once more. If it still looks wrong, ask in <a href="https://github.com/hd152/originstack/discussions">Discussions</a>, or use <strong>Report a problem</strong> in the app, which fills in the version, system and log for you.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -239,7 +240,7 @@
       <div><dt>Switch finishing steps off and on</dt>
         <dd><p>The <em>Post-processing steps</em> panel under the preview has a box for each step the run used. Clear one, and only that step and the ones after it are redone, so you can see what each step contributes without running everything again.</p></dd></div>
       <div><dt>Look at single frames</dt>
-        <dd><p>Click a row in the recent-frames table to see that frame on its own while the run goes on, and compare it with the stack to see what 41 frames add.</p></dd></div>
+        <dd><p>Click a row in the recent-frames table to see that frame on its own while the run goes on, and compare it with the stack to see what 44 frames add.</p></dd></div>
       <div><dt>Then your own data</dt>
         <dd><p>Copy a session folder off your Origin (or see <a href="other-cameras.html">other cameras</a>), choose it the same way and press Start. <a href="stack-celestron-origin.html">The Origin guide</a> covers what is in a session folder and how to read the result; <a href="desktop-app.html">the app page</a> goes through every screen.</p></dd></div>
     </dl>

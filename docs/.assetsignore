@@ -1,0 +1,3 @@
+# Files of the GitHub Pages copy that Cloudflare does not serve (cloudflare/wrangler.jsonc).
+CNAME
+.nojekyll

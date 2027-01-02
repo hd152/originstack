@@ -2,7 +2,8 @@
 
 OriginStack stacking on the phone itself: a Kotlin/Compose window around the same engine the
 desktop, the Siril script and the browser version run, inside CPython through
-[Chaquopy](https://chaquo.com/chaquopy/). First built 2026-12-23; not released.
+[Chaquopy](https://chaquo.com/chaquopy/). First built 2026-12-23; released with 2.40.0 as `OriginStack-android.apk` on the GitHub release (attached by hand),
+not on Google Play yet.
 
 ## Pieces
 

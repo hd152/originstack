@@ -79,6 +79,40 @@ def test_sharper_than_the_weighted_mean_at_the_same_noise_and_flux():
         assert abs(got / ref - 1.0) < 0.03
 
 
+def _moffat_night(truth, fwhm, beta, noise, seed):
+    """Stars with real wings, as a small telescope's stack has on a larger one's grid."""
+    ys, xs, fl = truth
+    a = fwhm / (2 * np.sqrt(2 ** (1 / beta) - 1))
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float64)
+    img = np.full((H, W), SKY)
+    for y, x, f in zip(ys, xs, fl):
+        s = near((H, W), y, x, 8.0)
+        r2 = (yy[s] - y) ** 2 + (xx[s] - x) ** 2
+        img[s] += f * (beta - 1) / (np.pi * a * a) * (1 + r2 / a ** 2) ** -beta
+    return (np.stack([img] * 3, -1) + np.random.default_rng(seed).normal(0, noise, (H, W, 3))).astype(np.float32)
+
+
+def test_no_rings_around_a_clipped_star_when_star_widths_differ_a_lot():
+    # widths of a DWARF mini's stack on an Origin's grid: 5 times the mean's ripple before _night_kernel
+    ys, xs, fl = _truth()
+    far = np.hypot(ys - H / 2, xs - W / 2) > 90
+    t = np.append(ys[far], H / 2), np.append(xs[far], W / 2), np.append(fl[far], 1.5e6)
+    noises = [1.0, 1.0]
+    sharp = np.minimum(_moffat_night(t, 5.5, 20.0, 1.0, 2), SKY + 3000)
+    m = _members([_moffat_night(t, 10.8, 1.6, 1.0, 1), sharp], noises)
+    ivw = _ivw(m)
+    pm = proper_merge(m, ivw)
+    assert pm is not None
+    yy, xx = np.mgrid[0:H, 0:W]
+    r = np.hypot(yy - H / 2, xx - W / 2)
+    ring = (r > 24) & (r < 58)
+
+    def ripple(img):
+        return float(np.percentile(np.abs(img[..., 1] - ndi.gaussian_filter(img[..., 1], 2.0))[ring], 99))
+    assert ripple(pm) < 1.5 * ripple(ivw)
+    assert _fwhm(pm) < _fwhm(ivw)
+
+
 def test_identical_nights_give_the_weighted_mean():
     t = _truth()
     a = _night(t, 1.6, 2.0, seed=3)

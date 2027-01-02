@@ -533,7 +533,8 @@ def _warn_dark_iso_mismatch(frames: dict) -> None:
     three and is not a reliable gain: edge glow fell in R/G but overshot in B, and on one
     (Pinwheel 2026-01-18, whose dark sits 1600 ADU above its bias) R residual structure
     rose 60%: the ratio multiplies the dark/bias offset error too. Leaving the dark out
-    was worse still on two of three. So the dark is used as before, with this note."""
+    was worse still on two of three. So the ratio is applied only where the session's own
+    lights confirm it (``dark_scale.decide_iso_dark_scale``); elsewhere the dark is used as before."""
     from collections import Counter
 
     from src.frame_discovery import _frame_iso
@@ -556,9 +557,9 @@ def _warn_dark_iso_mismatch(frames: dict) -> None:
         return
     li, di = l_iso.most_common(1)[0][0], d_iso.most_common(1)[0][0]
     if li != di:
-        safe_print(f"  NOTE: the dark was taken at ISO {di} but the lights at ISO {li}; it is "
-                   f"scaled by exposure only, so its thermal pattern is only partly removed "
-                   f"(a dark at ISO {li} matches better)")
+        safe_print(f"  NOTE: the dark was taken at ISO {di} but the lights at ISO {li}; scaled "
+                   f"by exposure only, it leaves part of its thermal pattern, unless the lights "
+                   f"allow a glow scale to be measured (a dark at ISO {li} matches better)")
 
 
 def _postprocess_combined(combined, eff_args, output_path):
@@ -1115,7 +1116,8 @@ def _build_masters(frames: dict, stats: "ProcessingStats | None" = None,
 
     _drop_mismatched_masters(masters, frames)
     masters['dark_from_temp_model'] = _dark_from_model
-    from src.dark_scale import apply_session_dark_scale
+    from src.dark_scale import apply_session_dark_scale, dark_gain_ratio
+    masters['dark_gain_ratio'] = dark_gain_ratio(lights, frames.get('dark') or [])
     apply_session_dark_scale(masters, lights, args)
     return masters
 
@@ -2596,6 +2598,7 @@ def _merge_stacks(paths: list, output: str, args, earlier: Sequence[str] = ()) -
         apply_merge_header,
         carry_colour_cards,
         copy_celestial_wcs,
+        copy_colour_calibration,
         load_merge_stack,
         merge_previous_stacks,
         read_merge_meta,
@@ -2668,10 +2671,12 @@ def _merge_stacks(paths: list, output: str, args, earlier: Sequence[str] = ()) -
         if merge_info is not None:
             apply_merge_header(out_hdu.header, merge_info)
             # which filter's stack this is: a later --merge puts it in that filter's group
-            flt = fits.getheader(ref_path).get('FILTER')
+            ref_header = fits.getheader(ref_path)
+            flt = ref_header.get('FILTER')
             if flt:
                 out_hdu.header['FILTER'] = flt
-            carry_colour_cards(out_hdu.header, fits.getheader(ref_path), [fits.getheader(p) for p in others])
+            carry_colour_cards(out_hdu.header, ref_header, [fits.getheader(p) for p in others])
+            copy_colour_calibration(out_hdu.header, ref_header)
         if not copy_celestial_wcs(out_hdu.header, fits.getheader(ref_path)):
             safe_print("  [i] The reference stack has no WCS; the combined stack has none either")
         elif _cut is not None:
@@ -3638,6 +3643,13 @@ def build_parser() -> argparse.ArgumentParser:
                         'its RGB ratios, so stars and bright cores keep their colour. '
                         'channel: the curve is applied to each channel separately (the '
                         'behaviour before 2.5), which renders bright objects whiter.')
+    g_out.add_argument('--preview-sky-level', type=float, default=round(Config.PREVIEW_SKY_LEVEL, 4),
+                   metavar='LEVEL',
+                   help='Lowest brightness the empty sky is shown at in the picture, from 0 '
+                        '(black) to 1 (white); default 10/255, a near-black grey. The black point is '
+                        'lowered as far as it takes, never raised. 0 keeps the black point where '
+                        'the target type sets it, as before. Not used with --preview-black-sigma '
+                        'or --look, which set the black point themselves.')
     g_out.add_argument('--preview-black-sigma', type=float, default=-0.0868,
                    help='Preview black point, in sky-sigma above the sky median '
                         '(default: -0.0868). Higher (e.g. 2.0) clips background noise '
@@ -4281,6 +4293,10 @@ def build_parser() -> argparse.ArgumentParser:
         deconvolve_nn=False,     # --deconvolve nn (src/data/nn_deconv.npz at the nn step)
         deconvolve_survey=False,  # --deconvolve survey: nn + the Pan-STARRS fusion (src/survey_fusion.py)
         nn_deconv_restore_sigma=4.0,
+        # galaxies under --auto: the deconvolver's share on the galaxy's own light away from stars
+        # (None = nn_deconv_blend everywhere), and that light's colour smoothed (src/galaxy_arms.py)
+        nn_deconv_object_blend=None,
+        nn_object_chroma_nr=False,
         nn_deconv_star_restore_frac=0.4,  # restore blur near stars, x star FWHM (0 = the plain 4 px restore everywhere)
         nn_scale_normalise=True,  # --deconvolve nn: resample stars outside its trained FWHM range (other pixel scales)
         deconvolve=False,

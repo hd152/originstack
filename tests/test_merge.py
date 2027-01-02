@@ -571,22 +571,25 @@ class TestClippedCoresStayNeutral(unittest.TestCase):
     """Neutral saturated cores must stay neutral through per-channel merge gains."""
 
     def _merge(self, neutralise):
-        import src.color_calibrate as cc
         import src.merge as m
-        real = cc._clipped_weight
+        real = m._near_clipped
         if not neutralise:
-            cc._clipped_weight = lambda *a, **k: None
+            m._near_clipped = lambda img: (*(np.zeros(img.shape[:2], np.float32),) * 2, False)
         try:
             new = (_scene(clip=6000.0) + 1000.0).astype(np.float32)
-            prev = ((_scene(shift=(5.0, 3.0), clip=6000.0) + 1000.0)
-                    * np.array([1.0, 0.8, 0.5])).astype(np.float32)   # B needs x2
+            gains = np.array([1.0, 0.8, 0.5])                         # B needs x2
+            prev = _scene(shift=(5.0, 3.0))
+            cores = (prev >= 6000.0).any(axis=2)
+            prev = (prev + 1000.0) * gains
+            prev[cores] = 7000.0                  # grey in its own stack, before the merge's gains
+            prev = prev.astype(np.float32)
             with tempfile.TemporaryDirectory() as td:
                 p = os.path.join(td, 'prev.fits')
                 _write_stack(p, prev, nframes=40)
                 merged, _ = m.merge_previous_stacks(new, 10, [p])
             return merged
         finally:
-            cc._clipped_weight = real
+            m._near_clipped = real
 
     def _core_ratio(self, merged):
         lum = merged.sum(axis=2)
@@ -598,6 +601,197 @@ class TestClippedCoresStayNeutral(unittest.TestCase):
 
     def test_cores_coloured_without_it(self):
         self.assertGreater(abs(self._core_ratio(self._merge(False)) - 1.0), 0.15)
+
+
+class TestNightsClippingAtDifferentLevels(unittest.TestCase):
+    """Seven Orion Nebula nights of different exposure and gain, each clipped at its own level
+    on the common flux scale: the mean took the clipped samples too, and made every pixel any
+    night had clipped grey, a flat hard-edged patch around the white core (issue #645)."""
+
+    CEILING = 65000.0
+    H, W = 320, 400
+
+    @classmethod
+    def _truth(cls, bright=8):
+        """A red nebula (55,000 / 33,000 / 27,000 at its peak) among stars."""
+        yy, xx = np.mgrid[0:cls.H, 0:cls.W].astype(np.float64)
+        neb = np.exp(-((yy - 160) ** 2 + (xx - 200) ** 2) / (2 * 45.0 ** 2))
+        img = neb[..., None] * np.array([55000.0, 33000.0, 27000.0]) + 1000.0
+        rng = np.random.default_rng(5)
+        cls.stars = []
+        for k in range(36):
+            sy, sx = rng.uniform(15, cls.H - 15), rng.uniform(15, cls.W - 15)
+            if np.hypot(sy - 160, sx - 200) < 90:
+                continue
+            amp = 400000.0 if len(cls.stars) < bright else rng.uniform(3000, 10000)
+            cls.stars.append((sy, sx, amp))
+            s = near((cls.H, cls.W), sy, sx, 2.0)
+            img[s] += (amp * np.exp(-((yy[s] - sy) ** 2 + (xx[s] - sx) ** 2) / 8.0))[..., None] * [1.0, 0.9, 0.8]
+        return img
+
+    def _night(self, truth, exposure, seed, clip=True):
+        img = truth * exposure
+        img += np.random.default_rng(seed).normal(0, 15.0, img.shape)
+        if clip:
+            over = img.max(axis=2) >= self.CEILING
+            img = np.minimum(img, self.CEILING)
+            img[over] = self.CEILING            # as debayer.neutralise_clipped leaves it
+        return img.astype(np.float32)
+
+    def _merge(self, exposures, clip=True, **kw):
+        truth = self._truth()
+        nights = [self._night(truth, e, i, clip) for i, e in enumerate(exposures)]
+        with tempfile.TemporaryDirectory() as td:
+            paths = []
+            for i, n in enumerate(nights[1:]):
+                paths.append(os.path.join(td, f'n{i}.fits'))
+                _write_stack(paths[-1], n, nframes=40)
+            merged, info = merge_previous_stacks(nights[0], 40, paths, **kw)
+        return truth, nights, merged, info
+
+    def _check_nebula(self, truth, nights, merged):
+        # the exposure-2.5 night clipped here (at 26,000 on the reference's scale)
+        yy, xx = np.mgrid[0:self.H, 0:self.W]
+        neb = np.hypot(yy - 160, xx - 200) < 75
+        self.assertGreater(int((nights[1][neb].min(axis=1) >= self.CEILING).sum()), 5000)
+        rel = merged[neb] / truth[neb] - 1.0
+        self.assertLess(float(np.abs(rel).max()), 0.05)         # level and colour both
+
+    def test_the_night_that_did_not_clip_decides(self):
+        for kw in ({}, {'proper': True}, {'consistency': True}):
+            with self.subTest(**kw):
+                truth, nights, merged, _ = self._merge([1.0, 2.5, 0.5], **kw)
+                self._check_nebula(truth, nights, merged)
+
+    def test_cores_grey_above_each_channels_own_sky_are_recognised(self):
+        """The colour scales leave a clipped core as grey light on top of the scaled sky (#656), so
+        its R, G and B differ by as much as the skies do."""
+        from src.color_calibrate import _neutral_core_weight, _SkySurface
+        from src.merge import _grey_cores
+        sky = np.array([12000.0, 16500.0, 18000.0])
+        img = (sky + np.random.default_rng(1).normal(0, 40, (200, 240, 3))).astype(np.float32)
+        cores = np.zeros((200, 240), bool)
+        for (y, x), light in zip(((30, 40), (40, 180), (150, 60), (160, 200)), (90000, 60000, 50000, 45000)):
+            img[y - 2:y + 3, x - 2:x + 3] = sky + light
+            cores[y - 2:y + 3, x - 2:x + 3] = True
+        img[98:103, 118:123] = sky + np.array([60000, 45000, 30000])        # a coloured star
+        self.assertIsNone(_neutral_core_weight(img, _SkySurface(img)))      # equal values: finds none
+        np.testing.assert_array_equal(_grey_cores(img) > 0, cores)
+        level = img.copy()                                                  # and the older kind
+        level[cores] = level[cores].max(axis=1, keepdims=True)
+        np.testing.assert_array_equal(_grey_cores(level) > 0, cores)
+
+    def test_frame_count_weights_too(self):
+        with unittest.mock.patch('src.merge._pixel_noise', return_value=float('nan')):
+            truth, nights, merged, info = self._merge([1.0, 2.5, 0.5])
+        self.assertEqual(info['weighting'], 'frame-count')
+        self._check_nebula(truth, nights, merged)
+
+    def test_the_reference_can_be_the_clipped_one(self):
+        truth, nights, merged, _ = self._merge([2.5, 1.0, 0.6])
+        yy, xx = np.mgrid[0:self.H, 0:self.W]
+        neb = np.hypot(yy - 160, xx - 200) < 75
+        rel = merged[neb] / (2.5 * truth[neb]) - 1.0
+        self.assertLess(float(np.abs(rel).max()), 0.06)
+
+    def test_where_every_night_clips_the_highest_ceiling_stays_and_is_neutral(self):
+        _, _, merged, _ = self._merge([1.0, 2.5, 0.5])
+        cores = np.array([merged[round(y), round(x)] for y, x, amp in self.stars if amp > 1e5])
+        self.assertLess(float(np.ptp(cores, axis=1).max()), 1.0)
+        # exposure 0.5: its ceiling is 130,000 on the reference's scale, never above it
+        np.testing.assert_allclose(cores, 2 * self.CEILING, rtol=0.05)
+
+    def test_nights_that_do_not_clip_are_the_plain_mean(self):
+        """And with clipped nights, pixels away from every plateau do not change at all."""
+        import src.merge as m
+        _, _, merged, _ = self._merge([1.0, 2.5, 0.5])
+        with unittest.mock.patch.object(m, '_clipped_samples', return_value=None):
+            _, _, plain, _ = self._merge([1.0, 2.5, 0.5])
+        yy, xx = np.mgrid[0:self.H, 0:self.W]
+        far = np.hypot(yy - 160, xx - 200) > 95
+        for y, x, amp in self.stars:
+            if amp > 1e5:
+                far &= np.hypot(yy - y, xx - x) > 24
+        self.assertGreater(float(far.mean()), 0.4)
+        np.testing.assert_array_equal(merged[far], plain[far])
+
+    def test_a_night_with_too_few_clipped_stars_does_not_pass_for_unclipped(self):
+        """Two flat grey cores are too few to call it clipping for sure; where the other night
+        clipped too, that night's lower ceiling must not take the place of the higher one."""
+        few = self._night(self._truth(bright=2), 1.6, 1)
+        both = [(round(y), round(x)) for y, x, amp in self.stars if amp > 1e5]
+        ref = self._night(self._truth(), 1.0, 0)
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, 'few.fits')
+            _write_stack(p, few, nframes=40)
+            merged, _ = merge_previous_stacks(ref, 40, [p])
+        for y, x in both:
+            self.assertTrue((few[y, x] == self.CEILING).all())
+            np.testing.assert_allclose(merged[y, x], self.CEILING, rtol=0.03)
+
+    def test_a_large_plateau_counts_below_the_nights_brightest_star(self):
+        """The plateau of one of the seven nights sat at 95% of its top, with red 2% lower: it was
+        not seen, and the night with the lowest ceiling decided the whole core."""
+        from src.merge import _near_clipped
+        img = self._night(self._truth(bright=0), 2.5, 1)
+        flat = img.min(axis=2) >= self.CEILING
+        img[flat] *= np.array([0.98, 1.0, 1.0], np.float32)
+        img[20:23, 20:23] = 1.06 * self.CEILING
+        near, white, sure = _near_clipped(img)
+        self.assertTrue(sure)
+        self.assertGreater(int(flat.sum()), 5000)
+        self.assertEqual(float(near[flat].min()), 1.0)
+        self.assertEqual(float(white[flat].min()), 1.0)
+
+    def test_an_unclipped_coloured_core_is_not_taken_for_a_clipped_one(self):
+        from src.merge import _near_clipped
+        near, white, sure = _near_clipped(self._night(self._truth(bright=0), 1.0, 0))
+        self.assertFalse(sure)
+        self.assertEqual(float(near.max()), 0.0)
+        self.assertEqual(float(white.max()), 0.0)
+
+    def test_same_settings_average_their_clipped_cores(self):
+        _, nights, merged, _ = self._merge([1.0, 1.0])
+        cores = [(round(y), round(x)) for y, x, amp in self.stars if amp > 1e5]
+        for y, x in cores:
+            np.testing.assert_allclose(merged[y, x], self.CEILING, rtol=0.02)
+
+
+def _galaxy_night(gains, gradient=0.0, sky=1000.0, noise=6.0, seed=0, H=512, W=640):
+    """A small galaxy and stars, each channel divided by ``gains``, under a graded sky."""
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float64)
+    img = _star_field(H=H, W=W, seed=seed, noise=0.0)[:, :, 0].astype(np.float64) - 1000.0
+    img += 4000.0 * np.exp(-((yy - 250) ** 2 + (xx - 300) ** 2) / (2 * 11.0 ** 2))
+    rgb = img[..., None] / np.asarray(gains) + sky + (gradient * (xx / W - 0.5))[..., None]
+    return (rgb + np.random.default_rng(seed).normal(0, noise, rgb.shape)).astype(np.float32)
+
+
+def test_flux_scale_of_a_much_shorter_night_is_kept_in_every_channel():
+    """A 10 s Sculptor night against a 30 s one measured 6.0 / 4.1 / 6.3; bounds of 0.2-5 set
+    its red and blue back to 1, so they weighed 36 times too much: a green galaxy."""
+    from src.merge import _match_flux_scale
+    ref, img = _galaxy_night((1, 1, 1), seed=1), _galaxy_night((6.0, 4.0, 6.3), noise=1.0, seed=2)
+    gains, offsets, _ = _match_flux_scale(ref, img, np.ones(ref.shape[:2], bool))
+    np.testing.assert_allclose(gains, (6.0, 4.0, 6.3), rtol=0.03)
+    np.testing.assert_allclose(offsets, 1000.0 - gains * 1000.0, atol=20.0)
+
+
+def test_flux_scale_is_measured_under_a_steep_sky_gradient():
+    """The gradient passes for noise and hides the galaxy; the channels it hid got gain 1."""
+    from src.merge import _match_flux_scale
+    ref = _galaxy_night((1, 1, 1), seed=1)
+    img = _galaxy_night((2.5, 2.0, 2.6), gradient=3000.0, sky=6000.0, noise=2.0, seed=2)
+    gains, _, n = _match_flux_scale(ref, img, np.ones(ref.shape[:2], bool))
+    np.testing.assert_allclose(gains, (2.5, 2.0, 2.6), rtol=0.05)
+    assert n >= 500
+
+
+def test_a_channel_without_sources_takes_the_other_channels_gain():
+    from src.merge import _match_flux_scale
+    ref, img = _galaxy_night((1, 1, 1), seed=1), _galaxy_night((3.0, 3.0, 3.0), noise=2.0, seed=2)
+    img[:, :, 2] = 1000.0 + np.random.default_rng(3).normal(0, 2.0, img.shape[:2])
+    gains, _, _ = _match_flux_scale(ref, img, np.ones(ref.shape[:2], bool))
+    np.testing.assert_allclose(gains, 3.0, rtol=0.03)
 
 
 def test_coverage_crop_drops_the_partly_covered_rim():

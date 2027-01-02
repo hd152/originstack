@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prova OriginStack con una sessione di esempio: la Galassia Vortice</title>
-<meta name="description" content="Scarica una sessione gratuita del Celestron Origin con 41 immagini della Galassia Vortice (senza dati di posizione) e integrala in OriginStack in circa un minuto: i passaggi e l&#x27;aspetto che dovrebbe avere il risultato.">
+<meta name="description" content="Scarica una sessione gratuita del Celestron Origin con 45 immagini della Galassia Vortice (senza dati di posizione) e integrala in OriginStack in pochi minuti: i passaggi e l&#x27;aspetto che dovrebbe avere il risultato.">
 <meta name="keywords" content="astrophotography sample data, sample FITS files, Celestron Origin sample images, Whirlpool Galaxy M51 FITS, try stacking software, free stacking tutorial">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1220">
@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="../site.css">
 
 <script data-goatcounter="https://originstack.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script async src="https://stats.drazzn.site/count.js" data-site="originstack-site"></script>
 <!-- i18n:alternates -->
 <link rel="alternate" hreflang="en" href="https://originstack.site/try-sample-data.html">
 <link rel="alternate" hreflang="de" href="https://originstack.site/de/try-sample-data.html">
@@ -167,8 +168,8 @@
 <header class="hero slim">
   <div class="wrap">
     <h1>Provalo con una sessione di esempio</h1>
-    <p class="lede">Non hai un Origin, o vuoi prima vedere come funziona? Scarica una vera notte della Galassia Vortice, indica la cartella a OriginStack e premi Avvia. Ci vuole circa un minuto, e qui sotto trovi l'immagine con cui dovresti finire.</p>
-    <p><a data-goatcounter-click="sample-download" class="btn primary" href="https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip">Scarica l'esempio (450 MB)</a></p>
+    <p class="lede">Non hai un Origin, o vuoi prima vedere come funziona? Scarica una vera sessione della Galassia Vortice, indica la cartella a OriginStack e premi Avvia. Ci vogliono pochi minuti, e qui sotto trovi l'immagine con cui dovresti finire.</p>
+    <p><a data-goatcounter-click="sample-download" class="btn primary" href="https://zenodo.org/records/23895652/files/01_face-on_spiral_galaxy_M51_Whirlpool.zip?download=1">Scarica l'esempio (597 MB)</a></p>
     <p class="toc">
       <a href="#inside">Cosa contiene</a> <a href="#steps">Passo dopo passo</a> <a href="#result">Il risultato</a> <a href="#next">Cosa fare dopo</a>
     </p>
@@ -179,14 +180,14 @@
 <section id="inside">
   <div class="wrap">
     <h2>Cosa contiene</h2>
-    <p class="intro measure">Una sessione completa di un Celestron Origin, così come l'ha salvata il telescopio: 41 immagini da 25 secondi (17 minuti di luce in tutto), riprese il 9 luglio 2026 da un giardino di periferia, con le immagini di flat, dark e bias che l'Origin ha fatto per quella notte. L'integrazione finale dell'Origin stesso non è inclusa, quindi l'immagine che ottieni è quella di OriginStack.</p>
+    <p class="intro measure">Immagini reali di un Celestron Origin: 45 immagini da 20 secondi (15 minuti di luce in tutto), riprese il 1º luglio 2026, con le immagini di flat, dark e bias che l'Origin ha fatto per quella notte. Sono le immagini migliori di una sessione più lunga. L'integrazione finale dell'Origin stesso non è inclusa, quindi l'immagine che ottieni è quella di OriginStack.</p>
     <dl class="feat">
       <div><dt>Il soggetto</dt>
         <dd><p>La Galassia Vortice (M51) e la sua compagna NGC 5195, in campo largo: con la focale di 335&nbsp;mm dell'Origin la coppia appare piccola al centro di un campo di stelle. È l'aspetto reale di un'immagine dell'Origin, il che rende il test onesto.</p></dd></div>
       <div><dt>Posizione rimossa</dt>
-        <dd><p>I file non contengono posizione GPS, altitudine né massa d'aria, e il numero di serie della camera è sostituito. I pixel non sono toccati, e l'integrazione risulta identica bit per bit a quella ottenuta con i file originali. Restano la data e l'ora dello scatto.</p></dd></div>
+        <dd><p>I file non contengono posizione GPS, altitudine né massa d'aria, e il numero di serie della camera è stato rimosso. I pixel non sono toccati. Restano la data e l'ora dello scatto.</p></dd></div>
       <div><dt>Non una notte intera</dt>
-        <dd><p>Con 41 immagini la sessione è breve, quindi il risultato è più rumoroso di un'integrazione di qualche centinaio. Basta per mostrare ogni passaggio in azione; la <a href="../gallery.html">galleria</a> e i <a href="../origin-vs-originstack.html">prima e dopo</a> mostrano cosa dà una notte più lunga.</p></dd></div>
+        <dd><p>Con 45 immagini la sessione è breve, quindi il risultato è più rumoroso di un'integrazione di qualche centinaio. Basta per mostrare ogni passaggio in azione; la <a href="../gallery.html">galleria</a> e i <a href="../origin-vs-originstack.html">prima e dopo</a> mostrano cosa dà una notte più lunga.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -198,24 +199,24 @@
       <div><dt>1. Installa OriginStack</dt>
         <dd><p>Scarica il programma di installazione per il tuo sistema dalla sezione <a href="./#get">Installazione</a> della pagina iniziale (Windows, Mac o Linux; non serve Python) e apri l'app.</p></dd></div>
       <div><dt>2. Scarica e decomprimi l'esempio</dt>
-        <dd><p>Scarica <a href="https://github.com/hd152/originstack/releases/download/sample-whirlpool-1/OriginStack-sample-whirlpool.zip">OriginStack-sample-whirlpool.zip</a> (450&nbsp;MB) e decomprimilo. Ottieni una cartella chiamata <code>sample_whirlpool</code> con le immagini. Lascia i file come sono: non rinominarne né spostarne nessuno.</p></dd></div>
+        <dd><p>Scarica <a href="https://zenodo.org/records/23895652/files/01_face-on_spiral_galaxy_M51_Whirlpool.zip?download=1">01_face-on_spiral_galaxy_M51_Whirlpool.zip</a> (597&nbsp;MB, su Zenodo) e decomprimilo. Ottieni una cartella chiamata <code>01_face-on_spiral_galaxy_M51_Whirlpool</code> con le immagini. Lascia i file come sono: non rinominarne né spostarne nessuno.</p></dd></div>
       <div><dt>3. Scegli la cartella</dt>
-        <dd><p>In OriginStack scegli la cartella <code>sample_whirlpool</code> come cartella delle immagini light. L'app conta le immagini (41 light) e legge il soggetto, Galassia Vortice, dal file <code>info.json</code> della sessione. Lascia <em>Che cosa hai fotografato?</em> su Rilevamento automatico e <em>Come deve essere eseguita?</em> su Qualità piena.</p></dd></div>
+        <dd><p>In OriginStack scegli la cartella <code>01_face-on_spiral_galaxy_M51_Whirlpool</code> come cartella delle immagini light. L'app conta le immagini (45 light) e legge il soggetto, Galassia Vortice, dal file <code>info.json</code> della sessione. Lascia <em>Che cosa hai fotografato?</em> su Rilevamento automatico e <em>Come deve essere eseguita?</em> su Qualità piena.</p></dd></div>
       <div><dt>4. Premi Avvia</dt>
-        <dd><p>La barra delle fasi attraversa le tappe: elaborazione e valutazione di ogni immagine, allineamento, integrazione e poi i passaggi finali. Il registro mostra le stesse righe della riga di comando, e l'anteprima a destra si aggiorna a ogni tappa. Su un portatile a 8 core l'intera esecuzione ha richiesto 69 secondi; un computer più lento impiega qualche minuto.</p></dd></div>
+        <dd><p>La barra delle fasi attraversa le tappe: elaborazione e valutazione di ogni immagine, allineamento, integrazione e poi i passaggi finali. Il registro mostra le stesse righe della riga di comando, e l'anteprima a destra si aggiorna a ogni tappa. Su un portatile a 8 core l'intera esecuzione ha richiesto da due a quattro minuti; un computer più lento impiega di più.</p></dd></div>
       <div><dt>5. Guarda il risultato</dt>
         <dd><p>Quando compare Fatto, l'immagine integrata è nell'anteprima e i file si trovano accanto alla cartella scelta: l'integrazione lineare (<code>.fits</code>), un'immagine di anteprima (<code>.jpg</code>) e le impostazioni usate (<code>_config.toml</code>). Confronta la tua immagine con quella qui sotto.</p></dd></div>
     </dl>
-    <p class="intro measure">Preferisci un terminale? Da un'installazione dai sorgenti, la stessa esecuzione è <code>python originstack.py -d sample_whirlpool -o whirlpool.fits</code>.</p>
+    <p class="intro measure">Preferisci un terminale? Da un'installazione dai sorgenti, la stessa esecuzione è <code>python originstack.py -d 01_face-on_spiral_galaxy_M51_Whirlpool -o whirlpool.fits</code>.</p>
   </div>
 </section>
 
 <section id="result">
   <div class="wrap">
     <h2>Il risultato atteso</h2>
-    <p class="intro measure">Tutte le 41 immagini vengono mantenute (100 %) e integrate in un'immagine di 2025&times;3025 con 17,1 minuti di luce. La tua può differire un poco da questa, perché le impostazioni sono scelte in base ai dati e migliorano tra una versione e l'altra, ma dovrebbe mostrare le stesse cose.</p>
+    <p class="intro measure">OriginStack 2.40.1 mantiene 44 delle 45 immagini e le integra in un'immagine di 2024&times;3008 con 14,7 minuti di luce. La tua può differire un poco da questa, perché le impostazioni sono scelte in base ai dati e migliorano tra una versione e l'altra, ma dovrebbe mostrare le stesse cose.</p>
     <figure class="shot-wide">
-      <picture><source type="image/webp" srcset="../img/sample-whirlpool-800.webp 800w, ../img/sample-whirlpool-1200.webp 1200w" sizes="(min-width: 860px) 1200px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="../img/sample-whirlpool.jpg" width="1600" height="1071" loading="lazy" alt="L&#x27;intero campo integrato: molte stelle, con la Galassia Vortice e la sua piccola compagna vicino al centro."></picture>
+      <picture><source type="image/webp" srcset="../img/sample-whirlpool-800.webp 800w, ../img/sample-whirlpool-1200.webp 1200w" sizes="(min-width: 860px) 1200px, calc(100vw - 2 * clamp(20px, 5vw, 72px))"><img src="../img/sample-whirlpool.jpg" width="1600" height="1077" loading="lazy" alt="L&#x27;intero campo integrato: molte stelle, con la Galassia Vortice e la sua piccola compagna vicino al centro."></picture>
       <figcaption>L'intero campo come lo integra OriginStack con le impostazioni predefinite. La coppia di galassie è vicino al centro; il resto sono stelle.</figcaption>
     </figure>
     <figure class="shot-wide narrow">
@@ -224,7 +225,7 @@
     </figure>
     <dl class="feat">
       <div><dt>Se la tua è molto diversa</dt>
-        <dd><p>Un'immagine quasi nera, una forte dominante di colore o meno di 41 immagini integrate di solito significano che i file sono stati modificati lungo la strada: un programma di compressione che li ha riscritti, o immagini spostate fuori dalla cartella. Decomprimi di nuovo e riprova. Se continua a sembrare sbagliata, chiedi nelle <a href="https://github.com/hd152/originstack/discussions">Discussions</a> oppure usa <strong>Segnala un problema</strong> nell'app, che compila per te versione, sistema e registro.</p></dd></div>
+        <dd><p>Un'immagine quasi nera, una forte dominante di colore o molte meno di 44 immagini integrate di solito significano che i file sono stati modificati lungo la strada: un programma di compressione che li ha riscritti, o immagini spostate fuori dalla cartella. Decomprimi di nuovo e riprova. Se continua a sembrare sbagliata, chiedi nelle <a href="https://github.com/hd152/originstack/discussions">Discussions</a> oppure usa <strong>Segnala un problema</strong> nell'app, che compila per te versione, sistema e registro.</p></dd></div>
     </dl>
   </div>
 </section>
@@ -238,7 +239,7 @@
       <div><dt>Attiva e disattiva i passaggi finali</dt>
         <dd><p>Il pannello <em>Passaggi di post-elaborazione</em> sotto l'anteprima ha una casella per ogni passaggio usato dall'esecuzione. Deseleziona un passaggio e vengono rifatti solo quello e i successivi, così vedi cosa aggiunge ciascuno senza rifare tutto.</p></dd></div>
       <div><dt>Guarda le singole immagini</dt>
-        <dd><p>Fai clic su una riga della tabella delle immagini recenti per vedere quell'immagine da sola mentre l'esecuzione prosegue, e confrontala con l'integrazione per vedere cosa aggiungono 41 immagini.</p></dd></div>
+        <dd><p>Fai clic su una riga della tabella delle immagini recenti per vedere quell'immagine da sola mentre l'esecuzione prosegue, e confrontala con l'integrazione per vedere cosa aggiungono 44 immagini.</p></dd></div>
       <div><dt>Poi i tuoi dati</dt>
         <dd><p>Copia una cartella di sessione dal tuo Origin (oppure guarda <a href="../other-cameras.html">le altre camere</a>), sceglila allo stesso modo e premi Avvia. <a href="stack-celestron-origin.html">La guida all'Origin</a> spiega cosa contiene una cartella di sessione e come leggere il risultato; <a href="../desktop-app.html">la pagina dell'app</a> passa in rassegna ogni schermata.</p></dd></div>
     </dl>

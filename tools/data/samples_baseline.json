@@ -1,20 +1,20 @@
 {
- "note": "OriginStack 2.21.0; stacked with -v on the unzipped Zenodo sessions. Session 01 re-baselined at 2.24.0 (2026-11-09): since 2.23.0 its dark calibration changed (stack FWHM 2.85 -> 2.48, noise 176 -> 90, 43 of 45 frames accepted); sessions 02-12 still hold their 2.21.0 values (11 re-checked at 2.24.0 on a Linux runner: OK) 13_interstellar_comet_3I_ATLAS baselined at OriginStack 2.28.0 (2026-12-04). 14_dark_nebula_Horsehead_IC434 baselined at OriginStack 2.28.0 (2026-12-04). 15_emission_nebula_Orion baselined at OriginStack 2.29.0 (2026-12-09). 01_face-on_spiral_galaxy_M51_Whirlpool, 11_comet_C2025_R2_SWAN baselined at OriginStack 2.31.0 (2026-12-13). 01, 02, 05, 07, 10, 12, 14 baselined after OriginStack 2.34.0 (2026-12-25, main a22d845, Linux runner); of 09 only the per-frame star width, whose measure changed in 2.25.0.",
+ "note": "OriginStack 2.21.0; stacked with -v on the unzipped Zenodo sessions. Session 01 re-baselined at 2.24.0 (2026-11-09): since 2.23.0 its dark calibration changed (stack FWHM 2.85 -> 2.48, noise 176 -> 90, 43 of 45 frames accepted); sessions 02-12 still hold their 2.21.0 values (11 re-checked at 2.24.0 on a Linux runner: OK) 13_interstellar_comet_3I_ATLAS baselined at OriginStack 2.28.0 (2026-12-04). 14_dark_nebula_Horsehead_IC434 baselined at OriginStack 2.28.0 (2026-12-04). 15_emission_nebula_Orion baselined at OriginStack 2.29.0 (2026-12-09). 01_face-on_spiral_galaxy_M51_Whirlpool, 11_comet_C2025_R2_SWAN baselined at OriginStack 2.31.0 (2026-12-13). 01, 02, 05, 07, 10, 12, 14 baselined after OriginStack 2.34.0 (2026-12-25, main a22d845, Linux runner); of 09 only the per-frame star width, whose measure changed in 2.25.0. c01_whirlpool_bright_sky, c15_orion_two_exposures baselined after OriginStack 2.40.0 (2026-12-27, e827f0c, Linux runner): 2.40.0 itself lacks the fixes they check. 01 baselined at OriginStack 2.40.1 (2026-12-27, 2ca25f2, Linux runner): its ISO 200 dark is now scaled to the ISO 500 lights' glow, and one bright frame is left out as an outlier.",
  "sessions": {
   "01_face-on_spiral_galaxy_M51_Whirlpool": {
-   "accepted": 45,
+   "accepted": 44,
    "colour_calibrated": true,
    "colour_scales": [
-    0.6877,
+    0.7135,
     1.0,
-    0.842
+    0.858
    ],
    "frame_fwhm": 3.2,
-   "integration_min": 15.0,
+   "integration_min": 14.7,
    "returncode": 0,
-   "seconds": 76.2,
-   "stack_fwhm": 2.52,
-   "stack_noise": 88.23,
+   "seconds": 106.4,
+   "stack_fwhm": 2.51,
+   "stack_noise": 90.62,
    "target": "Whirlpool Galaxy",
    "target_type": "Galaxy",
    "total": 45,
@@ -236,6 +236,106 @@
    "target": "Orion Nebula",
    "target_type": "Emission Nebula",
    "total": 130,
+   "warnings": 0
+  },
+  "c01_whirlpool_bright_sky": {
+   "accepted": 40,
+   "colour_calibrated": true,
+   "faults": {
+    "corner_picture": {
+     "corner": "lower right",
+     "offsets": [
+      0.09,
+      0.1,
+      0.1
+     ],
+     "tint": 0.01
+    },
+    "corner_stack": {
+     "corner": "upper left",
+     "offsets": [
+      -0.01,
+      0.15,
+      0.11
+     ],
+     "tint": 0.17
+    },
+    "dark_ring": {
+     "after": 0.0,
+     "before": 0.22,
+     "share": 0.0,
+     "stars": 2
+    },
+    "grey_patch": {
+     "area": 0,
+     "level": 0.0
+    }
+   },
+   "flux_scale": [
+    0.921,
+    1.048,
+    0.961
+   ],
+   "frame_fwhm": 3.4,
+   "integration_min": 6.7,
+   "reference_night": "night1",
+   "returncode": 0,
+   "seconds": 134.2,
+   "stack_fwhm": 2.4,
+   "stack_noise": 116.35,
+   "target": "Whirlpool Galaxy",
+   "target_type": "Galaxy",
+   "total": 40,
+   "warnings": 3
+  },
+  "c15_orion_two_exposures": {
+   "accepted": 24,
+   "colour_calibrated": true,
+   "faults": {
+    "corner_picture": {
+     "corner": "lower right",
+     "offsets": [
+      -2.16,
+      -2.15,
+      -2.12
+     ],
+     "tint": 0.04
+    },
+    "corner_stack": {
+     "corner": "lower left",
+     "offsets": [
+      -4.2,
+      -2.22,
+      -1.8
+     ],
+     "tint": 2.4
+    },
+    "dark_ring": {
+     "after": 0.0,
+     "before": 0.12,
+     "share": 0.0,
+     "stars": 34
+    },
+    "grey_patch": {
+     "area": 0,
+     "level": 0.0
+    }
+   },
+   "flux_scale": [
+    2.431,
+    2.425,
+    2.159
+   ],
+   "frame_fwhm": 6.5,
+   "integration_min": 6.0,
+   "reference_night": "night2",
+   "returncode": 0,
+   "seconds": 148.6,
+   "stack_fwhm": 5.68,
+   "stack_noise": 305.94,
+   "target": "Orion Nebula",
+   "target_type": "Emission Nebula",
+   "total": 24,
    "warnings": 0
   }
  }

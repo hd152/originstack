@@ -417,6 +417,9 @@ _TARGET_SETTINGS: Dict[str, List[Tuple[str, object]]] = {
         # -3 here because the blend dilutes it (M24 is ~75% wide field: -2 landed
         # at -1.24, still clipping most of the glow).
         ('preview_black_sigma',     -3.0),
+        # No sky level: the frame's median is the star cloud, already lifted by the -3 above;
+        # a floor on it would grey the dark nebulae it shows up.
+        ('preview_sky_level',       0.0),
         ('scnr',                    True),
         ('photometric_calibration', True),
         ('denoise_acdnr',           True),
@@ -887,6 +890,12 @@ NN_DECONV_MIN_GALAXY_WEIGHT = 0.5
 # noise -4% / -7%, Gaia colour agreement within 0.02 (dev-notes/nn-deconv-runbook.md,
 # "Survey truth").
 NN_DECONV_GALAXY_BLEND = 0.35
+# On a galaxy's own light away from stars (src/galaxy_arms.py): a smaller share of the
+# deconvolver, and the colour smoothed after both networks. The share above is chosen for the
+# stars; in the arms it left a fine mottle and the colour noise came through as speckle (the
+# Whirlpool sample, 2026-12-28: arm colour speckle -45%, star widths and sky unchanged;
+# dev-notes/phase4-quality.md, "Softer default look").
+NN_DECONV_GALAXY_OBJECT_BLEND = 0.15
 NN_DECONV_DEFAULT_BLEND = 0.75        # used for an explicit --deconvolve nn when --nn-deconv-blend is unset
 NN_DECONV_OTHER_BLEND = 0.75          # nebulae, clusters, star fields
 # Cameras whose data the learned deconvolution was trained on: --auto takes it without the
@@ -1015,7 +1024,8 @@ def _apply_nn_deconvolution(args, weights: Dict[str, float], n_frames: Optional[
     if not model_available(DECONV_MODEL_PATH):
         return changes
     _attrs = ('deconvolve_mode', 'deconvolve_nn', 'deconvolve_survey', 'deconvolve', 'nn_deconv_blend', 'denoise_curvelet',
-              'denoise_acdnr', 'denoise_bilateral', 'denoise_aniso', 'denoise_nn')
+              'denoise_acdnr', 'denoise_bilateral', 'denoise_aniso', 'denoise_nn', 'nn_deconv_object_blend',
+              'nn_object_chroma_nr')
     _before = {a: getattr(args, a, None) for a in _attrs}
     _set = _auto_setter(args, changes)
     _set('deconvolve_mode', 'nn')
@@ -1023,6 +1033,10 @@ def _apply_nn_deconvolution(args, weights: Dict[str, float], n_frames: Optional[
     _set('deconvolve', False)                # not Richardson-Lucy as well
     if getattr(args, 'nn_deconv_blend', None) is None:   # an explicit --nn-deconv-blend / --config value wins
         _set('nn_deconv_blend', NN_DECONV_GALAXY_BLEND if galaxy else NN_DECONV_OTHER_BLEND)
+    if galaxy:
+        if getattr(args, 'nn_deconv_object_blend', None) is None:
+            _set('nn_deconv_object_blend', NN_DECONV_GALAXY_OBJECT_BLEND)
+        _set('nn_object_chroma_nr', True)
     for attr in ('denoise_curvelet', 'denoise_acdnr', 'denoise_bilateral', 'denoise_aniso', 'denoise_nn'):
         _set(attr, False)                    # the network denoises as it sharpens
     if not trained:

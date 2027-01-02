@@ -755,7 +755,43 @@ class TableHDU(HDU):
 
 
 class CompressedImageHDU(_ImageHDU):
-    """An image stored tile by tile in a binary table (``.fits.fz``)."""
+    """An image stored tile by tile in a binary table (``.fits.fz``).
+
+    To write one: ``write_fits(HDUList([PrimaryHDU(), CompressedImageHDU(data, header, steps)]), path)``.
+    ``steps`` is how finely decimal pixels are kept, in parts of their noise; None keeps them exactly
+    (``fits_tiles.compress``)."""
+
+    _first_card = ('SIMPLE', True, 'conforms to FITS standard')
+    _table_header = None
+
+    def __init__(self, data=None, header=None, steps: Optional[float] = 16.0):
+        super().__init__(header=header)
+        self.data, self.steps = data, steps
+
+    def _write(self, out) -> None:
+        from src.fits_tiles import compress, table_keyword
+        if self._table_header is not None:                   # read from a file: written as an ordinary image
+            return super()._write(out)
+        a = self.data
+        if a is None:
+            raise ValueError('a compressed image needs pixels')
+        unsigned = a.dtype.name in _ZERO                     # stored as signed, with a BZERO
+        if unsigned:
+            kind = a.dtype.newbyteorder('=')
+            a = (a.astype(kind).view(f'u{kind.itemsize}') ^ np.array(1 << (8 * kind.itemsize - 1), f'u{kind.itemsize}'))
+            a = a.view(f'i{kind.itemsize}')
+        cards, table, heap = compress(a, self.steps)
+        header = self.header.without_structure()
+        kept = [c for c in header.cards if not table_keyword(c.keyword)]
+        if unsigned:
+            cards += [Card('BSCALE', 1), Card('BZERO', _ZERO[self.data.dtype.name])]
+        header.cards = cards + kept
+        header._index = None
+        out.write(header.tostring().encode('ascii'))
+        out.write(table.data)
+        for part in heap:
+            out.write(part)
+        out.write(b'\0' * (-(table.nbytes + sum(map(len, heap))) % BLOCK))
 
     @classmethod
     def _opened(cls, header, source, offset, memmap):

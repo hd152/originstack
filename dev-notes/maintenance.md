@@ -9,7 +9,8 @@ This note is what to do to keep it that way, and where the knowledge lives.
 
 | Look at | Where | Why |
 |---|---|---|
-| CI, Pages deploy on `main` | GitHub Actions | a red `main` blocks everything else |
+| CI on `main` | GitHub Actions | a red `main` blocks everything else |
+| The website's deploy | Cloudflare, Worker `originstack-site` | [website-hosting](website-hosting.md); GitHub Pages stays on as the fallback |
 | Issues | https://github.com/hd152/originstack/issues | first route for users (the sample page and README point there) |
 | The contact mailbox | `originstack@originstack.site` | listed on the sample-sessions page, README and `SECURITY.md`; a security report arrives here |
 | Dependency updates | `requirements*.txt`, `ext/astro_native/Cargo.toml` | Python 3.12+ is the supported version; the installers ship 3.12 |
@@ -22,7 +23,7 @@ too few people download a release to test a second line, and every fix would hav
 
 | Kind | When | Version | Where it goes |
 |---|---|---|---|
-| Stable | every 3-4 weeks | `2.35.0` | everywhere: website, Microsoft Store, winget, Siril, Google Play |
+| Stable | every 3-4 weeks | `2.35.0` | everywhere: website, Microsoft Store, winget, Siril, the Android APK on the GitHub release (Google Play once the app is listed there) |
 | Beta | about a week before a stable release | `2.35.0-beta.1` | a GitHub pre-release only |
 | Hotfix | at any time, for a crash or a wrong result | `2.34.1` | everywhere, with nothing but the fix |
 
@@ -123,6 +124,7 @@ blotchy panels; no other complete mosaic was on the drive.
 3. **Check.** `python tools/check_samples.py SAMPLES_DIR` stacks every session and compares it with
    `tools/data/samples_baseline.json` (frames accepted, target type, light time, star width, noise).
    A difference needs a look, not necessarily a fix; `--update` accepts new values.
+   The combined cases are described below.
 4. **Upload.** Zip each session (a README inside), write a manifest (`records`: name, Zenodo metadata,
    files; each creator `{"name": "Davenport, Tom", "affiliation": "Independent Researcher",
    "orcid": "0009-0004-5561-1965"}`), then `python tools/upload_zenodo.py MANIFEST.json`. It creates private drafts, uploads,
@@ -149,6 +151,60 @@ blotchy panels; no other complete mosaic was on the drive.
    the manifest's state file add `--from-record ID` (the published deposition id). The earlier ids
    and DOIs stay in the state under `versions`. The whitepaper's latest version is record
    25227368 (2.31.0; concept 25110572); see below.
+
+### Two nights combined (`c01`, `c15`)
+
+Faults that only combining nights causes pass every single session (issues #645, #646, #647). No two
+published sessions can stand in for two nights of one target: the only repeated target is the comet
+(records 11 and 17), which had moved to other stars, and the Flame and Horsehead sessions share about
+20% of their field, under the merge's 25% minimum. So `tools/make_combined_session.py` builds the
+second night from one session, the same on every computer: the first lights unchanged, the last
+lights with other settings and another sky. `check_samples.py` stacks both with `--hierarchical`.
+
+| Case | From | Second night | Must hold |
+|---|---|---|---|
+| `c01_whirlpool_bright_sky` | 01, 20 + 20 of 45 lights | sky several times brighter, sloping | corner colour, flux scale between the nights |
+| `c15_orion_two_exposures` | 15, 12 + 12 of 130 lights | twice the counts, cut at 65535 (the core burns out over a larger area), slightly brighter sky | no grey patch, no dark holes around stars |
+
+Besides the usual comparison with the baseline, `tools/stack_faults.py` measures the faults, in the
+linear stack and in the finished picture. Its limits are fixed: a baseline cannot accept a fault, and
+`--update` leaves out a case that has one. Measured on the unfixed code at b37d3ab (2026-12-27):
+
+| Measure | Limit | Sound | With the fault |
+|---|---|---|---|
+| Colourless area within 60 px of the white core, linear stack | 300 px | 0 (night 1 of `c15` alone) | 42,420 px (`c15`) |
+| Bright stars in a dark hole in the picture but not in the stack | 10% | 0% (`c15` without local contrast) | 37% (`c15`), 31% (its night 1 alone) |
+| Corner colour, linear stack | 1.1 x the pixel noise | 0.71 (night 1 of `c01` alone) | 1.40 (`c01`) |
+| Corner colour, picture | 0.5 grey levels | 0.10 (the same night) | 3.02 (`c01`) |
+| Green flux scale between the nights | within 1.25x of the built one | | 1.44 instead of 1 (`c01`) |
+
+The flux scale was wrong in `c01` because the merge fitted it on the pixels bright in both nights, and there
+most of those are burnt-out star cores: the brighter sky leaves them less room below the top count. On
+another Whirlpool session changed the same way, 42 unsaturated stars gave 0.90 where the fit gave 1.58.
+
+With the fixes (#656, #657, #660, #661) both cases hold: no grey patch in `c15`, and in `c01` a sound corner and
+flux scale. Only grey beside the core counts: in the top rows of `c15`, which one night alone covers, stars burn
+out at that night's own level, 376 px of grey that is no fault.
+
+What they cannot catch: the two nights are one evening's, so seeing, pointing, field rotation (0.1
+degrees) and the star positions on the sensor hardly differ, and there are two nights, not seven. The
+multiplied exposure is noisier than a real one. The corner figures with the fault were measured with a
+magenta glow added to `c01`'s second night, before the cause of #647 was known (an ISO 200 dark on ISO 500
+lights, not the merge). The case has no such glow any more: a real one is in the raw frames, where the
+merge cannot take it out. A sound result here does not show that the sessions of the issues are sound.
+
+Run them with `python tools/make_combined_session.py SAMPLES_DIR --fetch` (only for a session that is
+not in SAMPLES_DIR; it takes the needed files out of the Zenodo zip into `SAMPLES_DIR/_parts`) and
+`python tools/check_samples.py SAMPLES_DIR --only c01,c15`.
+
+**They are in the weekly run.** `c01` uses session 01, which that run downloads already; `c15` reads
+445 MB of the 1.8 GB record. Measured on a GitHub runner on 2026-12-27: 111 s for that download, and 134 s
+(`c01`) and 149 s (`c15`) for the runs, so 7 minutes more a week, in a job limited to 90 and on no pull
+request. Zenodo's speed varies.
+
+The flux scale of `c15` (green 2.43) is right although the case was built with 2: Orion was rising, and
+the same unsaturated stars in the raw frames are about 1.2 times brighter in the last lights than in the
+first.
 
 ## The whitepaper (Zenodo)
 
