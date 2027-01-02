@@ -205,11 +205,11 @@ def select_psf_stars(ref_lum: np.ndarray, fwhm: float) -> np.ndarray:
     return np.stack([ys[keep], xs[keep]], axis=1) if keep else np.zeros((0, 2))
 
 
-def star_stamps(img: np.ndarray, stars: np.ndarray):
+def star_stamps(img: np.ndarray, stars: np.ndarray, r: Optional[int] = None):
     """Luminance stamps (n, (2r+1)^2) around ``stars`` from an (H, W) or (H, W, 3) image,
     plus the pixel offsets from each star's centroid -- only the stamps are read, never
-    the whole frame."""
-    r = _STAMP_R
+    the whole frame. ``r``: another half-size than ``_STAMP_R``."""
+    r = r or _STAMP_R
     yy, xx = np.mgrid[-r:r + 1, -r:r + 1].astype(np.float64)
     stamps, dys, dxs = [], [], []
     for y, x in stars:
@@ -223,16 +223,19 @@ def star_stamps(img: np.ndarray, stars: np.ndarray):
     return np.array(stamps), np.array(dys), np.array(dxs)
 
 
-def fit_psf(img: np.ndarray, stars: np.ndarray, p0=None):
+def fit_psf(img: np.ndarray, stars: np.ndarray, p0=None, fit_r: Optional[int] = None):
     """Joint elliptical-Moffat fit to stamps around ``stars`` (``img`` (H, W) luminance
     or (H, W, 3)).
 
     Returns (params, fluxes) -- fluxes are per-star aperture sums over the stamp, less
-    the fitted background -- or (None, None) when the fit fails or too few stars remain."""
+    the fitted background -- or (None, None) when the fit fails or too few stars remain.
+    ``fit_r``: fit the shape on a core of this half-size instead of ``_FIT_R``, for stars wider
+    than that core; ``stars`` must lie that far from the image's edges."""
     if len(stars) < 5:
         return None, None
-    r = _STAMP_R
-    S_all, DY_all, DX_all = star_stamps(img, stars)
+    fit_r = fit_r or _FIT_R
+    r = max(_STAMP_R, fit_r)
+    S_all, DY_all, DX_all = star_stamps(img, stars, r)
     # the shape is fitted on the brightest stars' cores only (select_psf_stars returns
     # them brightest first): 6x fewer pixels per model evaluation; the faint stars and
     # the outer stamp add little to four shape parameters but cost most of the time.
@@ -240,7 +243,7 @@ def fit_psf(img: np.ndarray, stars: np.ndarray, p0=None):
     nf = min(len(stars), _FIT_STARS)
     w = 2 * r + 1
     core = np.zeros((w, w), bool)
-    core[r - _FIT_R:r + _FIT_R + 1, r - _FIT_R:r + _FIT_R + 1] = True
+    core[r - fit_r:r + fit_r + 1, r - fit_r:r + fit_r + 1] = True
     core = core.ravel()
     S, DY, DX = S_all[:nf][:, core], DY_all[:nf][:, core], DX_all[:nf][:, core]
     ones = np.ones(S.shape[1])

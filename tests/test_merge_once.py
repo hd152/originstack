@@ -192,3 +192,27 @@ def test_a_stack_to_be_combined_later_is_not_merged_into(tmp_path):
         merge.assert_not_called()
         with pytest.raises(RuntimeError, match='merged'):
             _stack(str(tmp_path), paths, 'b.fits', merge=['old.fits'])
+
+
+@pytest.mark.parametrize('calibrated', [(0, 1), (0,), (1,), ()])
+def test_the_combined_stack_says_whose_colour_it_has(tmp_path, calibrated):
+    """Its colour is the reference's (the deepest night). Without COLCAL, --from-stack calibrated
+    the combined stack a second time; a reference that was never calibrated leaves no mark."""
+    paths = [_linear(tmp_path / f'n{i}.fits', frames=16 - 8 * i, seed=i) for i in range(2)]
+    for i in calibrated:
+        with fits.open(paths[i], mode='update') as h:
+            h[0].header.update({'COLCAL': True, 'COLCAL_R': 0.8 + i, 'COLCAL_G': 1.0, 'COLCAL_B': 1.2})
+    out = str(tmp_path / 'both.fits')
+    _, ref, info = cli._merge_stacks(paths, out, argparse.Namespace())
+    assert ref == paths[0] and info is not None
+    hdr = fits.getheader(out)
+    if 0 not in calibrated:
+        assert not [k for k in hdr if k.startswith('COLCAL')]
+        return
+    assert [hdr[f'COLCAL{c}'] for c in ('', '_R', '_G', '_B')] == [True, 0.8, 1.0, 1.2]
+    # what --from-stack does with it: takes the scales, leaves the pixels alone
+    from src.pipeline import prepare_linear_for_phase4
+    args = argparse.Namespace(color_calibrate=True)
+    img = np.ones((8, 8, 3), np.float32)
+    prepare_linear_for_phase4(args, img, hdr)
+    assert args._colcal_scales == (0.8, 1.0, 1.2) and (img == 1).all()

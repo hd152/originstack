@@ -120,3 +120,47 @@ Light 3-25 sky sigmas above the sky keeps its level within ~10% on the galaxies 
 Unchanged, pixel for pixel: every nebula preset, M57, Mirach's Ghost, NGC 891, M37, and galaxies whose core above white is under
 400 px (M66, M63, M87, NGC 253). Tuned on M64, M51, M27, M15, M31, NGC 2903 and M77; M3, M13, M22, M79, M92, the
 Sombrero and the rest were only checked. All of it Origin data. `tests/test_bright_core_white.py`.
+
+## Softer default look (2026-12-28)
+
+An outside review of 2.40.1 found the finished Whirlpool (GitHub sample, 41 x 25 s) with 92% of its
+pixels at 0-2 of 255 and blue, green and magenta speckle in the arms. Two changes, both measured on that
+sample only: Zenodo, where the other fifteen sessions are, could not be reached from the machine.
+
+**Sky level** (`Config.PREVIEW_SKY_LEVEL`, `--preview-sky-level`, `io_fits.sky_level_black_sigma`). After
+the learned deconvolver the sky noise left is 1/17 of the noise before it (`noise_scale` 16.9), so a black
+point anywhere near the sky clips it: the galaxy preset's 0.1 sigma rendered the sky median at 0, -2 at 3/255,
+-5 at 8/255. The black point is now searched (on a reduced copy) so the frame's median renders at least
+10/255 (20/255 at first, see below), never raised; at the end of `postprocess_stack`, and stored in `args.preview_black_sigma`, so the
+stretch editor, `--look`, the saved `_config.toml` and `--from-stack` see an ordinary black point (the
+editor's and the Android app's black-point range now go down to -60). Not applied when the black point is
+typed or a `--look` is given; `wide_field` sets 0 (its median is the star cloud). Chosen by eye between 12
+(still reads black), 18-20 and 24 (washed out). Sky texture at 20/255 is smooth (`nn_sky_smooth` keeps 15%
+of the fluctuations); it shows a few dark pits the black sky hid (in the linear stack already, likely the
+sample's ISO 200 dark on ISO 500 lights).
+
+**Galaxy arms** (`src/galaxy_arms.py`; `nn_deconv_object_blend` 0.15 and `nn_object_chroma_nr` under
+`--auto` on galaxies). The speckle is mostly colour noise neither network takes out, not the deconvolver's
+share: on the galaxy's own pixels, arm colour speckle (median high-passed chroma at 3 px over the arm level)
+was 0.0415 at blend 0.35, 0.0374 at 0.15, 0.0363 at 0. A global 0.15 widened the stars (fwhm ratio 0.557 ->
+0.762). Chroma NR before the networks (`nn_chroma_nr`) halved the speckle but took colour slope 0.41 -> 0.20
+and quadrupled sky blotch. So both now act after the networks, on extended light away from stars only: a
+weight from a grey opening (6 FWHM, half resolution) and a 6 px blur, ramped 3-8 sigma of the blurred sky,
+times (1 - flat-topped star discs of 1.5 FWHM, feathered). There the deconvolver's share is 0.15 and the
+colour is smoothed (`reduce_chroma_noise`, 4 px, stars masked; 2 px left half the speckle, 6 px lost the
+pink HII knots). Sky and star pixels are bit-identical to the plain blend.
+
+`bench_phase4` on the Whirlpool, before / sky only / arms only / both: fwhm ratio 0.557 all four; faint_dL
+6.08 / 7.88 / 6.07 / 7.87; colour slope 0.413 / 0.462 / 0.413 / 0.464; hue error 5.7 / 5.8 / 5.7 / 5.8 deg;
+sky_spots 2.1 / 4.0 / 2.2 / 4.2 and blotch 0.23 / 0.40 / 0.26 / 0.42 (sky texture that the black clip hid,
+now visible); faint_cnr 402 -> 96 is the sky noise becoming measurable, not light lost. Arm speckle
+0.0415 -> 0.0155 (-63%), arm brightness texture unchanged (0.0957). Phase 4 +2.4 s. Gaia was out of reach,
+so colour calibration fell back; colour is not judged here.
+
+To judge on the sample sessions: `python tools/compare_look.py SAMPLES_DIR OUT_DIR` (one `--linear-only`
+stack per session, the before and after pictures from it, a blind A/B page and the key).
+
+**Default lowered to 10/255 (2026-12-28).** Shown the blind Whirlpool pair (old black sky against 19/255),
+the maintainer preferred the black sky; of 6, 10 and 14/255 rendered from the same stack, 10 was chosen: it
+reads as near-black and keeps the halo. Whirlpool at 6 / 10 / 14 / 19: pixels at 0-2 of 255 3.6 / 0.6 / 0.2 /
+0%, black point -3.6 / -6.1 / -8.5 / -11.7 sky sigma.

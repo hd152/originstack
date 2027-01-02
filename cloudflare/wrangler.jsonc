@@ -1,0 +1,24 @@
+// Cloudflare Worker that serves originstack.site from docs/. Workers Builds runs
+// `npx wrangler deploy` in this folder on every push to main. See dev-notes/website-hosting.md.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "originstack-site",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": true,
+  // A route, not a custom domain: the DNS records keep pointing at GitHub Pages, which is
+  // what visitors get again if this route is removed. www.originstack.site has no route:
+  // GitHub Pages redirects it to originstack.site.
+  "routes": [{ "pattern": "originstack.site/*", "zone_name": "originstack.site" }],
+  "assets": {
+    "directory": "../docs",
+    "binding": "ASSETS",
+    // Every link, canonical address and sitemap entry ends in .html. The default setting
+    // would redirect each of them to an address without it.
+    "html_handling": "none",
+    // Files are served without running worker.js, except the videos (byte ranges).
+    // Addresses that are not a file (/, /de/, a missing page) reach worker.js too.
+    "run_worker_first": ["/video/*"]
+  }
+}

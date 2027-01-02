@@ -49,6 +49,15 @@ class Config:
     # frames where the percentile is already higher (Crab +70 sigma) are
     # unchanged, Hercules (+37) nearly so. 100 sigma started to dim the galaxies.
     PREVIEW_WHITE_MIN_SIGMA = 50.0
+    # Display level (0-1) the preview puts the sky at, at least: the black point is lowered until
+    # the frame's median renders this bright (io_fits.sky_level_black_sigma), never raised. The
+    # presets' black points (0 to +3 sky sigma) clipped the empty sky to black: after the learned
+    # deconvolver the sky noise left is so small that 92% of the Whirlpool sample's picture sat at
+    # 0-2 of 255, and the galaxy's faint outer light with it. 10/255 reads as near-black and still
+    # shows the halo (under 1% of the Whirlpool at 0-2); 20/255, the first default, was judged too grey
+    # beside the old black sky, and 6 left 4% black (2026-12-28, dev-notes/phase4-quality.md).
+    # --preview-sky-level 0 turns it off.
+    PREVIEW_SKY_LEVEL = 10.0 / 255.0
     # After the learned denoiser the floor above is taken on the pre-denoise sigma /
     # sqrt(noise_scale), but never below this fraction of it (io_fits._preview_white).
     # Five stacks (2026-12-02, galaxies noise_scale 2.0-7.1): at 0.5 Black Eye's halo
@@ -228,6 +237,7 @@ class Config:
     DARK_SCALE_BLOCK = 64            # px: block medians (stars and noise fall out)
     DARK_SCALE_MAX_DELTA = 0.8       # a correction above +0.8 is not glow, it is a bad fit
     DARK_SCALE_MIN_DELTA = -1.15     # below -1 the dark would be added back: refuse (a scale of 0 is -1)
+    DARK_SCALE_ISO_MIN_DELTA = -0.5  # dark at another ISO: at least half the scale the two gains predict
     DARK_SCALE_MAX_SE = 0.1          # median standard error of the fit
     DARK_SCALE_MAX_SPREAD = 0.1      # std of the per-probe fits
     DARK_SCALE_PRIOR_SD = 1.0        # shrinkage prior: delta * tau^2 / (tau^2 + se^2); weak, since a cold
