@@ -38,6 +38,10 @@ class TestShareCard(unittest.TestCase):
         title, fields = share_card.details_from_header(None)
         self.assertEqual((title, list(fields)), (None, []))
 
+    def test_serial_number_is_not_on_the_card(self):
+        _title, fields = share_card.details_from_header({'TELESCOP': 'S50_0ec34802'})
+        self.assertEqual([t for _l, t in fields], ['S50'])
+
     def test_details_of_an_origin_stack(self):
         hdr = {'OBJECT': 'Messier 101', 'DATE-OBS': '2026-04-27T20:50:55',
                'DATEFRST': '2026-04-27T20:50:55', 'DATELAST': '2026-04-28T01:04:27',

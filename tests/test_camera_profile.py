@@ -22,6 +22,17 @@ def test_identify_origin_header():
     assert cam.iso == 200 and cam.firmware == 'Origin 1.4.6084'
 
 
+def test_serial_number_is_never_shown():
+    assert cp.identify(_hdr()).label == 'Origin178'
+    assert cp.identify(_seestar_hdr()).label == 'SeestarS50'
+    for name, shown in (('Origin178-932f562381e97ce70', 'Origin178'), ('S50_0ec34802', 'S50'),
+                        ('S50 Pro_b884f566', 'S50 Pro'), ('S50_0ec34802 / Seestar S50, 2.39"/px',
+                                                          'S50 / Seestar S50, 2.39"/px'),
+                        ('ZWO ASI2600MC Pro', 'ZWO ASI2600MC Pro'), ('QHY-268M', 'QHY-268M'),
+                        ('Canon EOS 40D', 'Canon EOS 40D'), ('', ''), (None, '')):
+        assert cp.without_serial(name) == shown
+
+
 def test_identify_unknown_and_missing():
     assert cp.identify({}) is None
     assert cp.identify(None) is None
@@ -228,7 +239,7 @@ def test_read_gain_order():
 
 def test_poisson_label_names_the_profile():
     args = argparse.Namespace(photometry_gain=None, _noise_model_k=None,
-                              _camera={'gain': 0.0165, 'label': 'Origin178 #932f56', 'iso': 200},
+                              _camera={'gain': 0.0165, 'label': 'Origin178', 'iso': 200},
                               _stack_poisson_factor=None)
     c, src = poisson_coefficients({'NFRAMES': 1}, args, stacked=False)
     assert np.allclose(c, 1 / 0.0165) and 'camera profile' in src
@@ -318,7 +329,7 @@ def test_resolve_seestar(monkeypatch, capsys):
     assert info['profiled'] and info['gain'] == pytest.approx(0.0813)
     np.testing.assert_allclose(info['gain_rgb'], [0.0813 / 1.635, 0.0813, 0.0813 / 1.6])
     assert info['filter'] == 'IRCUT' and info['firmware'] == 'Seestar 7.75'
-    assert 'SeestarS50 #0ec348, gain 80' in capsys.readouterr().out
+    assert 'SeestarS50, gain 80' in capsys.readouterr().out
     info = cp.resolve_camera([_F(_seestar_hdr(PROGRAM='6.10'))], args)
     assert info['gain'] == pytest.approx(0.0813) and info['gain_rgb'] is None
     assert 'G only' in capsys.readouterr().out

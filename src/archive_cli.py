@@ -21,6 +21,7 @@ import numpy as np
 
 from src import archive_search as search
 from src import sky_archive as sa
+from src.camera_profile import without_serial
 from src.utils import atomic_path, safe_print
 
 
@@ -190,13 +191,13 @@ def _star(db: sqlite3.Connection, args) -> int:
         if d[i] > 10.0:
             continue
         hit = True
-        safe_print(f"\n  {fd.name}, {fd.images[0]['setup']}: G {fd.g[i]:.2f}, {d[i]:.1f}\" from there")
+        safe_print(f"\n  {fd.name}, {without_serial(fd.images[0]['setup'])}: G {fd.g[i]:.2f}, {d[i]:.1f}\" from there")
         for k, im in enumerate(fd.images):
             r = fd.resid[:, k, i]
             if np.isfinite(r).all():
                 m = float(r.mean())
                 safe_print(f"    {night(im['start_jd'])}  {m:+.3f} +/- {fd.sigma[k, i]:.3f} mag")
-                rows.append([im['setup'], night(im['start_jd']), round(0.5 * (im['start_jd'] + im['end_jd']), 5),
+                rows.append([without_serial(im['setup']), night(im['start_jd']), round(0.5 * (im['start_jd'] + im['end_jd']), 5),
                              round(m, 4), *(round(float(v), 4) for v in r), round(float(fd.sigma[k, i]), 4), im['path']])
     if not hit:
         safe_print(f"  No star measured on {search.MIN_NIGHTS} or more nights there.")
@@ -211,7 +212,7 @@ def _list(db: sqlite3.Connection, args) -> int:
         names = [i['object'] for i in g if i['object']]
         name = max(set(names), key=names.count) if names else 'unnamed'
         days = sorted(night(i['start_jd'])[:10] for i in g)
-        safe_print(f"  {name}: {len(g)} stack(s), {days[0]} to {days[-1]}, {g[0]['setup']}")
+        safe_print(f"  {name}: {len(g)} stack(s), {days[0]} to {days[-1]}, {without_serial(g[0]['setup'])}")
     left = db.execute('SELECT path, problem FROM images WHERE problem IS NOT NULL ORDER BY path').fetchall()
     if left:
         safe_print(f"\n  Left out ({len(left)}):")

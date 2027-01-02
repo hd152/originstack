@@ -54,7 +54,20 @@ class CameraId:
 
     @property
     def label(self) -> str:
-        return f"{self.model}" + (f" #{self.unit[:6]}" if self.unit else "")
+        """The name shown to people: the model, never the unit's serial number."""
+        return self.model
+
+
+# A serial number behind a model name: 'Origin178-932f562381e97ce70', 'S50 Pro_b884f566'
+_SERIAL = re.compile(r'\b([A-Za-z][A-Za-z0-9_]*)-[0-9a-fA-F]{8,}\b'
+                     r'|\b(S\d+(?:\s*Pro)?)_[0-9a-fA-F]{6,}\b')
+
+
+def without_serial(name) -> str:
+    """A camera or telescope name from a header as it is shown to people: the unit's serial
+    number taken off ('Origin178', 'S50'), any other name unchanged. Only for display: what
+    belongs to one unit (the learned vignette, telling two cameras apart) keeps the serial."""
+    return _SERIAL.sub(lambda m: m.group(1) or m.group(2), str(name or ''))
 
 
 # Cameras the Origin's core software (firmware 1.4.6084) knows how to drive, besides

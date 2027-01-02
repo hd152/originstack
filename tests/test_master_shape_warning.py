@@ -106,3 +106,10 @@ def test_mixed_settings_split_into_groups():
     # a setting missing from some lights is not guessed to differ
     d = [_hl(8, 10, GAIN=100), _hl(8, 10)]
     assert differing_settings(d) == []
+    # cameras are named by model; the serial number only tells two units of one model apart
+    one, two = 'Origin178-932f562381e97ce70', 'Origin178-0123456789abcdef0'
+    mark2 = 'Origin678C-0123456789abcdef'
+    e = [_hl(8, 10, CAMERA=one), _hl(8, 10, CAMERA=mark2)]
+    assert set(group_lights_by_filter(e)) == {'unfiltered_origin178', 'unfiltered_origin678c'}
+    u = [_hl(8, 10, CAMERA=one), _hl(8, 10, CAMERA=two)]
+    assert len(group_lights_by_filter(u)) == 2
