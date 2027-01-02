@@ -16,6 +16,18 @@ This note is what to do to keep it that way, and where the knowledge lives.
 | Dependency updates | `requirements*.txt`, `ext/astro_native/Cargo.toml` | Python 3.12+ is the supported version; the installers ship 3.12 |
 | The Zenodo records | the seventeen DOIs on `docs/sample-sessions.html` | they must keep resolving; metadata (not files) can still be edited after publishing |
 
+## Tracking the work
+
+- **Milestones** ([list](https://github.com/hd152/originstack/milestones)): one per stable release, with its target date, and *Later*. After a
+  release's first beta only fixes go into its milestone.
+- **Issues** hold what is left to do. `needs: data`, `needs: users` and `needs: training` say what an issue waits for (the
+  roadmap's **data**, **users** and **train**); `help wanted` marks what a user can help with. A pull request that finishes
+  one says `Closes #N`, which also moves the milestone's progress bar.
+- **[ROADMAP](ROADMAP.md)** keeps measurements, reasons and what was dropped. A roadmap item that gets planned becomes an
+  issue, and its roadmap entry one line with the number.
+- **The release's pull request** carries the checklist from `.github/PULL_REQUEST_TEMPLATE/release.md`. When a step
+  below changes, change it there too.
+
 ## Release policy
 
 Decided 2026-12-25, after 24 releases in nine weeks. There is one release line, not a stable and an unstable one:
@@ -40,7 +52,8 @@ The website deploys from `main`, so a beta stays on its own branch until the sta
 1. `git push origin origin/main:refs/heads/release/2.35`, and work on that branch in a worktree. Set `VERSION` to
    `2.35.0-beta.1` and run `python tools/build_cli_reference.py` (the page prints the version). Leave
    `[Unreleased]`, `docs/whats-new.html`, `codemeta.json` and the browser engine for the stable release.
-2. Open a **draft** PR from the branch to `main`: CI runs on pull requests, not on pushes to this branch. Do not merge it yet.
+2. Open a **draft** PR from the branch to `main`, with the release checklist (`gh pr create --draft --body-file
+   .github/PULL_REQUEST_TEMPLATE/release.md`, `X.Y` filled in) and the release's milestone: CI runs on pull requests, not on pushes to this branch. Do not merge it yet.
 3. Run `python tools/check_samples.py SAMPLES_DIR` on the sample sessions.
 4. `gh release create v2.35.0-beta.1 --prerelease --target release/2.35 --title "OriginStack 2.35.0 beta 1" --notes-file notes.md`.
    Without `--prerelease` it becomes "latest" and every user is offered it. The tag starts the same builds as a stable one.
@@ -68,7 +81,7 @@ The 2.21.0 release followed these steps; `6395855` (2.20.0) has the same shape.
    `--wheel` and the wheel from the `browser version` workflow; [browser](browser.md)) and the
    check-up page's with `python tools/build_web_engine.py --checkup`.
 2. Full suite (`pytest -q -n auto`, ~2 minutes) and `python -m ruff check .`, then a PR "Release
-   X.Y.Z" and merge it.
+   X.Y.Z" with the release checklist (the beta's PR, if there was one) and merge it.
 3. `gh release create vX.Y.Z --target <commit> --title "OriginStack X.Y.Z" --notes-file notes.md`. The commit is the
    PR's merge commit, or the release branch's last commit when `main` has moved on since the branch was made (the
    merge commit would carry the untested newer work).
@@ -87,6 +100,7 @@ The 2.21.0 release followed these steps; `6395855` (2.20.0) has the same shape.
    native-wheel tag and no PyPI upload: the crate is not published (decided 2026-11-09), the downloads bundle
    their own build, and `.github/workflows/native-wheels.yml` only builds and smoke-tests the wheels on PRs.
 5. Add the winget manifest folder for the version ([packaging/winget](../packaging/winget/README.md)).
+6. Close the release's milestone, move what is still open to the next one, and create the one after that.
 
 Do not tag a release without deciding to: the tag triggers builds and public downloads.
 

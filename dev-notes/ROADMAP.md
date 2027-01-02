@@ -5,6 +5,11 @@ Working list of what could make OriginStack better. Not a promise. Each item say
 **code** = can start now; **users** = needs outreach to users or other sites) and a rough size (S: a day or less, M: a few days, L: a week or more).
 "Tried and reverted" in CLAUDE.md lists what not to retry blind.
 
+Planned items, and the test data and help wanted most from users, are GitHub issues; their
+[milestone](https://github.com/hd152/originstack/milestones) says which release they are meant for (*Later*: none yet). Here they
+are one line with the issue's number: what is left to do and its state live in the issue, measurements and reasons
+stay in this file. Items without a number are not planned ([maintenance](maintenance.md#tracking-the-work)).
+
 Last reviewed 2026-12-15 (docs pass 2026-12-16; background, trailing and mottle items 2026-12-22; gaps against other stackers, section 8, 2026-12-23; the open items of the 2026-12-15 outside feature review folded into section 8, 2026-12-24). Done items are listed at the bottom so they are not proposed again.
 
 **Status 2026-12-15: paused for Origin-only work.** On Origin data the pipeline is at a plateau: the
@@ -23,15 +28,15 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 
 | Item | Needs | Size |
 |---|---|---|
-| Test on a ZWO/QHY mono set (a raw session, not Siril stacks) and a mirrorless RAW stack. ~~DSLR~~: done 2026-12-13 on the Canon 40D sets above | data | S each |
+| [#705](https://github.com/hd152/originstack/issues/705): a raw ZWO/QHY mono session (not Siril stacks) and a mirrorless RAW one. ~~DSLR~~: done 2026-12-13 on the Canon 40D sets above | data | S each |
 | ~~DSLR darks at another ISO or exposure~~: ISO done 2026-12-15 (PR #424); exposure measured 2026-12-23, no code needed ([research-2026-12](research-2026-12.md) #18). The 40D set's 45 s ISO 1600 darks match its 73 ISO 1600 lights (also 45 s); only the 38 ISO 640 lights are 75 s, and those no longer use the darks. The streaks came from hot pixels smoothed into the master dark, fixed the same day they were reported (fda8d95) | code | S |
 | ~~RAW frame discovery decodes every file in full~~: done 2026-12-23. rawpy unpacks the pixels before it gives any CFA information, so the header scan decodes the first file of each camera and frame geometry and remembers its pattern (90 CR2 files, threaded scan: 5.8 s -> 1 s). CR3 files are still decoded each (Pillow cannot read their camera name) | code | S |
 | ~~ZWO colour camera~~: done 2026-12-04 on 15 x 180 s of M8/M20 from an ASI2600MC Pro (26 MP, 2.0"/px, no calibration frames; not redistributable). Default run 4.5 min: solved from the header pointing, Gaia colour calibration (374 stars), `--deconvolve nn` ran (stack PSF 2.7 px). The residual gate dropped the last 2 frames (1.61 / 1.68 px against a 1.5 px floor, residuals rising steadily from 1.1 px through the night); stacking all 15 widened stars 2-4.6% (most at the bottom of the field), so the gate was right. `--elastic-registration` made the 13-frame stack 0.5% narrower (2.7% in the bottom corner). Since 2026-12-10, with `--elastic-registration` a frame failing the gate is re-scored after its displacement field on held-out stars (`registration.elastic_residual`): both frames are kept, stars 0.9-1.0% wider than the 13-frame elastic stack (uniform across the field; the two frames' own FWHM is the session median) and sky noise 4.9% lower | code | S |
-| Star removal on other cameras (same rescale idea; in progress) | code | M |
+| [#702](https://github.com/hd152/originstack/issues/702): star removal on other cameras (section 2) | code | M |
 | Ellipticity guard (0.35) against a real trailed-star *stack*: needs a session trailed throughout (Stephan's Quintet 2025-09-15; the drive with it was unreadable on 2026-12-22). Single trailed frames are settled (2026-12-22, Dumbbell 2026-09-01, also the public M27 sample): Light0034, 0035, 0039, 0040 and 0041 have jumped or streaked stars; the gates drop 0035 and 0040, and stacking the other three changes nothing (star width 0.04% apart, equal noise, no ghost above 0.6 noise sigma in 5x5 means), so no rejection rule was added. The per-frame warning could never fire (threshold 0.5, the detector's own cut); it now uses twice the session's median | data | S |
 | Faint-source flux vs Pan-STARRS truth on S50 data (only Origin has it) | code | S |
 | ~~Narrowband workflow end to end~~: done 2026-12-05 on Soul Nebula Ha / OIII / SII (3 x 120 x 300 s, ZWO ASI294MM Pro, 416 mm, 1.15"/px; Siril stacks, not redistributable): `--from-stack FILTER --export tiff` per filter (solved, learned deconvolver ran, ~3 min Phase 4 each at 44 MP), then `combine --mode sho --scnr 1` / `--mode hoo`. Both follow-ups done: `combine --mode sho` applies SCNR by default (a4f3b74, 2026-12-05); the stretch lifts a frame-filling diffuse nebula under a nebula preset (b0e2592, 2026-12-06: Soul faint L* 7.3 -> 10.6) | data | M |
-| Camera profiles for S50 / S30 / common DSLRs (gain per ISO, colour slopes) like Origin178 (`src/data/camera_profiles/`). ~~DWARF mini~~: done (GAIN 0 9.6 e-/ADU, GAIN 60 1.15 e-/ADU; PR #383/#384). DWARF layout leftovers (unnamed `flats/` beside sessions, a calibration-only root, unmapped `ir_N` flats): [camera-profile](camera-profile.md). ~~S50 gain~~: done 2026-12-16 (GAIN 80, 0.0813 e-/ADU for G; firmware 7.75+ scales R/B; camera-profile section 8). Open: S50 colour slopes (two IRCUT nights disagree), S50 Pro (needs a twilight series), S30, DSLRs (darktable noise profiles as a start, checked on the Canon 40D set) | data | M |
+| Camera profiles for S50 / S30 / common DSLRs (gain per ISO, colour slopes) like Origin178 (`src/data/camera_profiles/`). ~~DWARF mini~~: done (GAIN 0 9.6 e-/ADU, GAIN 60 1.15 e-/ADU; PR #383/#384). DWARF layout leftovers (unnamed `flats/` beside sessions, a calibration-only root, unmapped `ir_N` flats): [camera-profile](camera-profile.md). ~~S50 gain~~: done 2026-12-16 (GAIN 80, 0.0813 e-/ADU for G; firmware 7.75+ scales R/B; camera-profile section 8). Open: S50 colour slopes (two IRCUT nights disagree), S50 Pro (needs a twilight series), S30, DSLRs (darktable noise profiles as a start, checked on the Canon 40D set): [#709](https://github.com/hd152/originstack/issues/709) | data | M |
 | Wider-PSF fine-tuning of the network (decided not warranted; revisit only if a camera shows the rescale failing) | train | L |
 
 ## 2. Star removal and star handling
@@ -41,7 +46,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   ([star-n2n runbook](star-n2n-runbook.md)).
 - ~~Galaxy nuclei removed as stars; dark holes and discs, close pairs, blue squares in the starless
   picture~~: fixed at inference 2026-12-16 ([star-n2n runbook](star-n2n-runbook.md)).
-- Star removal on other cameras: `--remove-stars-method nn` does not rescale to the trained star width
+- [#702](https://github.com/hd152/originstack/issues/702), star removal on other cameras: `--remove-stars-method nn` does not rescale to the trained star width
   as the NN denoiser does (`nn_denoise.scale_factor`). Stacks outside 2.3-5.2 px to score with
   `tools/eval_star_n2n.py`: a 4784x3194 Ha/RGB (1.7 px), a 1920x1080 duo-band (1.2 px), result_26400s
   (5.6 px), all under OtherCameras. Not measured yet. **code**, M.
@@ -64,8 +69,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 
 - Flat-less sessions: gradient + vignetting from a per-instrument map exists; extend the
   vignette-map library beyond Origin. **data**, M.
-- Meridian-flip and field-rotation aware session splitting on non-Origin mounts (rotation
-  prediction is Origin-header based). **code**, M.
+- [#713](https://github.com/hd152/originstack/issues/713): meridian-flip and field-rotation aware session splitting on non-Origin mounts. **code**, M.
 - ~~The Gaia WCS refine failed on Stephan's Quintet 2025-10-30~~: done 2026-12-16. The scope was
   pointed 5.4 deg off its info.json solve (the stack solves at RA 345.13 Dec +32.32 with a 5 deg
   search; neither the Quintet nor NGC 7331 is in the frame, also in the Origin's own stack), so the
@@ -192,7 +196,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   takes, so `--auto` now uses it for a galaxy that runs off the frame (`background.galaxy_runs_off_frame`).
   Checked 2026-12-23 on Origin nights of Triangulum (5) and Sculptor (5): it stays on DBE there, which
   scores better than the plane on 7 of 8 pairs. Open: one galaxy on the "yes" side and one camera; check it
-  on a Seestar or DWARF session of Andromeda, Triangulum or NGC 253. **data**, S.
+  on a Seestar or DWARF session of Andromeda, Triangulum or NGC 253 ([#705](https://github.com/hd152/originstack/issues/705)). **data**, S.
 - Multi-night merge against the median gradient (`merge._sky_offset_surface` maps every night onto the
   deepest one, keeping its gradient). Check the parallactic-angle spread between nights first.
   **code**, S.
@@ -235,7 +239,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 
 ## 5. Desktop app and ease of use
 
-- Linux and macOS desktop builds exist; verify them on real machines each release. **data**, S.
+- [#670](https://github.com/hd152/originstack/issues/670): verify the Linux and macOS desktop builds on real machines, each release. **users**, S.
 - ~~`--from-stack` drops `--export` when the stack's saved `_config.toml` is present~~: fixed 2026-12-15 (PR #423).
 
 ## 6. Science outputs
@@ -243,7 +247,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
 - Photometry gain: the Origin178, the Seestar S50 (GAIN 80) and the Origin Mark II (`Origin678C`, ISO 1000
   from 16 sessions, ISO 500 from two, ISO 200 from one twilight series; 2026-12-21) have measured profiles;
   other cameras use the gain measured on the session's own lights (needs a bias) or the header's. Still open:
-  S50 Pro, S30, the Mark II's colour slopes (star fields are on the maintainer's drive), and DSLRs.
+  S50 Pro, S30, the Mark II's colour slopes (star fields are on the maintainer's drive), and DSLRs ([#709](https://github.com/hd152/originstack/issues/709)).
   **data**, M.
 - ~~Transient detection against a catalogue~~: done 2026-12-15 (`transient_crossmatch.py`: SkyBoT, VSX and
   Gaia labels per candidate; advisory, nothing is dropped).
@@ -261,7 +265,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   Open: DWARF's end-of-exposure `DATE-OBS`. **code**, M.
 - Synthetic tracking (`--synthetic-tracking`, opt-in, 2026-12-25, [research-2026-12](research-2026-12.md) #19): a
   blind search that adds frames along trial velocities, for movers below single-frame detection. Simulated only:
-  half found at ~1.1 sigma a frame, none falsely on 12 empty sessions. Open: run it on the asteroid sessions of
+  half found at ~1.1 sigma a frame, none falsely on 12 empty sessions. Open ([#712](https://github.com/hd152/originstack/issues/712)): run it on the asteroid sessions of
   module-notes (Eyes Galaxies, Pleiades x2, Sombrero), hierarchical sums for long sessions, a Rust kernel.
   **data**, S; **code**, M.
 - Comet measurements (`--comet-measure`, with an MPC position report) and every double star of the field
@@ -269,7 +273,7 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   one outside the Milky Way, the report on real data, a pair-rich field with short exposures. **data**, S.
 
 - Star spectra from grating frames (PR #574, experimental, [star-spectrum](star-spectrum.md)): raw frames from a
-  real grating are needed before the label can go (**users**, S). Then: naming lines by clicking in the window,
+  real grating are needed before the label can go ([#708](https://github.com/hd152/originstack/issues/708); **users**, S). Then: naming lines by clicking in the window,
   flats, flux calibration. **code**, M.
 
 ## 7. Project and community
@@ -278,9 +282,8 @@ a DWARF 3 (Rosette, 651 frames, no darks; PR #399/#403) and a Vaonis Stellina (I
   downloads (`tools/download_stats.py`) per release. 14-day traffic was ~230 unique visitors and ~14
   downloads per release, so the funnel, not features, is the bottleneck.
 - Ask on Cloudy Nights / Seestar groups for volunteer test stacks (DSLR, ZWO, trailed) -- this unblocks most
-  of section 1 and is the highest-value, lowest-effort item.
-- Reviewed translations: the 8 languages are machine-drafted. Ask native speakers to review the home page
-  and desktop app strings. **data**, S each.
+  of section 1 and is the highest-value, lowest-effort item. What is wanted: [#705](https://github.com/hd152/originstack/issues/705), [#706](https://github.com/hd152/originstack/issues/706), [#707](https://github.com/hd152/originstack/issues/707), [#708](https://github.com/hd152/originstack/issues/708).
+- [#671](https://github.com/hd152/originstack/issues/671): native speakers to review the 8 machine-drafted translations. **users**, S each.
 - Code-signing for the Windows installer to remove the SmartScreen warning: not pursued. SignPath was
   dropped on 2026-12-16 and its steps removed from `release.yml`; releases ship unsigned
   (`CODE_SIGNING_POLICY.md`).
@@ -295,22 +298,22 @@ come from each project's own page that day and were not re-tested here.
 
 | Item | Needs | Size |
 |---|---|---|
-| ~~**MP4 / MOV input for the lucky-imaging stacker**~~: done 2026-12-25 (`src/io_video.py`, PyAV as an optional dependency). Open: try it on a real phone clip and a real Seestar MP4 | data | S |
-| **Test the planetary stacker on real video.** Done 2026-12-25 for multi-point alignment and the Moon as a surface ([planetary-test-data](planetary-test-data.md)). Open: derotation, the Sun, and a Seestar RAW AVI (`--video-bayer`) | data | S each |
+| ~~**MP4 / MOV input for the lucky-imaging stacker**~~: done 2026-12-25 (`src/io_video.py`, PyAV as an optional dependency). Open ([#707](https://github.com/hd152/originstack/issues/707)): try it on a real phone clip and a real Seestar MP4 | data | S |
+| **Test the planetary stacker on real video.** Done 2026-12-25 for multi-point alignment and the Moon as a surface ([planetary-test-data](planetary-test-data.md)). Open ([#707](https://github.com/hd152/originstack/issues/707)): derotation, the Sun, and a Seestar RAW AVI (`--video-bayer`) | data | S each |
 | ~~**Sharpening sliders for planetary, lunar and solar stacks**~~: done 2026-12-25 ([finish-editor](finish-editor.md)): the *Finish* tab opens on a planetary stack, with a *Sharpening* slider over the three detail sizes. Open: compare them with RegiStax's six layers on real video | data | S |
-| **Crop, rotate and masks in the editor.** Together with arithmetic between images, the reasons left to open a finished picture in another program | code | M |
+| [#710](https://github.com/hd152/originstack/issues/710): **crop, rotate and masks in the editor.** Together with arithmetic between images, the reasons left to open a finished picture in another program | code | M |
 | **Drizzle in the lucky-imaging stacker** (AutoStakkert! and Eise.app offer 1.5x/2x for undersampled planetary video). Measure on real video first: it helps only when the image scale is undersampled | code | M |
-| **Vaonis Vespera and Unistellar raw frames.** Stellina is tested (PR #396); Vespera I/II/Pro FITS and Unistellar Enhanced Vision FITS are not. StackingWizard reads both. Get one raw session of each, check pointing, scale and Bayer keywords, and add a camera note | data | S each |
+| [#706](https://github.com/hd152/originstack/issues/706): **Vaonis Vespera and Unistellar raw frames.** Stellina is tested (PR #396); StackingWizard reads both of the others | data | S each |
 | **Celestron Origin as the headline.** No other stacker found treats Origin raw sessions as a first-class input (PhotonForge's claim is untested). Say so plainly on the home and compare pages, and keep `docs/compare.html` current against StackingWizard, COSMO and Seti Astro Suite Pro, the closest rivals in Dec 2026 | code | S |
 | **Be where smart-scope owners are pointed.** Forums and vendor help pages send Seestar owners to Siril's Seestar script or StackingWizard, and DWARFLAB recommends PixInsight or Siril; OriginStack has 3 GitHub stars against 131 for Seti Astro Suite Pro and 1,152 for DeepSkyStacker. Ask for listings (AlternativeTo, Siril's smart-telescope tutorial list, vendor help pages) and reuse section 7's sample-session funnel | users | S |
 | ~~**Phone or browser version.**~~ Browser version done 2026-12-23 (PR #559, `docs/stack-in-browser.html`, [browser](browser.md)); an Android app on the same engine was first built 2026-12-23 and released with 2.40.0, as an APK attached to the GitHub release by hand; it is not on Google Play yet ([android](android.md)). PixAstro (Android), AstroStacker (iOS), Eise.app and Star Trail Stacker were the comparison | done | - |
-| **Camera and mount control.** Live stacking works on a folder another program fills (PR #401); SharpCap, KStars/Ekos, N.I.N.A., OpenLiveStacker and ASIAIR drive the camera. Out of scope unless users ask: an INDI/ASCOM/Alpaca client is its own project. A cheaper step is a documented N.I.N.A./SharpCap/Ekos output-folder setup for live stacking | code | S (docs) / L (control) |
-| **Import straight from the telescope.** OriginStack has no network import (no FTP or SMB client); the phone apps need no computer. Let the user pick the telescope as the input and copy new frames read-only, never deleting anything on the scope; start with a docs page on pointing the input folder at the scope's share. Seestar's tutorial describes Wi-Fi transfer in Station Mode; Celestron firmware 1.2.5171 added the Calibration directory to the Origin's FTP server. Vendors change firmware without notice (from the 2026-12-15 outside review) | code | M-L |
-| **Publish a colour comparison against SPCC.** Siril, PixInsight and Seti Astro Suite Pro offer SPCC, and Siril's Seestar tutorial uses it; OriginStack's Gaia DR3 colour has not been shown against it. A measurement on the compare page, not a feature: SPCC-style calibration inside OriginStack is on the tried-and-reverted list (from the 2026-12-15 outside review) | data | S-M |
+| **Camera and mount control.** Live stacking works on a folder another program fills (PR #401); SharpCap, KStars/Ekos, N.I.N.A., OpenLiveStacker and ASIAIR drive the camera. Out of scope unless users ask: an INDI/ASCOM/Alpaca client is its own project. A cheaper step is a documented N.I.N.A./SharpCap/Ekos output-folder setup for live stacking: [#704](https://github.com/hd152/originstack/issues/704) | code | S (docs) / L (control) |
+| **Import straight from the telescope.** OriginStack has no network import (no FTP or SMB client); the phone apps need no computer. Let the user pick the telescope as the input and copy new frames read-only, never deleting anything on the scope; start with a docs page on pointing the input folder at the scope's share ([#703](https://github.com/hd152/originstack/issues/703)). Seestar's tutorial describes Wi-Fi transfer in Station Mode; Celestron firmware 1.2.5171 added the Calibration directory to the Origin's FTP server. Vendors change firmware without notice (from the 2026-12-15 outside review) | code | M-L |
+| [#711](https://github.com/hd152/originstack/issues/711): **publish a colour comparison against SPCC.** A measurement on the compare page, not a feature: SPCC-style calibration inside OriginStack is on the tried-and-reverted list (from the 2026-12-15 outside review) | data | S-M |
 
 ## 9. Total solar eclipse of 2027-08-02
 
-`originstack.py eclipse` merges, aligns and finishes photos of totality ([eclipse](eclipse.md), issue #650). Aim: tested by
+`originstack.py eclipse` merges, aligns and finishes photos of totality ([eclipse](eclipse.md), issue [#650](https://github.com/hd152/originstack/issues/650)). Aim: tested by
 May 2027.
 
 | Item | Needs | Size |
