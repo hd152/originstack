@@ -57,6 +57,7 @@ RAW_OXYGEN = np.array([0.035, 1.0, 0.560])    # and to 500.7 nm, relative to gre
 CHANNEL_SCALE = {'none': np.array([1.46, 1.0, 1.55]), 'broadband': np.array([1.81, 1.0, 1.18]),
                  'narrowband': np.array([1.85, 1.0, 1.50])}
 THROUGHPUT = {'none': (1.0, 1.0), 'broadband': (1.0, 1.0), 'narrowband': (0.70, 1.0)}   # hydrogen, oxygen: five targets
+KINDS = ('none', 'broadband', 'narrowband', 'hydrogen', 'oxygen')      # header FILTKIND
 SIGMA_T = 0.12                                # how far the smoothed star colour may be off (ln units)
 MIN_COLOUR_SPREAD = 0.06                      # mag, of a stack's own stars: 16 regular stacks 0.068 to 0.157, 6 dual-band ones to 0.052
 CLOSED = 0.25                                 # stars this faint in a channel, against the stack's brightest: the filter blocks it
@@ -66,6 +67,9 @@ FILLED = 5.0                                  # sky blocks this much rougher tha
 SKY_LEFT = 0.010                              # smooth glow below this share of the sky is not claimed
 UNEVEN = 3.0                                  # nor, where the sky is flatter than that, below this many sigma of its unevenness
 STARLIGHT_LEFT = 0.04                         # nor below this share of the starlight in the same place
+HALO_REACH = 550                              # px: how far out the glow round a bright star is looked for
+HALO_ALIKE = 1.6                              # glow over brightness may differ this much from star to star
+HALO_SHARE = 0.5                              # at most this share of the star's own light close to it: more is gas
 
 
 def mad(v) -> float:
@@ -319,13 +323,22 @@ def _star_list(path: str, img: np.ndarray, sky0: np.ndarray) -> Dict:
 
 
 def stack_kind(path: str) -> Tuple[str, float]:
+    """``filter_kind`` of a finished stack, from its header when that holds it (then the colour difference is nan)."""
+    hd = fits.getheader(path)
+    if hd.get('FILTKIND') in KINDS and hd.get('RAWSTACK', False):
+        return hd['FILTKIND'], float('nan')
+    img, hd = load_stack(path)
+    return filter_kind(img, hd.get('FILTER'), os.path.basename(path))
+
+
+def filter_kind(img: np.ndarray, name=None, label: str = 'the stack') -> Tuple[str, float]:
     """What was in front of the camera, from the stack's own stars: 'none' (no filter, or one that cuts only UV and
     infrared), 'broadband' (a light-pollution filter), 'narrowband' (dual-band), 'hydrogen' or 'oxygen' (one line), and
     how much the colours of the stars differ (mag). Two narrow bands see hardly any difference between a red star and a
-    blue one. The FILTER header settles it only when it names a dual-band filter: the Origin writes 'Clear' for all."""
-    img, hd = load_stack(path)
+    blue one. *name*, the FILTER header, settles it only when it names a dual-band filter: the Origin
+    writes 'Clear' for all."""
     H, W, _ = img.shape
-    s = _star_list(path, img, np.median(img[::7, ::7].reshape(-1, 3), 0))
+    s = _star_list(label, img, np.median(img[::7, ::7].reshape(-1, 3), 0))
     x, y, fw, good = s['x'], s['y'], s['fwhm'], s['good']
     light = star_light(img, x[good], y[good], fw)
     closed = light < CLOSED * light.max()
@@ -338,7 +351,7 @@ def stack_kind(path: str) -> Tuple[str, float]:
     img = np.ascontiguousarray(img)
     e = _empty_sky(aperture_photometry_batch(img, rx[clear][:2000], ry[clear][:2000], *ring)[0])
     cv = starlight_curve(aperture_photometry_batch(img, x, y, *ring)[0], np.cov(e.T), x / W - .5, y / H - .5, good)
-    if is_nebula_filter(hd.get('FILTER')) or cv['spread'] < MIN_COLOUR_SPREAD:
+    if is_nebula_filter(name) or cv['spread'] < MIN_COLOUR_SPREAD:
         return 'narrowband', cv['spread']
     return filter_of(np.array([cv['beta'][0], 0.0, -1.0])), cv['spread']
 
@@ -544,7 +557,8 @@ def line_vectors(stacks: Sequence[Dict], beta: np.ndarray, closed=None) -> Tuple
             safe_print('  Note: not every stack says its ISO or gain; they are taken to have the same')
         iso = [1.0] * len(stacks)
     light = [float(s['hd'].get('EXPTIME') or 1) * i for s, i in zip(stacks, iso)]
-    kinds, h, o = [filter_of(beta[3 * i:3 * i + 3]) for i in range(len(stacks))], [], []
+    kinds, h, o = [s['hd'].get('FILTKIND') if s['hd'].get('FILTKIND') in CHANNEL_SCALE else filter_of(beta[3 * i:3 * i + 3])
+                   for i, s in enumerate(stacks)], [], []
     for exposure, kind, dark in zip(light, kinds, closed.reshape(-1, 3)):
         k = CHANNEL_SCALE[kind] * exposure / light[0]
         h.append(RAW_HYDROGEN * k * THROUGHPUT[kind][0] * (not dark[0]))
@@ -648,8 +662,101 @@ def separate(stacks: List[Dict], check: Callable[[], None] = lambda: None) -> Di
             safe_print(f"  the filter of stack {i + 1} passes no {'oxygen' if a else 'hydrogen'}: that comes from the other stacks")
     safe_print(f"  starlight measured from {cv['n']} stars; {100 * np.median(cv['left']):.1f}% scatter beyond their noise")
     _log.debug("gas layers: filters %s, slopes %s, common sharpness %.1f px", kinds, np.round(cv['beta'], 2), F)
-    return dict(H=Hm, O=Om, S=S, z=z, bad=bad, edge=edge, keep=keep, C=C, f=f, x=x, y=y, unsat=unsat, fwhm=F, closed=closed,
+    return dict(H=Hm, O=Om, S=S, z=z, bad=bad, edge=edge, bright=bright & ~edge, keep=keep, C=C, f=f, x=x, y=y, unsat=unsat, fwhm=F, closed=closed,
                 hv=hv, ov=ov, curve=cv, kinds=kinds, sky0=np.concatenate([s['sky0'] for s in stacks]))
+
+
+# ------------------------------------------------------------------------------ the glow of bright stars
+def _rings(a: np.ndarray, keep: np.ndarray, x: float, y: float, edges: np.ndarray, sectors: int = 0) -> np.ndarray:
+    """Median of *a* in rings round a star (in *sectors* of them when given); NaN where less than a quarter is usable."""
+    H, W = a.shape
+    R = int(edges[-1]) + 1
+    s = np.s_[max(int(y) - R, 0):min(int(y) + R + 1, H), max(int(x) - R, 0):min(int(x) + R + 1, W)]
+    dy, dx = np.ogrid[s]
+    dy, dx = dy - y, dx - x
+    q = np.digitize(np.hypot(dy, dx), edges) - 1
+    n, full = len(edges) - 1, np.pi * np.diff(np.square(edges.astype(float)))
+    if sectors:
+        turn = ((np.arctan2(dy, dx) + np.pi) / (2 * np.pi) * sectors).astype(int) % sectors
+        q = np.where((q >= 0) & (q < n), q * sectors + turn, -1)
+        n, full = n * sectors, np.repeat(full, sectors) / sectors
+    ok = keep[s] & (q >= 0) & (q < n)
+    v, q = a[s][ok], q[ok]
+    order = np.argsort(q, kind='stable')
+    parts = np.split(v[order], np.cumsum(np.bincount(q, minlength=n))[:-1])
+    return np.array([np.median(p) if len(p) > 0.25 * f else np.nan for p, f in zip(parts, full)])
+
+
+def _bright_stars(r: Dict) -> np.ndarray:
+    """Clipped stars, brightest first: x, y and brightness, the light of the base stack in one ring outside the largest
+    clipped disc (their own light is lost, and the ring holds the same share of every star)."""
+    lab, n = ndi.label(ndi.binary_dilation(r['bright'], iterations=2))
+    if not n:
+        return np.empty((0, 3))
+    at = np.arange(1, n + 1)
+    size, middle = ndi.sum(r['bright'], lab, at), np.array(ndi.center_of_mass(r['bright'], lab, at))
+    radius = max(float(np.sqrt(size.max() / np.pi)), r['fwhm'])
+    clear, out = ~ndi.binary_dilation(r['bright'], iterations=3) & ~r['edge'], []
+    for (y, x), s in zip(middle, size):
+        if s >= 6:
+            near, _, far = _rings(r['z'][..., G], clear, x, y, np.array([1.6, 2.6, 3.8, 5.5]) * radius)
+            if near - far > 0:
+                out.append((x, y, near - far))
+    return np.array(sorted(out, key=lambda q: -q[2])).reshape(-1, 3)
+
+
+def star_glow(r: Dict, m: np.ndarray, vec: np.ndarray, stars: np.ndarray) -> Tuple[np.ndarray, int]:
+    """What thin cloud or a reflection in the filter adds round bright stars in one stack and not in the other, and how
+    many stars it was taken from: it passes for gas in line map *m*. It is round, falls outwards, and is the same for
+    every star but for the star's brightness. Gas is not, so without at least three bright stars that agree, or for a
+    star that differs from them, nothing is taken away."""
+    model, edges = np.zeros_like(m), np.r_[40, np.arange(60, HALO_REACH + 1, 20)]
+    keep, mid, c = r['keep'] & ~r['edge'], (edges[1:] + edges[:-1]) / 2, 3 + int(np.argmax(vec[3:6]))
+    inner = mid < HALO_REACH / 2
+
+    def level(p):               # the lowest place in the outer half: further out the glow of the next star may come in
+        return np.convolve(p, np.ones(3) / 3, 'valid')[len(p) // 2 - 1:].min()
+
+    def profile(a, x, y):
+        p = _rings(a, keep, x, y, edges)
+        return p - level(p) if np.isfinite(p).all() else None
+
+    def light(p):
+        return float(np.average(p[inner], weights=mid[inner]))
+
+    found = []
+    for i, (x, y, f) in enumerate(stars):
+        if f > 0.15 * stars[0, 2] and all(np.hypot(x - a, y - b) > 0.75 * HALO_REACH for a, b, _ in stars[:i]):
+            p = profile(m, x, y)
+            if p is not None:
+                found.append((i, f, p, light(p) / f))
+    if len(found) < 3 or found[0][0] != 0:
+        return model, 0
+    usual = float(np.median([q[3] for q in found]))
+    same = [q for q in found if usual > 0 and usual / HALO_ALIKE < q[3] < usual * HALO_ALIKE]
+    if len(same) < max(3, 0.6 * len(found)) or same[0][0] != 0:
+        return model, 0
+    shape = np.maximum(np.minimum.accumulate(sum(q[2] for q in same) / sum(q[1] for q in same)), 0)
+    share = shape[0] * vec[c] / np.exp(r['curve']['alpha'][c, 0] + r['curve']['beta'][c] * r['curve']['t0'])
+    if share > HALO_SHARE or shape[0] * stars[0, 2] < 0.25 * SKY_LEFT * r['sky0'][c] / vec[c]:
+        return model, 0
+    x, y, _ = stars[0]
+    around = _rings(m, keep, x, y, np.array([60, HALO_REACH // 2]), 8) - level(_rings(m, keep, x, y, edges))
+    if not np.nanmin(around) > 0.4 * np.nanmax(around):               # not round
+        return model, 0
+    H, W = m.shape
+    n = 0
+    for x, y, f in stars[stars[:, 2] > 0.03 * stars[0, 2]]:           # the brightest first: a weaker star stands in its glow
+        p = profile(m - model, x, y)
+        part = 0.0 if p is None else light(p) / (f * light(shape))
+        if not 1 / 3 < part < HALO_ALIKE:
+            continue
+        gy, gx = np.ogrid[max(int(y) - HALO_REACH, 0):min(int(y) + HALO_REACH + 1, H),
+                          max(int(x) - HALO_REACH, 0):min(int(x) + HALO_REACH + 1, W)]
+        model[gy[0, 0]:gy[-1, 0] + 1, gx[0, 0]:gx[0, -1] + 1] += np.interp(
+            np.hypot(gy - y, gx - x), np.r_[mid, HALO_REACH], np.r_[shape, 0], right=0) * min(part, 1) * f
+        n += 1
+    return model, n
 
 
 # --------------------------------------------------------------------------------------- clean layers
@@ -784,6 +891,13 @@ def make_layers(paths: Sequence[str], galaxy: bool = False, check: Callable[[], 
         raise ValueError('the same stars look alike in every stack: no dual-band filter among them')
     check()
     hv, ov = r['hv'], r['ov']
+    stars = _bright_stars(r)
+    for line, vec, name in (('H', hv, 'hydrogen'), ('O', ov, 'oxygen')) if len(stars) >= 3 else ():
+        glow, n = star_glow(r, r[line], vec, stars)
+        if n:
+            r[line] = r[line] - glow
+            safe_print(f"  glow round {n} bright stars taken out of the {name}")
+    check()
     h, noise = clean_layer(r, r['H'], hv, clearest_channel(r, hv), galaxy)
     check()
     o = clean_layer(r, r['O'], ov, clearest_channel(r, ov), galaxy)[0]

@@ -2596,6 +2596,7 @@ def _merge_stacks(paths: list, output: str, args, earlier: Sequence[str] = ()) -
     # footprint, so a deep session is not diluted by a shallow one.
     from src.merge import (
         apply_merge_header,
+        carry_colour_cards,
         copy_celestial_wcs,
         copy_colour_calibration,
         load_merge_stack,
@@ -2674,6 +2675,7 @@ def _merge_stacks(paths: list, output: str, args, earlier: Sequence[str] = ()) -
             flt = ref_header.get('FILTER')
             if flt:
                 out_hdu.header['FILTER'] = flt
+            carry_colour_cards(out_hdu.header, ref_header, [fits.getheader(p) for p in others])
             copy_colour_calibration(out_hdu.header, ref_header)
         if not copy_celestial_wcs(out_hdu.header, fits.getheader(ref_path)):
             safe_print("  [i] The reference stack has no WCS; the combined stack has none either")

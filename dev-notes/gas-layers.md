@@ -18,7 +18,8 @@ About 35 s and 1.3 GB for two 6 Mpx stacks, besides stacking and Phase 4.
 2. `stack_kind` tells the filter from the stack's own stars, because the Origin heads every filter 'Clear': a colour without
    stars is blocked; stars that differ little in colour (`MIN_COLOUR_SPREAD`, 0.06 mag) are behind a dual-band filter
    (16 real regular stacks 0.068-0.157, 6 dual-band ones 0.032-0.052); the rest by the slope of red. A FILTER header is
-   believed only when it names a dual-band filter (DWARF 'HO', Seestar 'LP').
+   believed only when it names a dual-band filter (DWARF 'HO', Seestar 'LP'). A stack made since issue #653 says it itself:
+   `FILTKIND` in its header, from the same test, and that is believed.
 3. Sessions of one kind are combined (`cli._merge_stacks`, what a hierarchical run uses). The picture is built on the
    unfiltered stack; one through a light-pollution filter is the base only when more than four times deeper. M33 on its
    broadband stack had duller star colours and false gas at an edge.
@@ -117,6 +118,83 @@ both smoothed by 8 px (not the scale of the table above):
 At 1 and 2 sigma the crop fills with false glow. The Veil, California and Dumbbell skies are uneven enough that the 1%
 still decides. The green light still follows hydrogen a little more than [OIII] alone would: H-beta is in the band.
 
+## The glow round bright stars (2026-12-27, issue #653)
+
+The Pleiades null test (no gas; 2026-11-02 stack through the SV240 against an unfiltered one) had a teal disc round
+Alcyone and smaller ones round the other bright stars. These notes used to guess at a reflection in the filter. It is
+**thin cloud**: in the raw frames Alcyone's glow at 150 px was 0.2e-3 of the star's light at 20:37, 1.7e-3 at 21:36, when
+all stars had also lost about 30% of their light, and 0.2e-3 again at 22:34. The glow is round, centred on the star, falls
+smoothly to nothing at 300-350 px, is strong in green and blue and weak in red, and holds about 4% of the star's
+dual-band light. Divided by the star's brightness it is the same for Alcyone, Electra, Maia and Merope within 1.3 times.
+
+A real reflection exists too: a disc of about 260 px radius with a sharp edge round Vega and Arcturus. It is too faint to
+matter for stars of magnitude 3, and it is not modelled.
+
+So `star_glow` measures one profile per line map from the picture itself (the glow changes from night to night, so no table
+can hold it) and takes it off each star in proportion to its brightness. It does so only when it cannot be gas:
+
+- at least three bright stars, the brightest among them, whose glow over brightness agrees within 1.6 times (`HALO_ALIKE`);
+- the glow falls outwards, is round in eight sectors, and is at most half of the star's own light there (`HALO_SHARE`);
+- a star whose own glow is under a third or over 1.6 times the usual is left alone. Merope is one: the frame's edge
+  cuts it in half, so its brightness cannot be measured.
+
+| Pleiades, oxygen map (there is none) | before | after |
+|---|---|---|
+| frame over 5 ADU | 6.29% | 0.60% |
+| over 20 ADU | 5.20% | 0.22% |
+| over 100 ADU | 0.37% | 0.01% |
+| mean light | 3.19 ADU | 0.17 ADU |
+| mean light over 400 px from the bright stars | 0.05 ADU | 0.05 ADU |
+
+Hydrogen hardly changed (0.86% to 0.84% over 5 ADU). In the other eight pairs (Veil, California, Lagoon, Omega, Dumbbell, Trifid,
+M33, Rosette) the bright stars do not agree on a glow: nothing is taken off and both finished maps are the same bit for bit, so
+the survey numbers above hold. What is left in the Pleiades: spokes within 45 px of the clipped cores, a few red specks near Alcyone, Merope's glow.
+The zero level of a profile is the lowest place in its outer half, not its end, where the next star's glow comes in.
+
+**Checked again from raw frames (2027-01-02), and less good.** The table above is one pair of finished stacks, with the glow
+looked for out to 400 px. Every fifth sub of the same dual-band night (67 stacked) against 68 unfiltered subs of 2025-10-11 had far
+more glow, and it fell until about 600 px. At 400 px a wide plateau round Alcyone stayed, so `HALO_REACH` is now 550. Share
+of the oxygen map over 5 ADU (over 20 ADU):
+
+| Pleiades, dual-band subs | before | 400 px | 550 px |
+|---|---|---|---|
+| whole night | 37.8% (21.0%) | 24.2% (8.2%) | 8.1% (1.7%) |
+| hazy part, 21:10 to 22:00, 30 subs | 43.9% (25.9%) | 32.4% (12.8%) | 15.0% (2.7%) |
+| clear part, to 20:50 and from 22:20, 16 subs | 1.8% (0.4%) | nothing found | not run |
+
+The last two rows are the same night and the same base, so cloud it is.
+700 px was a little worse than 550 and 850 about the same. With a base through a light-pollution filter (2025-12-27) 21.9% stays (37.8%
+before) and hydrogen is wrong over 38.9%, glow or not: there the reflection nebula passes for gas.
+
+At 550 px nothing is taken off in Trifid, California (the same hazy night as the Pleiades), Dumbbell and eastern Veil, each
+stacked again from raw (the Trifid's regular stack was a finished one). Lagoon, Omega, M33 and Rosette were tried at 400 px only.
+
+## White balance and filter in the header (issue #653)
+
+Every stack now carries `WBGAIN_R/G/B` (what white balance multiplied each colour by, median of the frames), `WBSPREAD` (scatter
+of R/G and B/G over the frames, as a share) and `FILTKIND` (none, broadband, narrowband, hydrogen, oxygen; not for mono and
+comet stacks or too few stars). A merge has the gains of its reference, whose scale it is on, and no `FILTKIND` when
+another stack names a different one (when sessions are combined, also when one names none). `make_layers` uses `FILTKIND`; stacks without it are judged by their stars as before.
+
+**The gains are saved but not used for the line colours.** Gain times colour calibration gave a worse fit than `CHANNEL_SCALE` in
+all six pairs tried (left over with the best throughput for each; the last column with 0.70 / 1.0):
+
+| | Table | Gains | Table, 0.70 / 1.0 | Gains, 0.70 / 1.0 |
+|---|---|---|---|---|
+| Veil | 8.6% | 9.9% | 8.8% | 10.3% |
+| California | 6.2% | 6.6% | 7.3% | 8.0% |
+| Dumbbell | 7.4% | 9.4% | 8.8% | 11.7% |
+| Trifid | 7.1% | 8.7% | 9.1% | 10.4% |
+| Lagoon | 5.1% | 10.2% | 9.6% | 16.2% |
+| Omega | 6.3% | 11.4% | 8.3% | 13.7% |
+
+Red over green comes out as 1.05-1.17 behind the SV240, where the table has 1.85. The likely reason is the flat, which has a
+colour of its own and divides it into every frame. That was not tested: the raw sessions were not at hand.
+
+**The learned vignette store is not split by filter.** It is read before the first frame is processed, and the filter is known only
+from the finished stack's stars. Existing stores do not say which filter a session had, and splitting would bring many
+cameras back under the five sessions a map needs. Nobody has measured that the shape differs between filters.
+
 ## Does it need the SV240?
 
 No, as far as this can be tested without frames through another filter. The Veil and Dumbbell pairs were solved again with the
@@ -140,8 +218,8 @@ one strength per picture. This says nothing yet about faint gas in a galaxy (M33
 ## Limits
 
 - Needs a decent stack without the narrowband filter: 20-30 minutes, not 3.
-- The brightest stars keep a false teal halo (Pleiades null test: only there, 6% of the frame). Most likely a reflection in the
-  filter: around such a star the SV240 stack has about 60% more light than the other one.
+- With fewer than three bright stars, or with gas round them, a glow from thin cloud stays in the maps as false gas. After
+  thick haze part of it stays in any case (8% of the frame in the Pleiades): leave hazy subs out of the dual-band session.
 - Clusters, reflection nebulae and gas-poor galaxies gain nothing. In a galaxy only compact gas is kept: blended starlight is
   not quite the mix of the foreground stars and leaves a few per cent of itself as false diffuse gas.
 - Smooth glow under 1% of the sky (less over a flat sky, `UNEVEN`) or 4% of the local starlight is not claimed, so the
@@ -169,10 +247,13 @@ one strength per picture. This says nothing yet about faint gas in a galaxy (M33
 - Threshold denoising alone: blobs and rings. Part of the measured texture stays where gas is found.
 - Finishing a nebula with the normal background removal: it takes one that fills the frame for sky.
 - `--bg-method plane` on the SV240 stack alone: next to no difference to the default.
+- Adding the gas at the sharper stack's own sharpness (2026-12-27, measured, not built). Both stacks are brought to 3.7-5.5 px, the
+  sharper one has 2.7-4.4. Detail that both stacks show at the same place, although their noise is independent, is real: in the
+  Veil's hydrogen 3-5% of the gas, in the Trifid's bright parts 1-4%, in California and the Lagoon under 1%, in the Veil's oxygen
+  none. Three quarters or more of the fine detail in the dual-band stack there is noise. The numbers are somewhat too low, since the
+  other stack is itself softer.
 
 ## Next, if it goes further
 
-1. Record the per-frame white-balance gains and the recognised filter in the stack header; the learned vignette store
-   (`vignette_learn.py`) could then be kept per filter.
-2. A model of the bright-star reflection, the largest false signal left.
-3. Add the gas at the sharper stack's own sharpness.
+1. The flat's colour in the header beside `WBGAIN_*`, and then the comparison with `CHANNEL_SCALE` once more.
+2. The spokes round clipped star cores, the largest false signal left.

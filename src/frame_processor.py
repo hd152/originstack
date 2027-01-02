@@ -295,6 +295,27 @@ def raw_saturated_fraction(data, be16_bzero=None, step: int = 3):
 # {option: reason}. It travels with the timings because every dispatch path already returns them.
 _SKIPPED = '_skipped'
 
+# metrics keys: the factors white balance put on this frame's red, green and blue (header WBGAIN_*)
+WB_KEYS = ('wb_r', 'wb_g', 'wb_b')
+
+
+def _colour_sample(rgb):
+    return np.array(get_gpu().to_host(rgb[::61, ::67]), dtype=np.float32)
+
+
+def _wb_gains(before: np.ndarray, rgb) -> Dict[str, float]:
+    """The factor per channel between a sample taken before white balance and the frame after it. Read off the
+    pixels because the balance and the luminance are one native pass that does not return its factors."""
+    after = _colour_sample(rgb)
+    out = {}
+    for c, key in enumerate(WB_KEYS):
+        ok = before[..., c] > 0
+        gain = float(np.median(after[..., c][ok] / before[..., c][ok])) if ok.any() else 0.0
+        if not (np.isfinite(gain) and gain > 0):
+            return {}
+        out[key] = round(gain, 6)
+    return out
+
 
 def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[np.ndarray]],
                           debayer_method: str, white_balance: str,
@@ -623,7 +644,9 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
     # (apply_chromatic_aberration returns its input), so they do not void wb_lum
     _ca_noop = ca_shifts is not None and not any(ca_shifts.get(c) is not None for c in (0, 2))
     _rgb_rewritten_later = (ca_correction and not _ca_noop) or cosmic_ray_rejection or trail_reject
+    wb: Dict[str, float] = {}
     try:
+        _before = _colour_sample(rgb) if rgb.shape[2] == 3 else None
         if is_nebula_filter(hdr.get('FILTER')):
             if white_balance in ('grayworld', 'whitepatch') and not _warned_nebula_wb_skip:
                 _warned_nebula_wb_skip.add(True)
@@ -642,6 +665,8 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
                 rgb = white_balance_grayworld(rgb, inplace=_rgb_owned)
         elif white_balance == 'whitepatch':
             rgb = white_balance_whitepatch(rgb)
+        if _before is not None:
+            wb = _wb_gains(_before, rgb)
     except Exception as e:
         return {'error': f'white balance error: {e}'}
 
@@ -738,9 +763,10 @@ def _process_single_frame(path: str, header: dict, masters: Dict[str, Optional[n
             metrics['bortle_estimate'] = estimate_bortle(metrics.get('background', 0.0), _exptime, _gain)
         except (ValueError, TypeError):
             metrics['bortle_estimate'] = None
+        metrics.update(wb)
     timings['quality'], _t = time.perf_counter() - _t, time.perf_counter()
 
-    return {'rgb': rgb, 'lum': lum, 'metrics': metrics, 'error': None, 'timings': timings}
+    return {'rgb': rgb, 'lum': lum, 'metrics': metrics, 'error': None, 'timings': timings, 'wb': wb}
 
 
 # Module-level state for parallel workers (must be module-level for pickling)
@@ -1562,6 +1588,8 @@ def execute_frame_processing(
                    if _use_qpool else
                    f"  Processing {n} frames with {n_workers} threads...")
 
+        _wb_of: Dict[int, Dict[str, float]] = {}
+
         def _thread_process_frame(i, f):
             try:
                 _check_cancel(args)
@@ -1592,6 +1620,8 @@ def execute_frame_processing(
                     return i, None, result['error'], None, None
                 mem_rgb[i] = result['rgb']
                 mem_lum[i] = result['lum']
+                if _use_qpool:                  # its metrics come from the quality pool, without them
+                    _wb_of[i] = result['wb']
                 return i, result['metrics'], None, result['lum'], result.get('timings')
             finally:
                 del preloaded
@@ -1671,7 +1701,7 @@ def execute_frame_processing(
             for i, q_fut in _qfuts.items():
                 f = lights[i]
                 try:
-                    f.metrics = q_fut.result()
+                    f.metrics = {**q_fut.result(), **_wb_of.get(i, {})}
                 except Exception:
                     f.metrics = {}
                 if args.verbose and f.metrics:

@@ -15,6 +15,9 @@ match the `VERSION` file and `v*` git tags.
   survey helps to find. A gradient of a more complicated shape therefore stays in the picture, for instance a glow in
   one corner. Works north of about Dec -17 and downloads 3 to 12 MB per field, once. The survey is free for
   non-commercial use only.
+- Stacks say in their header what white balance did to the colours (`WBGAIN_R`, `WBGAIN_G`, `WBGAIN_B`, `WBSPREAD`) and which
+  kind of filter was in front of the camera, told from the colours of the stars (`FILTKIND`). The Origin itself writes "Clear" for
+  every filter. Gas layers use the filter from the header; older stacks work as before.
 - **Solar eclipse photos: a finished picture of the corona.** The JPEG beside the merged FITS now shows the streamers.
   The steep fall in brightness away from the Sun is evened out, and what stands out along the circle round the Sun is
   strengthened. Noise is not: the faint outer corona turns smooth, not grainy, and a corona without streamers gets
@@ -46,6 +49,11 @@ match the `VERSION` file and `v*` git tags.
   longer night and the Flame Nebula has its own entry. Captions name every setting that was changed from the defaults.
 
 ### Fixed
+- **Gas layers: no teal disc around bright stars after thin cloud.** Cloud during the dual-band session puts a glow round
+  bright stars, which was taken for oxygen. It is now measured on the picture's bright stars and mostly taken off. In the
+  Pleiades, which have no such gas, false oxygen went from 38% to 8% of the frame on a hazy night. Real gas stays: nothing
+  was taken from the Trifid, the California Nebula, the Dumbbell or the Veil. It needs at least three bright stars, and small
+  spokes close to the very brightest stars remain.
 - **Burnt-out star centres stay white under a bright sky.** With a bright sky, OriginStack did not notice which
   pixels were burnt out in the raw frames, and the centres of bright stars and of the Orion Nebula could come out
   reddish or magenta. They are now made neutral, as they already were under a dark sky. Stack such sessions again
