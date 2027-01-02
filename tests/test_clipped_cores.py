@@ -31,6 +31,40 @@ def test_raw_clip_mask_needs_a_plateau():
     assert raw_clip_mask(one_star) is None or raw_clip_mask(one_star).sum() < 4
 
 
+def _bright_sky(level, clip=65535, stars=True, sigma=600.0):
+    """A bright-sky mosaic: the brightest value is under four times the median."""
+    rng = np.random.default_rng(5)
+    img = rng.normal(level, sigma, (300, 300))
+    if stars:
+        yy, xx = np.mgrid[:300, :300]
+        for y, x in ((60, 60), (150, 220), (240, 90)):
+            img += 400000.0 * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * 2.0 ** 2))
+    return np.clip(img, 0, clip).astype(np.uint16)
+
+
+@pytest.mark.parametrize("be", [False, True])
+@pytest.mark.parametrize("level", [18000, 30000, 45000])
+def test_raw_clip_mask_finds_clipped_stars_under_a_bright_sky(level, be):
+    raw = _bright_sky(level)
+    assert raw.max() < 4 * np.median(raw)
+    block = (raw.astype(np.int32) - 32768).astype('>i2').view(np.int16)
+    m = raw_clip_mask(block, be16_bzero=32768) if be else raw_clip_mask(raw)
+    assert m is not None
+    assert m[60, 60] and m[150, 220] and m[240, 90]
+    assert np.array_equal(m, raw >= 0.99 * 65535)           # the stars, none of the sky
+
+
+@pytest.mark.parametrize("be", [False, True])
+@pytest.mark.parametrize("raw", [
+    _bright_sky(18000, stars=False), _bright_sky(45000, stars=False),
+    _bright_sky(61500, stars=False, sigma=2000.0),          # the sky's own noise at the ceiling
+    np.full((32, 32), 40000, np.uint16),
+], ids=["bright", "very-bright", "sky-at-ceiling", "flat"])
+def test_raw_clip_mask_leaves_a_bright_sky_without_clipped_stars(raw, be):
+    block = (raw.astype(np.int32) - 32768).astype('>i2').view(np.int16)
+    assert (raw_clip_mask(block, be16_bzero=32768) if be else raw_clip_mask(raw)) is None
+
+
 def test_raw_clip_mask_reads_big_endian_blocks():
     raw = _mosaic()
     # as io_fits.read_fits_be16 hands it over: the file's bytes, BZERO not yet added
