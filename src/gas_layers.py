@@ -67,7 +67,7 @@ FILLED = 5.0                                  # sky blocks this much rougher tha
 SKY_LEFT = 0.010                              # smooth glow below this share of the sky is not claimed
 UNEVEN = 3.0                                  # nor, where the sky is flatter than that, below this many sigma of its unevenness
 STARLIGHT_LEFT = 0.04                         # nor below this share of the starlight in the same place
-HALO_REACH = 400                              # px: how far out the glow round a bright star is looked for
+HALO_REACH = 550                              # px: how far out the glow round a bright star is looked for
 HALO_ALIKE = 1.6                              # glow over brightness may differ this much from star to star
 HALO_SHARE = 0.5                              # at most this share of the star's own light close to it: more is gas
 

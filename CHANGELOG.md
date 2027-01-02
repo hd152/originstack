@@ -42,10 +42,10 @@ match the `VERSION` file and `v*` git tags.
 
 ### Fixed
 - **Gas layers: no teal disc around bright stars after thin cloud.** Cloud during the dual-band session puts a glow round
-  bright stars, which was taken for oxygen. It is now measured on the picture's bright stars and taken off. In the Pleiades,
-  which have no such gas, false oxygen went from 6.3% to 0.6% of the frame. Real gas stays: the maps of eight other targets,
-  among them the Veil and the Rosette, did not change at all. It needs at least three bright stars, and small spokes close to the
-  very brightest stars remain.
+  bright stars, which was taken for oxygen. It is now measured on the picture's bright stars and mostly taken off. In the
+  Pleiades, which have no such gas, false oxygen went from 38% to 8% of the frame on a hazy night. Real gas stays: nothing
+  was taken from the Trifid, the California Nebula, the Dumbbell or the Veil. It needs at least three bright stars, and small
+  spokes close to the very brightest stars remain.
 - **Combining stacks from very different telescopes works better.** When one stack has much wider stars than another,
   for instance a DWARF mini's with an Origin's, those stars are now measured over their full width. A Rosette from
   both telescopes shows slightly fainter stars and no longer has striped crosses around the brightest ones. Nights from

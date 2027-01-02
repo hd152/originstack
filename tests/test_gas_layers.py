@@ -3,6 +3,7 @@ without and with a dual-band filter."""
 import argparse
 import copy
 import os
+import zlib
 from unittest import mock
 
 import numpy as np
@@ -67,7 +68,8 @@ def _write(path, header, sky, tilt, noise, curve, line_h, line_o, width):
         s = np.s_[y0:max(int(y) + 15, 0), x0:max(int(x) + 15, 0)]
         q = np.exp(-(xx[s] - x) ** 2 / (2 * width[0] ** 2) - (yy[s] - y) ** 2 / (2 * width[1] ** 2)) / (2 * np.pi * width[0] * width[1])
         img[s] += q[..., None] * f * np.exp(curve[0] + curve[1] * ti)
-    img += np.random.default_rng(len(path)).normal(0, noise, img.shape)
+    # from the file's name, not its path: the noise, and with it the result, changed with the temp folder's length
+    img += np.random.default_rng(zlib.crc32(os.path.basename(path).encode())).normal(0, noise, img.shape)
     write_fits(fits.PrimaryHDU(np.moveaxis(img, -1, 0).astype(np.float32), header=header), path)
     return path
 

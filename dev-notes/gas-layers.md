@@ -151,6 +151,24 @@ M33, Rosette) the bright stars do not agree on a glow: nothing is taken off and 
 the survey numbers above hold. What is left in the Pleiades: spokes within 45 px of the clipped cores, a few red specks near Alcyone, Merope's glow.
 The zero level of a profile is the lowest place in its outer half, not its end, where the next star's glow comes in.
 
+**Checked again from raw frames (2027-01-02), and less good.** The table above is one pair of finished stacks, with the glow
+looked for out to 400 px. Every fifth sub of the same dual-band night (67 stacked) against 68 unfiltered subs of 2025-10-11 had far
+more glow, and it fell until about 600 px. At 400 px a wide plateau round Alcyone stayed, so `HALO_REACH` is now 550. Share
+of the oxygen map over 5 ADU (over 20 ADU):
+
+| Pleiades, dual-band subs | before | 400 px | 550 px |
+|---|---|---|---|
+| whole night | 37.8% (21.0%) | 24.2% (8.2%) | 8.1% (1.7%) |
+| hazy part, 21:10 to 22:00, 30 subs | 43.9% (25.9%) | 32.4% (12.8%) | 15.0% (2.7%) |
+| clear part, to 20:50 and from 22:20, 16 subs | 1.8% (0.4%) | nothing found | not run |
+
+The last two rows are the same night and the same base, so cloud it is.
+700 px was a little worse than 550 and 850 about the same. With a base through a light-pollution filter (2025-12-27) 21.9% stays (37.8%
+before) and hydrogen is wrong over 38.9%, glow or not: there the reflection nebula passes for gas.
+
+At 550 px nothing is taken off in Trifid, California (the same hazy night as the Pleiades), Dumbbell and eastern Veil, each
+stacked again from raw (the Trifid's regular stack was a finished one). Lagoon, Omega, M33 and Rosette were tried at 400 px only.
+
 ## White balance and filter in the header (issue #653)
 
 Every stack now carries `WBGAIN_R/G/B` (what white balance multiplied each colour by, median of the frames), `WBSPREAD` (scatter
@@ -200,7 +218,8 @@ one strength per picture. This says nothing yet about faint gas in a galaxy (M33
 ## Limits
 
 - Needs a decent stack without the narrowband filter: 20-30 minutes, not 3.
-- With fewer than three bright stars, or with gas round them, a glow from thin cloud stays in the maps as false gas.
+- With fewer than three bright stars, or with gas round them, a glow from thin cloud stays in the maps as false gas. After
+  thick haze part of it stays in any case (8% of the frame in the Pleiades): leave hazy subs out of the dual-band session.
 - Clusters, reflection nebulae and gas-poor galaxies gain nothing. In a galaxy only compact gas is kept: blended starlight is
   not quite the mix of the foreground stars and leaves a few per cent of itself as false diffuse gas.
 - Smooth glow under 1% of the sky (less over a flat sky, `UNEVEN`) or 4% of the local starlight is not claimed, so the
