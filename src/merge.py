@@ -443,9 +443,10 @@ def _near_clipped(img: np.ndarray) -> Tuple[np.ndarray, np.ndarray, bool]:
     ``white`` counts every core Phase 1 made grey (``grey_cores``), not only those near the
     stack's top: a night whose frames clip in part leaves grey levels from half its top up.
     White balance gives each channel its own ceiling, so around a core green has stopped at its
-    own (0.36-0.40 of the top on the Orion nights) while red still rises, and in frames with a
-    bright sky Phase 1 leaves that alone (``debayer.raw_clip_mask``): the pixel is neither
-    grey nor near the top, but its colour is wrong. ``near`` takes all that is brighter than
+    own (0.36-0.40 of the top on the Orion nights) while red still rises, and Phase 1 leaves that
+    alone in frames whose sky itself reaches the ceiling (``debayer.raw_clip_mask``; stacks
+    made before #682 was fixed: in any frame with a bright sky): the pixel is neither grey nor near the top, but its
+    colour is wrong. ``near`` takes all that is brighter than
     ``_CLIP_RIM_FRAC`` and connected with a burnt-out core; stars that did not clip stay out.
 
     ``sure`` is False when too few cores show a plateau (``Config.CLIP_PLATEAU_MIN_STARS``, and

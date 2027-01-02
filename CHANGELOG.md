@@ -46,6 +46,10 @@ match the `VERSION` file and `v*` git tags.
   Pleiades, which have no such gas, false oxygen went from 38% to 8% of the frame on a hazy night. Real gas stays: nothing
   was taken from the Trifid, the California Nebula, the Dumbbell or the Veil. It needs at least three bright stars, and small
   spokes close to the very brightest stars remain.
+- **Burnt-out star centres stay white under a bright sky.** With a bright sky, OriginStack did not notice which
+  pixels were burnt out in the raw frames, and the centres of bright stars and of the Orion Nebula could come out
+  reddish or magenta. They are now made neutral, as they already were under a dark sky. Stack such sessions again
+  from the raw frames to get the correction ([#682](https://github.com/hd152/originstack/issues/682)).
 - **Combining stacks from very different telescopes works better.** When one stack has much wider stars than another,
   for instance a DWARF mini's with an Origin's, those stars are now measured over their full width. A Rosette from
   both telescopes shows slightly fainter stars and no longer has striped crosses around the brightest ones. Nights from
